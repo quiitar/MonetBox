@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../ui/app_brand.dart';
 import '../payloads/payload_dialogs.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -72,7 +73,7 @@ void showEntryContextMenu(
               onTap: () async {
                 Navigator.pop(ctx);
                 await SharePlus.instance.share(ShareParams(
-                    text: entry.url, subject: 'LxBox subscription'));
+                    text: entry.url, subject: '$kAppName subscription'));
               },
             ),
           // §686 — «Update» и «Edit source…» — действия над источником

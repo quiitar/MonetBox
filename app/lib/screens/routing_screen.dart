@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart' show FileType;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import '../ui/app_brand.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
@@ -997,7 +998,7 @@ class _RoutingScreenState extends State<RoutingScreen>
           await File(path).writeAsString(json);
           await SharePlus.instance.share(ShareParams(
             files: [XFile(path, mimeType: 'application/json', name: filename)],
-            subject: 'LxBox rules',
+            subject: '$kAppName rules',
           ));
           showSnack(getLocalText.s("Rules exported"));
           return;

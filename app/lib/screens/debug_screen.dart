@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../ui/app_brand.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -93,7 +94,7 @@ class _DebugScreenState extends State<DebugScreen> with SnackHelper {
       final name = path.split('/').last;
       await SharePlus.instance.share(ShareParams(
         files: [XFile(path, name: name, mimeType: 'application/json')],
-        text: 'LxBox diagnostic dump',
+        text: '$kAppName diagnostic dump',
         subject: name,
       ));
     } catch (e) {

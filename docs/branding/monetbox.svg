@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="108" height="108" viewBox="0 0 108 108">
+  <title>MonetBox routing monogram</title>
+  <desc>A continuous rounded M-shaped route, with two open terminal nodes.</desc>
+  <defs>
+    <mask id="terminal-cutouts" maskUnits="userSpaceOnUse" x="0" y="0" width="108" height="108">
+      <rect width="108" height="108" fill="white"/>
+      <circle cx="33" cy="67" r="3" fill="black"/>
+      <circle cx="75" cy="67" r="3" fill="black"/>
+    </mask>
+  </defs>
+  <!-- Adaptive background extends edge to edge; the mark fits the central safe zone. -->
+  <rect id="background" width="108" height="108" fill="#301A13"/>
+  <g id="mark" mask="url(#terminal-cutouts)" fill="#FFBDA5">
+    <path d="M33 67 V42 Q33 34.8 39.2 40 L54 53 L68.8 40 Q75 34.8 75 42 V67"
+      fill="none" stroke="#FFBDA5" stroke-width="9.5" stroke-linecap="round" stroke-linejoin="round"/>
+    <circle cx="33" cy="67" r="7.2"/>
+    <circle cx="75" cy="67" r="7.2"/>
+  </g>
+</svg>

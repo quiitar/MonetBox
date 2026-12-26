@@ -250,7 +250,7 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
               ),
             ],
           ),
-          // l10n-exempt: L×Box Core product name, not a localizable phrase.
+          // l10n-exempt: app Core product name, not a localizable phrase.
           BlockTitle('$kAppName Core'),
           Block(
             children: [

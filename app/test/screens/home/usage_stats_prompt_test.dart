@@ -51,7 +51,7 @@ void main() {
     ));
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('Help improve L×Box'), findsOneWidget);
+    expect(find.text('Help improve MonetBox'), findsOneWidget);
   }
 
   bool ticked(WidgetTester tester) =>
@@ -65,7 +65,7 @@ void main() {
       expect(_warning, findsNothing);
       await tester.tap(_ok);
       await tester.pumpAndSettle();
-      expect(find.text('Help improve L×Box'), findsNothing);
+      expect(find.text('Help improve MonetBox'), findsNothing);
       expect(store.s.share, isTrue);
       expect(store.s.asked, isTrue);
     });
@@ -141,7 +141,7 @@ void main() {
     expect(ticked(tester), isTrue);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
-    expect(find.text('Help improve L×Box'), findsNothing);
+    expect(find.text('Help improve MonetBox'), findsNothing);
     expect(store.s.share, isFalse);
     expect(store.s.asked, isTrue);
   });
@@ -151,7 +151,7 @@ void main() {
     await open(tester, InstallSource.play);
     await tester.tapAt(const Offset(5, 5));
     await tester.pumpAndSettle();
-    expect(find.text('Help improve L×Box'), findsNothing);
+    expect(find.text('Help improve MonetBox'), findsNothing);
     expect(store.s.share, isFalse);
     expect(store.s.asked, isTrue);
   });
@@ -222,6 +222,6 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('open'));
     await tester.pumpAndSettle();
-    expect(find.text('Help improve L×Box'), findsNothing);
+    expect(find.text('Help improve MonetBox'), findsNothing);
   });
 }

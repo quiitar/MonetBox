@@ -14,6 +14,9 @@ class ProjectLinks {
   ProjectLinks._();
 
   static const repo = 'https://github.com/Leadaxe/LxBox';
+  /// Display link to this fork. Existing upstream links and remote-content
+  /// placeholders deliberately retain their original attribution.
+  static const forkRepo = 'https://github.com/$githubOtaRepository';
   static const latestRelease = githubOtaReleases;
   static const core = 'https://github.com/Leadaxe/sing-box-lx';
   static const launcher = 'https://github.com/Leadaxe/singbox-launcher';

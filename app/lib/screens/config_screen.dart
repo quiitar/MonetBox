@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../ui/app_brand.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
@@ -123,7 +124,7 @@ class _ConfigScreenState extends State<ConfigScreen>
       final file = File('${dir.path}/lxbox_config.json');
       await file.writeAsString(text);
       await SharePlus.instance.share(
-        ShareParams(files: [XFile(file.path)], text: 'LxBox config'),
+        ShareParams(files: [XFile(file.path)], text: '$kAppName config'),
       );
     } catch (e) {
       if (!mounted) return;

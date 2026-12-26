@@ -4,8 +4,8 @@
      Payload 参数（%1$s）不翻译。app_name 不可翻译，按约定不在此声明。 -->
 <resources>
     <!-- Quick Connect (tile / shortcuts consent flow) -->
-    <string name="qc_first_open">正在打开 L×Box 以授予 VPN 权限（仅一次）</string>
-    <string name="qc_consent_denied">VPN 权限被拒绝。打开 L×Box 重试。</string>
+    <string name="qc_first_open">正在打开 MonetBox 以授予 VPN 权限（仅一次）</string>
+    <string name="qc_consent_denied">VPN 权限被拒绝。打开 MonetBox 重试。</string>
     <string name="qc_connect_label">连接</string>
     <string name="qc_disconnect_label">断开</string>
 
@@ -24,7 +24,7 @@
     <string name="stop_alert_unknown_error">未知错误</string>
     <string name="stop_alert_libbox_init_failed">Libbox 初始化失败：%1$s</string>
     <string name="stop_alert_empty_config">配置为空</string>
-    <string name="stop_alert_config_from_other_version">L×Box 已更新。请打开一次应用以完成更新，之后 VPN 将自动启动。</string>
+    <string name="stop_alert_config_from_other_version">MonetBox 已更新。请打开一次应用以完成更新，之后 VPN 将自动启动。</string>
     <string name="stop_alert_settings_replaced">设置已被替换。请打开一次应用，之后 VPN 将自动启动</string>
     <string name="stop_alert_no_command_server">CommandServer 未初始化</string>
     <string name="stop_alert_start_failed">启动服务失败：%1$s</string>
@@ -40,15 +40,15 @@
     <string name="tile_status_disconnected">未连接</string>
 
     <!-- §047 Locale/Tasker plugin surfaces -->
-    <string name="label_plugin_custom">L×Box：自定义…</string>
-    <string name="label_plugin_start">L×Box：启动 VPN</string>
-    <string name="label_plugin_stop">L×Box：停止 VPN</string>
-    <string name="label_plugin_toggle">L×Box：切换 VPN</string>
+    <string name="label_plugin_custom">MonetBox：自定义…</string>
+    <string name="label_plugin_start">MonetBox：启动 VPN</string>
+    <string name="label_plugin_stop">MonetBox：停止 VPN</string>
+    <string name="label_plugin_toggle">MonetBox：切换 VPN</string>
     <string name="automation_blurb_start">启动 VPN</string>
     <string name="automation_blurb_stop">停止 VPN</string>
     <string name="automation_blurb_toggle">切换 VPN</string>
-    <string name="automation_command_prompt">L×Box 指令：</string>
-    <string name="automation_condition_prompt">L×Box 条件：</string>
+    <string name="automation_command_prompt">MonetBox 指令：</string>
+    <string name="automation_condition_prompt">MonetBox 条件：</string>
     <string name="automation_cmd_switch_node">切换节点</string>
     <string name="automation_cmd_set_group">设置分组</string>
     <string name="automation_cmd_urltest_group">延迟测试分组</string>
@@ -119,5 +119,5 @@
     <string name="appfunctions_display_description">开启或关闭 VPN、运行网络检查、读取路由设置，并在您允许时更改路由。</string>
     <!-- §750 мост шлюза ассистента: окно L×Box не открылось -->
     <string name="assistant_channel_name">助手请求</string>
-    <string name="assistant_open_app_title">打开 L×Box 以便助手继续</string>
+    <string name="assistant_open_app_title">打开 MonetBox 以便助手继续</string>
 </resources>

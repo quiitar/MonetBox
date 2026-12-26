@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:share_plus/share_plus.dart';
 
+import '../../ui/app_brand.dart';
 import '../../services/ai_chat/chat_controller.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../../services/version_info.dart';
@@ -12,7 +13,7 @@ import 'ai_chat_text.dart';
 /// приложения сюда не входят, ключи — именами, как на экране.
 String aiChatTranscript(AiChatController chat, {DateTime? at}) {
   final when = (at ?? DateTime.now()).toString().substring(0, 16);
-  final out = ['L×Box ${VersionInfo.I.version} · AI chat · $when\nID ${chat.supportId}'];
+  final out = ['$kAppName ${VersionInfo.I.version} · AI chat · $when\nID ${chat.supportId}'];
   for (final e in chat.entries) {
     switch (e) {
       case AiUserEntry():

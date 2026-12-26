@@ -1,3 +1,4 @@
+import '../../ui/app_brand.dart';
 import '../version_info.dart';
 
 /// User-Agent, отправляемый на каждый HTTP-fetch подписки.
@@ -86,7 +87,7 @@ class UserAgentPreset {
 /// зафиксированы: панели узнают клиента по имени. Клиентов семейства Clash
 /// нет — Clash YAML мы не разбираем.
 const kUserAgentPresets = <UserAgentPreset>[
-  UserAgentPreset('LxBox (default)', ''),
+  UserAgentPreset('$kAppName (default)', ''),
   UserAgentPreset('Happ', 'Happ/3.5.0'),
   UserAgentPreset('v2RayTun', 'v2raytun/android'),
   UserAgentPreset('Streisand', 'Streisand'),

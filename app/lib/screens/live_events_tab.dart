@@ -21,6 +21,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
+import '../ui/app_brand.dart';
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
 import '../services/traffic_profiler.dart';
@@ -122,7 +123,7 @@ class _LiveEventsTabState extends State<LiveEventsTab> {
               onTap: () {
                 Navigator.pop(sheetCtx);
                 SharePlus.instance.share(
-                    ShareParams(text: json, subject: 'LxBox profiler export'));
+                    ShareParams(text: json, subject: '$kAppName profiler export'));
               },
             ),
             ListTile(

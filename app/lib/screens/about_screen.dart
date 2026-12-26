@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../ui/app_brand.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
@@ -23,7 +24,8 @@ class AboutScreen extends StatelessWidget {
   // §362 — адреса живут в общем слое `ProjectLinks` (единственный источник:
   // раньше копии лежали здесь, в automation_tab и update_checker). Локальные
   // алиасы оставлены для читаемости call-site'ов ниже.
-  static const _repoUrl = ProjectLinks.repo;
+  static const _repoUrl = ProjectLinks.forkRepo;
+  static const _upstreamRepoUrl = ProjectLinks.repo;
   static const _singboxUpstreamUrl = ProjectLinks.singboxUpstream;
   static const _singboxLauncherUrl = ProjectLinks.launcher;
 
@@ -77,7 +79,7 @@ class AboutScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   // l10n-exempt: app name
-                  'L×Box',
+                  kAppName,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -168,6 +170,15 @@ class AboutScreen extends StatelessWidget {
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.code),
+                  // l10n-exempt: upstream project name, not the app brand
+                  title: const Text('L×Box'),
+                  subtitle: Text(getLocalText.s("Upstream project")),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () => ul.UrlLauncher.open(_upstreamRepoUrl),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.person_outline),
                   // l10n-exempt: project name
@@ -359,7 +370,7 @@ class _SourcesCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
-              getLocalText.s("Where to get L×Box"),
+              getLocalText.s("Installation sources"),
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
           ),
@@ -367,9 +378,15 @@ class _SourcesCard extends StatelessWidget {
             ListTile(
               leading: Icon(_icon(source)),
               title: Text(source.label),
-              subtitle: source == current
-                  ? Text(getLocalText.s("Installed from here"))
-                  : null,
+              subtitle: source != InstallSource.github
+                  ? Text([
+                      getLocalText.s("Upstream project"),
+                      if (source == current) getLocalText.s("Installed from here"),
+                    ].join(' · '))
+                  : source == current
+                      ? Text(getLocalText.s("Installed from here"))
+                      : null,
+              isThreeLine: source != InstallSource.github && source == current,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -392,7 +409,7 @@ class _SourcesCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Text(
               getLocalText.s(
-                  "Each source signs the app with its own key, so builds from different sources do not install over each other. To switch: back up your settings, uninstall L×Box, install it from the new source and restore the backup."),
+                  "Google Play and F-Droid list the upstream L×Box project. Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources."),
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
           ),

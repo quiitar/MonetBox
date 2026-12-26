@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../ui/app_brand.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -203,7 +204,7 @@ class _BackupScreenState extends State<BackupScreen> with SnackHelper {
           await File(path).writeAsString(json);
           await SharePlus.instance.share(ShareParams(
             files: [XFile(path, mimeType: 'application/json', name: filename)],
-            subject: 'LxBox backup',
+            subject: '$kAppName backup',
           ));
           usageEvent(2001); // статистика: экспорт бэкапа
           if (!mounted) return;
@@ -335,7 +336,7 @@ class _BackupScreenState extends State<BackupScreen> with SnackHelper {
     }
     final code = TransferCode.tryParse(outcome.value);
     if (code == null) {
-      showSnack(getLocalText.s("This is not a LxBox transfer code"));
+      showSnack(getLocalText.s("This is not a compatible transfer code"));
       return;
     }
     final confirmed = await _confirmSend(code);

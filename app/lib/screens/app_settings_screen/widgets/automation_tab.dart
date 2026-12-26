@@ -163,7 +163,7 @@ class _AutomationTabState extends State<AutomationTab> {
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(getLocalText.s("Emitting events outward")),
-        content: Text(getLocalText.s("Enabling this category lets other apps receive L×Box events.\n\nEvents do NOT contain subscription / config secrets — only labels (node tags, group names, status).")),
+        content: Text(getLocalText.s("Enabling this category lets other apps receive MonetBox events.\n\nEvents do NOT contain subscription / config secrets — only labels (node tags, group names, status).")),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
@@ -207,7 +207,7 @@ class _AutomationTabState extends State<AutomationTab> {
             style: theme.textTheme.titleMedium),
         const SizedBox(height: 4),
         Text(
-          getLocalText.s("Control L×Box from Tasker / Macrodroid / Llama and other automation apps via Android broadcast intents."),
+          getLocalText.s("Control MonetBox from Tasker / Macrodroid / Llama and other automation apps via Android broadcast intents."),
           style: muted,
         ),
         const Divider(height: 28),

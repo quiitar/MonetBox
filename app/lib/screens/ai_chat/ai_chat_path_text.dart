@@ -47,7 +47,7 @@ String aiNoLinkText(String name, AiModelPath? p) => switch (p?.kind) {
       AiPathKind.direct =>
         getLocalText.s("No connection to %s directly, without the VPN. A routing rule says so: choose a Direction in it.", name),
       AiPathKind.outside =>
-        getLocalText.s("No connection to %s directly, without the VPN. The VPN does not carry L×Box now: check the VPN mode and the app list.", name),
+        getLocalText.s("No connection to %s directly, without the VPN. The VPN does not carry MonetBox now: check the VPN mode and the app list.", name),
       AiPathKind.vpnOff =>
         getLocalText.s("No connection to %s. Try turning on the VPN.", name),
       AiPathKind.blocked => getLocalText.s("A routing rule blocks %s.", name),
@@ -62,7 +62,7 @@ String aiNoLinkAdvice(AiModelPath p) => switch (p.kind) {
       AiPathKind.direct =>
         getLocalText.s("A routing rule sends it past the VPN: choose a Direction in it."),
       AiPathKind.outside =>
-        getLocalText.s("The VPN does not carry L×Box now: check the VPN mode and the app list."),
+        getLocalText.s("The VPN does not carry MonetBox now: check the VPN mode and the app list."),
       AiPathKind.vpnOff => getLocalText.s("Try turning on the VPN."),
       AiPathKind.blocked => getLocalText.s("Change the routing rule."),
       AiPathKind.server => '',

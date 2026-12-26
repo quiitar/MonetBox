@@ -3,6 +3,21 @@ import 'package:lxbox/services/project_links.dart';
 
 /// §362 — общий слой ссылок + подстановка `@плейсхолдеров` remote-контента.
 void main() {
+  test(
+    'fork source code is distinct from upstream attribution and legacy links',
+    () {
+      expect(ProjectLinks.forkRepo, 'https://github.com/quiitar/LxBox');
+      expect(ProjectLinks.repo, 'https://github.com/Leadaxe/LxBox');
+      expect(ProjectLinks.forkRepo, isNot(ProjectLinks.repo));
+      expect(ProjectLinks.latestRelease, '${ProjectLinks.forkRepo}/releases');
+      expect(ProjectLinks.expand('@repoLink'), ProjectLinks.repo);
+      expect(
+        ProjectLinks.releaseTag('v2.19.4'),
+        '${ProjectLinks.forkRepo}/releases/tag/v2.19.4',
+      );
+    },
+  );
+
   test('известные плейсхолдеры подставляются', () {
     expect(ProjectLinks.expand('@selfLink'), ProjectLinks.latestRelease);
     expect(

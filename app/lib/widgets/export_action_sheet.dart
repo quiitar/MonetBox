@@ -84,7 +84,7 @@ Future<ExportAction?> showExportActionSheet(
               enabled: linkFits,
               title: Text(getLocalText.s("Copy as link")),
               subtitle: Text(linkFits
-                  ? getLocalText.s("Opens L×Box with these rules to review")
+                  ? getLocalText.s("Opens MonetBox with these rules to review")
                   : getLocalText.s(
                       "Too long for a link (%1\$d of %2\$d characters) — save a file instead",
                       linkLength,

@@ -172,6 +172,7 @@ void main() {
         await tester.pumpWidget(app(connected: false));
         await tester.pumpAndSettle();
         expect(hero.hitTestable(), findsOneWidget);
+        expect(find.text('MonetBox'), findsOneWidget);
         final idleHeroTop = tester.getTopLeft(hero).dy;
         if (layout.size.width >= 400) {
           expect(

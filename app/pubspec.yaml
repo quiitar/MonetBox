@@ -97,7 +97,7 @@ flutter:
         - asset: assets/fonts/Onest-Bold.ttf
           weight: 700
 
-# Иконка из sing-box Launcher (macOS .app Resources/app.icns → PNG 1024²).
+# MonetBox — original vector monogram (docs/branding/monetbox.svg).
 flutter_launcher_icons:
   image_path: assets/icons/app_icon.png
   android: true
@@ -105,6 +105,7 @@ flutter_launcher_icons:
   # подложку под legacy-PNG — это и была белая рамка в лаунчере и в F-Droid.
   adaptive_icon_background: assets/icons/ic_launcher_background.png
   adaptive_icon_foreground: assets/icons/ic_launcher_foreground.png
+  adaptive_icon_monochrome: assets/icons/ic_launcher_monochrome.png
   # Графика уже вписана в безопасную зону самого файла (60% холста),
   # поэтому собственный отступ генератора выключен.
   adaptive_icon_foreground_inset: 0

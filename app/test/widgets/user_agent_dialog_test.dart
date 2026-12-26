@@ -70,10 +70,11 @@ void main() {
     expect(result, 'MyClient/1.0');
   });
 
-  testWidgets('«LxBox (default)» очищает поле → пустая строка',
+  testWidgets('«MonetBox (default)» очищает поле → пустая строка',
       (tester) async {
     await open(tester, initial: 'Happ/3.5.0');
     expect(fieldText(tester), 'Happ/3.5.0');
+    expect(kUserAgentPresets.first.label, 'MonetBox (default)');
     await pickPreset(tester, kUserAgentPresets.first.label);
     expect(fieldText(tester), isEmpty);
     await tester.tap(find.text('Save'));

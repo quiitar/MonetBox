@@ -270,7 +270,7 @@ class _TransferReceiveScreenState extends State<TransferReceiveScreen> {
         lines.addAll([
           Text(
             getLocalText.s(
-                "On your phone, open Backup & restore in LxBox, choose Send to TV and scan this code."),
+                "On your phone, open Backup & restore in MonetBox, choose Send to TV and scan this code."),
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 16),

@@ -108,7 +108,7 @@ class AiDataCard extends StatelessWidget {
         AiDataKind.device => (
             Icons.phone_android_outlined,
             getLocalText.s("Device"),
-            getLocalText.s("Model, Android version, L×Box version, battery optimization."),
+            getLocalText.s("Model, Android version, MonetBox version, battery optimization."),
           ),
         AiDataKind.network => (
             Icons.wifi_outlined,
