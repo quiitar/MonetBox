@@ -21,8 +21,8 @@ import '../usage_stats/usage_sender.dart' show resolveUsagePath, usagePathClient
 import '../utf8_decode.dart';
 import 'http_cache.dart';
 import 'input_helpers.dart' show isFileSubscription;
-import 'subscription_identity.dart';
-import 'user_agent.dart';
+import '../payloads/request_headers.dart';
+import '../payloads/request_redirects.dart';
 
 /// Источник подписки/узлов (§3.1 спеки 026). Sealed — топ-функция `fetch`
 /// делает exhaustive switch.
@@ -37,11 +37,17 @@ final class UrlSource extends SubscriptionSource {
   /// глобальный `SubscriptionIdentity` (режим Default). Не-null → ТОЛЬКО эти
   /// значения (режим Custom), глобальные игнорируются.
   final SubscriptionIdentityOverride? identity;
+  final String? payloadId;
+  final List<String> trustedRedirectOrigins;
+  final ConfirmSubscriptionRedirect? confirmRedirect;
 
   final Duration timeout;
   const UrlSource(
     this.url, {
     this.identity,
+    this.payloadId,
+    this.trustedRedirectOrigins = const [],
+    this.confirmRedirect,
     // Короткий таймаут на попытку. Fetch делает 3 попытки с exp backoff
     // (1s, 3s): 9+1+9+3+9 ≈ 31s worst case (см. `_fetch`); в режиме Proxy
     // при поднятом подключении ещё одна, через свой прокси (≤ 9s).
@@ -73,7 +79,9 @@ class FetchResult {
   final String body;
   final SubscriptionMeta? meta;
   final Map<String, String> headers;
-  const FetchResult(this.body, [this.meta, this.headers = const {}]);
+  final List<String> trustedRedirectOrigins;
+  const FetchResult(this.body,
+      [this.meta, this.headers = const {}, this.trustedRedirectOrigins = const []]);
 }
 
 class ParseResult {
@@ -207,12 +215,16 @@ Future<FetchResult> fetchRaw(SubscriptionSource source,
 /// ([fetchRaw]); файловая (`file:`) — снапшот из [HttpCache]: адреса для
 /// запроса у неё нет. Снапшота нет → пустое тело.
 Future<FetchResult> fetchSourceSnapshot(String url,
-    {SubscriptionIdentityOverride? identity, http.Client? client}) async {
+    {SubscriptionIdentityOverride? identity,
+    String? payloadId,
+    List<String> trustedRedirectOrigins = const [],
+    http.Client? client}) async {
   if (isFileSubscription(url)) {
     return FetchResult(await HttpCache.loadBody(url) ?? '', null,
         await HttpCache.loadHeaders(url) ?? const {});
   }
-  return fetchRaw(UrlSource(url, identity: identity), client: client);
+  return fetchRaw(UrlSource(url, identity: identity, payloadId: payloadId,
+      trustedRedirectOrigins: trustedRedirectOrigins), client: client);
 }
 
 /// Тело ответа как текст. Без `charset` в Content-Type пакет http читает байты
@@ -246,6 +258,8 @@ Future<http.Response?> _getViaOwnProxy(
   Map<String, String> headers, {
   required Duration limit,
   required Object? direct,
+  required Set<String> trustedOrigins,
+  ConfirmSubscriptionRedirect? confirmRedirect,
 }) async {
   final spent = Stopwatch()..start();
   final where = maskSubscriptionUrl('$target');
@@ -258,14 +272,18 @@ Future<http.Response?> _getViaOwnProxy(
     AppLog.I.warning('Direct fetch failed for $where: ${text(direct)} — '
         "trying through the app's own proxy (${path.proxy})");
     client = IOClient(usagePathClient(path));
-    final resp = await client
-        .get(target, headers: headers)
-        .timeout(limit - spent.elapsed);
+    final resp = await getSubscriptionWithRedirects(client, target, headers,
+        timeout: limit - spent.elapsed, trustedOrigins: trustedOrigins,
+        confirmRedirect: confirmRedirect);
     if (resp.statusCode >= 400) {
       throw HttpException('HTTP ${resp.statusCode}');
     }
     AppLog.I.info("Fetch through the app's own proxy succeeded for $where");
     return resp;
+  } on SubscriptionRedirectBlocked {
+    rethrow;
+  } on SubscriptionRedirectRejected {
+    rethrow;
   } catch (e) {
     // Клиента ещё нет — не узнали путь: попытки не было.
     if (client != null) {
@@ -283,39 +301,19 @@ Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async 
     case UrlSource(
         url: final u,
         identity: final id,
-        timeout: final t
+        timeout: final t,
+        :final payloadId,
+        :final trustedRedirectOrigins,
+        :final confirmRedirect,
       ):
-      // §289 — режим Default (id == null): UA = глобальный override >
-      // брендированный; HWID-заголовки из глобального SubscriptionIdentity.
-      // Режим Custom (id != null): UA и HWID-заголовки ТОЛЬКО из слепка;
-      // глобальные игнорируются. Пустой UA в слепке → брендированный дефолт.
-      final String effectiveUa;
-      final Map<String, String> idHeaders;
-      if (id != null) {
-        effectiveUa = id.userAgent.isNotEmpty
-            ? id.userAgent
-            : resolveSubscriptionUserAgent();
-        idHeaders = SubscriptionIdentity.headersFrom(
-          sendHwid: id.sendHwid,
-          hwid: id.hwid,
-          deviceOs: id.deviceOs,
-          verOs: id.verOs,
-          deviceModel: id.deviceModel,
-        );
-      } else {
-        final override = SubscriptionIdentity.userAgentOverride;
-        effectiveUa =
-            override.isNotEmpty ? override : resolveSubscriptionUserAgent();
-        idHeaders = SubscriptionIdentity.fetchHeaders();
-      }
+      final profileHeaders = await resolveSubscriptionIdentityHeaders(id, payloadId);
       final target = Uri.parse(u);
+      final trustedOrigins = trustedRedirectOrigins.toSet();
       // Учётные данные из userinfo в текст ошибки не попадают: он уходит в
       // лог и на экран.
-      final shown =
-          target.userInfo.isEmpty ? u : target.replace(userInfo: '').toString();
+      final shown = maskSubscriptionUrl(u);
       final reqHeaders = <String, String>{
-        'User-Agent': effectiveUa,
-        ...idHeaders,
+        ...profileHeaders,
         ...basicAuthHeader(target),
       };
       // 3 попытки с exp backoff (1s, 3s) — worst case ~31s (9+1+9+3+9).
@@ -327,13 +325,14 @@ Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async 
       FetchResult result(http.Response resp) => FetchResult(
           subscriptionBodyText(resp),
           _metaFromHeaders(resp.headers),
-          Map<String, String>.from(resp.headers));
+          Map<String, String>.from(resp.headers),
+          List.unmodifiable(trustedOrigins));
       final backoffs = _fetchBackoffsOverride ?? _prodFetchBackoffs;
       for (var attempt = 0; attempt < 3; attempt++) {
         try {
-          final resp = await client
-              .get(target, headers: reqHeaders)
-              .timeout(t);
+          final resp = await getSubscriptionWithRedirects(client, target, reqHeaders,
+              timeout: t, trustedOrigins: trustedOrigins,
+              confirmRedirect: confirmRedirect);
           if (resp.statusCode >= 400 && resp.statusCode < 500) {
             throw HttpException('HTTP ${resp.statusCode} for $shown');
           }
@@ -341,6 +340,10 @@ Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async 
             throw HttpException('HTTP ${resp.statusCode} for $shown');
           }
           return result(resp);
+        } on SubscriptionRedirectBlocked {
+          rethrow;
+        } on SubscriptionRedirectRejected {
+          rethrow;
         } on HttpException catch (e) {
           lastErr = e;
           answered = true;
@@ -358,7 +361,8 @@ Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async 
       }
       if (!answered && _isNetworkFailure(lastErr)) {
         final resp = await _getViaOwnProxy(target, reqHeaders,
-            limit: t, direct: lastErr);
+            limit: t, direct: lastErr, trustedOrigins: trustedOrigins,
+            confirmRedirect: confirmRedirect);
         if (resp != null) return result(resp);
       }
       throw lastErr ?? Exception('fetch failed');

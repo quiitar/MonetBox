@@ -52,6 +52,10 @@ class SubscriptionEntry extends ChangeNotifier {
 
   /// URL подписки (пусто для UserServer).
   String get url => _list is SubscriptionServers ? (_list as SubscriptionServers).url : '';
+  String? get blockedRedirectOrigin => switch (_list) {
+    SubscriptionServers(:final blockedRedirectOrigin) => blockedRedirectOrigin,
+    _ => null,
+  };
 
   /// Inline-URI строки (пусто для SubscriptionServers).
   List<String> get connections {

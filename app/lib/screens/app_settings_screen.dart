@@ -10,6 +10,9 @@ import '../services/haptic_service.dart';
 import '../services/l10n/locale_controller.dart';
 import '../services/settings_storage.dart';
 import '../services/subscription/subscription_identity.dart';
+import '../services/payloads/catalog.dart';
+import '../services/payloads/device_profile.dart';
+import 'payloads/payload_dialogs.dart';
 import '../services/subscription/user_agent.dart';
 import '../services/url_launcher.dart' as ul;
 import '../services/usage_region.dart';
@@ -599,9 +602,8 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
   }
 
   void _setSendHwid(bool val) {
-    // §118 — лениво генерим UUID при первом включении (решение №2/№3).
     if (val && _hwid.isEmpty) {
-      _hwid = generateUuidV4();
+      _hwid = generateDeviceHwid();
       unawaited(SettingsStorage.setVar(SubscriptionIdentity.varHwid, _hwid));
       SubscriptionIdentity.apply(hwid: _hwid);
     }
@@ -617,18 +619,38 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
       initial: _hwid,
       monospace: true,
     );
-    if (v == null) return;
-    final trimmed = v.trim();
-    setState(() => _hwid = trimmed);
-    await SettingsStorage.setVar(SubscriptionIdentity.varHwid, trimmed);
-    SubscriptionIdentity.apply(hwid: trimmed);
+    if (v == null || !mounted) return;
+    if (!isIdentityHeaderValue(v)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(getLocalText.s('Invalid device profile header'))));
+      return;
+    }
+    setState(() => _hwid = v);
+    await SettingsStorage.setVar(SubscriptionIdentity.varHwid, v);
+    SubscriptionIdentity.apply(hwid: v);
   }
 
-  void _regenerateHwid() {
-    final v = generateUuidV4();
+  Future<void> _regenerateHwid() async {
+    if (!await confirmNewDeviceHwid(context) || !mounted) return;
+    final v = generateDeviceHwid();
     setState(() => _hwid = v);
-    unawaited(SettingsStorage.setVar(SubscriptionIdentity.varHwid, v));
+    await SettingsStorage.setVar(SubscriptionIdentity.varHwid, v);
     SubscriptionIdentity.apply(hwid: v);
+  }
+
+  Future<void> _importDeviceProfile() async {
+    final profile = await pasteDeviceProfile(context);
+    if (profile == null || !mounted) return;
+    await SubscriptionIdentity.saveProfile(profile);
+    if (!mounted) return;
+    setState(() {
+      _sendHwid = profile.sendHwid;
+      _hwid = profile.hwid;
+      _userAgent = profile.userAgent;
+      _deviceOs = profile.deviceOs;
+      _verOs = profile.verOs;
+      _deviceModel = profile.deviceModel;
+    });
   }
 
   Future<void> _editDeviceOs() async {
@@ -698,6 +720,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
       onEditDeviceOs: () => unawaited(_editDeviceOs()),
       onEditVerOs: () => unawaited(_editVerOs()),
       onEditDeviceModel: () => unawaited(_editDeviceModel()),
+      onCopyDeviceProfile: () => unawaited(
+          copyDeviceProfile(context, SubscriptionIdentity.exportableGlobal())),
+      onImportDeviceProfile: () => unawaited(_importDeviceProfile()),
     );
   }
 

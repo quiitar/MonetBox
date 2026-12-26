@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../payloads/payload_dialogs.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -82,7 +83,8 @@ void showEntryContextMenu(
             onTap: () {
               Navigator.pop(ctx);
               unawaited(() async {
-                final outcome = await subController.updateAt(index);
+                final outcome = await subController.updateAt(index,
+                    confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
                 if (context.mounted) {
                   _showUpdateResult(context, entry, outcome, subController);
                 }
@@ -112,7 +114,8 @@ void showEntryContextMenu(
               onTap: () async {
                 Navigator.pop(ctx);
                 autoUpdater.resetFailCount(entry.url);
-                final outcome = await subController.updateAt(index);
+                final outcome = await subController.updateAt(index,
+                    confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
                 if (!context.mounted) return;
                 _showUpdateResult(context, entry, outcome, subController);
               },
@@ -413,8 +416,8 @@ Future<void> showEditSourceDialog(
                         );
                         return;
                       }
-                      err = await subController.updateSourceAt(index,
-                          httpUrl: url);
+                      err = await subController.updateSourceAt(index, httpUrl: url,
+                          confirmRedirect: (origin) => confirmPayloadRedirect(dCtx, origin));
                     }
                     if (!dCtx.mounted) return;
                     if (err == null) {

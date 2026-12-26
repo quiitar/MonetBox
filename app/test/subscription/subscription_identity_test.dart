@@ -88,11 +88,11 @@ void main() {
     });
   });
 
-  group('§118 apply trim', () {
-    test('apply триммит override/hwid', () {
+  group('§118 identity values', () {
+    test('apply trims the user agent and preserves the exact HWID', () {
       SubscriptionIdentity.apply(userAgentOverride: '  MyUA  ', hwid: '  H  ');
       expect(SubscriptionIdentity.userAgentOverride, 'MyUA');
-      expect(SubscriptionIdentity.hwid, 'H');
+      expect(SubscriptionIdentity.hwid, '  H  ');
     });
   });
 

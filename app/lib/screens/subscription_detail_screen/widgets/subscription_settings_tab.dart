@@ -46,6 +46,9 @@ class SubscriptionSettingsTab extends StatelessWidget {
     this.autoReloadOnChange = false,
     required this.onRefreshNow,
     required this.onEditSource,
+    this.onSelectPayload,
+    this.onCopyDeviceProfile,
+    this.onImportDeviceProfile,
     // §289 — per-subscription fetch identity (nullable: папка не рисует секцию).
     this.onToggleCustomIdentity,
     this.onEditIdentityUserAgent,
@@ -129,6 +132,9 @@ class SubscriptionSettingsTab extends StatelessWidget {
   final VoidCallback onShowOnUpdateActionPicker;
   final VoidCallback onRefreshNow;
   final VoidCallback onEditSource; // §129 — сменить источник (online↔file)
+  final VoidCallback? onSelectPayload;
+  final VoidCallback? onCopyDeviceProfile;
+  final VoidCallback? onImportDeviceProfile;
 
   // §289 — Fetch identity (секция «Custom identity»). Nullable: секция видна
   // только для SubscriptionServers, папка (folderMode) их не передаёт и не
@@ -466,6 +472,13 @@ class SubscriptionSettingsTab extends StatelessWidget {
         value: entry.hasCustomIdentity,
         onChanged: onToggleCustomIdentity,
       ),
+      if (onCopyDeviceProfile != null || onImportDeviceProfile != null)
+        Wrap(children: [
+          TextButton(onPressed: onCopyDeviceProfile,
+              child: Text(getLocalText.s('Copy device profile'))),
+          TextButton(onPressed: onImportDeviceProfile,
+              child: Text(getLocalText.s('Import device profile'))),
+        ]),
       if (id != null) ...[
         ListTile(
           leading: const Icon(Icons.badge_outlined),
@@ -636,6 +649,19 @@ class SubscriptionSettingsTab extends StatelessWidget {
             onTap: onEditSource,
           );
         }),
+        if (onSelectPayload != null && !isFileSubscription(list.url))
+          ListTile(
+            leading: const Icon(Icons.extension_outlined),
+            title: Text(getLocalText.s('Community adapter')),
+            subtitle: Text(list.payloadId ?? getLocalText.s('Default')),
+            onTap: onSelectPayload,
+          ),
+        if (list.blockedRedirectOrigin case final origin?)
+          ListTile(
+            leading: const Icon(Icons.warning_amber_outlined),
+            title: Text(getLocalText.s('Refresh manually to approve the redirect to %s', origin)),
+            onTap: onRefreshNow,
+          ),
         // §129/§685 — Update interval: -1 = никогда; 0 = «As subscription»
         // (серверный заголовок, без него 24 ч); >0 = раз в N часов.
         ListTile(

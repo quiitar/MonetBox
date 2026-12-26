@@ -420,7 +420,7 @@ void main() {
         ],
         reason: 'members_rule и pool_badge едут внутри group (поле контракта)',
       );
-      // НЕ объявлено: DNS-правило kind: srs (BACKUP.md §2) — срез с названием.
+      // Local settings outside the portable backup format.
       expect(
         [
           for (final f in kBackupFields)
@@ -428,6 +428,7 @@ void main() {
               '${f.record.name}.${f.key}',
         ],
         [
+          'subscription.payload_id',
           'dnsRule.kind:srs',
         ],
       );

@@ -10136,5 +10136,68 @@
   },
   "If turned on, someone on the network could pose as this proxy and see your username, password and unencrypted traffic.": {
     "value": "开启后，网络中的他人可能冒充此代理，并看到您的用户名、密码和未加密的流量。"
+  },
+  "A new HWID may occupy another device slot in your subscription.": {
+    "value": "新的 HWID 可能会占用订阅中的另一个设备名额。"
+  },
+  "Allow this subscription to send its device headers to %s?": {
+    "value": "允许此订阅向 %s 发送设备标头吗？"
+  },
+  "Clipboard does not contain a valid device profile": {
+    "value": "剪贴板中没有有效的设备资料"
+  },
+  "Community adapter": {
+    "value": "社区适配器"
+  },
+  "Community adapters": {
+    "value": "社区适配器"
+  },
+  "Copy device profile": {
+    "value": "复制设备资料"
+  },
+  "Could not copy the device profile": {
+    "value": "无法复制设备资料"
+  },
+  "Could not open the community catalog": {
+    "value": "无法打开社区目录"
+  },
+  "Could not update the community catalog": {
+    "value": "无法更新社区目录"
+  },
+  "Create a fastest-server group": {
+    "value": "创建最快服务器自动选择组"
+  },
+  "Device profile copied": {
+    "value": "已复制设备资料"
+  },
+  "Generate a new HWID?": {
+    "value": "生成新的 HWID？"
+  },
+  "Import device profile": {
+    "value": "导入设备资料"
+  },
+  "Invalid Happ subscription link": {
+    "value": "Happ 订阅链接无效"
+  },
+  "Invalid device profile header": {
+    "value": "设备资料的标头无效"
+  },
+  "Invalid subscription URL": {
+    "value": "订阅网址无效"
+  },
+  "Proprietary encrypted Happ links are unsupported": {
+    "value": "不支持 Happ 的专有加密链接"
+  },
+  "Refresh manually to approve the redirect to %s": {
+    "value": "请手动刷新以确认重定向到 %s"
+  },
+  "Trust": {
+    "value": "信任"
+  },
+  "Trust subscription redirect?": {
+    "value": "信任订阅重定向？"
+  },
+  "Update catalog": {
+    "value": "更新目录"
   }
 }

@@ -86,6 +86,8 @@ Widget? buildSubscriptionEntrySubtitle(
     } else {
       statusText = '';
     }
+  } else if (entry.blockedRedirectOrigin case final origin?) {
+    statusText = getLocalText.s('Refresh manually to approve the redirect to %s', origin);
   } else if (entry.status != null) {
     statusText = entry.status!.render();
   } else {

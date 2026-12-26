@@ -465,7 +465,9 @@ class MainActivity : FlutterActivity() {
         // Задача 819 — ссылка `lxbox://…` снаружи: Dart заберёт её и откроет
         // подтверждение. Данные снимаем с интента, иначе поворот
         // экрана или возврат открыли бы её снова.
-        if (intent?.action == Intent.ACTION_VIEW && intent.data?.scheme.equals("lxbox", ignoreCase = true)) {
+        val scheme = intent?.data?.scheme
+        if (intent?.action == Intent.ACTION_VIEW &&
+            (scheme.equals("lxbox", ignoreCase = true) || scheme.equals("happ", ignoreCase = true))) {
             UiLaunchRequests.rulesLinkRequest = intent.dataString
             intent.data = null
             return

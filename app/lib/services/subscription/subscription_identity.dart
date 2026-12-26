@@ -3,7 +3,9 @@ import 'dart:math';
 import 'package:device_info_plus/device_info_plus.dart';
 
 import '../../models/server_list.dart';
+import '../payloads/device_profile.dart';
 import '../settings_storage.dart';
+import 'user_agent.dart';
 
 /// §118 — глобальная идентичность HTTP-фетча подписок: кастомный User-Agent +
 /// HWID (Remnawave-стиль). Static-holder, инициализируется в `main()` до
@@ -30,7 +32,7 @@ class SubscriptionIdentity {
   /// ([parseSendHwid]); до [init] — выкл, HWID ещё не заведён.
   static bool sendHwid = false;
 
-  /// `x-hwid` — UUIDv4 (решение №2), переписываемый юзером.
+  /// Stored HTTP identifier. New installations use a 32-character hex value.
   static String hwid = '';
 
   /// Override'ы device-meta. Пусто → device-дефолт (см. `effective*`).
@@ -61,11 +63,11 @@ class SubscriptionIdentity {
     userAgentOverride =
         (await SettingsStorage.getVar(varUserAgent, '')).trim();
     sendHwid = parseSendHwid(await SettingsStorage.getVar(varSendHwid, ''));
-    hwid = (await SettingsStorage.getVar(varHwid, '')).trim();
+    hwid = await SettingsStorage.getVar(varHwid, '');
     // §658 — включено по умолчанию: HWID заводится на старте, иначе гейт по
     // непустому hwid молча снял бы заголовки.
     if (sendHwid && hwid.isEmpty) {
-      hwid = generateUuidV4();
+      hwid = generateDeviceHwid();
       await SettingsStorage.setVar(varHwid, hwid);
     }
     deviceOsOverride =
@@ -96,7 +98,7 @@ class SubscriptionIdentity {
       SubscriptionIdentity.userAgentOverride = userAgentOverride.trim();
     }
     if (sendHwid != null) SubscriptionIdentity.sendHwid = sendHwid;
-    if (hwid != null) SubscriptionIdentity.hwid = hwid.trim();
+    if (hwid != null) SubscriptionIdentity.hwid = hwid;
     if (deviceOsOverride != null) {
       SubscriptionIdentity.deviceOsOverride = deviceOsOverride.trim();
     }
@@ -133,6 +135,31 @@ class SubscriptionIdentity {
         verOs: effectiveVerOs,
         deviceModel: effectiveDeviceModel,
       );
+
+  static SubscriptionIdentityOverride exportableGlobal() {
+    final profile = snapshotGlobal();
+    return profile.userAgent.isNotEmpty
+        ? profile
+        : profile.copyWith(userAgent: resolveSubscriptionUserAgent());
+  }
+
+  static Future<void> saveProfile(SubscriptionIdentityOverride profile) async {
+    final values = {
+      varUserAgent: profile.userAgent,
+      varSendHwid: profile.sendHwid.toString(),
+      varHwid: profile.hwid,
+      varDeviceOs: profile.deviceOs,
+      varVerOs: profile.verOs,
+      varDeviceModel: profile.deviceModel,
+    };
+    for (final entry in values.entries) {
+      await SettingsStorage.setVar(entry.key, entry.value, flush: false);
+    }
+    await SettingsStorage.flushToDisk();
+    apply(userAgentOverride: profile.userAgent, sendHwid: profile.sendHwid,
+        hwid: profile.hwid, deviceOsOverride: profile.deviceOs,
+        verOsOverride: profile.verOs, deviceModelOverride: profile.deviceModel);
+  }
 
   /// §289 — общая форма HWID-заголовков из произвольных значений (глобальных
   /// либо per-subscription слепка). Гейт: `sendHwid && hwid` непустой; пустые

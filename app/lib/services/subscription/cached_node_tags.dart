@@ -21,7 +21,7 @@ Future<Map<String, Set<String>>> cachedSubscriptionNodeTags(
   final out = <String, Set<String>>{};
   for (final l in lists) {
     if (l is! SubscriptionServers || out.containsKey(l.url)) continue;
-    final body = await HttpCache.loadBody(l.url);
+    final body = await HttpCache.loadBody(l.cacheKey);
     if (body == null || body.isEmpty) continue;
     out[l.url] = await _tagsInWorker(body, ParseEnvSnapshot.capture());
   }

@@ -105,7 +105,7 @@ class SubscriptionIdentityOverride {
   /// Слать ли `x-hwid` + device-meta заголовки при фетче.
   final bool sendHwid;
 
-  /// `x-hwid` (UUIDv4). Заголовок не кладём если пусто (или `sendHwid == false`).
+  /// Stored HTTP identifier, including existing UUIDv4 identifiers.
   final String hwid;
 
   /// device-meta заголовки. Пусто → соответствующий заголовок не кладём.
@@ -219,6 +219,14 @@ final class SubscriptionServers extends ServerList {
   /// Персистится → обязан жить в кодеке записи и copyWith (как §283
   /// `disabledHashes`).
   final SubscriptionIdentityOverride? identity;
+  final String? payloadId;
+  final List<String> trustedRedirectOrigins;
+  final String? blockedRedirectOrigin;
+
+  /// Payload responses are scoped to this subscription rather than a shared URL.
+  String get cacheKey => payloadId != null || trustedRedirectOrigins.isNotEmpty
+      ? 'subscription:$id:$url'
+      : url;
 
   /// §302 — per-subscription правила обработки тела на импорте (REPLACE +
   /// DISABLE, см. import_rule.dart). Пустой список = поведение как сейчас.
@@ -277,6 +285,9 @@ final class SubscriptionServers extends ServerList {
     this.disabledHashes = const {},
     this.nodeWarnings = const {},
     this.identity,
+    this.payloadId,
+    this.trustedRedirectOrigins = const [],
+    this.blockedRedirectOrigin,
     this.importRules = const [],
     this.importRulesEnabled = true,
     this.onUpdateAction = SubscriptionOnUpdateAction.rebuild,
@@ -336,6 +347,11 @@ final class SubscriptionServers extends ServerList {
     Map<String, List<StoredWarning>>? nodeWarnings,
     SubscriptionIdentityOverride? identity,
     bool clearIdentity = false,
+    String? payloadId,
+    bool clearPayload = false,
+    List<String>? trustedRedirectOrigins,
+    String? blockedRedirectOrigin,
+    bool clearBlockedRedirect = false,
     List<ImportRule>? importRules,
     bool? importRulesEnabled,
     SubscriptionOnUpdateAction? onUpdateAction,
@@ -366,6 +382,14 @@ final class SubscriptionServers extends ServerList {
         // §289 — clearIdentity: true снимает Custom (→ Default); иначе обычный
         // ?? (передача identity меняет слепок, null-аргумент сохраняет старый).
         identity: clearIdentity ? null : (identity ?? this.identity),
+        payloadId: clearPayload ? null : payloadId ?? this.payloadId,
+        trustedRedirectOrigins: trustedRedirectOrigins ??
+            (url == null || url == this.url ? this.trustedRedirectOrigins : const []),
+        blockedRedirectOrigin: clearBlockedRedirect
+            ? null
+            : blockedRedirectOrigin ?? (url == null || url == this.url
+                ? this.blockedRedirectOrigin
+                : null),
         importRules: importRules ?? this.importRules,
         importRulesEnabled: importRulesEnabled ?? this.importRulesEnabled,
         onUpdateAction: onUpdateAction ?? this.onUpdateAction,
@@ -400,6 +424,9 @@ final class SubscriptionServers extends ServerList {
               _disabledSeconds(other.disabledHashes)) &&
           _eq.equals(nodeWarnings, other.nodeWarnings) &&
           identity == other.identity &&
+          payloadId == other.payloadId &&
+          _eq.equals(trustedRedirectOrigins, other.trustedRedirectOrigins) &&
+          blockedRedirectOrigin == other.blockedRedirectOrigin &&
           _eq.equals(importRules, other.importRules) &&
           importRulesEnabled == other.importRulesEnabled &&
           onUpdateAction == other.onUpdateAction &&
@@ -426,6 +453,9 @@ final class SubscriptionServers extends ServerList {
         _eq.hash(_disabledSeconds(disabledHashes)),
         _eq.hash(nodeWarnings),
         identity,
+        payloadId,
+        _eq.hash(trustedRedirectOrigins),
+        blockedRedirectOrigin,
         _eq.hash(importRules),
         importRulesEnabled,
         onUpdateAction,

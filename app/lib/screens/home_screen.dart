@@ -22,6 +22,7 @@ import '../services/nudges/active_time_tracker.dart';
 import '../services/lxbox_chat/lxbox_chat.dart';
 import '../services/nudges/nudge_nav.dart';
 import '../services/version_info.dart';
+import '../services/payloads/happ_link.dart';
 import 'about_screen.dart';
 import 'app_settings_screen.dart';
 import 'config_screen.dart';
@@ -854,6 +855,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     await Future.wait([_controllerInit, _subController.rehydrationDone]);
     final link = await CcChannel.instance.takeRulesLinkRequest();
     if (link == null || link.isEmpty || !mounted) return;
+    if (isHappLink(link)) {
+      _showLinkScreen((_) => SubscriptionsScreen(
+            subController: _subController,
+            homeController: _controller,
+            autoUpdater: _autoUpdater,
+            link: link,
+          ));
+      return;
+    }
     if (!isRulesLink(link)) {
       try {
         parseLxboxLink(link);

@@ -60,6 +60,11 @@ Map<String, dynamic> _subscriptionToRecord(SubscriptionServers s) => {
       'url': s.url,
       if (s.tagPrefix.isNotEmpty) 'tag_policy': _tagPolicyToRecord(s.tagPrefix),
       if (s.identity != null) 'identity': s.identity!.toJson(),
+      if (s.payloadId != null) 'payload_id': s.payloadId,
+      if (s.trustedRedirectOrigins.isNotEmpty)
+        'trusted_redirect_origins': s.trustedRedirectOrigins,
+      if (s.blockedRedirectOrigin != null)
+        'blocked_redirect_origin': s.blockedRedirectOrigin,
       'update': {'interval_hours': s.updateIntervalHours},
       // §439 п. 10 — unix seconds; доли секунды TTL-очистке не нужны.
       if (s.disabledHashes.isNotEmpty)
@@ -303,6 +308,7 @@ const Set<String> kRecordSubscriptionKeys = {
   'disabled', 'warnings', 'detour', 'detour_policy', 'import_rules',
   'import_rules_enabled', 'on_update_action', 'meta', 'last_updated',
   'last_update_attempt', 'last_update_status', 'last_node_count',
+  'payload_id', 'trusted_redirect_origins', 'blocked_redirect_origin',
   'total_node_count', 'consecutive_fails', 'replace', 'group_defaults', 'tls',
 };
 
@@ -415,12 +421,29 @@ SubscriptionServers _subscriptionFromRecord(
     disabledHashes: _disabledFromRecord(j['disabled']),
     nodeWarnings: storedWarningsMapFromJson(j['warnings']),
     identity: _identityFromRecord(j['identity'], unknown),
+    payloadId: j['payload_id'] is String ? j['payload_id'] as String : null,
+    trustedRedirectOrigins: _trustedOrigins(j['trusted_redirect_origins']),
+    blockedRedirectOrigin: _httpsOrigin(j['blocked_redirect_origin']),
     importRules: _importRulesFromRecord(j['import_rules'], where, notes),
     importRulesEnabled: _bool(j['import_rules_enabled'], true),
     onUpdateAction: SubscriptionOnUpdateAction.fromJson(j['on_update_action']),
     replace: sourceReplaceFromRecord(j['replace'], unknown),
     groupDefaults: _groupDefaultsFromRecord(j['group_defaults']),
   );
+}
+
+List<String> _trustedOrigins(Object? raw) => raw is List
+    ? List.unmodifiable(raw.map(_httpsOrigin).whereType<String>().toSet())
+    : const [];
+
+String? _httpsOrigin(Object? value) {
+  if (value is! String) return null;
+  final uri = Uri.tryParse(value);
+  if (uri == null || uri.scheme != 'https' || uri.host.isEmpty ||
+      uri.origin != value) {
+    return null;
+  }
+  return value;
 }
 
 /// §565 / задача 570 — `group_defaults`: карта «тег группы → тег члена»;

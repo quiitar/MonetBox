@@ -32,6 +32,8 @@ class SubscriptionsTab extends StatelessWidget {
     required this.onEditDeviceOs,
     required this.onEditVerOs,
     required this.onEditDeviceModel,
+    this.onCopyDeviceProfile,
+    this.onImportDeviceProfile,
   });
 
   final bool loaded;
@@ -63,6 +65,8 @@ class SubscriptionsTab extends StatelessWidget {
   final VoidCallback onEditDeviceOs;
   final VoidCallback onEditVerOs;
   final VoidCallback onEditDeviceModel;
+  final VoidCallback? onCopyDeviceProfile;
+  final VoidCallback? onImportDeviceProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -93,6 +97,12 @@ class SubscriptionsTab extends StatelessWidget {
         const Divider(height: 32),
         Text(getLocalText.s("Fetch identity"),
             style: theme.textTheme.titleMedium),
+        Wrap(children: [
+          TextButton(onPressed: loaded ? onCopyDeviceProfile : null,
+              child: Text(getLocalText.s('Copy device profile'))),
+          TextButton(onPressed: loaded ? onImportDeviceProfile : null,
+              child: Text(getLocalText.s('Import device profile'))),
+        ]),
         const SizedBox(height: 8),
         ListTile(
           leading: const Icon(Icons.badge_outlined),

@@ -11,6 +11,7 @@ import '../../../services/node_hash.dart' show disabledNodeCount;
 import '../../../services/subscription/import_rules.dart';
 import '../../../models/template_vars.dart';
 import '../../../widgets/import_rule_editor.dart';
+import '../../payloads/payload_dialogs.dart';
 
 /// §302 — «Filters» tab: per-subscription import-rules (REPLACE + DISABLE +
 /// ENABLE §332),
@@ -68,7 +69,8 @@ class _SubscriptionFiltersTabState extends State<SubscriptionFiltersTab> {
     if (idx < 0) return;
     setState(() => _applying = true);
     try {
-      await widget.controller.updateAt(idx);
+      await widget.controller.updateAt(idx,
+          confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
     } finally {
       if (mounted) {
         setState(() {

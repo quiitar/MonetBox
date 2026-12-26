@@ -120,6 +120,38 @@ void main() {
     }
   });
 
+  test('an unattended refresh uses only its own approved redirect origins', () async {
+    final controller = SubscriptionController();
+    addTearDown(controller.dispose);
+    final first = sub('approved', url).copyWith(
+        trustedRedirectOrigins: ['https://cdn.example']);
+    await SettingsStorage.saveServerLists([first, sub('other', url)]);
+    var destinationRequests = 0;
+    controller.httpClientForTesting = MockClient((request) async {
+      if (request.url.host == 'cdn.example') {
+        destinationRequests++;
+        return http.Response(body, 200);
+      }
+      return http.Response('', 302, headers: {'location': 'https://cdn.example/sub'});
+    });
+    await controller.init();
+    await controller.rehydrationDone;
+    final updater = AutoUpdater(controller);
+    addTearDown(updater.dispose);
+    await updater.maybeUpdateAll(UpdateTrigger.manual, force: true);
+    expect(destinationRequests, 1);
+    expect(controller.entries.first.lastUpdateStatus, UpdateStatus.ok);
+    expect(controller.entries.last.lastUpdateStatus, UpdateStatus.failed);
+    expect(controller.entries.last.blockedRedirectOrigin, 'https://cdn.example');
+    await controller.updateAt(1,
+        confirmRedirect: (origin) async => origin.host == 'cdn.example');
+    final saved = (await SettingsStorage.getServerLists())
+        .whereType<SubscriptionServers>().last;
+    expect(saved.trustedRedirectOrigins, ['https://cdn.example']);
+    expect(saved.blockedRedirectOrigin, isNull);
+    await controller.lastCacheSaveForTesting;
+  });
+
   test('две подписки с одним URL → один запрос, узлы у обеих', () async {
     await SettingsStorage.saveServerLists([sub('a', url), sub('b', url)]);
     final c = SubscriptionController();

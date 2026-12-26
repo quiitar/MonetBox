@@ -10505,5 +10505,68 @@
   },
   "If turned on, someone on the network could pose as this proxy and see your username, password and unencrypted traffic.": {
     "value": "Если включить, кто-то в сети сможет выдать себя за этот прокси и увидеть имя пользователя, пароль и незашифрованный трафик."
+  },
+  "A new HWID may occupy another device slot in your subscription.": {
+    "value": "Новый HWID может занять ещё один слот устройства в подписке."
+  },
+  "Allow this subscription to send its device headers to %s?": {
+    "value": "Разрешить этой подписке отправлять заголовки устройства на %s?"
+  },
+  "Clipboard does not contain a valid device profile": {
+    "value": "В буфере обмена нет корректного профиля устройства"
+  },
+  "Community adapter": {
+    "value": "Адаптер сообщества"
+  },
+  "Community adapters": {
+    "value": "Адаптеры сообщества"
+  },
+  "Copy device profile": {
+    "value": "Скопировать профиль устройства"
+  },
+  "Could not copy the device profile": {
+    "value": "Не удалось скопировать профиль устройства"
+  },
+  "Could not open the community catalog": {
+    "value": "Не удалось открыть каталог сообщества"
+  },
+  "Could not update the community catalog": {
+    "value": "Не удалось обновить каталог сообщества"
+  },
+  "Create a fastest-server group": {
+    "value": "Создать группу выбора самого быстрого сервера"
+  },
+  "Device profile copied": {
+    "value": "Профиль устройства скопирован"
+  },
+  "Generate a new HWID?": {
+    "value": "Сгенерировать новый HWID?"
+  },
+  "Import device profile": {
+    "value": "Импортировать профиль устройства"
+  },
+  "Invalid Happ subscription link": {
+    "value": "Некорректная ссылка подписки Happ"
+  },
+  "Invalid device profile header": {
+    "value": "Некорректный заголовок профиля устройства"
+  },
+  "Invalid subscription URL": {
+    "value": "Некорректный URL подписки"
+  },
+  "Proprietary encrypted Happ links are unsupported": {
+    "value": "Зашифрованные ссылки Happ в закрытом формате не поддерживаются"
+  },
+  "Refresh manually to approve the redirect to %s": {
+    "value": "Обновите подписку вручную, чтобы подтвердить переход на %s"
+  },
+  "Trust": {
+    "value": "Доверять"
+  },
+  "Trust subscription redirect?": {
+    "value": "Доверять адресу перенаправления?"
+  },
+  "Update catalog": {
+    "value": "Обновить каталог"
   }
 }

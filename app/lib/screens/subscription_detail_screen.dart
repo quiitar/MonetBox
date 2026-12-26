@@ -28,7 +28,10 @@ import '../services/probe/probe_runner.dart';
 import '../services/settings_storage.dart';
 import '../widgets/ui_helpers.dart';
 import '../services/subscription/sources.dart';
-import '../services/subscription/subscription_identity.dart'; // §289 — generateUuidV4
+import '../services/payloads/catalog.dart';
+import '../services/payloads/device_profile.dart';
+import '../services/payloads/request_headers.dart';
+import 'payloads/payload_dialogs.dart';
 import '../widgets/detour_path_line.dart';
 import '../widgets/detour_target_picker.dart';
 import '../widgets/probe_detour_note.dart';
@@ -783,8 +786,12 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
     try {
       // §289 — сырой ответ отражает реальную идентичность фетча (per-sub/глоб.).
       // §603 — файловая: снапшот из кэша, без HTTP к `file:…`.
+      final list = widget.entry.list;
       final r = await fetchSourceSnapshot(widget.entry.url,
-          identity: widget.entry.identity);
+          identity: widget.entry.identity,
+          payloadId: list is SubscriptionServers ? list.payloadId : null,
+          trustedRedirectOrigins: list is SubscriptionServers
+              ? list.trustedRedirectOrigins : const []);
       if (!mounted) return;
       setState(() {
         _rawSource = r.body;
@@ -811,7 +818,8 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
         // §219 — index по ссылке (список мог сместиться от reorder).
         final idx = widget.controller.entries.indexOf(widget.entry);
         if (idx >= 0) {
-          final outcome = await widget.controller.updateAt(idx);
+          final outcome = await widget.controller.updateAt(idx,
+              confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
           if (mounted) _showUpdateResult(outcome);
         }
       } else {
@@ -1094,6 +1102,9 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
       autoReloadOnChange: _autoReloadOnChange, // §338 — перекрытие выбора
       onRefreshNow: _refreshNow,
       onEditSource: _editSource, // §129
+      onSelectPayload: () => unawaited(_selectPayload()),
+      onCopyDeviceProfile: () => unawaited(_copyDeviceProfile()),
+      onImportDeviceProfile: () => unawaited(_importDeviceProfile()),
       // §289 — per-subscription fetch identity (Default/Custom override).
       onToggleCustomIdentity: (on) {
         setState(() {
@@ -1109,11 +1120,8 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
       onIdentitySendHwidChanged: (v) {
         final id = widget.entry.identity;
         if (id == null) return;
-        // §289 — как глобальный _setSendHwid: при первом включении с пустым
-        // HWID лениво генерим UUIDv4 (иначе x-hwid не положится — гейт по
-        // непустому hwid), device-meta берём как есть из слепка.
         final next = v && id.hwid.isEmpty
-            ? id.copyWith(sendHwid: v, hwid: generateUuidV4())
+            ? id.copyWith(sendHwid: v, hwid: generateDeviceHwid())
             : id.copyWith(sendHwid: v);
         setState(() => widget.entry.updateIdentity(next));
         unawaited(widget.controller.persistSources());
@@ -1122,15 +1130,9 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
             title: 'HWID',
             initial: widget.entry.identity?.hwid ?? '',
             monospace: true,
-            apply: (id, v) => id.copyWith(hwid: v.trim()),
+            apply: (id, v) => id.copyWith(hwid: v),
           )),
-      onRegenerateIdentityHwid: () {
-        final id = widget.entry.identity;
-        if (id == null) return;
-        setState(() =>
-            widget.entry.updateIdentity(id.copyWith(hwid: generateUuidV4())));
-        unawaited(widget.controller.persistSources());
-      },
+      onRegenerateIdentityHwid: () => unawaited(_regenerateDeviceHwid()),
       onEditIdentityDeviceOs: () => unawaited(_editIdentityField(
             title: 'x-device-os',
             initial: widget.entry.identity?.deviceOs ?? '',
@@ -1147,6 +1149,45 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
             apply: (id, v) => id.copyWith(deviceModel: v.trim()),
           )),
     );
+  }
+
+  Future<void> _selectPayload() async {
+    final list = widget.entry.list;
+    if (list is! SubscriptionServers) return;
+    final selection = await showPayloadForm(context, selectedId: list.payloadId,
+        editAdapter: true);
+    if (selection == null || !mounted) return;
+    await widget.controller.setSubscriptionPayload(widget.entry, selection.payloadId);
+  }
+
+  Future<void> _copyDeviceProfile() async {
+    try {
+      final list = widget.entry.list;
+      final profile = await transferableSubscriptionProfile(widget.entry.identity,
+          list is SubscriptionServers ? list.payloadId : null);
+      if (mounted) await copyDeviceProfile(context, profile);
+    } on FormatException {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+            content: Text(getLocalText.s('Could not copy the device profile'))));
+      }
+    }
+  }
+
+  Future<void> _importDeviceProfile() async {
+    final profile = await pasteDeviceProfile(context);
+    if (profile == null || !mounted) return;
+    widget.entry.enableCustomIdentity();
+    widget.entry.updateIdentity(profile);
+    await widget.controller.persistSources();
+  }
+
+  Future<void> _regenerateDeviceHwid() async {
+    if (!await confirmNewDeviceHwid(context) || !mounted) return;
+    final profile = widget.entry.identity;
+    if (profile == null) return;
+    widget.entry.updateIdentity(profile.copyWith(hwid: generateDeviceHwid()));
+    await widget.controller.persistSources();
   }
 
   /// §289 — правка UA слепка: пусто = дефолт (брендированный UA). §610 —
@@ -1205,6 +1246,11 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
     );
     ctl.dispose();
     if (result == null || !mounted) return;
+    if (!isIdentityHeaderValue(result)) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(getLocalText.s('Invalid device profile header'))));
+      return;
+    }
     final id = widget.entry.identity;
     if (id == null) return;
     setState(() => widget.entry.updateIdentity(apply(id, result)));
@@ -1323,7 +1369,8 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
   Future<void> _refreshNow() async {
     final idx = widget.controller.entries.indexOf(widget.entry);
     if (idx < 0) return;
-    final outcome = await widget.controller.updateAt(idx);
+    final outcome = await widget.controller.updateAt(idx,
+        confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
     if (!mounted) return;
     setState(() {});
     _showUpdateResult(outcome);

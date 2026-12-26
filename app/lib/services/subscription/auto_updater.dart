@@ -7,6 +7,7 @@ import '../../controllers/subscription_controller.dart';
 import '../../models/server_list.dart';
 import '../../models/ui_msg.dart' show UiMsg;
 import '../app_log.dart';
+import '../payloads/request_redirects.dart';
 import '../settings_storage.dart';
 import 'input_helpers.dart' show isFileSubscription;
 import 'sources.dart' show FetchResult, effectiveUpdateIntervalHours;
@@ -174,7 +175,14 @@ class AutoUpdater {
 
   /// Manual force refresh одной подписки — сбрасывает `failCount`,
   /// пропускает min-retry cap. Зовётся из `SubscriptionController.updateAt`.
-  void resetFailCount(String url) => _failCounts.remove(url);
+  void resetFailCount(String url, {SubscriptionServers? subscription}) =>
+      _failCounts.remove(subscription == null ? url : _requestKey(subscription));
+
+  String _requestKey(SubscriptionServers list) =>
+      list.payloadId != null || list.identity != null ||
+          list.trustedRedirectOrigins.isNotEmpty
+      ? 'subscription:${list.id}:${list.url}'
+      : list.url;
 
   /// Manual force refresh всех подписок (кнопка ⟳ на Servers).
   void resetAllFailCounts() => _failCounts.clear();
@@ -188,7 +196,7 @@ class AutoUpdater {
   /// выключено) или прерван [halt]. Ручной «Update all» по `false` не
   /// пересобирает конфиг и не рапортует об успехе.
   Future<bool> maybeUpdateAll(UpdateTrigger trigger,
-      {bool force = false}) async {
+      {bool force = false, ConfirmSubscriptionRedirect? confirmRedirect}) async {
     if (_running) {
       AppLog.I.debug('AutoUpdater: skip ${trigger.name} — already running');
       return false;
@@ -254,6 +262,7 @@ class AutoUpdater {
       final completed = trigger == UpdateTrigger.manual
           ? await _runParallel(candidates,
               trigger: trigger,
+              confirmRedirect: confirmRedirect,
               autoReload: autoReload,
               reaction: reaction,
               fetchedThisPass: fetchedThisPass,
@@ -309,28 +318,29 @@ class AutoUpdater {
         return false;
       }
       final entry = candidates[i];
-      final url = (entry.list as SubscriptionServers).url;
-      final reuse = fetchedThisPass[url];
-      if (reuse == null && attemptedThisPass.contains(url)) {
+      final list = entry.list as SubscriptionServers;
+      final key = _requestKey(list);
+      final reuse = fetchedThisPass[key];
+      if (reuse == null && attemptedThisPass.contains(key)) {
         AppLog.I.debug('AutoUpdater: skip ${entry.displayName} — '
             'same URL failed earlier in this pass');
         continue;
       }
-      if (_inFlight.contains(url)) continue;
-      attemptedThisPass.add(url);
-      await _refreshOne(entry, url,
+      if (_inFlight.contains(list.url)) continue;
+      attemptedThisPass.add(key);
+      await _refreshOne(entry, list,
           trigger: trigger,
           autoReload: autoReload,
           reaction: reaction,
           prefetched: reuse,
-          onFetched: (f) => fetchedThisPass[url] = f);
+          onFetched: (f) => fetchedThisPass[key] = f);
 
       // §603 — перед записью, которая возьмёт готовый ответ того же URL (или
       // будет пропущена), пауза не нужна: к провайдеру она не идёт.
-      final nextUrl = i < candidates.length - 1
-          ? (candidates[i + 1].list as SubscriptionServers).url
+      final nextKey = i < candidates.length - 1
+          ? _requestKey(candidates[i + 1].list as SubscriptionServers)
           : null;
-      if (nextUrl != null && !attemptedThisPass.contains(nextUrl)) {
+      if (nextKey != null && !attemptedThisPass.contains(nextKey)) {
         // 10с ± джиттер ±2с — чтобы два app'а не стучали в одну миллисекунду.
         final jitter = Random().nextInt(4000) - 2000;
         await _sleepInterruptibly(
@@ -356,6 +366,7 @@ class AutoUpdater {
     required _PassReaction reaction,
     required Map<String, FetchResult> fetchedThisPass,
     required Set<String> attemptedThisPass,
+    ConfirmSubscriptionRedirect? confirmRedirect,
   }) async {
     final limiter = _FetchLimiter(
         maxTotal: manualMaxParallel, maxPerHost: manualMaxPerHost);
@@ -365,8 +376,9 @@ class AutoUpdater {
     for (final entry in candidates) {
       final list = entry.list as SubscriptionServers;
       final url = list.url;
+      final key = confirmRedirect == null ? _requestKey(list) : list.id;
       // §129 — файловая подписка в сеть не ходит: разбирает свой снапшот.
-      if (downloads.containsKey(url) ||
+      if (downloads.containsKey(key) ||
           isFileSubscription(url) ||
           _inFlight.contains(url)) {
         continue;
@@ -379,14 +391,15 @@ class AutoUpdater {
       // Ответ может так и не понадобиться (halt, ранний выход записи): без
       // слушателя его ошибка ушла бы в необработанные.
       download.ignore();
-      downloads[url] = download;
+      downloads[key] = download;
     }
 
     try {
       for (var i = 0; i < candidates.length; i++) {
         final entry = candidates[i];
-        final url = (entry.list as SubscriptionServers).url;
-        final download = attemptedThisPass.contains(url) ? null : downloads[url];
+        final list = entry.list as SubscriptionServers;
+        final key = confirmRedirect == null ? _requestKey(list) : list.id;
+        final download = attemptedThisPass.contains(key) ? null : downloads[key];
         if (download != null) {
           // Ждём ответ этой записи до применения; ошибка загрузки — дело
           // обычного пути неудачи внутри refreshEntry.
@@ -400,21 +413,22 @@ class AutoUpdater {
               '${candidates.length} subscriptions');
           return false;
         }
-        final reuse = fetchedThisPass[url];
-        if (reuse == null && attemptedThisPass.contains(url)) {
+        final reuse = fetchedThisPass[key];
+        if (reuse == null && attemptedThisPass.contains(key)) {
           AppLog.I.debug('AutoUpdater: skip ${entry.displayName} — '
               'same URL failed earlier in this pass');
           continue;
         }
-        if (_inFlight.contains(url)) continue;
-        attemptedThisPass.add(url);
-        await _refreshOne(entry, url,
+        if (_inFlight.contains(list.url)) continue;
+        attemptedThisPass.add(key);
+        await _refreshOne(entry, list,
             trigger: trigger,
+            confirmRedirect: confirmRedirect,
             autoReload: autoReload,
             reaction: reaction,
             prefetched: reuse,
             pending: reuse == null ? download : null,
-            onFetched: (f) => fetchedThisPass[url] = f);
+            onFetched: (f) => fetchedThisPass[key] = f);
       }
       return true;
     } finally {
@@ -427,27 +441,31 @@ class AutoUpdater {
   /// Одна запись прохода: обновить, посчитать неудачу, накопить реакцию.
   Future<void> _refreshOne(
     SubscriptionEntry entry,
-    String url, {
+    SubscriptionServers list, {
     required UpdateTrigger trigger,
     required bool autoReload,
     required _PassReaction reaction,
     FetchResult? prefetched,
     Future<FetchResult>? pending,
+    ConfirmSubscriptionRedirect? confirmRedirect,
     required void Function(FetchResult) onFetched,
   }) async {
+    final url = list.url;
+    final key = _requestKey(list);
     _inFlight.add(url);
     try {
       final compositionChanged = await _subController.refreshEntry(entry,
           trigger: trigger,
           prefetched: prefetched,
           pending: pending,
+          confirmRedirect: confirmRedirect,
           // §323 — реакцию применяет проход, один раз в конце.
           reactHere: false,
           onFetched: onFetched);
       final fresh = entry.list;
       if (fresh is SubscriptionServers &&
           fresh.lastUpdateStatus == UpdateStatus.ok) {
-        _failCounts.remove(url);
+        _failCounts.remove(key);
         if (compositionChanged && fresh.enabled) reaction.changed++;
         // §331 (ревью) — реакция ТОЛЬКО при изменившемся составе, как на
         // ручном пути. Без гейта подписка, отдающая тот же список раз в
@@ -468,11 +486,11 @@ class AutoUpdater {
           }
         }
       } else {
-        _failCounts[url] = (_failCounts[url] ?? 0) + 1;
+        _failCounts[key] = (_failCounts[key] ?? 0) + 1;
         reaction.failed++;
       }
     } catch (e) {
-      _failCounts[url] = (_failCounts[url] ?? 0) + 1;
+      _failCounts[key] = (_failCounts[key] ?? 0) + 1;
       reaction.failed++;
       AppLog.I.warning('AutoUpdater: ${entry.displayName} fail: $e');
     } finally {
@@ -541,8 +559,8 @@ class AutoUpdater {
       list: list,
       force: force,
       fails: background
-          ? backgroundFails(list, _failCounts[list.url] ?? 0)
-          : _failCounts[list.url] ?? 0,
+          ? backgroundFails(list, _failCounts[_requestKey(list)] ?? 0)
+          : _failCounts[_requestKey(list)] ?? 0,
       now: DateTime.now(),
       updateDisabled: updateDisabled,
     );

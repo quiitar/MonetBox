@@ -76,6 +76,7 @@ a screen. One task may be listed as a revision of several functions.
 | [032-TAILDROP](032-TAILDROP/FEATURE.md) | Taildrop — files and text between your own tailnet devices from "Share" or the Network tab, a per-node inbox, clipboard sync with the desktop launcher | — | ✍ 2026-11-01 (draft) |
 | [033-LINK_GROUPS](033-LINK_GROUPS/FEATURE.md) | Link groups — an auto group built by hand from links to nodes, whole folders, whole subscriptions and Directions; member order is the priority in priority failover; one format with the desktop launcher | — | ✍ 2026-12-01 (draft) |
 | [034-USAGE_STATISTICS](034-USAGE_STATISTICS/FEATURE.md) | Usage statistics — a daily summary of versions, features in use and failures, sent as dictionary numbers through the VPN or proxy; a random ID, see and delete what is sent | — | ✍ 2026-12-13 (implemented, released in v2.27.0-rc.3) |
+| [035-COMMUNITY-PAYLOADS](035-COMMUNITY-PAYLOADS/FEATURE.md) | Subscription adapters, portable device profiles, and per-subscription redirect approval | — | Implemented |
 
 ## Process
 

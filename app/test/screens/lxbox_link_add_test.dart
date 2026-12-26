@@ -9,6 +9,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:lxbox/services/payloads/request_redirects.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
@@ -48,7 +49,10 @@ class _RecordingController extends SubscriptionController {
   Future<void> addFromInput(String input,
       {String? nameHint,
       UserSource origin = UserSource.paste,
-      String subscriptionName = ''}) async {
+      String subscriptionName = '',
+      String? payloadId,
+      bool forceSubscription = false,
+      ConfirmSubscriptionRedirect? confirmRedirect}) async {
     added.add((input: input, name: subscriptionName, origin: origin));
   }
 }

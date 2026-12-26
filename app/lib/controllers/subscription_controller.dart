@@ -82,6 +82,7 @@ import '../services/subscription/http_cache.dart';
 import '../services/subscription/input_helpers.dart';
 import '../services/subscription/node_budget.dart';
 import '../services/subscription/sources.dart';
+import '../services/payloads/request_redirects.dart';
 import '../services/subscription/subscription_identity.dart';
 import '../services/warp/masque_account.dart';
 import '../services/warp/masquerade_params.dart';
@@ -568,8 +569,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       return Future<void>.value();
     }
     final pending = entry._hydration;
-    if (pending != null && entry._hydrationUrl == list.url) return pending;
-    entry._hydrationUrl = list.url;
+    if (pending != null && entry._hydrationUrl == list.cacheKey) return pending;
+    entry._hydrationUrl = list.cacheKey;
     return entry._hydration = _hydrateEntry(entry, list);
   }
 
@@ -578,14 +579,14 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     final shortUrl = maskSubscriptionUrl(list.url);
     final clock = Stopwatch()..start();
     try {
-      final body = await HttpCache.loadBody(list.url);
+      final body = await HttpCache.loadBody(list.cacheKey);
       _hydrateReadUs += clock.elapsedMicroseconds;
       if (stale) return;
       if (body == null || body.isEmpty) {
         // §615 — раньше пропуск молчал: вкладка Nodes писала «No nodes
         // found» при живом `last_node_count`.
         if (list.lastNodeCount > 0 || list.lastUpdated != null) {
-          final path = await HttpCache.bodyPath(list.url);
+          final path = await HttpCache.bodyPath(list.cacheKey);
           if (stale) return;
           AppLog.I.warning(
               'Re-hydrate: no cached body for "${list.name}" '
@@ -1255,12 +1256,17 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
   Future<void> addFromInput(String input,
       {String? nameHint,
       UserSource origin = UserSource.paste,
-      String subscriptionName = ''}) async {
+      String subscriptionName = '',
+      String? payloadId,
+      bool forceSubscription = false,
+      ConfirmSubscriptionRedirect? confirmRedirect}) async {
     // Задача 821 — несколько обычных `http(s)://`, и все — прокси: список
     // серверов, как несколько ссылок любой другой схемы.
-    final pasted = proxyListOfBareUrls(input) ?? input.trim();
+    final pasted = forceSubscription ? input.trim() : proxyListOfBareUrls(input) ?? input.trim();
     if (pasted.isEmpty) return;
-    _usageOrigin(isSubscriptionUrl(pasted)
+    final explicitUrl = forceSubscription ? Uri.tryParse(pasted) : null;
+    final explicitSubscription = explicitUrl != null && isSubscriptionHttpUri(explicitUrl);
+    _usageOrigin((explicitSubscription || isSubscriptionUrl(pasted))
         ? UsageFirstServer.subscription
         : origin == UserSource.paste
             ? UsageFirstServer.pastedLink
@@ -1278,7 +1284,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         lines.any(isSubscriptionUrl) &&
         !isOpenVpnProfile(pasted)) {
       for (final l in lines.where(isSubscriptionUrl)) {
-        await addFromInput(l, origin: origin);
+        await addFromInput(l, origin: origin, payloadId: payloadId,
+            confirmRedirect: confirmRedirect);
       }
       final rest = lines.where((l) => !isSubscriptionUrl(l)).join('\n');
       if (rest.isNotEmpty) {
@@ -1289,7 +1296,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     // Контракт 1.1.176 — ссылка-указатель на подписку (узла в ней нет, код
     // отказа несёт адрес в параметре `subscription_url`) заводит подписку по
     // этому адресу вместо отказа.
-    final trimmed = subscriptionUrlOfLink(pasted) ?? pasted;
+    final trimmed = explicitSubscription ? pasted : subscriptionUrlOfLink(pasted) ?? pasted;
 
     final before = _lists();
     _busy = true;
@@ -1298,7 +1305,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     notifyListeners();
     // Input может быть URL подписки (с токеном), direct-link (vless://user@host),
     // JSON-outbound. Маскируем, если detect'им URL — иначе только kind.
-    final inputPreview = isSubscriptionUrl(trimmed)
+    final inputPreview = (explicitSubscription || isSubscriptionUrl(trimmed))
         ? maskSubscriptionUrl(trimmed)
         : (trimmed.startsWith('{') || trimmed.startsWith('['))
             ? '<JSON outbound>'
@@ -1308,7 +1315,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     AppLog.I.info('addFromInput: $inputPreview');
 
     try {
-      if (isSubscriptionUrl(trimmed)) {
+      if (explicitSubscription || isSubscriptionUrl(trimmed)) {
         final list = SubscriptionServers(
           id: newUuidV4(),
           name: subscriptionName,
@@ -1316,11 +1323,13 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           tagPrefix: _autoTagPrefixForName(subscriptionName),
           detourPolicy: DetourPolicy.defaults,
           url: trimmed,
+          payloadId: payloadId,
           updateIntervalHours: 0, // §685 — «As subscription»
         );
-        _entries.add(SubscriptionEntry(list: list));
+        final entry = SubscriptionEntry(list: list);
+        _entries.add(entry);
         await _persist();
-        await _fetchEntry(_entries.length - 1);
+        await _fetchEntryByRef(entry, confirmRedirect: confirmRedirect);
       } else if (isWireGuardConfig(trimmed)) {
         final verdict = XrayDropVerdict();
         var spec = parseWireguardIni(trimmed,
@@ -2021,7 +2030,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
 
   /// 801 — исход для всплывашки ручного Update: состав сменился / тот же /
   /// загрузка не удалась.
-  Future<SubscriptionUpdateOutcome> updateAt(int index) async {
+  Future<SubscriptionUpdateOutcome> updateAt(int index,
+      {ConfirmSubscriptionRedirect? confirmRedirect}) async {
     if (index < 0 || index >= _entries.length) {
       return SubscriptionUpdateOutcome.failed;
     }
@@ -2030,9 +2040,10 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     // Сбрасываем session fail-count для этой подписки — ручной refresh =
     // осознанное действие юзера, замороженная подписка должна разморозиться.
     if (list is SubscriptionServers) {
-      _autoUpdater?.resetFailCount(list.url);
+      _autoUpdater?.resetFailCount(list.url, subscription: list);
     }
-    final changed = await _fetchEntryByRef(entry, trigger: UpdateTrigger.manual);
+    final changed = await _fetchEntryByRef(entry,
+        trigger: UpdateTrigger.manual, confirmRedirect: confirmRedirect);
     if (changed) return SubscriptionUpdateOutcome.changed;
     final fresh = entry.list;
     return fresh is SubscriptionServers &&
@@ -2103,7 +2114,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
   /// полный откат — подписка остаётся на прежнем источнике, юзер не остаётся без
   /// нод.** Возвращает пустую строку при успехе, текст ошибки — при откате.
   Future<UiMsg?> updateSourceAt(int index,
-      {String? httpUrl, String? fileBody}) async {
+      {String? httpUrl, String? fileBody,
+      ConfirmSubscriptionRedirect? confirmRedirect}) async {
     if (index < 0 || index >= _entries.length) {
       return const ErrMsg(ErrKey.invalidSubscription);
     }
@@ -2123,10 +2135,11 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // 1. Получаем НОВЫЙ источник (ещё ничего не трогаем).
       // §289 — сохраняем per-subscription идентичность при смене источника.
       // §652 C — сеть на main, разбор тела в isolate.
+      final requestSource = old.copyWith(url: newUrl, clearPayload: toFile);
       final fetched = toFile
           ? FetchResult(fileBody)
-          : await fetchRaw(UrlSource(newUrl, identity: old.identity),
-              client: httpClientForTesting);
+          : await fetchSubscriptionBody(requestSource,
+              confirmRedirect: confirmRedirect);
       // Бюджет узлов — доля подписки и узлы со ссылками режутся в воркере.
       final budget = await _nodeBudgetInputFor(old);
       final parsed = await _parseFetchedBody(
@@ -2149,18 +2162,18 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       if (isFileSubscription(newUrl)) {
         await HttpCache.save(newUrl, fileBody!, const {});
       } else {
-        await HttpCache.save(newUrl, result.rawBody, result.headers);
-      }
-      if (old.url != newUrl) {
-        await _removeCacheIfOrphan(old.url, except: entry);
+        final key = requestSource.copyWith(
+            trustedRedirectOrigins: fetched.trustedRedirectOrigins).cacheKey;
+        await HttpCache.save(key, result.rawBody, result.headers);
       }
       // §129/§685 — file → interval -1 (никогда авто, сервера нет); с файла на
       // URL → «As subscription» (0); URL → URL — выбор пользователя остаётся.
       final nextInterval = toFile
           ? -1
           : (isFileSubscription(old.url) ? 0 : old.updateIntervalHours);
-      final next = old.copyWith(
-        url: newUrl,
+      final next = requestSource.copyWith(
+        clearBlockedRedirect: true,
+        trustedRedirectOrigins: fetched.trustedRedirectOrigins,
         meta: result.meta,
         lastUpdated: DateTime.now(),
         lastUpdateStatus: UpdateStatus.ok,
@@ -2171,6 +2184,9 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         dropped: summaryDropped(result.dropped),
         nodes: result.nodes,
       );
+      if (old.cacheKey != next.cacheKey) {
+        await _removeCacheIfOrphan(old.cacheKey, except: entry);
+      }
       entry._replaceList(next);
       // Статистика использования — вид ответа (не ждётся, не бросает).
       rememberSubscriptionFormat(next.id, result.decoded,
@@ -2257,19 +2273,69 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           FetchResult? prefetched,
           Future<FetchResult>? pending,
           bool reactHere = true,
+          ConfirmSubscriptionRedirect? confirmRedirect,
           void Function(FetchResult fetched)? onFetched}) =>
       _fetchEntryByRef(entry,
           trigger: trigger,
           prefetched: prefetched,
           pending: pending,
           reactHere: reactHere,
+          confirmRedirect: confirmRedirect,
           onFetched: onFetched);
 
   /// Сетевой запрос тела подписки — тот же, что в [refreshEntry] (своя
   /// identity, тестовый клиент). Проход ручного ⟳ запускает его заранее.
-  Future<FetchResult> fetchSubscriptionBody(SubscriptionServers list) =>
-      fetchRaw(UrlSource(list.url, identity: list.identity),
+  Future<FetchResult> fetchSubscriptionBody(SubscriptionServers list,
+          {ConfirmSubscriptionRedirect? confirmRedirect}) =>
+      fetchRaw(UrlSource(list.url, identity: list.identity,
+          payloadId: list.payloadId,
+          trustedRedirectOrigins: list.trustedRedirectOrigins,
+          confirmRedirect: confirmRedirect),
           client: httpClientForTesting);
+
+  Future<bool> _approveSubscriptionRedirect(SubscriptionEntry entry,
+      SubscriptionServers requested, Uri origin,
+      ConfirmSubscriptionRedirect confirm) async {
+    if (!await confirm(origin) || stale) return false;
+    final current = entry.list;
+    if (current is! SubscriptionServers ||
+        current.url != requested.url ||
+        current.identity != requested.identity ||
+        current.payloadId != requested.payloadId ||
+        !_entries.contains(entry)) {
+      return false;
+    }
+    final trusted = {...current.trustedRedirectOrigins, origin.origin};
+    final next = current.copyWith(trustedRedirectOrigins: trusted.toList());
+    if (current.cacheKey != next.cacheKey) {
+      await HttpCache.copy(current.cacheKey, next.cacheKey);
+    }
+    if (!identical(entry.list, current) || stale) return false;
+    entry._replaceList(next);
+    await _persist(keepDirtyFlag: true);
+    return !stale && identical(entry.list, next);
+  }
+
+  Future<void> setSubscriptionPayload(SubscriptionEntry entry, String? id) async {
+    final previous = entry.list;
+    if (previous is! SubscriptionServers ||
+        previous.payloadId == id ||
+        isFileSubscription(previous.url) ||
+        entry.status is SubStatusFetching ||
+        previous.lastUpdateStatus == UpdateStatus.inProgress) {
+      return;
+    }
+    final next = previous.copyWith(payloadId: id, clearPayload: id == null);
+    if (previous.cacheKey != next.cacheKey) {
+      // Entering an adapter from a legacy shared URL should not overwrite
+      // the snapshot of another subscription when switching back.
+      if (id != null) await HttpCache.copy(previous.cacheKey, next.cacheKey);
+    }
+    if (!identical(entry.list, previous) || stale) return;
+    entry._replaceList(next);
+    await _persist(keepDirtyFlag: true);
+    notifyListeners();
+  }
 
   /// Ручной ⟳ всех подписок — строка показывает загрузку с момента, когда
   /// запрос ушёл в сеть, а не когда до записи дошла очередь применения.
@@ -2728,8 +2794,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     if (prev is SubscriptionServers &&
         next is SubscriptionServers &&
         prev.url != next.url) {
-      await HttpCache.copy(prev.url, next.url);
-      await _removeCacheIfOrphan(prev.url, except: _entries[index]);
+      await HttpCache.copy(prev.cacheKey, next.cacheKey);
+      await _removeCacheIfOrphan(prev.cacheKey, except: _entries[index]);
     }
     _entries[index]._replaceList(next);
     await _persist();
@@ -2738,13 +2804,13 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
 
   /// §603 — кэш адресован URL, и две записи с одним URL делят его: удаляем,
   /// только если адрес больше никому не нужен.
-  Future<void> _removeCacheIfOrphan(String url,
+  Future<void> _removeCacheIfOrphan(String key,
       {required SubscriptionEntry except}) async {
     final used = _entries.any((e) =>
         !identical(e, except) &&
         e.list is SubscriptionServers &&
-        (e.list as SubscriptionServers).url == url);
-    if (!used) await HttpCache.remove(url);
+        (e.list as SubscriptionServers).cacheKey == key);
+    if (!used) await HttpCache.remove(key);
   }
 
   /// §652 (б) — [ensureHydrated] для всех включённых подписок без узлов.
@@ -3096,11 +3162,6 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     return result.configJson;
   }
 
-  Future<bool> _fetchEntry(int index, {UpdateTrigger? trigger}) async {
-    if (index < 0 || index >= _entries.length) return false;
-    return _fetchEntryByRef(_entries[index], trigger: trigger);
-  }
-
   /// Fetch по ссылке на entry, а не индексу. Защищает от race conditions:
   /// если между добавлением entry и `await _persist` подмешался ещё один
   /// `addFreeList` / `addFromInput`, индекс уже сместился, но ссылка валидна.
@@ -3125,12 +3186,14 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           FetchResult? prefetched,
           Future<FetchResult>? pending,
           bool reactHere = true,
+          ConfirmSubscriptionRedirect? confirmRedirect,
           void Function(FetchResult fetched)? onFetched}) =>
       SettingsStorage.asSourceContentUpdate(() => _fetchEntryByRefInZone(entry,
           trigger: trigger,
           prefetched: prefetched,
           pending: pending,
           reactHere: reactHere,
+          confirmRedirect: confirmRedirect,
           onFetched: onFetched));
 
   Future<bool> _fetchEntryByRefInZone(SubscriptionEntry entry,
@@ -3138,6 +3201,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       FetchResult? prefetched,
       Future<FetchResult>? pending,
       bool reactHere = true,
+      ConfirmSubscriptionRedirect? confirmRedirect,
       void Function(FetchResult fetched)? onFetched}) async {
     // §652 (в) — прежние узлы нужны ниже (`oldBodies` вердиктов, ключ
     // состава): у неразобранной выключенной подписки их ещё нет, и пустой
@@ -3158,7 +3222,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     // Новый файл — только через Edit source → Choose file (updateSourceAt).
     final isFile = isFileSubscription(list.url);
     if (isFile && prefetched == null) {
-      final body = await HttpCache.loadBody(list.url);
+      final body = await HttpCache.loadBody(list.cacheKey);
       if (body == null || body.isEmpty) {
         // §734 — раньше пропуск молчал (debug): пользователь жал Update и не
         // видел ничего. Признак [SubscriptionEntry.fileNeedsRepick] уже
@@ -3168,7 +3232,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         return false;
       }
       prefetched =
-          FetchResult(body, null, await HttpCache.loadHeaders(list.url) ?? {});
+          FetchResult(body, null, await HttpCache.loadHeaders(list.cacheKey) ?? {});
     }
     final pre = prefetched;
     final local = pre != null;
@@ -3220,10 +3284,14 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // разобранным узлам.
       // §652 C — сеть (ретраи, ожидание I/O) на main, разбор ответа и
       // import-правила — в isolate.
+      Future<FetchResult> fetch() => fetchSubscriptionBody(list,
+          confirmRedirect: confirmRedirect == null ? null : (origin) =>
+              _approveSubscriptionRedirect(entry, list, origin, confirmRedirect));
       final fetched = pre ??
-          await (pending ??
-              fetchRaw(UrlSource(list.url, identity: list.identity),
-                  client: httpClientForTesting));
+          await (pending?.onError<SubscriptionRedirectBlocked>((error, stack) {
+            if (confirmRedirect == null) Error.throwWithStackTrace(error, stack);
+            return fetch();
+          }) ?? fetch());
       timing.lap('fetch', note: local ? 'local body' : null);
       // §515 — сетевые секунды это окно, в котором пользователь успевает
       // переключить пространство. Выходим до разбора результата: писать в
@@ -3331,11 +3399,13 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // §603 — готовый ответ (снапшот файловой / ответ того же URL в проходе)
       // уже лежит в кэше под этим URL: перезаписывать нечем.
       if (!local) {
+        final key = list.copyWith(
+            trustedRedirectOrigins: fetched.trustedRedirectOrigins).cacheKey;
         final saveFuture =
-            HttpCache.save(list.url, result.rawBody, result.headers);
+            HttpCache.save(key, result.rawBody, result.headers);
         lastCacheSaveForTesting = saveFuture;
         unawaited(saveFuture);
-        onFetched?.call(FetchResult(result.rawBody, null, result.headers));
+        onFetched?.call(fetched);
       }
       final warnNodes = result.nodes.where((n) => n.warnings.isNotEmpty).length;
       if (warnNodes > 0) {
@@ -3439,6 +3509,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
 
       final next = current.copyWith(
         name: nextName,
+        clearBlockedRedirect: true,
+        trustedRedirectOrigins: local ? null : fetched.trustedRedirectOrigins,
         tagPrefix: nextPrefix,
         meta: result.meta,
         // §603 — файловая: источник не перечитывался, «обновлено» не сдвигаем.
@@ -3529,8 +3601,10 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         AppLog.I.error('Fetch failed for $shortUrl: $e');
       }
       entry.certCheckFailed = '$e'.contains('CERTIFICATE_VERIFY_FAILED');
+      final blocked = e is SubscriptionRedirectBlocked ? e.origin : null;
+      final reason = blocked == null ? humanizeError(e) : RawMsg(e.toString());
       entry.status = entry.nodeCount > 0
-          ? SubStatusUpdateFailed(entry.nodeCount, reason: humanizeError(e))
+          ? SubStatusUpdateFailed(entry.nodeCount, reason: reason)
           : PrefixedMsg(ErrPrefix.error, RawMsg('$e'));
       // Записываем factual fail-статус: nodes/lastUpdated сохраняем
       // (последнее успешное состояние), но lastUpdateAttempt + status=failed
@@ -3540,6 +3614,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         entry._replaceList(current.copyWith(
           lastUpdateAttempt: attemptAt,
           lastUpdateStatus: UpdateStatus.failed,
+          blockedRedirectOrigin: blocked,
+          clearBlockedRedirect: blocked == null,
           consecutiveFails: current.consecutiveFails + 1,
         ));
         // §331 (ревью) — keepDirtyFlag: как в empty-parse ветке выше — фейл

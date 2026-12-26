@@ -5,11 +5,14 @@ import 'package:flutter/services.dart';
 
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
+import '../models/auto_select.dart';
+import '../models/direction.dart';
 import '../models/server_list.dart';
 import '../models/ui_msg.dart';
 import '../services/community_servers_loader.dart';
 import '../services/error_format.dart';
 import '../services/lxbox_links.dart';
+import '../services/payloads/happ_link.dart';
 import '../services/rule_links.dart';
 import '../services/settings_storage.dart';
 import '../services/subscription/auto_updater.dart';
@@ -19,6 +22,7 @@ import 'app_settings_screen.dart';
 import 'folder_detail_screen.dart';
 import 'node_settings_screen.dart';
 import 'qr_scan_screen.dart';
+import 'payloads/payload_dialogs.dart';
 import 'routing_screen.dart';
 import 'subscription_detail_screen.dart';
 import 'subscription_detail_screen/widgets/node_warnings_sheet.dart';
@@ -156,7 +160,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final link = widget.link;
     if (link != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) unawaited(_addFromLxboxLink(link));
+        if (mounted) {
+          unawaited(isHappLink(link) ? _addCommunitySubscription(happLink: link) :
+              _addFromLxboxLink(link));
+        }
       });
     }
     final focus = widget.focusEntryId;
@@ -731,6 +738,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       await _pasteFromClipboard();
       return;
     }
+    if (isHappLink(text)) {
+      await _addCommunitySubscription(happLink: text);
+      return;
+    }
     if (_isLxboxLink(text)) {
       if (await _addFromLxboxLink(text) && mounted) {
         _ignoreInputDismiss = true;
@@ -740,7 +751,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       return;
     }
     final baseline = _entryIds(widget.subController);
-    await widget.subController.addFromInput(text);
+    await widget.subController.addFromInput(text,
+        confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
     if (widget.subController.lastError == null) {
       _ignoreInputDismiss = true;
       _inputController.clear();
@@ -750,6 +762,51 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     } else {
       _presentParseRejectSheetIfNeeded();
     }
+  }
+
+  Future<void> _addCommunitySubscription({String? happLink}) async {
+    var initialUrl = _inputController.text.trim();
+    if (happLink != null) {
+      try {
+        initialUrl = parseHappSubscriptionLink(happLink);
+      } on HappLinkException catch (error) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
+          error.encrypted
+              ? getLocalText.s('Proprietary encrypted Happ links are unsupported')
+              : getLocalText.s('Invalid Happ subscription link'),
+        )));
+        return;
+      }
+    }
+    final request = await showPayloadForm(context, initialUrl: initialUrl,
+        scheme: happLink == null ? null : 'happ');
+    if (request?.url == null || !mounted) return;
+    final selection = request!;
+    final baseline = _entryIds(widget.subController);
+    await widget.subController.addFromInput(selection.url!, forceSubscription: true,
+        payloadId: selection.payloadId,
+        confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
+    if (!mounted) return;
+    final added = widget.subController.entries
+        .where((entry) => !baseline.contains(entry.id)).firstOrNull;
+    if (added == null) return;
+    if (selection.createAutoGroup && added.nodeCount > 0) {
+      try {
+        await SettingsStorage.addLinkGroup(LinkGroup(tag: '',
+            members: [GroupMember.subscription(added.id)],
+            params: const AutoSelectParams(mode: UrltestMode.fastest)));
+        if (!mounted) return;
+        await _loadSourceOrder();
+      } on StateError catch (error) {
+        if (mounted) {
+          ScaffoldMessenger.of(context)
+              .showSnackBar(SnackBar(content: Text(error.message)));
+        }
+      }
+    }
+    if (!mounted) return;
+    _inputController.clear();
+    await _regenerateAndSave(entryBaseline: baseline);
   }
 
   /// После любого add'а — пересобрать конфиг и сохранить, чтобы новые
@@ -822,7 +879,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     if (confirmed != true || !mounted) return false;
     final baseline = _entryIds(widget.subController);
     await widget.subController
-        .addFromInput(input, origin: origin, subscriptionName: name);
+        .addFromInput(input, origin: origin, subscriptionName: name,
+          confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
     final addErr = widget.subController.lastError;
     if (addErr == null) {
       _snackExtrasDropped();
@@ -867,6 +925,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       return;
     }
 
+    if (isHappLink(text)) {
+      if (mounted) await _addCommunitySubscription(happLink: text);
+      return;
+    }
     if (_isLxboxLink(text)) {
       if (mounted) await _addFromLxboxLink(text);
       return;
@@ -883,7 +945,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
     if (confirmed != true || !mounted) return;
     final baseline = _entryIds(widget.subController);
-    await widget.subController.addFromInput(text);
+    await widget.subController.addFromInput(text,
+        confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
     final addErr = widget.subController.lastError;
     if (addErr == null) {
       _snackExtrasDropped();
@@ -921,6 +984,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
 
     final text = outcome.value;
+    if (isHappLink(text)) {
+      await _addCommunitySubscription(happLink: text);
+      return;
+    }
     if (_isLxboxLink(text)) {
       await _addFromLxboxLink(text, origin: UserSource.qr);
       return;
@@ -938,7 +1005,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
     final baseline = _entryIds(widget.subController);
     await widget.subController
-        .addFromInput(text, origin: UserSource.qr);
+        .addFromInput(text, origin: UserSource.qr,
+          confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
     final addErr = widget.subController.lastError;
     if (addErr == null) {
       await _regenerateAndSave(entryBaseline: baseline);
@@ -1086,7 +1154,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     // логирующий путь. После fetch'а — локальный generateConfig (без HTTP).
     widget.autoUpdater.resetAllFailCounts();
     final ran = await widget.autoUpdater
-        .maybeUpdateAll(UpdateTrigger.manual, force: true);
+        .maybeUpdateAll(UpdateTrigger.manual, force: true,
+          confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
     if (!mounted) return;
     // §603 — проход уже идёт (автообновление или прошлое нажатие): этот вызов
     // ничего не обновил. Пересборка и «Config generated» выдавали бы его за
@@ -1171,6 +1240,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     if (v == 'link_group') unawaited(_addLinkGroup());
                     if (v == 'auto_update') unawaited(_toggleAutoUpdate());
                     if (v == 'sub_settings') _openSubscriptionSettings();
+                    if (v == 'community_adapters') unawaited(_addCommunitySubscription());
                   },
                   itemBuilder: (_) => [
                     // Раскладка утверждена оператором 24.08: четыре смысловые
@@ -1199,6 +1269,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     if (_hasCamera ?? true)
                       PopupMenuItem(value: 'qr', child: Text(getLocalText.s("Scan QR code"))),
                     PopupMenuItem(value: 'file', child: Text(getLocalText.s("Import from file…"))),
+                    PopupMenuItem(value: 'community_adapters',
+                        child: Text(getLocalText.s('Community adapters'))),
                     const PopupMenuDivider(),
                     CheckedPopupMenuItem<String>(
                       value: 'auto_update',
