@@ -47,12 +47,21 @@ bool _label(Object? value) =>
     value is String && value.trim().isNotEmpty && value.runes.length <= 80;
 
 class CommunityPayload {
-  const CommunityPayload._(this.id, this.name, this.schemes, this._headers);
+  const CommunityPayload._(
+    this.id,
+    this.name,
+    this.author,
+    this.version,
+    this.schemes,
+    this.headerTemplates,
+  );
 
   final String id;
   final String name;
+  final String author;
+  final String version;
   final List<String> schemes;
-  final Map<String, String> _headers;
+  final Map<String, String> headerTemplates;
 
   factory CommunityPayload._parse(Object? value) {
     if (value is! Map<String, dynamic> ||
@@ -111,6 +120,8 @@ class CommunityPayload {
     return CommunityPayload._(
       value['id'] as String,
       value['name'] as String,
+      value['author'] as String,
+      value['version'] as String,
       List.unmodifiable(schemes),
       Map.unmodifiable(headers.cast<String, String>()),
     );
@@ -118,7 +129,7 @@ class CommunityPayload {
 
   Map<String, String> renderHeaders(Map<String, String> placeholders) {
     final result = <String, String>{};
-    for (final entry in _headers.entries) {
+    for (final entry in headerTemplates.entries) {
       final value = entry.value.replaceAllMapped(
         _placeholder,
         (match) => placeholders[match[1]] ?? '',
@@ -132,11 +143,20 @@ class CommunityPayload {
   }
 }
 
-class PayloadCatalog {
-  PayloadCatalog._(this.payloads);
-  final Map<String, CommunityPayload> payloads;
+enum PayloadCatalogSource { bundled, github, jsdelivr, cached }
 
-  factory PayloadCatalog.parse(List<int> bytes) {
+class PayloadCatalog {
+  PayloadCatalog._(this.payloads, this.source, this.updatedAt);
+  final Map<String, CommunityPayload> payloads;
+  final PayloadCatalogSource source;
+  final DateTime? updatedAt;
+  static const schemaVersion = 1;
+
+  factory PayloadCatalog.parse(
+    List<int> bytes, {
+    PayloadCatalogSource source = PayloadCatalogSource.bundled,
+    DateTime? updatedAt,
+  }) {
     if (bytes.length > _maxBundleBytes) {
       throw const FormatException('Community catalog is too large');
     }
@@ -144,7 +164,7 @@ class PayloadCatalog {
     if (value is! Map<String, dynamic> ||
         !_keys(value, {'schema_version', 'payloads'}) ||
         value['schema_version'] is! int ||
-        value['schema_version'] != 1) {
+        value['schema_version'] != schemaVersion) {
       throw const FormatException('Unsupported community catalog');
     }
     final entries = value['payloads'];
@@ -159,7 +179,7 @@ class PayloadCatalog {
       }
       payloads[payload.id] = payload;
     }
-    return PayloadCatalog._(Map.unmodifiable(payloads));
+    return PayloadCatalog._(Map.unmodifiable(payloads), source, updatedAt);
   }
 }
 
@@ -187,8 +207,28 @@ class PayloadCatalogStore {
   Future<PayloadCatalog> load() async {
     try {
       final file = await _cacheFile();
-      if (await file.length() <= _maxBundleBytes) {
-        return PayloadCatalog.parse(await file.readAsBytes());
+      if (await file.length() <= 2 * _maxBundleBytes) {
+        final text = await file.readAsString();
+        final cached = jsonDecode(text);
+        if (cached case {
+          'bundle': final String bundle,
+          'source': final String source,
+          'updated_at': final String timestamp,
+        }) {
+          final origin = PayloadCatalogSource.values.firstWhere(
+            (item) => item.name == source,
+            orElse: () => PayloadCatalogSource.cached,
+          );
+          return PayloadCatalog.parse(
+            utf8.encode(bundle),
+            source: origin,
+            updatedAt: DateTime.tryParse(timestamp),
+          );
+        }
+        return PayloadCatalog.parse(
+          utf8.encode(text),
+          source: PayloadCatalogSource.cached,
+        );
       }
     } on FileSystemException {
       // The first launch is served by the bundled copy.
@@ -207,19 +247,34 @@ class PayloadCatalogStore {
       _refresh ??= _download().whenComplete(() => _refresh = null);
 
   Future<PayloadCatalog> _download() async {
-    for (final uri in _sources) {
+    for (final (index, uri) in _sources.indexed) {
       final client = http.Client();
       try {
         final bytes = await _readCatalog(
           client,
           uri,
         ).timeout(const Duration(seconds: 10));
-        final catalog = PayloadCatalog.parse(bytes);
+        final source = index == 0
+            ? PayloadCatalogSource.github
+            : PayloadCatalogSource.jsdelivr;
+        final updatedAt = DateTime.now();
+        final catalog = PayloadCatalog.parse(
+          bytes,
+          source: source,
+          updatedAt: updatedAt,
+        );
         final target = await _cacheFile();
         final pending = await target.parent.createTemp('payload-catalog-');
         try {
           final file = File('${pending.path}/bundle.json');
-          await file.writeAsBytes(bytes, flush: true);
+          await file.writeAsString(
+            jsonEncode({
+              'bundle': utf8.decode(bytes),
+              'source': source.name,
+              'updated_at': updatedAt.toUtc().toIso8601String(),
+            }),
+            flush: true,
+          );
           await file.rename(target.path);
         } finally {
           await pending.delete(recursive: true);

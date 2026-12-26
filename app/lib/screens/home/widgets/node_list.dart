@@ -765,7 +765,10 @@ class HomeNodeList extends StatelessWidget {
           isSickRoot: state.sickRoots.containsKey(tag),
         ),
         onHighlight: () => controller.setHighlightedNode(tag),
-        onActivate: () => unawaited(controller.switchNode(tag)),
+        onActivate: () {
+          HapticService.I.onSelection();
+          unawaited(controller.switchNode(tag));
+        },
         onPing: () => unawaited(controller.runNodeUrltest(tag)),
         // §466 — copyNodeUri стал async (диалог подтверждения у узла с
         // приватным ключом в ссылке); пункт меню — VoidCallback.

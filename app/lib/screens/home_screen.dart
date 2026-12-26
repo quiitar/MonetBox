@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
 import '../models/home_state.dart';
+import '../models/server_list.dart';
 import '../models/validation.dart';
 import '../services/ai_chat/chat_controller.dart';
 import '../services/background_update/background_update_bridge.dart';
@@ -22,7 +23,15 @@ import '../services/nudges/active_time_tracker.dart';
 import '../services/lxbox_chat/lxbox_chat.dart';
 import '../services/nudges/nudge_nav.dart';
 import '../services/version_info.dart';
+import '../services/ui_launch_signals.dart';
 import '../services/payloads/happ_link.dart';
+import '../widgets/expressive/spring_motion.dart';
+import '../widgets/expressive/expressive_theme.dart';
+import '../widgets/picker_search.dart';
+import 'home/source_lookup.dart';
+import 'home/widgets/expressive_dashboard.dart';
+import 'payloads/device_identity_screen.dart';
+import 'payloads/payload_catalog_screen.dart';
 import 'about_screen.dart';
 import 'app_settings_screen.dart';
 import 'config_screen.dart';
@@ -227,12 +236,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   /// Задача 772 — первый кадр со списком узлов ядра (туннель поднят)
   /// отмечен в строке старта.
   bool _startupListMarked = false;
+  StreamSubscription<void>? _pendingLinkSubscription;
+  int _destination = 0;
+  bool _dashboardDrawerOpen = false;
+  int _deviceViewGeneration = 0;
+  final Set<int> _openedDestinations = {0};
+  late final _navigationMotion = AnimationController.unbounded(vsync: this, value: 1);
 
   @override
   void initState() {
     super.initState();
     StartupTiming.I.mark('home');
     WidgetsBinding.instance.addObserver(this);
+    _pendingLinkSubscription = UiLaunchSignals.instance.links.listen((_) {
+      if (mounted) unawaited(_openLxboxLinkRequest());
+    });
     // §622 — приём настроек с телефона в гайде пустого экрана только на TV.
     unawaited(UrlLauncher.isTelevision().then((tv) {
       if (tv && mounted) setState(() => _isTelevision = true);
@@ -795,6 +813,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
 
   @override
   void dispose() {
+    unawaited(_pendingLinkSubscription?.cancel());
+    _navigationMotion.dispose();
     // Порядок: сначала отменяем side-effects (timer, listener),
     // потом сами владельцы (autoUpdater имеет ref на subController,
     // controller имеет ref на autoUpdater — dispose в обратном порядке
@@ -1116,6 +1136,217 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
 
   @override
   Widget build(BuildContext context) {
+    if (_isTelevision) return _dashboardLayout();
+    return PopScope<Object?>(
+      canPop: _destination == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && _destination != 0) _selectDestination(0);
+      },
+      child: Scaffold(
+        body: AnimatedBuilder(
+          animation: _navigationMotion,
+          child: IndexedStack(
+            sizing: StackFit.expand,
+            index: _destination,
+            children: [
+              _dashboardLayout(),
+              _openedDestinations.contains(1)
+                  ? SubscriptionsScreen(
+                      subController: _subController,
+                      homeController: _controller,
+                      autoUpdater: _autoUpdater,
+                      embedded: true,
+                    )
+                  : const SizedBox.shrink(),
+              _openedDestinations.contains(2)
+                  ? PayloadCatalogScreen(
+                      onUse: (id) {
+                        HapticService.I.onSelection();
+                        unawaited(
+                          Navigator.of(context).push(
+                            MaterialPageRoute<void>(
+                              builder: (_) => SubscriptionsScreen(
+                                subController: _subController,
+                                homeController: _controller,
+                                autoUpdater: _autoUpdater,
+                                initialPayloadId: id,
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    )
+                  : const SizedBox.shrink(),
+              _openedDestinations.contains(3)
+                  ? DeviceIdentityScreen.global(
+                      key: ValueKey(_deviceViewGeneration),
+                    )
+                  : const SizedBox.shrink(),
+            ],
+          ),
+          builder: (_, child) => Transform.translate(
+            offset: Offset(0, 16 * (1 - _navigationMotion.value)),
+            child: child,
+          ),
+        ),
+        bottomNavigationBar: ExcludeFocus(
+          excluding: _dashboardDrawerOpen,
+          child: IgnorePointer(
+            ignoring: _dashboardDrawerOpen,
+            child: NavigationBar(
+              selectedIndex: _destination,
+              onDestinationSelected: _selectDestination,
+              labelBehavior:
+                  MediaQuery.sizeOf(context).width < 380 ||
+                      MediaQuery.textScalerOf(context).scale(12) > 16
+                  ? NavigationDestinationLabelBehavior.onlyShowSelected
+                  : NavigationDestinationLabelBehavior.alwaysShow,
+              destinations: [
+                NavigationDestination(
+                  icon: const Icon(Icons.dashboard_outlined),
+                  selectedIcon: const Icon(Icons.dashboard),
+                  label: getLocalText.s('Dashboard'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.dns_outlined),
+                  selectedIcon: const Icon(Icons.dns),
+                  label: getLocalText.s('Servers'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.extension_outlined),
+                  selectedIcon: const Icon(Icons.extension),
+                  label: getLocalText.s('Adapters'),
+                ),
+                NavigationDestination(
+                  icon: const Icon(Icons.fingerprint),
+                  label: getLocalText.s('Device'),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _selectDestination(int index) {
+    if (index == _destination) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    HapticService.I.onSelection();
+    setState(() {
+      _destination = index;
+      _openedDestinations.add(index);
+      if (index == 3) _deviceViewGeneration++;
+    });
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    if (!reduceMotion) _navigationMotion.value = 0;
+    moveWithExpressiveSpring(_navigationMotion, 1, reduceMotion: reduceMotion);
+    if (index == 0) _onReturnToHome();
+  }
+
+  Widget? _activeRoute(HomeState state) {
+    final selection = state.activeInGroup;
+    if (!state.tunnelUp || state.showingNetworks || selection == null) {
+      return null;
+    }
+    final winner = state.urltestNowOf(selection);
+    final tag = winner ?? selection;
+    final owner = ownerOfTag(
+      tag,
+      _subController.entries,
+      emittedTagMap: _subController.lastEmittedTagMap,
+    );
+    final entry = owner == null
+        ? null
+        : _subController.entries[owner.entryIndex];
+    final automatic =
+        state.groupOf(selection)?.type.toLowerCase().contains('urltest') ??
+        false;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+      child: ActiveRouteCard(
+        nodeName: state.groupLabelOf(tag),
+        subscriptionName: entry?.list is SubscriptionServers
+            ? entry?.displayName
+            : null,
+        latency: state.delayOf(tag),
+        automatic: automatic,
+        onSelect:
+            !state.busy && state.nodes.isNotEmpty && state.selectedGroup != null
+            ? () => unawaited(_chooseDashboardNode(state))
+            : null,
+        onPing: state.busy || state.isControlTag(tag)
+            ? null
+            : () => unawaited(_controller.runNodeUrltest(tag)),
+      ),
+    );
+  }
+
+  Future<void> _chooseDashboardNode(HomeState state) async {
+    final chosen = await showPickerSheet<String>(
+      context: context,
+      builder: (context) => SearchablePickerSheet(
+        title: getLocalText.s('Select server'),
+        sections: [
+          PickerSection(
+            items: [
+              for (final tag in state.sortedNodes)
+                PickerItem(
+                  search: [state.groupLabelOf(tag), tag],
+                  build: (context) {
+                    final selected = state.activeInGroup == tag;
+                    final automatic =
+                        state
+                            .groupOf(tag)
+                            ?.type
+                            .toLowerCase()
+                            .contains('urltest') ??
+                        false;
+                    final ping = state.delayOf(tag);
+                    return ListTile(
+                      selected: selected,
+                      leading: Icon(
+                        selected
+                            ? Icons.check_circle
+                            : automatic
+                            ? Icons.bolt_rounded
+                            : Icons.dns_outlined,
+                      ),
+                      title: Text(
+                        state.groupLabelOf(tag),
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: ping != null && ping > 0
+                          ? Text(
+                              getLocalText.s('%d ms', ping),
+                              style: metricStyle(
+                                Theme.of(context).textTheme.labelLarge,
+                              ),
+                            )
+                          : null,
+                      onTap: () => Navigator.pop(context, tag),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    final current = _controller.state;
+    if (!current.tunnelUp ||
+        current.busy ||
+        current.selectedGroup != state.selectedGroup ||
+        !current.nodeSet.contains(chosen)) {
+      return;
+    }
+    HapticService.I.onSelection();
+    await _controller.switchNode(chosen);
+  }
+
+  Widget _dashboardLayout() {
     // Задача 780 — высота окна над Scaffold: клавиатура (viewInsets) и
     // режим шапки её не меняют.
     return LayoutBuilder(builder: (context, constraints) {
@@ -1215,6 +1446,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
                         controller: _controller,
                         subController: _subController,
                       ),
+                    if (!_filter.panelExpanded) ?_activeRoute(state),
                     if (_subController.busy &&
                         _subController.progressMessage != null)
                       ProgressBanner(
@@ -1285,9 +1517,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
         );
         // Задача 583 — выход по двойному «назад».
         return DoubleBackToExit(
+          enabled: _destination == 0,
           builder: (_, onDrawerChanged) => Scaffold(
             appBar: compact ? null : appBar,
-            onDrawerChanged: onDrawerChanged,
+            onDrawerChanged: (open) {
+              onDrawerChanged(open);
+              if (_dashboardDrawerOpen != open) {
+                setState(() => _dashboardDrawerOpen = open);
+              }
+            },
             drawer: HomeDrawer(
               controller: _controller,
               subController: _subController,

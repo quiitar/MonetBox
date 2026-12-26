@@ -31,6 +31,8 @@ import '../services/subscription/sources.dart';
 import '../services/payloads/catalog.dart';
 import '../services/payloads/device_profile.dart';
 import '../services/payloads/request_headers.dart';
+import '../services/subscription/subscription_identity.dart';
+import 'payloads/device_identity_screen.dart';
 import 'payloads/payload_dialogs.dart';
 import '../widgets/detour_path_line.dart';
 import '../widgets/detour_target_picker.dart';
@@ -1103,6 +1105,7 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
       onRefreshNow: _refreshNow,
       onEditSource: _editSource, // §129
       onSelectPayload: () => unawaited(_selectPayload()),
+      onOpenDeviceProfile: _openDeviceProfile,
       onCopyDeviceProfile: () => unawaited(_copyDeviceProfile()),
       onImportDeviceProfile: () => unawaited(_importDeviceProfile()),
       // §289 — per-subscription fetch identity (Default/Custom override).
@@ -1158,6 +1161,25 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
         editAdapter: true);
     if (selection == null || !mounted) return;
     await widget.controller.setSubscriptionPayload(widget.entry, selection.payloadId);
+  }
+
+  void _openDeviceProfile() {
+    final entry = widget.entry;
+    final list = entry.list;
+    if (list is! SubscriptionServers) return;
+    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => DeviceIdentityScreen(
+        subscriptionName: entry.displayName,
+        initialProfile: entry.identity ?? SubscriptionIdentity.snapshotGlobal(),
+        onSave: (profile) async {
+          entry.enableCustomIdentity();
+          entry.updateIdentity(profile);
+          await widget.controller.persistSources();
+        },
+        loadHeaders: () => resolveSubscriptionIdentityHeaders(entry.identity, list.payloadId),
+        loadTransferProfile: () => transferableSubscriptionProfile(entry.identity, list.payloadId),
+      ),
+    )));
   }
 
   Future<void> _copyDeviceProfile() async {

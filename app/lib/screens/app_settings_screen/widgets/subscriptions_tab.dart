@@ -34,6 +34,7 @@ class SubscriptionsTab extends StatelessWidget {
     required this.onEditDeviceModel,
     this.onCopyDeviceProfile,
     this.onImportDeviceProfile,
+    this.onOpenDeviceProfile,
   });
 
   final bool loaded;
@@ -67,6 +68,7 @@ class SubscriptionsTab extends StatelessWidget {
   final VoidCallback onEditDeviceModel;
   final VoidCallback? onCopyDeviceProfile;
   final VoidCallback? onImportDeviceProfile;
+  final VoidCallback? onOpenDeviceProfile;
 
   @override
   Widget build(BuildContext context) {
@@ -98,6 +100,10 @@ class SubscriptionsTab extends StatelessWidget {
         Text(getLocalText.s("Fetch identity"),
             style: theme.textTheme.titleMedium),
         Wrap(children: [
+          if (onOpenDeviceProfile != null)
+            FilledButton.tonalIcon(onPressed: loaded ? onOpenDeviceProfile : null,
+                icon: const Icon(Icons.fingerprint),
+                label: Text(getLocalText.s('Device identity'))),
           TextButton(onPressed: loaded ? onCopyDeviceProfile : null,
               child: Text(getLocalText.s('Copy device profile'))),
           TextButton(onPressed: loaded ? onImportDeviceProfile : null,

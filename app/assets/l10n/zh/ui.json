@@ -3825,9 +3825,6 @@
   "System colors": {
     "value": "系统配色"
   },
-  "Use the accent color from your wallpaper (Material You, Android 12+).": {
-    "value": "使用壁纸的强调色（Material You，Android 12+）。"
-  },
   "unknown error": {
     "value": "未知错误"
   },
@@ -10199,5 +10196,86 @@
   },
   "Update catalog": {
     "value": "更新目录"
+  },
+  "AMOLED black": {
+    "value": "AMOLED 纯黑"
+  },
+  "Actual request headers": {
+    "value": "实际请求标头"
+  },
+  "Adapters": {
+    "value": "适配器"
+  },
+  "Auto-select": {
+    "value": "自动选择"
+  },
+  "Built-in snapshot": {
+    "value": "内置目录"
+  },
+  "Catalog format %d": {
+    "value": "目录格式 %d"
+  },
+  "Community catalog": {
+    "value": "社区目录"
+  },
+  "Could not save the device profile": {
+    "value": "无法保存设备资料"
+  },
+  "Could not show request headers": {
+    "value": "无法显示请求标头"
+  },
+  "Dashboard": {
+    "value": "主页"
+  },
+  "Device identity": {
+    "value": "设备身份"
+  },
+  "Enter a limit greater than %d": {
+    "value": "请输入大于 %d 的上限"
+  },
+  "Global device profile": {
+    "value": "全局设备资料"
+  },
+  "Increase limit": {
+    "value": "提高上限"
+  },
+  "No identifier": {
+    "value": "未设置标识符"
+  },
+  "Refresh subscription": {
+    "value": "刷新订阅"
+  },
+  "Request header templates": {
+    "value": "请求标头模板"
+  },
+  "Saved catalog": {
+    "value": "已保存的目录"
+  },
+  "Supported links": {
+    "value": "支持的链接"
+  },
+  "Test latency": {
+    "value": "测试延迟"
+  },
+  "Time left in the next 30 days": {
+    "value": "未来 30 天内的剩余有效期"
+  },
+  "Updated from GitHub": {
+    "value": "已从 GitHub 更新"
+  },
+  "Updated from jsDelivr": {
+    "value": "已从 jsDelivr 更新"
+  },
+  "Use a pure black background in dark mode.": {
+    "value": "深色模式下使用纯黑背景。"
+  },
+  "Use the palette from your wallpaper (Material You, Android 12+).": {
+    "value": "在 Android 12 及以上版本使用壁纸的 Material You 配色。"
+  },
+  "Use this adapter": {
+    "value": "使用此适配器"
+  },
+  "Traffic": {
+    "value": "流量"
   }
 }

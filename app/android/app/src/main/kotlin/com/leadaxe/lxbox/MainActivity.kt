@@ -129,6 +129,7 @@ class MainActivity : FlutterActivity() {
 
     /// 027F — канал будильника обновления этого окна.
     private var bgUpdateChannel: MethodChannel? = null
+    private var uiLaunchChannel: MethodChannel? = null
 
     /// §131 — Impeller crash на старых GPU (Adreno 3xx, Android 10).
     ///
@@ -162,6 +163,9 @@ class MainActivity : FlutterActivity() {
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         Log.d(TAG, "configureFlutterEngine — registering VpnPlugin")
         super.configureFlutterEngine(flutterEngine)
+        uiLaunchChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger, "com.leadaxe.lxbox/ui_launch",
+        )
         flutterEngine.plugins.add(VpnPlugin())
 
         // 027F — будильник обновления при закрытом окне: окно ставит его,
@@ -267,6 +271,9 @@ class MainActivity : FlutterActivity() {
                     "systemAccentColor" -> {
                         // §735 — Material You: акцент палитры обоев (ARGB).
                         result.success(systemAccentColor())
+                    }
+                    "systemTonalPalettes" -> {
+                        result.success(systemTonalPalettes())
                     }
                     "setKeepScreenOn" -> {
                         // §622 — экран приёма держит экран включённым.
@@ -426,6 +433,7 @@ class MainActivity : FlutterActivity() {
         val finishing = isFinishing
         bgUpdateChannel?.let { com.leadaxe.lxbox.bgupdate.BackgroundUpdate.detachWindow(it) }
         bgUpdateChannel = null
+        uiLaunchChannel = null
         super.onDestroy()
         liveWindows--
         if (finishing) {
@@ -470,6 +478,7 @@ class MainActivity : FlutterActivity() {
             (scheme.equals("lxbox", ignoreCase = true) || scheme.equals("happ", ignoreCase = true))) {
             UiLaunchRequests.rulesLinkRequest = intent.dataString
             intent.data = null
+            uiLaunchChannel?.invokeMethod("pendingLink", null)
             return
         }
         val action = intent?.getStringExtra(EXTRA_ACTION) ?: return
@@ -683,6 +692,22 @@ class MainActivity : FlutterActivity() {
         } else {
             null
         }
+
+    private fun systemTonalPalettes(): Map<String, Map<String, Int>>? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S || isTelevision) return null
+        val suffixes = mapOf(
+            0 to 1000, 10 to 900, 20 to 800, 30 to 700, 40 to 600,
+            50 to 500, 60 to 400, 70 to 300, 80 to 200, 90 to 100,
+            95 to 50, 99 to 10, 100 to 0,
+        )
+        return listOf("accent1", "accent2", "accent3", "neutral1", "neutral2")
+            .associateWith { palette ->
+                suffixes.mapNotNull { (tone, suffix) ->
+                    val id = resources.getIdentifier("system_${palette}_$suffix", "color", "android")
+                    if (id == 0) null else tone.toString() to getColor(id)
+                }.toMap()
+            }
+    }
 
     /// Пакеты-заглушки, которыми TV-framework затыкает отсутствующие
     /// системные приложения. Матчим по префиксу — имя различается между

@@ -366,6 +366,7 @@ class NodeRow extends StatelessWidget {
       dl,
       style: TextStyle(
         fontSize: 11,
+        fontFeatures: const [FontFeature.tabularFigures()],
         fontWeight: FontWeight.w600,
         letterSpacing: 0.5,
         color: _isTailnet
@@ -655,9 +656,11 @@ class NodeRow extends StatelessWidget {
     final canActivate = item.tunnelUp && !item.busy && !item.active;
 
     final content = Material(
-      color: item.highlighted
-          ? colorScheme.primaryContainer.withAlpha(55)
-          : (_isSpecial ? colorScheme.secondaryContainer.withAlpha(40) : null),
+      color: item.active
+          ? colorScheme.primaryContainer.withValues(alpha: .5)
+          : item.highlighted
+              ? colorScheme.primaryContainer.withValues(alpha: .24)
+              : (_isSpecial ? colorScheme.surfaceContainerLow : null),
       child: _RowInkWell(
         onTap: onHighlight,
         onSecondTap: (item.tunnelUp && !item.busy) ? onOpenDirection : null,

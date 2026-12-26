@@ -412,6 +412,7 @@ class SettingsStorage {
     'allow_rotation', // §220 — снятие портретной фиксации
     'node_list_two_columns', // §541 — две колонки списка узлов на широком окне
     'dynamic_color', // §735 — системные цвета (Material You)
+    'amoled_dark',
     'app_language', // §279 — язык приложения (system|en|ru); НЕ config-var
     'region', // §425 — регион использования (auto|none|<cc>); НЕ config-var
     // Ключи, которые приложение пишет само: без них импорт своего же бэкапа

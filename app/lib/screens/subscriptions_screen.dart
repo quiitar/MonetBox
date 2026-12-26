@@ -13,6 +13,7 @@ import '../services/community_servers_loader.dart';
 import '../services/error_format.dart';
 import '../services/lxbox_links.dart';
 import '../services/payloads/happ_link.dart';
+import '../services/payloads/catalog.dart';
 import '../services/rule_links.dart';
 import '../services/settings_storage.dart';
 import '../services/subscription/auto_updater.dart';
@@ -62,6 +63,8 @@ class SubscriptionsScreen extends StatefulWidget {
     this.focusEntryId,
     this.initialInput,
     this.link,
+    this.initialPayloadId,
+    this.embedded = false,
   });
 
   final SubscriptionController subController;
@@ -80,6 +83,8 @@ class SubscriptionsScreen extends StatefulWidget {
   /// Задача 819 — ссылка `lxbox://sub/…` или `lxbox://node/…`, открытая
   /// снаружи: сразу показать подтверждение добавления.
   final String? link;
+  final String? initialPayloadId;
+  final bool embedded;
 
   @override
   State<SubscriptionsScreen> createState() => _SubscriptionsScreenState();
@@ -88,6 +93,7 @@ class SubscriptionsScreen extends StatefulWidget {
 class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   final _inputController = TextEditingController();
   bool _autoUpdateEnabled = true;
+  Map<String, CommunityPayload> _payloads = const {};
 
   /// §524 — ОБЩИЙ СПИСОК ИСТОЧНИКОВ в порядке `sources[]`: подписки, серверы,
   /// папки и цепочки одним рядом. Один список — одна истина о порядке; до §524
@@ -149,6 +155,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     unawaited(_loadAutoUpdateFlag());
     unawaited(_loadCameraAvailability());
     unawaited(_loadSourceOrder());
+    unawaited(_loadPayloadNames());
     widget.subController.addListener(_onControllerForSourceOrder);
     // §357 — prefill поля ввода из lxbox-кнопки `add:<uri>` nudges-ленты.
     final prefill = widget.initialInput;
@@ -164,6 +171,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           unawaited(isHappLink(link) ? _addCommunitySubscription(happLink: link) :
               _addFromLxboxLink(link));
         }
+      });
+    } else if (widget.initialPayloadId case final id?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_addCommunitySubscription(selectedId: id));
       });
     }
     final focus = widget.focusEntryId;
@@ -764,37 +775,67 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
   }
 
-  Future<void> _addCommunitySubscription({String? happLink}) async {
+  Future<void> _loadPayloadNames() async {
+    try {
+      final catalog = await PayloadCatalogStore.instance.load();
+      if (mounted) setState(() => _payloads = catalog.payloads);
+    } on Exception {
+      // The subscription remains visible with its stored adapter ID.
+    }
+  }
+
+  Future<void> _addCommunitySubscription({
+    String? happLink,
+    String? selectedId,
+  }) async {
     var initialUrl = _inputController.text.trim();
     if (happLink != null) {
       try {
         initialUrl = parseHappSubscriptionLink(happLink);
       } on HappLinkException catch (error) {
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(
-          error.encrypted
-              ? getLocalText.s('Proprietary encrypted Happ links are unsupported')
-              : getLocalText.s('Invalid Happ subscription link'),
-        )));
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(
+            content: Text(
+              error.encrypted
+                  ? getLocalText.s(
+                      'Proprietary encrypted Happ links are unsupported',
+                    )
+                  : getLocalText.s('Invalid Happ subscription link'),
+            ),
+          ),
+        );
         return;
       }
     }
-    final request = await showPayloadForm(context, initialUrl: initialUrl,
-        scheme: happLink == null ? null : 'happ');
+    final request = await showPayloadForm(
+      context,
+      initialUrl: initialUrl,
+      selectedId: selectedId,
+      scheme: happLink == null ? null : 'happ',
+    );
     if (request?.url == null || !mounted) return;
     final selection = request!;
     final baseline = _entryIds(widget.subController);
-    await widget.subController.addFromInput(selection.url!, forceSubscription: true,
-        payloadId: selection.payloadId,
-        confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
+    await widget.subController.addFromInput(
+      selection.url!,
+      forceSubscription: true,
+      payloadId: selection.payloadId,
+      confirmRedirect: (origin) => confirmPayloadRedirect(context, origin),
+    );
     if (!mounted) return;
     final added = widget.subController.entries
-        .where((entry) => !baseline.contains(entry.id)).firstOrNull;
+        .where((entry) => !baseline.contains(entry.id))
+        .firstOrNull;
     if (added == null) return;
     if (selection.createAutoGroup && added.nodeCount > 0) {
       try {
-        await SettingsStorage.addLinkGroup(LinkGroup(tag: '',
+        await SettingsStorage.addLinkGroup(
+          LinkGroup(
+            tag: '',
             members: [GroupMember.subscription(added.id)],
-            params: const AutoSelectParams(mode: UrltestMode.fastest)));
+            params: const AutoSelectParams(mode: UrltestMode.fastest),
+          ),
+        );
         if (!mounted) return;
         await _loadSourceOrder();
       } on StateError catch (error) {
@@ -806,7 +847,76 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
     if (!mounted) return;
     _inputController.clear();
+    unawaited(_loadPayloadNames());
     await _regenerateAndSave(entryBaseline: baseline);
+  }
+
+  Future<void> _refreshEntry(SubscriptionEntry entry) async {
+    final index = widget.subController.entries.indexOf(entry);
+    if (index < 0) return;
+    final result = await widget.subController.updateAt(
+      index,
+      confirmRedirect: (origin) => confirmPayloadRedirect(context, origin),
+    );
+    if (mounted) {
+      showSubscriptionUpdateSnack(
+        context,
+        single: true,
+        changed: result == SubscriptionUpdateOutcome.changed ? 1 : 0,
+        failed: result == SubscriptionUpdateOutcome.failed ? 1 : 0,
+        servers: entry.nodeCount,
+      );
+    }
+  }
+
+  Future<void> _increaseNodeBudget() async {
+    final current = SettingsStorage.nodeBudget.value;
+    final shortage = widget.subController.entries
+        .where((e) => e.enabled)
+        .map((e) => e.budgetCut)
+        .whereType<({int kept, int total})>()
+        .fold<int>(0, (count, cut) => count + cut.total - cut.kept);
+    var value = '${current + (shortage > 0 ? shortage : 1)}';
+    final form = GlobalKey<FormState>();
+    final selected = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(getLocalText.s('Increase limit')),
+        scrollable: true,
+        content: Form(
+          key: form,
+          child: TextFormField(
+            initialValue: value,
+            keyboardType: TextInputType.number,
+            inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+            decoration: InputDecoration(
+              labelText: getLocalText.s('Node budget'),
+            ),
+            onChanged: (text) => value = text,
+            validator: (text) => (int.tryParse(text ?? '') ?? 0) > current
+                ? null
+                : getLocalText.s('Enter a limit greater than %d', current),
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(getLocalText.s('Cancel')),
+          ),
+          FilledButton(
+            onPressed: () {
+              if (form.currentState!.validate()) {
+                Navigator.pop(context, int.parse(value));
+              }
+            },
+            child: Text(getLocalText.s('Save')),
+          ),
+        ],
+      ),
+    );
+    if (selected != null && selected > SettingsStorage.nodeBudget.value) {
+      await SettingsStorage.setNodeBudget(selected);
+    }
   }
 
   /// После любого add'а — пересобрать конфиг и сохранить, чтобы новые
@@ -1200,24 +1310,17 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         WidgetsBinding.instance
             .addPostFrameCallback((_) => _drainLinkNotices());
         return PopScope(
-          canPop: false,
+          canPop: widget.embedded,
           onPopInvokedWithResult: (didPop, _) async {
-            if (didPop) return;
+            if (didPop || widget.embedded) return;
             if (await _onWillPop()) {
               if (context.mounted) Navigator.of(context).pop();
             }
           },
           child: Scaffold(
             appBar: AppBar(
-              title: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(getLocalText.s("Servers")),
-                  Text(getLocalText.s("Subscriptions & proxy"),
-                      style: const TextStyle(
-                          fontSize: 12, fontWeight: FontWeight.normal)),
-                ],
-              ),
+              title: Text(getLocalText.s("Servers"), maxLines: 1,
+                  overflow: TextOverflow.ellipsis),
               actions: [
                 IconButton(
                   tooltip: getLocalText.s("Update all & generate"),
@@ -1541,6 +1644,14 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                 },
                 onLaunchUrl: _launchUrl,
                 onAddAsProxy: () => unawaited(_addAsProxy(entry)),
+                payloadName: switch (entry.list) {
+                  SubscriptionServers(:final payloadId) => _payloads[payloadId]?.name,
+                  _ => null,
+                },
+                onRefresh: entry.list is! SubscriptionServers ||
+                        entry.lastUpdateStatus == UpdateStatus.inProgress
+                    ? null : () => unawaited(_refreshEntry(entry)),
+                onIncreaseLimit: () => unawaited(_increaseNodeBudget()),
                 onLongPress: (context) => _showContextMenu(context, at, entry),
                 onTap: (context) {
                   _onUserInteractionDismissHighlight();

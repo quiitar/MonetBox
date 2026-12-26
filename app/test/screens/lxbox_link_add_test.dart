@@ -10,6 +10,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/services/payloads/request_redirects.dart';
+import 'package:lxbox/services/payloads/catalog.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
@@ -185,6 +186,53 @@ void main() {
     expect(find.text('This link is empty or damaged'), findsOneWidget);
     expect(find.byType(AlertDialog), findsNothing);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('Happ opens a confirmation with the decoded subscription URL',
+      (tester) async {
+    await open(tester, link: 'happ://add/${Uri.encodeComponent(_url)}');
+    await tester.runAsync(PayloadCatalogStore.instance.load);
+    await tester.pumpAndSettle();
+    expect(find.text('Community adapters'), findsOneWidget);
+    expect(find.text(_url), findsOneWidget);
+    expect(controller.added, isEmpty);
+    await tester.tap(find.text('Add'));
+    await tester.pumpAndSettle();
+    expect(controller.added.single.input, _url);
+  });
+
+  testWidgets('encrypted Happ links explain the format without importing',
+      (tester) async {
+    await open(tester, link: 'happ://crypt5/ciphertext');
+    expect(find.text('Proprietary encrypted Happ links are unsupported'), findsOneWidget);
+    expect(controller.added, isEmpty);
+  });
+
+  testWidgets('embedded Servers leaves Back handling to the dashboard shell',
+      (tester) async {
+    final controllerHome = HomeController();
+    addTearDown(controllerHome.dispose);
+    int backEvents = 0;
+    await tester.pumpWidget(MaterialApp(
+      home: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) backEvents++;
+        },
+        child: SubscriptionsScreen(
+          subController: controller,
+          homeController: controllerHome,
+          autoUpdater: AutoUpdater(controller),
+          embedded: true,
+        ),
+      ),
+    ));
+    await tester.binding.handlePopRoute();
+    await tester.pump();
+    expect(backEvents, 1);
+    expect(find.byType(SubscriptionsScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.pumpWidget(const SizedBox());
   });
 
   // Снимки 360×800: LINK_SHOTS=<папка> ROBOTO=<папка со шрифтами>.

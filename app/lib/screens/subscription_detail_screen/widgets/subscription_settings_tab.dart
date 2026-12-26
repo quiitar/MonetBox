@@ -47,6 +47,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
     required this.onRefreshNow,
     required this.onEditSource,
     this.onSelectPayload,
+    this.onOpenDeviceProfile,
     this.onCopyDeviceProfile,
     this.onImportDeviceProfile,
     // §289 — per-subscription fetch identity (nullable: папка не рисует секцию).
@@ -133,6 +134,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
   final VoidCallback onRefreshNow;
   final VoidCallback onEditSource; // §129 — сменить источник (online↔file)
   final VoidCallback? onSelectPayload;
+  final VoidCallback? onOpenDeviceProfile;
   final VoidCallback? onCopyDeviceProfile;
   final VoidCallback? onImportDeviceProfile;
 
@@ -474,6 +476,10 @@ class SubscriptionSettingsTab extends StatelessWidget {
       ),
       if (onCopyDeviceProfile != null || onImportDeviceProfile != null)
         Wrap(children: [
+          if (onOpenDeviceProfile != null)
+            FilledButton.tonalIcon(onPressed: onOpenDeviceProfile,
+                icon: const Icon(Icons.fingerprint),
+                label: Text(getLocalText.s('Device identity'))),
           TextButton(onPressed: onCopyDeviceProfile,
               child: Text(getLocalText.s('Copy device profile'))),
           TextButton(onPressed: onImportDeviceProfile,

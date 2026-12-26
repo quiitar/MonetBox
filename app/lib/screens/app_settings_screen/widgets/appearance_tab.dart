@@ -71,11 +71,18 @@ class AppearanceTab extends StatelessWidget {
         if (themeNotifier.dynamicColorAvailable)
           SwitchListTile(
             title: Text(getLocalText.s("System colors")),
-            subtitle: Text(getLocalText.s("Use the accent color from your wallpaper (Material You, Android 12+).")),
+            subtitle: Text(getLocalText.s("Use the palette from your wallpaper (Material You, Android 12+).")),
             secondary: const Icon(Icons.palette_outlined),
             value: themeNotifier.dynamicColor,
             onChanged: themeNotifier.setDynamicColor,
           ),
+        SwitchListTile(
+          title: Text(getLocalText.s("AMOLED black")),
+          subtitle: Text(getLocalText.s("Use a pure black background in dark mode.")),
+          secondary: const Icon(Icons.brightness_2_outlined),
+          value: themeNotifier.amoled,
+          onChanged: themeNotifier.setAmoled,
+        ),
         const SizedBox(height: 8),
         // §541 — компоновка: поворот и две колонки списка узлов в одном месте.
         Text(getLocalText.s("Layout"),

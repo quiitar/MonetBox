@@ -18,6 +18,7 @@ import '../home_dialogs.dart';
 import '../home_menus.dart';
 import '../node_list_presenter.dart';
 import 'app_banner.dart';
+import 'expressive_dashboard.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/networks_direction.dart';
 
@@ -102,65 +103,45 @@ class HomeControls extends StatelessWidget {
     // Задача 579 — пункт NETWORKS в перечне направлений.
     final hasNetworks = state.tunnelUp && state.networksNodes.isNotEmpty;
 
+    final connectionButton = AnimatedBuilder(
+      animation: CoreRejectState.I,
+      builder: (context, _) {
+        final checking = CoreRejectState.I.checking;
+        final guardActive = CoreRejectState.I.guardActive;
+        final pressable = checking || (!guardActive && toggleEnabled);
+        final icon = state.tunnelUp || checking ? Icons.stop_rounded : Icons.power_settings_new_rounded;
+        final label = state.tunnelUp ? getLocalText.s("Stop")
+            : checking ? getLocalText.plural(
+                "Checking servers… (%d disabled)", CoreRejectState.I.disabled.length)
+            : isConnecting ? getLocalText.s("Connecting…")
+            : getLocalText.s("Start");
+        void press() {
+          HapticService.I.onConnectTap();
+          if (checking && !state.tunnelUp) {
+            CoreRejectState.I.cancelRun();
+          } else if (state.tunnelUp) {
+            confirmStop(context, controller, state);
+          } else {
+            onStartWithAutoRefresh();
+          }
+        }
+        return ExpressiveVpnButton(
+          label: label,
+          icon: icon,
+          active: state.tunnelUp,
+          transitioning: isConnecting || isStopping || checking,
+          compact: dense,
+          onPressed: pressable ? press : null,
+        );
+      },
+    );
     final statusRow = Row(
-      // Задача 780 — в ужатой раскладке строка по натуральной ширине: рядом
-      // с ней Direction забирает остаток.
       mainAxisSize: dense ? MainAxisSize.min : MainAxisSize.max,
       children: [
-        // Фича 478 — подпись кнопки зависит от фазы страховки, и
-        // HomeState о ней не знает: подписка отдельная, как у плашки.
-        AnimatedBuilder(
-          animation: CoreRejectState.I,
-          builder: (context, _) {
-            // Фича 478 — во время тихого цикла кнопка остаётся тем же
-            // местом и становится отменой: иконка остановки, нажатие =
-            // `cancel()` автомата (итог как у Stop в диалоге предела —
-            // VPN не поднят, выключенные остаются выключенными). Своих
-            // строк отмена не заводит: подпись та же, что у фазы.
-            final checking = CoreRejectState.I.checking;
-            final guardActive = CoreRejectState.I.guardActive;
-            final pressable =
-                checking || (!guardActive && toggleEnabled);
-            return FilledButton.icon(
-          // §372 — D-pad: на Android TV фокус при открытии экрана должен
-          // стоять на главном действии, иначе первое нажатие пульта
-          // уходит в никуда и выглядит как «кнопки не работают».
-          autofocus: true,
-          onPressed: pressable
-              ? () {
-                  HapticService.I.onConnectTap();
-                  // Задача 818 — цикл перед перезапуском идёт при живом VPN:
-                  // кнопка там остаётся Stop и останавливает VPN.
-                  if (checking && !state.tunnelUp) {
-                    CoreRejectState.I.cancelRun();
-                  } else if (state.tunnelUp) {
-                    confirmStop(context, controller, state);
-                  } else {
-                    onStartWithAutoRefresh();
-                  }
-                }
-              : null,
-          icon: Icon(
-            state.tunnelUp || checking
-                ? Icons.stop_rounded
-                : Icons.play_arrow_rounded,
-            size: 20,
-          ),
-          label: Text(state.tunnelUp
-              ? getLocalText.s("Stop")
-              // Фича 478 — во время тихого цикла кнопка говорит, чем
-              // занята и сколько уже выключено; отмена доступна всегда.
-              : checking
-                  ? getLocalText.plural(
-                      "Checking servers… (%d disabled)",
-                      CoreRejectState.I.disabled.length)
-                  : getLocalText.s("Start")),
-            );
-          },
-        ),
-        const SizedBox(width: 8),
-        // Статус-чип отдаёт ширину первым: Start/Stop и reload имеют
-        // натуральный размер, а длинный статус сжимается с эллипсисом.
+        if (dense) ...[
+          Flexible(child: connectionButton),
+          const SizedBox(width: 8),
+        ],
         Flexible(child: connectingAnimChild),
         const SizedBox(width: 8),
         _buildReloadButton(context),
@@ -337,6 +318,8 @@ class HomeControls extends StatelessWidget {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            connectionButton,
+            const SizedBox(height: 8),
             statusRow,
             banners,
             const SizedBox(height: 16),

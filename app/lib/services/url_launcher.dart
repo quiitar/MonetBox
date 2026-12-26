@@ -201,6 +201,18 @@ class UrlLauncher {
     }
   }
 
+  static Future<Map<String, Map<String, int>>?> systemTonalPalettes() async {
+    try {
+      final result = await _channel.invokeMapMethod<String, Object?>(
+        'systemTonalPalettes',
+      );
+      return result?.map((key, value) =>
+          MapEntry(key, Map<String, int>.from(value as Map)));
+    } on Exception {
+      return null;
+    }
+  }
+
   /// §622 — `FLAG_KEEP_SCREEN_ON` на окне активности.
   static Future<void> setKeepScreenOn(bool on) async {
     try {

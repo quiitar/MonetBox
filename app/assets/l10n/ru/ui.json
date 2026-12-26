@@ -4098,9 +4098,6 @@
   "System colors": {
     "value": "Системные цвета"
   },
-  "Use the accent color from your wallpaper (Material You, Android 12+).": {
-    "value": "Брать акцентный цвет из обоев (Material You, Android 12+)."
-  },
   "unknown error": {
     "value": "неизвестная ошибка"
   },
@@ -10568,5 +10565,86 @@
   },
   "Update catalog": {
     "value": "Обновить каталог"
+  },
+  "AMOLED black": {
+    "value": "Чёрный AMOLED"
+  },
+  "Actual request headers": {
+    "value": "Фактические заголовки запроса"
+  },
+  "Adapters": {
+    "value": "Адаптеры"
+  },
+  "Auto-select": {
+    "value": "Автовыбор"
+  },
+  "Built-in snapshot": {
+    "value": "Встроенный каталог"
+  },
+  "Catalog format %d": {
+    "value": "Формат каталога %d"
+  },
+  "Community catalog": {
+    "value": "Каталог сообщества"
+  },
+  "Could not save the device profile": {
+    "value": "Не удалось сохранить профиль устройства"
+  },
+  "Could not show request headers": {
+    "value": "Не удалось показать заголовки запроса"
+  },
+  "Dashboard": {
+    "value": "Главная"
+  },
+  "Device identity": {
+    "value": "Профиль устройства"
+  },
+  "Enter a limit greater than %d": {
+    "value": "Введите лимит больше %d"
+  },
+  "Global device profile": {
+    "value": "Глобальный профиль устройства"
+  },
+  "Increase limit": {
+    "value": "Увеличить лимит"
+  },
+  "No identifier": {
+    "value": "Идентификатор не задан"
+  },
+  "Refresh subscription": {
+    "value": "Обновить подписку"
+  },
+  "Request header templates": {
+    "value": "Шаблоны заголовков запроса"
+  },
+  "Saved catalog": {
+    "value": "Сохранённый каталог"
+  },
+  "Supported links": {
+    "value": "Поддерживаемые ссылки"
+  },
+  "Test latency": {
+    "value": "Проверить задержку"
+  },
+  "Time left in the next 30 days": {
+    "value": "Оставшийся срок в пределах 30 дней"
+  },
+  "Updated from GitHub": {
+    "value": "Обновлён с GitHub"
+  },
+  "Updated from jsDelivr": {
+    "value": "Обновлён с jsDelivr"
+  },
+  "Use a pure black background in dark mode.": {
+    "value": "Использовать чисто чёрный фон в тёмном режиме."
+  },
+  "Use the palette from your wallpaper (Material You, Android 12+).": {
+    "value": "Использовать палитру обоев Material You на Android 12 и новее."
+  },
+  "Use this adapter": {
+    "value": "Использовать адаптер"
+  },
+  "Traffic": {
+    "value": "Трафик"
   }
 }

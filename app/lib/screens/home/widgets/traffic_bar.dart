@@ -8,6 +8,7 @@ import '../../../models/home_state.dart';
 import '../../../services/format_utils.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/traffic_profiler.dart';
+import '../../../widgets/expressive/expressive_theme.dart';
 import '../../stats_screen.dart';
 
 /// Полоса трафика под статус-чипом на главном экране: ↑/↓ накопленный объём за
@@ -93,16 +94,22 @@ class _TrafficBarState extends State<TrafficBar> {
         animation: TrafficProfiler.I,
         builder: (_, _) {
           final profiler = TrafficProfiler.I;
-          return Row(
+          return Container(
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            decoration: BoxDecoration(color: cs.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(20)),
+            child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              GestureDetector(
+              Expanded(child: GestureDetector(
                 key: const ValueKey('traffic-bar-mode-zone'),
                 behavior: HitTestBehavior.opaque,
                 onTap: _toggleMode,
                 child: Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 0, 0),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
+                  padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                  child: Wrap(
+                    spacing: 8,
+                    runSpacing: 4,
                     children: [
                       _chip(
                         context,
@@ -112,7 +119,6 @@ class _TrafficBarState extends State<TrafficBar> {
                             : state.traffic.uploadFormatted,
                         cs.primary,
                       ),
-                      const SizedBox(width: 8),
                       _chip(
                         context,
                         Icons.arrow_downward,
@@ -124,18 +130,20 @@ class _TrafficBarState extends State<TrafficBar> {
                     ],
                   ),
                 ),
-              ),
+              )),
               Expanded(
                 child: GestureDetector(
                   key: const ValueKey('traffic-bar-stats-zone'),
                   behavior: HitTestBehavior.opaque,
                   onTap: openStats,
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 8, 16, 0),
-                    child: Row(
+                    padding: const EdgeInsets.fromLTRB(4, 8, 12, 8),
+                    child: Wrap(
+                      alignment: WrapAlignment.end,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
                         if (state.traffic.activeConnections > 0) ...[
-                          const SizedBox(width: 8),
                           // §194 — РАЗДЕЛЬНО: connectionsIn = соединения
                           // приложений (трафик-трекер ядра = то, что в списке
                           // на Stats); connectionsOut = физические соединения
@@ -148,7 +156,6 @@ class _TrafficBarState extends State<TrafficBar> {
                             '${state.traffic.connectionsIn}',
                             cs.secondary,
                           ),
-                          const SizedBox(width: 8),
                           _chip(
                             context,
                             Icons.dns_outlined,
@@ -157,10 +164,8 @@ class _TrafficBarState extends State<TrafficBar> {
                           ),
                         ],
                         if (profiler.isGlobalRecording) ...[
-                          const SizedBox(width: 8),
                           _chip(context, Icons.podcasts, 'Live', cs.error),
                         ],
-                        const Spacer(),
                         if (uptime.isNotEmpty)
                           Text(
                             uptime,
@@ -172,7 +177,7 @@ class _TrafficBarState extends State<TrafficBar> {
                   ),
                 ),
               ),
-            ],
+            ]),
           );
         },
       ),
@@ -185,15 +190,14 @@ class _TrafficBarState extends State<TrafficBar> {
     String label,
     Color color,
   ) {
-    return Row(
-      mainAxisSize: MainAxisSize.min,
+    return Wrap(
+      spacing: 3,
+      crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Icon(icon, size: 14, color: color),
-        const SizedBox(width: 2),
         Text(
           label,
-          style: Theme.of(context).textTheme.labelSmall?.copyWith(
-            fontWeight: FontWeight.w600,
+          style: metricStyle(Theme.of(context).textTheme.labelLarge)?.copyWith(
             color: color,
           ),
         ),

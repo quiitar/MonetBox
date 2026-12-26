@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/expressive/expressive_theme.dart';
 
 import '../../../controllers/subscription_controller.dart';
 import '../../../models/node_warning.dart';
@@ -203,13 +204,13 @@ Widget? buildSubscriptionEntrySubtitle(
             formatBytes(entry.uploadBytes + entry.downloadBytes),
             formatBytes(entry.totalBytes)),
         key: const ValueKey('entry-traffic-quota'),
-        style: textStyle,
+        style: metricStyle(textStyle),
       ));
     }
     if (entry.expireTimestamp > 0) {
       quotaParts.add(Icon(Icons.event_outlined, size: 12, color: muted));
       quotaParts.add(Text(formatExpire(entry.expireTimestamp),
-          key: const ValueKey('entry-expire'), style: textStyle));
+          key: const ValueKey('entry-expire'), style: metricStyle(textStyle)));
     }
   }
 

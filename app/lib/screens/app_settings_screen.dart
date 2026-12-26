@@ -13,6 +13,7 @@ import '../services/subscription/subscription_identity.dart';
 import '../services/payloads/catalog.dart';
 import '../services/payloads/device_profile.dart';
 import 'payloads/payload_dialogs.dart';
+import 'payloads/device_identity_screen.dart';
 import '../services/subscription/user_agent.dart';
 import '../services/url_launcher.dart' as ul;
 import '../services/usage_region.dart';
@@ -723,6 +724,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
       onCopyDeviceProfile: () => unawaited(
           copyDeviceProfile(context, SubscriptionIdentity.exportableGlobal())),
       onImportDeviceProfile: () => unawaited(_importDeviceProfile()),
+      onOpenDeviceProfile: () async {
+        await Navigator.of(context).push(MaterialPageRoute<void>(
+            builder: (_) => DeviceIdentityScreen.global()));
+        if (mounted) await _loadAutoStart();
+      },
     );
   }
 

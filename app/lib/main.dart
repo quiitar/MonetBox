@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:collection/collection.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,6 +13,7 @@ import 'services/app_log.dart';
 import 'services/background_update/background_pass.dart';
 import 'services/background_update/background_update_bridge.dart';
 import 'widgets/app_theme_seed.dart';
+import 'widgets/expressive/expressive_theme.dart';
 import 'services/l10n/locale_controller.dart';
 import 'services/assistant/assistant_gateway.dart';
 import 'services/automation/automation_dispatcher.dart';
@@ -356,10 +358,8 @@ class _FallbackErrorWidget extends StatelessWidget {
 /// перечитывается по [SettingsStorage.nativePrefsGeneration] — после импорта
 /// бэкапа и смены Workspaces, без перезапуска.
 ///
-/// §735 — опция «System colors» (var `dynamic_color`, default off): seed
-/// схемы берётся из системной палитры Android 12+ ([UrlLauncher.systemAccentColor]).
-/// Акцент перечитывается при возврате приложения на передний план — обои
-/// могли смениться.
+/// System colors uses the Android 12+ wallpaper palettes. Re-read them when
+/// the app returns to the foreground so wallpaper changes appear immediately.
 class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
   ThemeMode _mode = ThemeMode.system;
   ThemeMode get mode => _mode;
@@ -367,12 +367,17 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
 
   bool _dynamicColor = false;
   Color? _systemAccent;
+  AndroidTonalPalettes? _palettes;
+  bool _amoled = false;
+
+  bool get amoled => _amoled;
+  AndroidTonalPalettes? get palettes => _dynamicColor ? _palettes : null;
 
   /// Опция «System colors» включена пользователем.
   bool get dynamicColor => _dynamicColor;
 
   /// Устройство отдаёт системную палитру — переключатель показывается.
-  bool get dynamicColorAvailable => _systemAccent != null;
+  bool get dynamicColorAvailable => _systemAccent != null || _palettes != null;
 
   /// Seed светлой и тёмной схемы.
   Color get seed =>
@@ -414,6 +419,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
       }
     }
     _systemAccent = await UrlLauncher.systemAccentColor();
+    _palettes = await UrlLauncher.systemTonalPalettes();
     await _reload(force: true);
   }
 
@@ -422,9 +428,11 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
   Future<void> _reload({bool force = false}) async {
     final mode = _fromWire(await SettingsStorage.getNativeThemeMode());
     final dyn = await SettingsStorage.getDynamicColor();
-    if (!force && mode == _mode && dyn == _dynamicColor) return;
+    final amoled = await SettingsStorage.getVar('amoled_dark', 'false') == 'true';
+    if (!force && mode == _mode && dyn == _dynamicColor && amoled == _amoled) return;
     _mode = mode;
     _dynamicColor = dyn;
+    _amoled = amoled;
     notifyListeners();
   }
 
@@ -437,7 +445,12 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
 
   Future<void> _refreshAccent() async {
     final accent = await UrlLauncher.systemAccentColor();
-    if (accent == _systemAccent) return;
+    final palettes = await UrlLauncher.systemTonalPalettes();
+    if (accent == _systemAccent &&
+        const DeepCollectionEquality().equals(palettes, _palettes)) {
+      return;
+    }
+    _palettes = palettes;
     _systemAccent = accent;
     notifyListeners();
   }
@@ -453,6 +466,12 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
     await SettingsStorage.setDynamicColor(enabled);
     if (enabled) await _refreshAccent();
+  }
+
+  Future<void> setAmoled(bool enabled) async {
+    _amoled = enabled;
+    notifyListeners();
+    await SettingsStorage.setVar('amoled_dark', enabled.toString());
   }
 }
 
@@ -480,16 +499,16 @@ class LxBoxApp extends StatelessWidget {
         return MaterialApp(
           navigatorKey: _rootNavigatorKey,
           title: 'L×Box',
-          theme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(seedColor: themeNotifier.seed),
-            useMaterial3: true,
+          theme: expressiveTheme(
+            brightness: Brightness.light,
+            seed: themeNotifier.seed,
+            palettes: themeNotifier.palettes,
           ),
-          darkTheme: ThemeData(
-            colorScheme: ColorScheme.fromSeed(
-              seedColor: themeNotifier.seed,
-              brightness: Brightness.dark,
-            ),
-            useMaterial3: true,
+          darkTheme: expressiveTheme(
+            brightness: Brightness.dark,
+            seed: themeNotifier.seed,
+            palettes: themeNotifier.palettes,
+            amoled: themeNotifier.amoled,
           ),
           themeMode: themeNotifier.mode,
           // §736 — списки тянутся и указателем-«мышью» (пульт TV, issue #220).

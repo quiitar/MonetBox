@@ -24,6 +24,7 @@ class DoubleBackToExit extends StatefulWidget {
   const DoubleBackToExit({
     super.key,
     required this.builder,
+    this.enabled = true,
     this.window = const Duration(seconds: 2),
   });
 
@@ -35,6 +36,7 @@ class DoubleBackToExit extends StatefulWidget {
 
   /// Окно второго нажатия; столько же держится сообщение.
   final Duration window;
+  final bool enabled;
 
   @override
   State<DoubleBackToExit> createState() => _DoubleBackToExitState();
@@ -44,6 +46,15 @@ class _DoubleBackToExitState extends State<DoubleBackToExit> {
   bool _drawerOpen = false;
   bool _armed = false;
   Timer? _disarm;
+
+  @override
+  void didUpdateWidget(DoubleBackToExit oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.enabled) {
+      _disarm?.cancel();
+      _armed = false;
+    }
+  }
 
   @override
   void dispose() {
@@ -58,7 +69,7 @@ class _DoubleBackToExitState extends State<DoubleBackToExit> {
 
   void _onBack(bool didPop, Object? _) {
     // didPop — закрылось меню (запись истории маршрута): сообщения нет.
-    if (didPop || _drawerOpen) return;
+    if (!widget.enabled || didPop || _drawerOpen) return;
     _disarm?.cancel();
     setState(() => _armed = true);
     _disarm = Timer(widget.window, () {
@@ -77,7 +88,7 @@ class _DoubleBackToExitState extends State<DoubleBackToExit> {
   @override
   Widget build(BuildContext context) {
     return PopScope<Object?>(
-      canPop: _drawerOpen || _armed,
+      canPop: !widget.enabled || _drawerOpen || _armed,
       onPopInvokedWithResult: _onBack,
       child: widget.builder(context, _onDrawerChanged),
     );
