@@ -27,6 +27,8 @@ class ExpressivePressable extends StatelessWidget {
     this.borderRadius = _cardRadius,
     this.customBorder,
     this.color,
+    this.surfaceAnimationDuration,
+    this.splashFactory,
     this.pressScale = .97,
     this.padding = EdgeInsets.zero,
     this.focusNode,
@@ -42,6 +44,14 @@ class ExpressivePressable extends StatelessWidget {
   final BorderRadius borderRadius;
   final ShapeBorder? customBorder;
   final Color? color;
+
+  /// Use zero when color/shape are already interpolated by an outer motion.
+  /// This prevents Material from restarting an implicit animation every frame.
+  final Duration? surfaceAnimationDuration;
+
+  /// Optional alternate feedback for a control with its own moving surface.
+  /// Reduced motion always disables the expanding ink splash.
+  final InteractiveInkFeatureFactory? splashFactory;
   final double pressScale;
   final EdgeInsetsGeometry padding;
   final FocusNode? focusNode;
@@ -62,13 +72,17 @@ class ExpressivePressable extends StatelessWidget {
         shape: shape,
         animationDuration: ExpressiveMotion.duration(
           context,
-          ExpressiveMotion.effects,
+          surfaceAnimationDuration ?? ExpressiveMotion.effects,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
           // A conventional M3 ink ripple is lightweight and does not require
           // the optional InkSparkle shader asset in widget tests or releases.
-          splashFactory: InkRipple.splashFactory,
+          // Reduced motion keeps the stationary native focus/press state
+          // layer but removes the expanding splash.
+          splashFactory: ExpressiveMotion.reduce(context)
+              ? NoSplash.splashFactory
+              : splashFactory ?? InkRipple.splashFactory,
           onTap: onTap,
           onLongPress: onLongPress,
           customBorder: shape,
@@ -105,6 +119,14 @@ class _PressFeedbackState extends State<_PressFeedback>
   late final _scale = AnimationController.unbounded(vsync: this, value: 1);
   int? _pointer;
   Offset? _origin;
+  bool? _reduced;
+
+  void _press() => ExpressiveMotion.move(
+    _scale,
+    widget.pressScale,
+    reduceMotion: false,
+    profile: ExpressiveMotion.pressDownSpring,
+  );
 
   void _down(PointerDownEvent event) {
     if (!widget.enabled ||
@@ -114,13 +136,7 @@ class _PressFeedbackState extends State<_PressFeedback>
     }
     _pointer = event.pointer;
     _origin = event.position;
-    if (!ExpressiveMotion.reduce(context)) {
-      _scale.animateTo(
-        widget.pressScale,
-        duration: ExpressiveMotion.press,
-        curve: ExpressiveMotion.effectsCurve,
-      );
-    }
+    if (!(_reduced ?? ExpressiveMotion.reduce(context))) _press();
   }
 
   void _move(PointerMoveEvent event) {
@@ -140,14 +156,23 @@ class _PressFeedbackState extends State<_PressFeedback>
   void _reset() => ExpressiveMotion.move(
     _scale,
     1,
-    reduceMotion: ExpressiveMotion.reduce(context),
+    reduceMotion: _reduced ?? ExpressiveMotion.reduce(context),
     profile: ExpressiveMotion.pressSpring,
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ExpressiveMotion.reduce(context)) _scale.value = 1;
+    final reduced = ExpressiveMotion.reduce(context);
+    if (_reduced == reduced) return;
+    _reduced = reduced;
+    if (reduced) {
+      // A settings change mid-gesture stops the presentation transform, not
+      // the gesture itself. Pointer-up/cancel still releases its state.
+      _scale.value = 1;
+    } else if (_pointer != null && widget.enabled) {
+      _press();
+    }
   }
 
   @override
@@ -157,6 +182,11 @@ class _PressFeedbackState extends State<_PressFeedback>
       _pointer = null;
       _origin = null;
       _reset();
+    } else if (oldWidget.pressScale != widget.pressScale &&
+        _pointer != null &&
+        widget.enabled &&
+        !(_reduced ?? false)) {
+      _press();
     }
   }
 
@@ -254,28 +284,58 @@ class ExpressiveRotatingIcon extends StatefulWidget {
 class _ExpressiveRotatingIconState extends State<ExpressiveRotatingIcon>
     with SingleTickerProviderStateMixin {
   late final _turns = AnimationController(vsync: this);
-  bool? _wasRotating;
+  bool _repeating = false;
 
   void _sync() {
-    final reduce = ExpressiveMotion.reduce(context);
-    final rotate = widget.active && !reduce;
-    if (reduce) {
-      _turns.value = 0;
-    } else if (rotate && _wasRotating != true) {
-      _turns.repeat(period: ExpressiveMotion.refreshTurn);
-    } else if (!rotate && _wasRotating == true) {
-      final left = 1 - _turns.value;
-      if (left < .01 || left > .99) {
-        _turns.value = 0;
-      } else {
-        _turns.animateTo(
-          1,
-          duration: Duration(milliseconds: (left * 300).round().clamp(90, 300)),
-          curve: ExpressiveMotion.effectsCurve,
-        );
-      }
+    final reduced = ExpressiveMotion.reduce(context);
+    // Offstage tabs are retained, and a nonopaque dialog still paints the
+    // route underneath it. Neither should consume frames for a pending fetch.
+    final visible =
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (reduced) {
+      if (_turns.isAnimating || _turns.value != 0) _turns.value = 0;
+      _repeating = false;
+      return;
     }
-    _wasRotating = rotate;
+    if (!visible) {
+      if (_turns.isAnimating) _turns.stop();
+      _repeating = false;
+      return;
+    }
+    if (widget.active) {
+      if (!_repeating) {
+        // repeat() starts from the current phase, including halfway through
+        // a completion settle if a new request has just arrived.
+        _turns.repeat(period: ExpressiveMotion.refreshTurn);
+        _repeating = true;
+      }
+      return;
+    }
+    if (_repeating) {
+      _turns.stop();
+      _repeating = false;
+    }
+    if (_turns.isAnimating) return; // already settling; do not restart it
+    final left = 1 - _turns.value;
+    if (_turns.value < .01) {
+      if (_turns.value != 0) _turns.value = 0;
+    } else if (left < .01) {
+      if (_turns.value != 1) _turns.value = 1;
+    } else {
+      _turns.animateTo(
+        1,
+        duration: Duration(
+          milliseconds: (left * ExpressiveMotion.quickSpatial.inMilliseconds)
+              .round()
+              .clamp(
+                ExpressiveMotion.pressDown.inMilliseconds,
+                ExpressiveMotion.quickSpatial.inMilliseconds,
+              ),
+        ),
+        curve: ExpressiveMotion.effectsCurve,
+      );
+    }
   }
 
   @override

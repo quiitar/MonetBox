@@ -5,6 +5,7 @@ import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/models/subscription_meta.dart';
 import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_entry_tile.dart';
 import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_meters.dart';
+import 'package:lxbox/widgets/expressive/expressive_widgets.dart';
 
 import '../parser/engine_test_setup.dart';
 
@@ -27,6 +28,9 @@ void main() {
     SubscriptionMeta? meta, {
     bool reduceMotion = false,
     String name = 'sub',
+    UpdateStatus status = UpdateStatus.never,
+    DateTime? lastUpdated,
+    VoidCallback? onRefresh,
   }) async {
     final entry = SubscriptionEntry(
       list: SubscriptionServers(
@@ -37,6 +41,8 @@ void main() {
         detourPolicy: DetourPolicy.defaults,
         url: 'https://example.com/sub',
         lastNodeCount: 4,
+        lastUpdateStatus: status,
+        lastUpdated: lastUpdated,
         meta: meta,
       ),
       nodeCount: 4,
@@ -61,6 +67,7 @@ void main() {
             onLaunchUrl: (_) {},
             onLongPress: (_) {},
             onTap: (_) {},
+            onRefresh: onRefresh,
           ),
         ),
       ),
@@ -71,23 +78,169 @@ void main() {
     tester,
   ) async {
     const key = ValueKey('traffic-meter');
-    double? value() =>
-        tester.widget<LinearProgressIndicator>(find.byKey(key)).value;
-    await pumpTile(
-      tester,
-      const SubscriptionMeta(downloadBytes: 2 * gb, totalBytes: 10 * gb),
-    );
-    expect(value(), closeTo(0, .001));
-    await tester.pumpAndSettle();
-    expect(value(), closeTo(.2, .001));
+    final semantics = tester.ensureSemantics();
+    try {
+      double? value() =>
+          tester.widget<LinearProgressIndicator>(find.byKey(key)).value;
+      await pumpTile(
+        tester,
+        const SubscriptionMeta(downloadBytes: 2 * gb, totalBytes: 10 * gb),
+      );
+      expect(value(), closeTo(0, .001));
+      await tester.pumpAndSettle();
+      expect(value(), closeTo(.2, .001));
 
+      await pumpTile(
+        tester,
+        const SubscriptionMeta(downloadBytes: 7 * gb, totalBytes: 10 * gb),
+      );
+      expect(value(), closeTo(.2, .001));
+      expect(find.bySemanticsLabel(RegExp('7 / 10 GB')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('2 / 10 GB')), findsNothing);
+      await tester.pumpAndSettle();
+      expect(value(), closeTo(.7, .001));
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('new subscription metadata expands smoothly at 320 dp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final card = find.byKey(const ValueKey('subscription-card-s1'));
+    double height() => tester.getSize(card).height;
+    await pumpTile(tester, null);
+    await tester.pumpAndSettle();
+    final absent = height();
+
+    final meta = SubscriptionMeta(
+      downloadBytes: 2 * gb,
+      totalBytes: 10 * gb,
+      expireTimestamp:
+          DateTime.now().add(const Duration(days: 14)).millisecondsSinceEpoch ~/
+          1000,
+    );
+    await pumpTile(tester, meta);
+    expect(height(), closeTo(absent, 1));
+    await tester.pump(const Duration(milliseconds: 80));
+    final moving = height();
+    await tester.pumpAndSettle();
+    final expanded = height();
+    expect(moving, greaterThan(absent));
+    expect(moving, lessThan(expanded));
+    expect(expanded, greaterThan(absent));
+    expect(tester.takeException(), isNull);
+
+    await pumpTile(tester, null, reduceMotion: true);
+    expect(height(), closeTo(absent, 1));
+    expect(find.byKey(const ValueKey('traffic-meter')), findsNothing);
+    expect(find.byKey(const ValueKey('expiry-meter')), findsNothing);
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  testWidgets('refresh status retargets without announcing stale results', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final semantics = tester.ensureSemantics();
+    try {
+      final refresh = find.byKey(const ValueKey('refresh-subscription-s1'));
+      final updated = DateTime.now().subtract(const Duration(hours: 2));
+      var calls = 0;
+      Future<void> state(UpdateStatus status, {bool reduced = false}) =>
+          pumpTile(
+            tester,
+            const SubscriptionMeta(downloadBytes: 2 * gb, totalBytes: 10 * gb),
+            status: status,
+            lastUpdated: status == UpdateStatus.never ? null : updated,
+            onRefresh: () => calls++,
+            reduceMotion: reduced,
+          );
+      await state(UpdateStatus.never);
+      await tester.pumpAndSettle();
+      await tester.tap(refresh);
+      expect(calls, 1);
+      await state(UpdateStatus.inProgress);
+      expect(tester.widget<ExpressiveIconButton>(refresh).onPressed, isNull);
+      expect(find.bySemanticsLabel(RegExp('Refreshing…')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('Never updated')), findsNothing);
+      await tester.pump(const Duration(milliseconds: 60));
+
+      await state(UpdateStatus.failed);
+      expect(find.text('Failed'), findsOneWidget);
+      expect(find.bySemanticsLabel(RegExp('Failed')), findsWidgets);
+      expect(find.bySemanticsLabel(RegExp('Refreshing…')), findsNothing);
+      await tester.pump(const Duration(milliseconds: 60));
+
+      // Restart before the failed visual finishes leaving, then settle the
+      // newest real value. No duplicate calls during the pending request.
+      await state(UpdateStatus.inProgress);
+      await tester.pump(const Duration(milliseconds: 60));
+      await state(UpdateStatus.ok);
+      await tester.pumpAndSettle();
+      expect(find.text('Refreshing…'), findsNothing);
+      expect(find.text('Failed'), findsNothing);
+      expect(find.textContaining('Updated '), findsOneWidget);
+      expect(tester.getSize(refresh), const Size(48, 48));
+      expect(tester.takeException(), isNull);
+
+      await state(UpdateStatus.inProgress, reduced: true);
+      expect(find.text('Refreshing…'), findsOneWidget);
+      expect(find.textContaining('Updated '), findsNothing);
+      await tester.pumpAndSettle();
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    } finally {
+      semantics.dispose();
+    }
+  });
+
+  testWidgets('a parked confirmation does not keep a feed refresh ticking', (
+    tester,
+  ) async {
+    final refresh = find.byKey(const ValueKey('refresh-subscription-s1'));
     await pumpTile(
       tester,
-      const SubscriptionMeta(downloadBytes: 7 * gb, totalBytes: 10 * gb),
+      null,
+      status: UpdateStatus.inProgress,
+      onRefresh: () {},
     );
-    expect(value(), closeTo(.2, .001));
+    await tester.pump(const Duration(milliseconds: 180));
+    final ctx = tester.element(find.byType(SubscriptionEntryTile));
+    final pending = showDialog<void>(
+      context: ctx,
+      builder: (context) => AlertDialog(
+        content: const Text('Confirm redirect'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle(
+      const Duration(milliseconds: 60),
+      EnginePhase.sendSemanticsUpdate,
+      const Duration(seconds: 2),
+    );
+    expect(find.text('Confirm redirect'), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.widget<ExpressiveIconButton>(refresh).onPressed, isNull);
+    await tester.tap(find.text('Continue'));
+    await tester.pump(const Duration(milliseconds: 350));
+    await pending;
+    await pumpTile(tester, null, status: UpdateStatus.ok, onRefresh: () {});
     await tester.pumpAndSettle();
-    expect(value(), closeTo(.7, .001));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.widget<ExpressiveIconButton>(refresh).onPressed, isNotNull);
   });
 
   testWidgets('long name and reduced motion are legible at 320 dp', (

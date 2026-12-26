@@ -14,6 +14,7 @@ import '../../subscription_detail_screen/widgets/node_budget_cut_row.dart';
 import '../entry_warnings.dart';
 import 'subscription_entry_subtitle.dart';
 import 'subscription_meters.dart';
+import 'subscription_value_transition.dart';
 
 /// Tonal subscription/source tile. Order handling belongs to the source list,
 /// not an always-visible drag strip attached to every card.
@@ -240,7 +241,11 @@ class SubscriptionEntryTile extends StatelessWidget {
               _switch(),
             ],
           ),
-          ?subtitle,
+          SubscriptionValueTransition(
+            value: subtitle != null,
+            animateSize: true,
+            child: subtitle ?? const SizedBox.shrink(),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 6),
             child: SubscriptionMeters(
@@ -289,29 +294,30 @@ class SubscriptionEntryTile extends StatelessWidget {
     final last = list.lastUpdated;
     final failed = list.lastUpdateStatus == UpdateStatus.failed;
     final refreshing = list.lastUpdateStatus == UpdateStatus.inProgress;
-    if (failed || refreshing) {
-      return Column(
+    final updated = last == null
+        ? null
+        : getLocalText.s('Updated %s', SubscriptionEntry.formatAgo(last));
+    final status = failed || refreshing
+        ? statusLabel(list)
+        : updated ?? statusLabel(list);
+    final previous = failed ? updated : null;
+    return SubscriptionValueTransition(
+      key: ValueKey('subscription-status-${entry.id}'),
+      value: (status, previous),
+      animateSize: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            statusLabel(list),
+            status,
             style: failed
                 ? style?.copyWith(color: theme.colorScheme.error)
                 : style,
           ),
-          if (failed && last != null)
-            Text(
-              getLocalText.s('Updated %s', SubscriptionEntry.formatAgo(last)),
-              style: style,
-            ),
+          if (previous != null) Text(previous, style: style),
         ],
-      );
-    }
-    return Text(
-      last != null
-          ? getLocalText.s('Updated %s', SubscriptionEntry.formatAgo(last))
-          : statusLabel(list),
-      style: style,
+      ),
     );
   }
 }

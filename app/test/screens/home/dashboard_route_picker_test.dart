@@ -49,6 +49,58 @@ HomeState _tunnel({
 );
 
 void main() {
+  testWidgets('route row retargets color and pending delay then settles', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Widget app(bool selected, {bool testing = false, bool reduced = false}) =>
+        MaterialApp(
+          theme: expressiveTheme(brightness: Brightness.light),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(
+              textScaler: const TextScaler.linear(1.7),
+              disableAnimations: reduced,
+            ),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: ExpressiveRouteRow(
+              name: 'Tallinn',
+              subtitle: 'My subscription',
+              selected: selected,
+              borderRadius: BorderRadius.circular(6),
+              latency: 27,
+              testing: testing,
+              onTap: () {},
+            ),
+          ),
+        );
+    Color? labelTone() =>
+        tester.widget<Text>(find.text('Tallinn')).style?.color;
+    await tester.pumpWidget(app(false));
+    await tester.pumpAndSettle();
+    final original = labelTone();
+    await tester.pumpWidget(app(true, testing: true));
+    await tester.pump(const Duration(milliseconds: 48));
+    final intermediate = labelTone();
+    await tester.pumpAndSettle();
+    final target = labelTone();
+    expect(intermediate, isNot(target));
+    expect(original, isNot(target));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(app(false));
+    await tester.pump(const Duration(milliseconds: 32));
+    await tester.pumpWidget(app(true, reduced: true));
+    await tester.pumpAndSettle();
+    expect(labelTone(), target);
+    expect(find.text('27 ms'), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   test('a route only offers members of its own running selector', () {
     final routes = DashboardRoutes(_tunnel());
     expect(routes.featuredAuto, 'vpn-1-auto');

@@ -1,13 +1,18 @@
+import 'dart:math' as math;
+import 'dart:ui' show lerpDouble;
+
 import 'package:flutter/material.dart';
 
 import '../../../services/ai_chat/chat_controller.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/motion/expressive_motion.dart';
 import '../../../widgets/double_back_to_exit.dart';
+import '../../../widgets/expressive/expressive_widgets.dart';
 import 'unread_chat_badge.dart';
 
-/// The sole top-level navigator. [IndexedStack] retains the import form and
-/// scroll positions without exposing inactive routes to focus or tickers.
+/// The sole top-level navigator. All three pages remain mounted while the
+/// previous page fades out; only the selected destination accepts input,
+/// exposes semantics/focus or runs tickers.
 class ExpressiveHomeTabs extends StatefulWidget {
   const ExpressiveHomeTabs({
     super.key,
@@ -27,18 +32,64 @@ class ExpressiveHomeTabs extends StatefulWidget {
   State<ExpressiveHomeTabs> createState() => _ExpressiveHomeTabsState();
 }
 
+typedef _PageFrame = ({double opacity, double offset});
+
 class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
     with SingleTickerProviderStateMixin {
   late final AnimationController _transition = AnimationController(
     vsync: this,
+    duration: ExpressiveMotion.quickSpatial,
     value: 1,
   );
+  late int _target = widget.selectedIndex;
+  late List<_PageFrame> _from = _restFrames(_target);
   double _direction = 1;
+
+  List<_PageFrame> _restFrames(int target) => [
+    for (var i = 0; i < 3; i++) (opacity: i == target ? 1.0 : 0.0, offset: 0.0),
+  ];
+
+  /// A small low-opacity overlap prevents a blank flash at the crossover.
+  /// During a rapid reversal, begin from the actual painted frames rather
+  /// than replacing the page or restarting an opacity/position at zero.
+  _PageFrame _frame(int index) {
+    final p = _transition.value;
+    if (p >= 1) return (opacity: index == _target ? 1 : 0, offset: 0);
+    final start = _from[index];
+    if (index == _target) {
+      final strongest = _from.every((frame) => frame.opacity <= start.opacity);
+      final wait = strongest && start.opacity > 0 ? 0.0 : .28;
+      final t = ((p - wait) / (1 - wait)).clamp(0.0, 1.0);
+      final effect = ExpressiveMotion.effectsCurve.transform(t);
+      final spatial = ExpressiveMotion.spatialCurve.transform(t);
+      return (
+        opacity: lerpDouble(start.opacity, 1, effect)!,
+        offset: lerpDouble(
+          start.opacity > 0 ? start.offset : 12 * _direction,
+          0,
+          spatial,
+        )!,
+      );
+    }
+    final t = (p / .42).clamp(0.0, 1.0);
+    final effect = ExpressiveMotion.effectsCurve.transform(t);
+    final spatial = ExpressiveMotion.spatialCurve.transform(t);
+    return (
+      opacity: start.opacity * (1 - effect),
+      offset: start.offset - 8 * _direction * spatial,
+    );
+  }
+
+  void _snap() {
+    _target = widget.selectedIndex;
+    _from = _restFrames(_target);
+    _transition.value = 1;
+  }
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ExpressiveMotion.reduce(context)) _transition.value = 1;
+    if (ExpressiveMotion.reduce(context)) _snap();
   }
 
   @override
@@ -46,13 +97,28 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selectedIndex == widget.selectedIndex) return;
     if (ExpressiveMotion.reduce(context)) {
-      _transition.value = 1;
+      _snap();
       return;
     }
-    _direction = widget.selectedIndex > oldWidget.selectedIndex ? 1 : -1;
-    _transition
-      ..duration = ExpressiveMotion.spatial
-      ..forward(from: 0);
+    final previous = [for (var i = 0; i < 3; i++) _frame(i)];
+    final next = widget.selectedIndex;
+    // Keep the new target and the strongest actual outgoing frame. The fast
+    // exit guarantees that any third frame is already visually negligible
+    // (< 8% opacity); carrying it into another transition would ghost text.
+    var outgoing = -1;
+    for (var i = 0; i < previous.length; i++) {
+      if (i != next &&
+          (outgoing < 0 || previous[i].opacity > previous[outgoing].opacity)) {
+        outgoing = i;
+      }
+    }
+    for (var i = 0; i < previous.length; i++) {
+      if (i != next && i != outgoing) previous[i] = (opacity: 0.0, offset: 0.0);
+    }
+    _direction = next > _target ? 1 : -1;
+    _target = next;
+    _from = previous;
+    _transition.forward(from: 0);
   }
 
   @override
@@ -75,35 +141,13 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
         child: Scaffold(
           body: AnimatedBuilder(
             animation: _transition,
-            child: IndexedStack(
-              sizing: StackFit.expand,
-              index: index,
+            builder: (context, _) => Stack(
+              fit: StackFit.expand,
               children: [
                 for (var i = 0; i < 3; i++)
-                  ExcludeFocus(
-                    excluding: i != index,
-                    child: TickerMode(
-                      enabled: i == index,
-                      child: widget.pages[i],
-                    ),
-                  ),
+                  _pageLayer(i, active: i == index, rtl: rtl),
               ],
             ),
-            builder: (context, child) {
-              final progress = ExpressiveMotion.effectsCurve.transform(
-                _transition.value,
-              );
-              final spatial = ExpressiveMotion.spatialCurve.transform(
-                _transition.value,
-              );
-              return Opacity(
-                opacity: .38 + .62 * progress,
-                child: Transform.translate(
-                  offset: Offset(rtl * _direction * (1 - spatial) * 18, 0),
-                  child: child,
-                ),
-              );
-            },
           ),
           bottomNavigationBar: _ExpressiveBottomDock(
             index: index,
@@ -114,9 +158,37 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
       ),
     );
   }
+
+  Widget _pageLayer(int i, {required bool active, required int rtl}) {
+    final frame = _frame(i);
+    return Offstage(
+      offstage: !active && frame.opacity <= 0,
+      child: IgnorePointer(
+        ignoring: !active,
+        child: ExcludeSemantics(
+          excluding: !active,
+          child: ExcludeFocus(
+            excluding: !active,
+            child: TickerMode(
+              enabled: active,
+              child: Opacity(
+                key: ValueKey('home-page-opacity-$i'),
+                opacity: frame.opacity,
+                alwaysIncludeSemantics: active,
+                child: Transform.translate(
+                  offset: Offset(rtl * frame.offset, 0),
+                  child: RepaintBoundary(child: widget.pages[i]),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _ExpressiveBottomDock extends StatelessWidget {
+class _ExpressiveBottomDock extends StatefulWidget {
   const _ExpressiveBottomDock({
     required this.index,
     required this.onSelect,
@@ -126,6 +198,44 @@ class _ExpressiveBottomDock extends StatelessWidget {
   final int index;
   final ValueChanged<int> onSelect;
   final AiChatController? chat;
+
+  @override
+  State<_ExpressiveBottomDock> createState() => _ExpressiveBottomDockState();
+}
+
+class _ExpressiveBottomDockState extends State<_ExpressiveBottomDock>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _position = AnimationController.unbounded(
+    vsync: this,
+    value: widget.index.toDouble(),
+  );
+
+  void _retarget({required bool reduce}) => ExpressiveMotion.move(
+    _position,
+    widget.index.toDouble(),
+    reduceMotion: reduce,
+    profile: ExpressiveMotion.quickSpring,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ExpressiveMotion.reduce(context)) _retarget(reduce: true);
+  }
+
+  @override
+  void didUpdateWidget(_ExpressiveBottomDock oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.index != widget.index) {
+      _retarget(reduce: ExpressiveMotion.reduce(context));
+    }
+  }
+
+  @override
+  void dispose() {
+    _position.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -140,173 +250,173 @@ class _ExpressiveBottomDock extends StatelessWidget {
         Icons.settings_rounded,
       ),
     ];
-    final duration = ExpressiveMotion.duration(
-      context,
-      ExpressiveMotion.spatial,
-    );
-    final labelGutter =
+    final compact =
         MediaQuery.sizeOf(context).width < 360 &&
-            MediaQuery.textScalerOf(context).scale(12) > 16
-        ? 8.0
-        : 3.0;
-    return Material(
-      color: cs.surfaceContainer,
+        MediaQuery.textScalerOf(context).scale(12) > 16;
+    final inset = compact ? 6.0 : 16.0;
+    return ColoredBox(
+      color: cs.surface,
       child: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 8, 8, 9),
-          child: Stack(
-            children: [
-              Positioned.fill(
-                top: 4,
-                child: LayoutBuilder(
-                  builder: (context, limits) {
-                    final width = limits.maxWidth / tabs.length;
-                    final iconPillWidth = width < 64 ? width : 64.0;
-                    return Stack(
+          padding: EdgeInsets.fromLTRB(inset, 4, inset, 8),
+          child: Center(
+            heightFactor: 1,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 520),
+              child: Material(
+                key: const ValueKey('home-floating-dock'),
+                color: cs.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(32),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(4),
+                  child: AnimatedBuilder(
+                    animation: _position,
+                    builder: (context, _) => Stack(
                       children: [
-                        AnimatedPositionedDirectional(
-                          duration: duration,
-                          curve: ExpressiveMotion.spatialCurve,
-                          top: 0,
-                          start: width * index + (width - iconPillWidth) / 2,
-                          width: iconPillWidth,
-                          height: 32,
-                          child: DecoratedBox(
-                            decoration: BoxDecoration(
-                              color: cs.secondaryContainer,
-                              borderRadius: BorderRadius.circular(999),
+                        Positioned.fill(
+                          child: IgnorePointer(
+                            child: LayoutBuilder(
+                              builder: (context, limits) {
+                                final cell = limits.maxWidth / 3;
+                                final position = _position.value.clamp(
+                                  0.0,
+                                  2.0,
+                                );
+                                final stretch = (_position.velocity.abs() * 1.2)
+                                    .clamp(0.0, 10.0);
+                                final width = math.min(
+                                  limits.maxWidth,
+                                  cell - 4 + stretch,
+                                );
+                                final start =
+                                    (cell * (position + .5) - width / 2).clamp(
+                                      0.0,
+                                      limits.maxWidth - width,
+                                    );
+                                return Stack(
+                                  children: [
+                                    PositionedDirectional(
+                                      start: start,
+                                      top: 0,
+                                      bottom: 0,
+                                      width: width,
+                                      child: DecoratedBox(
+                                        key: const ValueKey(
+                                          'home-dock-active-pill',
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: cs.primaryContainer,
+                                          borderRadius: BorderRadius.circular(
+                                            28,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                  ],
+                                );
+                              },
                             ),
                           ),
+                        ),
+                        Row(
+                          children: [
+                            for (var i = 0; i < tabs.length; i++)
+                              Expanded(
+                                child: _destination(
+                                  context,
+                                  i,
+                                  tabs[i].$1,
+                                  tabs[i].$2,
+                                  tabs[i].$3,
+                                  compact: compact,
+                                ),
+                              ),
+                          ],
                         ),
                       ],
-                    );
-                  },
+                    ),
+                  ),
                 ),
               ),
-              Row(
-                children: [
-                  for (var i = 0; i < tabs.length; i++)
-                    Expanded(
-                      child: Semantics(
-                        button: true,
-                        label: tabs[i].$1,
-                        selected: i == index,
-                        child: InkWell(
-                          key: ValueKey('home-tab-$i'),
-                          borderRadius: BorderRadius.circular(28),
-                          onTap: () => onSelect(i),
-                          child: Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: labelGutter,
-                              vertical: 4,
-                            ),
-                            child: Column(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                SizedBox(
-                                  height: 32,
-                                  child: Center(
-                                    child: _destinationIcon(
-                                      i,
-                                      tabs[i].$2,
-                                      tabs[i].$3,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                ExcludeSemantics(
-                                  child: FittedBox(
-                                    fit: BoxFit.scaleDown,
-                                    child: Text(
-                                      tabs[i].$1,
-                                      maxLines: 1,
-                                      style: theme.textTheme.labelMedium
-                                          ?.copyWith(
-                                            fontWeight: i == index
-                                                ? FontWeight.w600
-                                                : FontWeight.w500,
-                                            color: i == index
-                                                ? cs.onSurface
-                                                : cs.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ],
+            ),
           ),
         ),
       ),
     );
   }
 
-  Widget _destinationIcon(int destination, IconData inactive, IconData active) {
-    final selected = index == destination;
-    final icon = _TabIcon(
-      selected: selected,
-      icon: selected ? active : inactive,
+  Widget _destination(
+    BuildContext context,
+    int destination,
+    String label,
+    IconData inactive,
+    IconData active, {
+    required bool compact,
+  }) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final selected = widget.index == destination;
+    final amount = (1 - (_position.value - destination).abs()).clamp(0.0, 1.0);
+    final tone = Color.lerp(cs.onSurfaceVariant, cs.onPrimaryContainer, amount);
+    final icon = Transform.scale(
+      scale: .94 + .06 * amount,
+      child: Icon(selected ? active : inactive, color: tone, size: 24),
     );
-    return destination == 2 ? UnreadChatBadge(chat: chat, child: icon) : icon;
-  }
-}
-
-class _TabIcon extends StatefulWidget {
-  const _TabIcon({required this.selected, required this.icon});
-
-  final bool selected;
-  final IconData icon;
-
-  @override
-  State<_TabIcon> createState() => _TabIconState();
-}
-
-class _TabIconState extends State<_TabIcon>
-    with SingleTickerProviderStateMixin {
-  late final AnimationController _pulse = AnimationController.unbounded(
-    vsync: this,
-    value: 1,
-  );
-
-  @override
-  void didUpdateWidget(_TabIcon oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (widget.selected &&
-        !oldWidget.selected &&
-        !ExpressiveMotion.reduce(context)) {
-      _pulse.value = .88;
-      ExpressiveMotion.move(_pulse, 1, reduceMotion: false);
-    }
-  }
-
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (ExpressiveMotion.reduce(context)) _pulse.value = 1;
-  }
-
-  @override
-  void dispose() {
-    _pulse.dispose();
-    super.dispose();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return ScaleTransition(
-      scale: _pulse,
-      child: Icon(
-        widget.icon,
-        color: widget.selected ? cs.onSecondaryContainer : cs.onSurfaceVariant,
-        size: 23,
+    return Semantics(
+      button: true,
+      label: label,
+      selected: selected,
+      child: ExpressivePressable(
+        key: ValueKey('home-tab-$destination'),
+        onTap: () => widget.onSelect(destination),
+        enableFeedback: false, // HomeScreen already supplies selection haptics.
+        // The entire active capsule and physical press response are the dock's
+        // feedback; multiple expanding ink splashes obscure rapid selection.
+        splashFactory: NoSplash.splashFactory,
+        borderRadius: BorderRadius.circular(28),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 60),
+          child: Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: compact ? 4 : 7,
+              vertical: 6,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(
+                  height: 24,
+                  child: Center(
+                    child: destination == 2
+                        ? UnreadChatBadge(chat: widget.chat, child: icon)
+                        : icon,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                ExcludeSemantics(
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      label,
+                      maxLines: 1,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.lerp(
+                          FontWeight.w500,
+                          FontWeight.w600,
+                          amount,
+                        ),
+                        color: tone,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }

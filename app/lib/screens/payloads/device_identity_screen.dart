@@ -374,29 +374,57 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
             child: FutureBuilder<Map<String, String>>(
               future: _headers,
               builder: (context, state) {
-                if (state.hasError) {
-                  return Padding(
+                final Widget content;
+                if (state.connectionState != ConnectionState.done) {
+                  // A real in-flight status, not a forever-running meter or
+                  // a guessed percent. In particular, never show stale
+                  // request headers while reloading after a profile edit.
+                  content = Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                    child: Semantics(
+                      liveRegion: true,
+                      child: Text(
+                        getLocalText.s('Loading…'),
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  );
+                } else if (state.hasError || !state.hasData) {
+                  content = Padding(
                     padding: const EdgeInsets.all(16),
                     child: Text(
                       getLocalText.s('Could not show request headers'),
                     ),
                   );
-                }
-                if (!state.hasData) {
-                  return LinearProgressIndicator(
-                    value: ExpressiveMotion.reduce(context) ? .4 : null,
+                } else {
+                  content = Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+                    child: SelectableText(
+                      state.data!.entries
+                          .map((item) => '${item.key}: ${item.value}')
+                          .join('\n'),
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
                   );
                 }
-                return Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-                  child: SelectableText(
-                    state.data!.entries
-                        .map((item) => '${item.key}: ${item.value}')
-                        .join('\n'),
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
+                // ExpressiveExpansion owns open and close; AnimatedSize owns
+                // subsequent real content-height changes after a Future resolves.
+                // Reduced motion removes the height animation immediately.
+                return SizedBox(
+                  key: const ValueKey('device-headers-content'),
+                  child: ExpressiveMotion.reduce(context)
+                      ? content
+                      : AnimatedSize(
+                          alignment: AlignmentDirectional.topStart,
+                          clipBehavior: Clip.hardEdge,
+                          duration: ExpressiveMotion.quickSpatial,
+                          curve: ExpressiveMotion.spatialCurve,
+                          child: content,
+                        ),
                 );
               },
             ),
@@ -547,22 +575,55 @@ class _ProfileAction extends StatelessWidget {
                       : primary
                       ? colors.onSecondaryContainer
                       : colors.onSurface;
-                  final leading = AnimatedSwitcher(
-                    duration: effects,
-                    switchInCurve: ExpressiveMotion.effectsCurve,
-                    child: Icon(
-                      icon,
-                      key: ValueKey(icon),
-                      size: 18,
-                      color: foreground,
+                  // Exit and enter occupy opposite halves of the effects
+                  // window so two different glyphs/labels don't visibly ghost.
+                  final leading = SizedBox.square(
+                    dimension: 18,
+                    child: AnimatedSwitcher(
+                      duration: effects,
+                      switchInCurve: Curves.linear,
+                      switchOutCurve: Curves.linear,
+                      transitionBuilder: (child, animation) {
+                        final fade = animation.drive(
+                          CurveTween(
+                            curve: const Interval(
+                              .48,
+                              1,
+                              curve: ExpressiveMotion.effectsCurve,
+                            ),
+                          ),
+                        );
+                        final isCheck =
+                            child.key == const ValueKey(Icons.check_rounded);
+                        return FadeTransition(
+                          opacity: fade,
+                          child: isCheck
+                              ? ScaleTransition(
+                                  scale: animation.drive(
+                                    Tween(begin: .85, end: 1.0).chain(
+                                      CurveTween(
+                                        curve: ExpressiveMotion.spatialCurve,
+                                      ),
+                                    ),
+                                  ),
+                                  child: child,
+                                )
+                              : child,
+                        );
+                      },
+                      child: Icon(
+                        icon,
+                        key: ValueKey(icon),
+                        size: 18,
+                        color: foreground,
+                      ),
                     ),
                   );
                   // Both buttons reserve the same scaled line box, even
                   // when their translated labels need different fit factors.
                   final lineHeight =
-                      MediaQuery.textScalerOf(
-                        context,
-                      ).scale(style?.fontSize ?? 14) *
+                      MediaQuery.textScalerOf(context)
+                          .scale(style?.fontSize ?? 14) *
                       (style?.height ?? 1.4);
                   final text = SizedBox(
                     height: lineHeight,
@@ -570,7 +631,20 @@ class _ProfileAction extends StatelessWidget {
                       fit: BoxFit.scaleDown,
                       child: AnimatedSwitcher(
                         duration: effects,
-                        switchInCurve: ExpressiveMotion.effectsCurve,
+                        switchInCurve: Curves.linear,
+                        switchOutCurve: Curves.linear,
+                        transitionBuilder: (child, animation) => FadeTransition(
+                          opacity: animation.drive(
+                            CurveTween(
+                              curve: const Interval(
+                                .48,
+                                1,
+                                curve: ExpressiveMotion.effectsCurve,
+                              ),
+                            ),
+                          ),
+                          child: child,
+                        ),
                         child: Text(
                           label,
                           key: ValueKey(label),

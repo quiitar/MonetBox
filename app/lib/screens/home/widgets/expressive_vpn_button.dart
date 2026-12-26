@@ -102,8 +102,15 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
       );
     }
     if (widget.active && !oldWidget.active && !reduced) {
-      _confirmation.value = 1.055;
-      ExpressiveMotion.move(_confirmation, 1, reduceMotion: false);
+      // Deliver a small confirmation impulse into the existing physical
+      // position rather than assigning a visible overshoot on one frame.
+      ExpressiveMotion.move(
+        _confirmation,
+        1,
+        reduceMotion: false,
+        profile: ExpressiveMotion.quickSpring,
+        velocityImpulse: 1.25,
+      );
     }
     if (widget.onPressed == null && _pressed) {
       _pointer = null;
@@ -144,10 +151,11 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
       HapticService.I.onVpnHeroPress();
     }
     if (pressed && !(_reduced ?? false)) {
-      _press.animateTo(
+      ExpressiveMotion.move(
+        _press,
         _VpnMotion.pressedScale,
-        duration: ExpressiveMotion.press,
-        curve: ExpressiveMotion.effectsCurve,
+        reduceMotion: false,
+        profile: ExpressiveMotion.pressDownSpring,
       );
     } else {
       ExpressiveMotion.move(
@@ -174,16 +182,22 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     final colors = theme.colorScheme;
     final targetBackground = widget.active
         ? colors.primary
+        : _connecting
+        ? colors.primaryContainer
         : widget.onPressed != null || widget.transitioning
         ? colors.secondaryContainer
         : colors.surfaceContainerHigh;
     final targetForeground = widget.active
         ? colors.onPrimary
+        : _connecting
+        ? colors.onPrimaryContainer
         : widget.onPressed != null || widget.transitioning
         ? colors.onSecondaryContainer
         : colors.onSurfaceVariant;
     final time = ExpressiveMotion.duration(context, ExpressiveMotion.effects);
+    final reduced = ExpressiveMotion.reduce(context);
     final content = TweenAnimationBuilder<Color?>(
+      key: ValueKey(reduced),
       duration: time,
       tween: ColorTween(end: targetForeground),
       curve: ExpressiveMotion.effectsCurve,
@@ -226,6 +240,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
             onPointerUp: _pointerEnd,
             onPointerCancel: _pointerEnd,
             child: TweenAnimationBuilder<Color?>(
+              key: ValueKey(reduced),
               tween: ColorTween(end: targetBackground),
               curve: ExpressiveMotion.effectsCurve,
               duration: time,
@@ -241,6 +256,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
                     angle: phase * 2 * math.pi / _VpnMotion.lobes,
                   );
                   return Transform.scale(
+                    key: const ValueKey('vpn-hero-motion-transform'),
                     scale: _press.value * breath * _confirmation.value,
                     transformHitTests: false,
                     child: CustomPaint(

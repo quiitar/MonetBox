@@ -6,39 +6,178 @@ import '../../services/l10n/locale_controller.dart';
 import '../../services/ota/github_ota_controller.dart';
 import '../../services/update_checker.dart';
 import '../../services/url_launcher.dart' as url_launcher;
+import '../../ui/motion/expressive_motion.dart';
 import '../expressive/expressive_widgets.dart';
 
-/// The same check control is the primary action until verified binary
-/// metadata is available, and a quiet secondary action afterwards.
-class UpdateCheckAction extends StatelessWidget {
-  const UpdateCheckAction({
-    super.key,
-    required this.onPressed,
-    this.checking = false,
-    this.primary = true,
-  });
+/// Bounded reflow of changing informational sections. Keep the primary CTA
+/// outside these clipping boundaries: new metadata and secondary links must
+/// not temporarily obscure the current primary action. Reduced motion
+/// bypasses the controller.
+class UpdatePanelReflow extends StatelessWidget {
+  const UpdatePanelReflow({super.key, required this.child});
 
-  final VoidCallback onPressed;
-  final bool checking;
-  final bool primary;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => ExpressiveMotion.reduce(context)
+      ? child
+      : AnimatedSize(
+          duration: ExpressiveMotion.quickSpatial,
+          reverseDuration: ExpressiveMotion.effects,
+          curve: ExpressiveMotion.spatialCurve,
+          alignment: Alignment.bottomCenter,
+          clipBehavior: Clip.hardEdge,
+          child: child,
+        );
+}
+
+/// Keep status and CTA semantics current on the very first frame. Only the
+/// new content receives a short opacity settle; the old label is never kept
+/// in a switcher's outgoing stack (where it could suggest the wrong action).
+class _CurrentCue extends StatefulWidget {
+  const _CurrentCue({required this.identity, required this.child});
+
+  final Object identity;
+  final Widget child;
+
+  @override
+  State<_CurrentCue> createState() => _CurrentCueState();
+}
+
+class _CurrentCueState extends State<_CurrentCue>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _settle = AnimationController(
+    vsync: this,
+    duration: ExpressiveMotion.effects,
+    value: 1,
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ExpressiveMotion.reduce(context)) _settle.value = 1;
+  }
+
+  @override
+  void didUpdateWidget(_CurrentCue oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.identity != widget.identity) {
+      if (ExpressiveMotion.reduce(context)) {
+        _settle.value = 1;
+      } else {
+        _settle.forward(from: 0);
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _settle.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: _settle,
+    child: widget.child,
+    builder: (context, child) => Opacity(
+      // Text stays readable throughout, never an initially invisible CTA.
+      opacity: .8 + .2 * ExpressiveMotion.effectsCurve.transform(_settle.value),
+      alwaysIncludeSemantics: true,
+      child: child,
+    ),
+  );
+}
+
+/// The transfer bar may ease towards its next value; the displayed percentage
+/// and the progress indicator's spoken value are always the actual byte ratio.
+class _DownloadMeter extends StatelessWidget {
+  const _DownloadMeter({required this.progress});
+
+  final double progress;
 
   @override
   Widget build(BuildContext context) {
-    final label = Text(
-      checking ? getLocalText.s("Checking…") : getLocalText.s("Check now"),
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final end = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
+    final percent = NumberFormat.percentPattern(LocaleController.I.effectiveTag)
+        .format(end);
+    Widget meter(double value) => LinearProgressIndicator(
+      value: value,
+      semanticsValue: percent,
+      minHeight: 6,
+      borderRadius: BorderRadius.circular(999),
+      color: scheme.primary,
+      backgroundColor: scheme.surfaceContainerHighest,
     );
-    if (!primary) {
-      return TextButton(onPressed: checking ? null : onPressed, child: label);
-    }
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (ExpressiveMotion.reduce(context))
+          meter(end)
+        else
+          TweenAnimationBuilder<double>(
+            tween: Tween(begin: 0, end: end),
+            duration: ExpressiveMotion.effects,
+            curve: ExpressiveMotion.effectsCurve,
+            builder: (context, value, _) => meter(value),
+          ),
+        const SizedBox(height: 4),
+        Align(
+          alignment: AlignmentDirectional.centerEnd,
+          child: ExcludeSemantics(
+            child: Text(
+              percent,
+              style: theme.textTheme.labelLarge?.copyWith(
+                color: scheme.onSurfaceVariant,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _PrimaryAction extends StatelessWidget {
+  const _PrimaryAction({
+    required this.label,
+    required this.icon,
+    this.onPressed,
+    this.rotating = false,
+    this.tonal = false,
+  });
+
+  final String label;
+  final IconData icon;
+  final VoidCallback? onPressed;
+  final bool rotating;
+  final bool tonal;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
     return SizedBox(
       width: double.infinity,
       child: FilledButton.icon(
-        onPressed: checking ? null : onPressed,
-        icon: ExpressiveRotatingIcon(
-          active: checking,
-          child: const Icon(Icons.refresh),
+        onPressed: onPressed,
+        // Cancel stays in the same full-width position, with a quiet tone,
+        // rather than leaving a vanished download button or shifting links.
+        style: tonal
+            ? FilledButton.styleFrom(
+                backgroundColor: scheme.secondaryContainer,
+                foregroundColor: scheme.onSecondaryContainer,
+              )
+            : null,
+        icon: _CurrentCue(
+          identity: icon,
+          child: icon == Icons.refresh
+              ? ExpressiveRotatingIcon(active: rotating, child: Icon(icon))
+              : Icon(icon),
         ),
-        label: label,
+        label: _CurrentCue(identity: label, child: Text(label)),
       ),
     );
   }
@@ -52,63 +191,46 @@ class ReleaseUpdateActions extends StatelessWidget {
     required this.info,
     this.onCheckAgain,
     this.checking = false,
+    this.controller,
   });
 
-  final UpdateInfo info;
+  final UpdateInfo? info;
   final VoidCallback? onCheckAgain;
   final bool checking;
+  final GitHubOtaController? controller;
 
-  Widget _check({required bool primary}) => UpdateCheckAction(
-    onPressed: onCheckAgain!,
-    checking: checking,
-    primary: primary,
+  String get _checkLabel =>
+      checking ? getLocalText.s("Checking…") : getLocalText.s("Check now");
+
+  Widget _checkPrimary() => _PrimaryAction(
+    label: _checkLabel,
+    icon: Icons.refresh,
+    rotating: checking,
+    onPressed: checking ? null : onCheckAgain,
   );
 
-  Widget _primary(Widget button) =>
-      SizedBox(width: double.infinity, child: button);
+  Widget _checkSecondary() => TextButton(
+    onPressed: checking ? null : onCheckAgain,
+    child: Text(_checkLabel),
+  );
 
   @override
   Widget build(BuildContext context) {
     final source = InstallSourceResolver.current;
-    final release = info.ota;
-    final update = GitHubOtaController.I;
-    final browser = TextButton.icon(
-      onPressed: () => url_launcher.UrlLauncher.open(
-        source.updateUrl(info.tag),
-        fallbackUrl: source.updateUrlFallback,
-      ),
-      icon: const Icon(Icons.open_in_new, size: 18),
-      label: Text(
-        source == InstallSource.github
-            ? getLocalText.s("View release")
-            : getLocalText.s("Open in %s", source.label),
-      ),
-    );
-    if (!GitHubOtaController.isSupported() ||
-        release == null ||
-        !release.canDownload) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Rechecking can recover the API metadata required for verified OTA.
-          if (onCheckAgain != null && source == InstallSource.github)
-            _check(primary: true),
-          Wrap(
-            spacing: 8,
-            children: [
-              browser,
-              if (onCheckAgain != null && source != InstallSource.github)
-                _check(primary: false),
-            ],
-          ),
-        ],
-      );
-    }
-
+    final currentInfo = info;
+    final release = currentInfo?.ota;
+    final update = controller ?? GitHubOtaController.I;
     return ListenableBuilder(
       listenable: update,
       builder: (context, _) {
-        final matching = update.tag == release.tag;
+        final activeRelease =
+            GitHubOtaController.isSupported() &&
+                release != null &&
+                release.canDownload
+            ? release
+            : null;
+        final matching =
+            activeRelease != null && update.tag == activeRelease.tag;
         final phase = matching ? update.phase : OtaPhase.idle;
         final problem = matching ? update.problem : null;
         final progress = matching ? update.progress : null;
@@ -137,88 +259,111 @@ class ReleaseUpdateActions extends StatelessWidget {
         final transferring =
             phase == OtaPhase.downloading || phase == OtaPhase.verifying;
         final permissionRequired = phase == OtaPhase.permissionRequired;
-        final actionable =
-            phase != OtaPhase.installing &&
-            phase != OtaPhase.installed &&
-            !transferring;
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            if (status != null) ...[
-              Semantics(
-                liveRegion: true,
-                child: Text(status, style: statusStyle),
-              ),
-              const SizedBox(height: 8),
-            ],
-            if (phase == OtaPhase.downloading && progress != null) ...[
-              ExpressiveProgress(value: progress),
-              const SizedBox(height: 4),
-              Align(
-                alignment: AlignmentDirectional.centerEnd,
-                child: ExcludeSemantics(
-                  child: Text(
-                    NumberFormat.percentPattern(
-                      LocaleController.I.effectiveTag,
-                    ).format(progress),
-                    style: theme.textTheme.labelLarge?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ),
-            ],
-            if (permissionRequired)
-              _primary(
-                FilledButton.icon(
-                  onPressed: update.openPermissionSettings,
-                  icon: const Icon(Icons.settings_outlined),
-                  label: Text(getLocalText.s("Android settings")),
-                ),
-              )
-            else if (actionable)
-              if (matching && update.canInstall)
-                _primary(
-                  FilledButton.icon(
-                    onPressed: () => update.install(release),
-                    icon: const Icon(Icons.system_update_alt),
-                    label: Text(getLocalText.s("Install update")),
-                  ),
-                )
-              else
-                _primary(
-                  FilledButton.icon(
+        final checkIsPrimary =
+            onCheckAgain != null &&
+            (currentInfo == null ||
+                (activeRelease == null && source == InstallSource.github));
+        Widget? primary;
+        if (activeRelease != null) {
+          if (transferring) {
+            primary = _PrimaryAction(
+              label: getLocalText.s("Cancel"),
+              icon: Icons.close,
+              tonal: true,
+              onPressed: update.cancel,
+            );
+          } else if (permissionRequired) {
+            primary = _PrimaryAction(
+              label: getLocalText.s("Android settings"),
+              icon: Icons.settings_outlined,
+              onPressed: update.openPermissionSettings,
+            );
+          } else if (phase != OtaPhase.installing &&
+              phase != OtaPhase.installed) {
+            primary = matching && update.canInstall
+                ? _PrimaryAction(
+                    label: getLocalText.s("Install update"),
+                    icon: Icons.system_update_alt,
+                    onPressed: () => update.install(activeRelease),
+                  )
+                : _PrimaryAction(
+                    label: getLocalText.s("Download APK"),
+                    icon: Icons.download_outlined,
                     onPressed: update.busy
                         ? null
-                        : () => update.download(release),
-                    icon: const Icon(Icons.download_outlined),
-                    label: Text(getLocalText.s("Download APK")),
-                  ),
-                ),
-            Wrap(
-              spacing: 8,
-              runSpacing: 0,
-              children: [
-                if (transferring)
-                  TextButton(
-                    onPressed: update.cancel,
-                    child: Text(getLocalText.s("Cancel")),
-                  ),
-                if (permissionRequired)
-                  TextButton(
-                    onPressed: matching && update.canInstall
-                        ? () => update.install(release)
-                        : null,
-                    child: Text(getLocalText.s("Install update")),
-                  ),
-                browser,
-                if (onCheckAgain != null &&
-                    !transferring &&
-                    !permissionRequired &&
-                    phase != OtaPhase.installing)
-                  _check(primary: false),
-              ],
+                        : () => update.download(activeRelease),
+                  );
+          }
+        } else if (checkIsPrimary) {
+          // Rechecking can recover the API metadata required for verified OTA.
+          primary = _checkPrimary();
+        }
+        final secondaryCheck =
+            onCheckAgain != null &&
+            !checkIsPrimary &&
+            !transferring &&
+            !permissionRequired &&
+            phase != OtaPhase.installing;
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Animate the measured detail height, not the interactive CTA.
+            UpdatePanelReflow(
+              key: const ValueKey('ota-details-reflow'),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (status != null) ...[
+                    Semantics(
+                      liveRegion: true,
+                      child: _CurrentCue(
+                        identity: status,
+                        child: Text(status, style: statusStyle),
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  if (phase == OtaPhase.downloading && progress != null)
+                    _DownloadMeter(progress: progress),
+                ],
+              ),
+            ),
+            if (primary != null)
+              KeyedSubtree(
+                key: const ValueKey('ota-primary-action'),
+                child: primary,
+              ),
+            UpdatePanelReflow(
+              key: const ValueKey('ota-links-reflow'),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 0,
+                children: [
+                  if (currentInfo != null)
+                    TextButton.icon(
+                      onPressed: () => url_launcher.UrlLauncher.open(
+                        source.updateUrl(currentInfo.tag),
+                        fallbackUrl: source.updateUrlFallback,
+                      ),
+                      icon: const Icon(Icons.open_in_new, size: 18),
+                      label: Text(
+                        source == InstallSource.github
+                            ? getLocalText.s("View release")
+                            : getLocalText.s("Open in %s", source.label),
+                      ),
+                    ),
+                  if (permissionRequired && activeRelease != null)
+                    TextButton(
+                      onPressed: matching && update.canInstall
+                          ? () => update.install(activeRelease)
+                          : null,
+                      child: Text(getLocalText.s("Install update")),
+                    ),
+                  if (secondaryCheck) _checkSecondary(),
+                ],
+              ),
             ),
           ],
         );

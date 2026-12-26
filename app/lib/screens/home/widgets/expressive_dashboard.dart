@@ -184,13 +184,13 @@ class _RouteMark extends StatelessWidget {
     this.flag,
     this.automatic = false,
     this.fallback = false,
-    this.selected = false,
+    this.foreground,
   });
 
+  final Color? foreground;
   final String? flag;
   final bool automatic;
   final bool fallback;
-  final bool selected;
 
   @override
   Widget build(BuildContext context) {
@@ -206,9 +206,7 @@ class _RouteMark extends StatelessWidget {
               )
             : Icon(
                 automatic ? Icons.bolt_rounded : Icons.route_outlined,
-                color: selected
-                    ? colors.onPrimaryContainer
-                    : colors.onSurfaceVariant,
+                color: foreground ?? colors.onSurfaceVariant,
                 size: 24,
               ),
       ),
@@ -223,13 +221,13 @@ class _DelaySlot extends StatelessWidget {
     required this.latency,
     required this.testing,
     this.approximate = false,
-    this.selected = false,
+    this.foreground,
   });
 
+  final Color? foreground;
   final int? latency;
   final bool testing;
   final bool approximate;
-  final bool selected;
 
   static double widthOf(BuildContext context) =>
       MediaQuery.textScalerOf(context).scale(64).clamp(64.0, 100.0);
@@ -245,7 +243,7 @@ class _DelaySlot extends StatelessWidget {
           latency: latency,
           testing: testing,
           approximate: approximate,
-          selected: selected,
+          foreground: foreground,
         ),
       ),
     );
@@ -261,8 +259,10 @@ class ExpressiveDelayBadge extends StatelessWidget {
     this.testing = false,
     this.approximate = false,
     this.selected = false,
+    this.foreground,
   });
 
+  final Color? foreground;
   final int? latency;
   final bool testing;
   final bool approximate;
@@ -280,28 +280,48 @@ class ExpressiveDelayBadge extends StatelessWidget {
         : value < 0
         ? getLocalText.s('Timeout')
         : '—'; // l10n-exempt: empty latency placeholder
-    final foreground = value < 0 && !testing
+    final tone = value < 0 && !testing
         ? colors.error
-        : selected
-        ? colors.onPrimaryContainer
-        : colors.onSurfaceVariant;
+        : foreground ??
+              (selected ? colors.onPrimaryContainer : colors.onSurfaceVariant);
     final time = ExpressiveMotion.duration(context, ExpressiveMotion.effects);
-    final metric = AnimatedDefaultTextStyle(
-      duration: time,
-      curve: ExpressiveMotion.effectsCurve,
+    final text = Text(
+      label,
+      key: ValueKey(label),
+      textAlign: TextAlign.end,
       style: (metricStyle(theme.textTheme.labelLarge) ?? const TextStyle())
-          .copyWith(fontWeight: FontWeight.w500, color: foreground),
-      child: AnimatedSwitcher(
-        duration: time,
-        child: Text(label, key: ValueKey(label), textAlign: TextAlign.end),
-      ),
+          .copyWith(fontWeight: FontWeight.w500, color: tone),
     );
-    if (ExpressiveMotion.reduce(context)) return metric;
+    if (ExpressiveMotion.reduce(context)) return text;
+    final metric = AnimatedSwitcher(
+      duration: time,
+      switchInCurve: const Interval(
+        .30,
+        1,
+        curve: ExpressiveMotion.effectsCurve,
+      ),
+      switchOutCurve: const Interval(
+        .60,
+        1,
+        curve: ExpressiveMotion.effectsCurve,
+      ),
+      layoutBuilder: (current, previous) => Stack(
+        alignment: AlignmentDirectional.centerEnd,
+        children: [
+          for (final old in previous)
+            ExcludeSemantics(child: IgnorePointer(child: old)),
+          ?current,
+        ],
+      ),
+      child: text,
+    );
     return TweenAnimationBuilder<double>(
-      tween: Tween(begin: testing ? 0 : 1, end: testing ? 1 : 0),
-      duration: testing ? ExpressiveMotion.activity : Duration.zero,
-      builder: (context, phase, child) =>
-          Opacity(opacity: 1 - .25 * math.sin(math.pi * phase), child: child),
+      tween: Tween(begin: 0, end: testing ? 1 : 0),
+      duration: testing ? ExpressiveMotion.refreshTurn * 2 : Duration.zero,
+      builder: (context, phase, child) => Opacity(
+        opacity: testing ? 1 - .20 * math.sin(2 * math.pi * phase).abs() : 1,
+        child: child,
+      ),
       child: metric,
     );
   }
@@ -341,32 +361,35 @@ class ExpressiveRouteRow extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final label = splitRouteLabel(name);
-    final foreground = selected ? colors.onPrimaryContainer : colors.onSurface;
     final duration = ExpressiveMotion.duration(
       context,
-      ExpressiveMotion.spatial,
+      ExpressiveMotion.quickSpatial,
     );
     final showMark = label.flag != null || automatic;
-    return Semantics(
-      selected: selected,
-      child: TweenAnimationBuilder<double>(
-        tween: Tween(end: selected ? 1 : 0),
-        duration: duration,
-        curve: ExpressiveMotion.spatialCurve,
-        builder: (context, t, child) => ExpressivePressable(
-          onTap: onTap,
-          onLongPress: onLongPress,
-          borderRadius: BorderRadius.lerp(
-            borderRadius,
-            BorderRadius.circular(24),
-            t,
-          )!,
-          color: Color.lerp(
-            colors.surfaceContainerLow,
-            colors.primaryContainer,
-            t,
-          ),
-          child: child!,
+    Widget buildRow(double t) {
+      final foreground = Color.lerp(
+        colors.onSurface,
+        colors.onPrimaryContainer,
+        t,
+      )!;
+      final detailTone = Color.lerp(
+        colors.onSurfaceVariant,
+        colors.onPrimaryContainer,
+        t,
+      )!;
+      return ExpressivePressable(
+        surfaceAnimationDuration: Duration.zero,
+        onTap: onTap,
+        onLongPress: onLongPress,
+        borderRadius: BorderRadius.lerp(
+          borderRadius,
+          BorderRadius.circular(24),
+          t,
+        )!,
+        color: Color.lerp(
+          colors.surfaceContainerLow,
+          colors.primaryContainer,
+          t,
         ),
         child: ConstrainedBox(
           constraints: const BoxConstraints(minHeight: 56),
@@ -379,7 +402,7 @@ class ExpressiveRouteRow extends StatelessWidget {
                   color: foreground,
                 );
                 final detailStyle = theme.textTheme.bodySmall?.copyWith(
-                  color: selected ? foreground : colors.onSurfaceVariant,
+                  color: detailTone,
                 );
                 final hasDelay = !showDetails || latency != null || testing;
                 final spareWidth =
@@ -405,35 +428,30 @@ class ExpressiveRouteRow extends StatelessWidget {
                 final mark = _RouteMark(
                   flag: label.flag,
                   automatic: automatic,
-                  selected: selected,
+                  foreground: detailTone,
                 );
                 final delay = _DelaySlot(
                   latency: latency,
                   testing: testing,
                   approximate: approximate,
-                  selected: selected,
+                  foreground: detailTone,
                 );
                 final accessory = SizedBox.square(
                   dimension: 20,
                   child: showDetails
-                      ? Icon(
-                          Icons.chevron_right,
-                          color: colors.onSurfaceVariant,
-                          size: 20,
-                        )
-                      : AnimatedScale(
-                          duration: duration,
-                          scale: selected ? 1 : .6,
-                          child: AnimatedOpacity(
-                            duration: ExpressiveMotion.duration(
-                              context,
-                              ExpressiveMotion.effects,
-                            ),
-                            opacity: selected ? 1 : 0,
-                            child: Icon(
-                              Icons.check_rounded,
-                              color: foreground,
-                              size: 20,
+                      ? Icon(Icons.chevron_right, color: detailTone, size: 20)
+                      : t <= 0
+                      ? const SizedBox.shrink()
+                      : ExcludeSemantics(
+                          child: Transform.scale(
+                            scale: .72 + .28 * t,
+                            child: Opacity(
+                              opacity: t,
+                              child: Icon(
+                                Icons.check_rounded,
+                                color: foreground,
+                                size: 20,
+                              ),
                             ),
                           ),
                         ),
@@ -492,7 +510,20 @@ class ExpressiveRouteRow extends StatelessWidget {
             ),
           ),
         ),
-      ),
+      );
+    }
+
+    final target = selected ? 1.0 : 0.0;
+    return Semantics(
+      selected: selected,
+      child: ExpressiveMotion.reduce(context)
+          ? buildRow(target)
+          : TweenAnimationBuilder<double>(
+              tween: Tween(end: target),
+              duration: duration,
+              curve: ExpressiveMotion.spatialCurve,
+              builder: (context, t, _) => buildRow(t),
+            ),
     );
   }
 }

@@ -4,6 +4,7 @@ import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import '../../subscription_detail_screen/subscription_detail_format.dart';
+import 'subscription_value_transition.dart';
 
 /// Keep both quantities in the same unit, show only useful precision, and
 /// use the interface locale's unit suffix. The progress calculation still
@@ -67,53 +68,66 @@ class SubscriptionMeters extends StatelessWidget {
         remaining != null &&
         remaining > 0 &&
         remaining < expiryAttentionWindow.inSeconds;
-    final metrics = <Widget>[
-      if (totalBytes > 0)
-        _meter(
-          context,
-          labelKey: const ValueKey('entry-traffic-quota'),
-          label: compactSubscriptionQuota(
-            uploadBytes + downloadBytes,
-            totalBytes,
-          ),
-          indicatorKey: const ValueKey('traffic-meter'),
-          fraction: ((uploadBytes + downloadBytes) / totalBytes)
-              .clamp(0, 1)
-              .toDouble(),
-          color: enabled ? colors.primary : colors.outline,
+    // Keep distinct slots for traffic and deadline, independent of their
+    // order/presence. Retargeting a quota preserves its running progress
+    // animation; adding or losing provider metadata animates only that row.
+    final hasTraffic = totalBytes > 0;
+    final hasExpiry = remaining != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SubscriptionValueTransition(
+          value: hasTraffic,
+          animateSize: true,
+          child: hasTraffic
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _meter(
+                    context,
+                    labelKey: const ValueKey('entry-traffic-quota'),
+                    label: compactSubscriptionQuota(
+                      uploadBytes + downloadBytes,
+                      totalBytes,
+                    ),
+                    indicatorKey: const ValueKey('traffic-meter'),
+                    fraction: ((uploadBytes + downloadBytes) / totalBytes)
+                        .clamp(0, 1)
+                        .toDouble(),
+                    color: enabled ? colors.primary : colors.outline,
+                  ),
+                )
+              : const SizedBox.shrink(),
         ),
-      if (remaining != null)
-        _meter(
-          context,
-          labelKey: const ValueKey('entry-expire'),
-          label: formatExpire(
-            expiry!.millisecondsSinceEpoch ~/ 1000,
-            now: clock,
-          ),
-          labelColor: remaining <= 0 ? colors.error : colors.onSurfaceVariant,
-          indicatorKey: const ValueKey('expiry-meter'),
-          fraction: showReminder
-              ? remaining / expiryAttentionWindow.inSeconds
-              : null,
-          // Explicitly a deadline reminder, not a percent of a plan's life.
-          hint: showReminder
-              ? getLocalText.s('Expiry reminder window: last 30 days')
-              : null,
-          color: colors.outline,
+        SubscriptionValueTransition(
+          value: hasExpiry,
+          animateSize: true,
+          child: hasExpiry
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: _meter(
+                    context,
+                    labelKey: const ValueKey('entry-expire'),
+                    label: formatExpire(
+                      expiry!.millisecondsSinceEpoch ~/ 1000,
+                      now: clock,
+                    ),
+                    labelColor: remaining <= 0
+                        ? colors.error
+                        : colors.onSurfaceVariant,
+                    indicatorKey: const ValueKey('expiry-meter'),
+                    fraction: showReminder
+                        ? remaining / expiryAttentionWindow.inSeconds
+                        : null,
+                    // Explicitly a deadline reminder, not a percent of a plan's life.
+                    hint: showReminder
+                        ? getLocalText.s('Expiry reminder window: last 30 days')
+                        : null,
+                    color: colors.outline,
+                  ),
+                )
+              : const SizedBox.shrink(),
         ),
-    ];
-    if (metrics.isEmpty) return const SizedBox.shrink();
-    return Padding(
-      padding: const EdgeInsets.only(top: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (index, metric) in metrics.indexed) ...[
-            if (index > 0) const SizedBox(height: 8),
-            metric,
-          ],
-        ],
-      ),
+      ],
     );
   }
 
@@ -128,12 +142,14 @@ class SubscriptionMeters extends StatelessWidget {
     String? hint,
   }) {
     final theme = Theme.of(context);
-    final value = Text(
-      label,
+    final value = SubscriptionValueTransition(
       key: labelKey,
-      style: metricStyle(
-        theme.textTheme.bodySmall,
-      )?.copyWith(color: labelColor),
+      value: label,
+      child: Text(
+        label,
+        style: metricStyle(theme.textTheme.bodySmall)
+            ?.copyWith(color: labelColor),
+      ),
     );
     if (fraction == null) return value;
     // The real quantities are in the label; don't announce intermediate

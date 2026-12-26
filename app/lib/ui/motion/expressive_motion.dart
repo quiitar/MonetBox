@@ -4,8 +4,13 @@ import 'package:flutter/physics.dart';
 /// The two motion families used by the app. Spatial motion carries momentum;
 /// opacity and color always use the faster, non-overshooting effects curve.
 abstract final class ExpressiveMotion {
-  static const press = Duration(milliseconds: 170);
-  static const effects = Duration(milliseconds: 190);
+  // Immediate tactile feedback has a shorter budget than its return or a
+  // container transition. Full routes/sheets keep their separate duration.
+  static const pressDown = Duration(milliseconds: 95);
+  static const pressSettle = Duration(milliseconds: 190);
+  static const press = pressDown;
+  static const effects = Duration(milliseconds: 170);
+  static const quickSpatial = Duration(milliseconds: 250);
   static const spatial = Duration(milliseconds: 320);
   static const reverse = Duration(milliseconds: 260);
   static const refreshTurn = Duration(milliseconds: 950);
@@ -21,8 +26,16 @@ abstract final class ExpressiveMotion {
     duration: spatial,
     bounce: .12,
   );
+  static final quickSpring = SpringDescription.withDurationAndBounce(
+    duration: quickSpatial,
+    bounce: .12,
+  );
+  static final pressDownSpring = SpringDescription.withDurationAndBounce(
+    duration: pressDown,
+    bounce: 0,
+  );
   static final pressSpring = SpringDescription.withDurationAndBounce(
-    duration: press,
+    duration: pressSettle,
     bounce: .10,
   );
 
@@ -39,18 +52,27 @@ abstract final class ExpressiveMotion {
     double target, {
     required bool reduceMotion,
     SpringDescription? profile,
+    // Optional additional velocity at the *current* position, for a short
+    // confirmation impulse without teleporting the scale or shape.
+    double velocityImpulse = 0,
   }) {
+    assert(target.isFinite);
+    if (!target.isFinite) return;
+    final position = controller.value;
+    final combined = controller.velocity + velocityImpulse;
+    final velocity = combined.isFinite ? combined : 0.0;
     if (reduceMotion ||
-        (controller.value == target && !controller.isAnimating)) {
+        !position.isFinite ||
+        (position == target && !controller.isAnimating && velocity == 0)) {
       controller.value = target;
       return;
     }
     controller.animateWith(
       SpringSimulation(
         profile ?? spring,
-        controller.value,
+        position,
         target,
-        controller.velocity,
+        velocity,
         snapToEnd: true,
       ),
     );

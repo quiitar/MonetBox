@@ -6,14 +6,17 @@ import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 Finder _tab(int index) => find.byKey(ValueKey('home-tab-$index'));
 Finder _page(int index) => find.byKey(ValueKey('exercise-page-$index'));
 
-Widget _app({required bool reduceMotion}) => MaterialApp(
+Widget _app({
+  required bool reduceMotion,
+  TextDirection direction = TextDirection.ltr,
+}) => MaterialApp(
   theme: expressiveTheme(brightness: Brightness.light),
   builder: (context, child) => MediaQuery(
     data: MediaQuery.of(context).copyWith(
       textScaler: const TextScaler.linear(1.7),
       disableAnimations: reduceMotion,
     ),
-    child: child!,
+    child: Directionality(textDirection: direction, child: child!),
   ),
   home: const _Harness(),
 );
@@ -62,6 +65,149 @@ class _PageState extends State<_Page> {
 
 void main() {
   const fixture = Size(320, 640);
+
+  for (final (width, direction) in [
+    (400.0, TextDirection.ltr),
+    (320.0, TextDirection.rtl),
+  ]) {
+    testWidgets(
+      'floating dock stays inset and retargets without ghosting ($width $direction)',
+      (tester) async {
+        tester.view.devicePixelRatio = 1;
+        tester.view.physicalSize = Size(width, 680);
+        tester.view.padding = const FakeViewPadding(bottom: 24);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetPadding);
+        await tester.pumpWidget(
+          _app(reduceMotion: false, direction: direction),
+        );
+        await tester.pumpAndSettle();
+        final dock = find.byKey(const ValueKey('home-floating-dock'));
+        final pill = find.byKey(const ValueKey('home-dock-active-pill'));
+        final dockRect = tester.getRect(dock);
+        final initial = tester.getRect(pill);
+        expect(dockRect.left, greaterThan(0));
+        expect(dockRect.right, lessThan(width));
+        expect(dockRect.bottom, lessThanOrEqualTo(680 - 24));
+        final targets = [
+          for (var index = 0; index < 3; index++) tester.getRect(_tab(index)),
+        ];
+        expect(
+          targets.every((rect) => rect.width >= 48 && rect.height >= 48),
+          isTrue,
+        );
+        expect(initial.center.dx, closeTo(targets[0].center.dx, 1));
+        List<({double opacity, double offset})> pageFrames() => [
+          for (var index = 0; index < 3; index++)
+            (() {
+              final layer = tester.widget<Opacity>(
+                find.byKey(
+                  ValueKey('home-page-opacity-$index'),
+                  skipOffstage: false,
+                ),
+              );
+              return (
+                opacity: layer.opacity,
+                offset: (layer.child! as Transform).transform.storage[12],
+              );
+            })(),
+        ];
+        void sample() {
+          final rect = tester.getRect(pill);
+          expect(rect.left, greaterThanOrEqualTo(dockRect.left));
+          expect(rect.right, lessThanOrEqualTo(dockRect.right));
+          for (var index = 0; index < 3; index++) {
+            expect(tester.getRect(_tab(index)), targets[index]);
+          }
+          final opacities = pageFrames().map((frame) => frame.opacity).toList()
+            ..sort((a, b) => b.compareTo(a));
+          expect(
+            opacities[1],
+            lessThanOrEqualTo(.08),
+            reason:
+                'Two readable text layers must never ghost over one another.',
+          );
+          expect(
+            opacities[2],
+            0,
+            reason: 'Rapid navigation must not stack three page layers.',
+          );
+          expect(
+            opacities[0],
+            greaterThan(0),
+            reason: 'Fade-through must not blank every layer.',
+          );
+          expect(tester.takeException(), isNull);
+        }
+
+        Future<void> retarget(int next) async {
+          final before = pageFrames();
+          await tester.tap(_tab(next));
+          await tester.pump();
+          final after = pageFrames();
+          for (var i = 0; i < 3; i++) {
+            if (before[i].opacity > .08) {
+              expect(after[i].opacity, closeTo(before[i].opacity, .002));
+              expect(after[i].offset, closeTo(before[i].offset, .02));
+            }
+          }
+          sample();
+        }
+
+        await tester.tap(_tab(2));
+        for (var frame = 0; frame < 5; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          sample();
+        }
+        expect(
+          tester.getRect(pill).center.dx,
+          isNot(closeTo(initial.center.dx, 1)),
+        );
+        await retarget(1);
+        await tester.pump(const Duration(milliseconds: 32));
+        sample();
+        await retarget(0);
+        for (var frame = 0; frame < 14; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          sample();
+        }
+        await tester.pumpAndSettle();
+        expect(
+          tester.getRect(pill).center.dx,
+          closeTo(targets[0].center.dx, 1),
+        );
+        expect(_page(0).hitTestable(), findsOneWidget);
+        expect(_page(1).hitTestable(), findsNothing);
+        expect(_page(2).hitTestable(), findsNothing);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        await tester.pumpWidget(_app(reduceMotion: true, direction: direction));
+        await tester.tap(_tab(2));
+        // Presentation must snap on the first frame; native, non-spatial
+        // pressed/focus feedback may finish separately afterwards.
+        await tester.pump();
+        expect(
+          tester.getRect(pill).center.dx,
+          closeTo(targets[2].center.dx, 1),
+        );
+        for (var i = 0; i < 3; i++) {
+          final layer = tester.widget<Opacity>(
+            find.byKey(ValueKey('home-page-opacity-$i'), skipOffstage: false),
+          );
+          expect(layer.opacity, i == 2 ? 1 : 0);
+          expect(
+            _page(i).hitTestable(),
+            i == 2 ? findsOneWidget : findsNothing,
+          );
+        }
+        // The native stationary Material state layer may fade for 200 ms;
+        // the indicator and page geometry above have already snapped.
+        expect(await tester.pumpAndSettle(), lessThanOrEqualTo(4));
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final reduceMotion in [false, true]) {
     testWidgets('320dp at 1.7x: three tabs, state retained, reduced motion = '

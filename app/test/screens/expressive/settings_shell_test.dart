@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -228,6 +229,197 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets(
+    'asynchronous headers grow at their real height and can reverse',
+    (tester) async {
+      _smallPhone(tester);
+      final pending = Completer<Map<String, String>>();
+      final data = {
+        for (var index = 0; index < 8; index++)
+          'x-header-$index': 'Example value $index',
+      };
+      var loads = 0;
+      await tester.pumpWidget(
+        _app(
+          DeviceIdentityScreen(
+            initialProfile: const SubscriptionIdentityOverride(hwid: 'test-id'),
+            onSave: (_) async {},
+            loadHeaders: () =>
+                ++loads == 1 ? pending.future : Future.value(data),
+          ),
+          reducedMotion: false,
+        ),
+      );
+      final headers = find.byKey(const ValueKey('device-request-headers'));
+      await _reveal(tester, headers);
+      await tester.tap(headers);
+      // Waiting for the actual result should not keep the animation scheduler
+      // busy after the panel has finished opening.
+      await tester.pumpAndSettle();
+      final body = find.byKey(const ValueKey('device-headers-content'));
+      final loadingHeight = tester.getSize(body).height;
+
+      pending.complete(data);
+      // A settled widget test has no scheduled frame yet: the first zero-time
+      // pump drains the Future microtask, the next draws the new child, and
+      // the last gives the just-created resize ticker its initial timestamp.
+      // No fake time elapses before we verify the old height and new content.
+      await tester.pump();
+      await tester.pump();
+      expect(
+        find.textContaining('x-header-7: Example value 7'),
+        findsOneWidget,
+      );
+      await tester.pump();
+      expect(tester.getSize(body).height, closeTo(loadingHeight, .5));
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pump(const Duration(milliseconds: 80));
+      final intermediate = tester.getSize(body).height;
+      await tester.pumpAndSettle();
+      final finished = tester.getSize(body).height;
+      expect(intermediate, greaterThan(loadingHeight));
+      expect(intermediate, lessThan(finished));
+      expect(
+        find.textContaining('x-header-7: Example value 7'),
+        findsOneWidget,
+      );
+
+      await _reveal(tester, headers);
+      await tester.tap(headers);
+      await tester.pump(const Duration(milliseconds: 32));
+      await tester.tap(headers.hitTestable());
+      await tester.pumpAndSettle();
+      expect(loads, 2);
+      expect(
+        find.textContaining('x-header-7: Example value 7'),
+        findsOneWidget,
+      );
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('copy confirmation can be refreshed without duplicate I/O', (
+    tester,
+  ) async {
+    _smallPhone(tester);
+    var writes = 0;
+    final transfer = Completer<SubscriptionIdentityOverride>();
+    const profile = SubscriptionIdentityOverride(hwid: 'test-id');
+    var loads = 0;
+    final messenger = tester.binding.defaultBinaryMessenger;
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') writes++;
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    await tester.pumpWidget(
+      _app(
+        DeviceIdentityScreen(
+          initialProfile: profile,
+          onSave: (_) async {},
+          loadHeaders: () async => {'x-hwid': profile.hwid},
+          loadTransferProfile: () =>
+              ++loads == 1 ? transfer.future : Future.value(profile),
+        ),
+        reducedMotion: false,
+      ),
+    );
+    final copy = find.byKey(const ValueKey('device-copy'));
+    final import = find.byKey(const ValueKey('device-import'));
+    await tester.tap(copy);
+    await tester.tap(copy);
+    expect(loads, 1);
+    expect(writes, 0);
+    transfer.complete(profile);
+    await tester.pumpAndSettle();
+    expect(writes, 1);
+    expect(
+      find.descendant(of: copy, matching: find.byIcon(Icons.check_rounded)),
+      findsOneWidget,
+    );
+    expect(tester.getSize(copy).height, tester.getSize(import).height);
+
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.tap(copy);
+    await tester.pumpAndSettle();
+    expect(writes, 2);
+    await tester.pump(const Duration(milliseconds: 1000));
+    expect(
+      find.descendant(of: copy, matching: find.byIcon(Icons.check_rounded)),
+      findsOneWidget,
+    );
+    await tester.pump(const Duration(milliseconds: 600));
+    await tester.pumpAndSettle();
+    expect(
+      find.descendant(of: copy, matching: find.byIcon(Icons.copy_outlined)),
+      findsOneWidget,
+    );
+    expect(tester.getSize(copy).height, tester.getSize(import).height);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
+  for (final reduced in [false, true]) {
+    testWidgets(
+      'catalog refresh is explicit and can restart, reduced=$reduced',
+      (tester) async {
+        _smallPhone(tester);
+        final data = File('assets/community_payloads.json').readAsBytesSync();
+        final catalog = PayloadCatalog.parse(data);
+        final first = Completer<PayloadCatalog>();
+        final second = Completer<PayloadCatalog>();
+        var refreshes = 0;
+        await tester.pumpWidget(
+          _app(
+            PayloadCatalogScreen(
+              loadCatalog: () async => catalog,
+              refreshCatalog: () =>
+                  ++refreshes == 1 ? first.future : second.future,
+            ),
+            reducedMotion: reduced,
+          ),
+        );
+        await tester.pumpAndSettle();
+        final refresh = find.byKey(const ValueKey('catalog-refresh'));
+        final idleSize = tester.getSize(refresh);
+        await tester.tap(refresh);
+        await tester.pump();
+        if (reduced) {
+          await tester.pumpAndSettle();
+          expect(tester.binding.hasScheduledFrame, isFalse);
+        } else {
+          await tester.pump(const Duration(milliseconds: 220));
+        }
+        expect(find.text('Refreshing…'), findsOneWidget);
+        expect(tester.getSize(refresh), idleSize);
+        expect(refreshes, 1);
+
+        first.complete(catalog);
+        // In reduced motion there is no scheduled rotor frame. Drain the
+        // completion and draw the re-enabled button at the same fake instant
+        // before asking it to start a second request.
+        await tester.pump();
+        await tester.pump();
+        expect(tester.widget<TextButton>(refresh).onPressed, isNotNull);
+        // Start a real second request while normal-mode rotation is returning
+        // to its upright position, without advancing the settling animation.
+        await tester.tap(refresh);
+        await tester.pump();
+        expect(refreshes, 2);
+        second.complete(catalog);
+        await tester.pumpAndSettle();
+        expect(find.text('Update'), findsOneWidget);
+        expect(find.text('Refreshing…'), findsNothing);
+        expect(tester.getSize(refresh), idleSize);
+        expect(tester.binding.hasScheduledFrame, isFalse);
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   testWidgets('adapter details expand inline and preserve the use action', (
     tester,

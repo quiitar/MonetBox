@@ -45,13 +45,29 @@ void main() {
     await tester.pumpWidget(harness(TunnelStatus.disconnected));
     expect(tester.getSize(hero).width, inInclusiveRange(170, 200));
     expect(tester.getSize(hero).height, tester.getSize(hero).width);
-    await tester.tap(hero);
+    final motion = find.byKey(const ValueKey('vpn-hero-motion-transform'));
+    double scale() => tester.widget<Transform>(motion).transform.storage[0];
+    final gesture = await tester.startGesture(tester.getCenter(hero));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 75));
+    expect(scale(), lessThan(.99));
+    await gesture.up();
+    await tester.pumpAndSettle();
+    expect(scale(), closeTo(1, .01));
     expect(presses, 1);
 
     await tester.pumpWidget(harness(TunnelStatus.connecting));
     await tester.pump(const Duration(milliseconds: 300));
     expect(find.text(TunnelStatus.connecting.label()), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isTrue);
+    final beforeConfirmation = scale();
+    await tester.pumpWidget(harness(TunnelStatus.connected));
+    expect(
+      scale(),
+      closeTo(beforeConfirmation, .015),
+      reason:
+          'Confirmation should inject velocity, not jump to a larger scale.',
+    );
 
     for (final status in [
       TunnelStatus.connected,

@@ -58,7 +58,7 @@ class VpnDashboardView extends StatelessWidget {
         (preparing ? getLocalText.s('Connecting…') : state.tunnel.label());
     final duration = ExpressiveMotion.duration(
       context,
-      ExpressiveMotion.effects,
+      ExpressiveMotion.quickSpatial,
     );
     final since = state.connectedSince;
     final trafficPane = traffic == null
@@ -181,7 +181,7 @@ class VpnDashboardView extends StatelessWidget {
                                       trafficPane
                                     else
                                       AnimatedSize(
-                                        duration: ExpressiveMotion.spatial,
+                                        duration: ExpressiveMotion.quickSpatial,
                                         curve: ExpressiveMotion.spatialCurve,
                                         alignment: Alignment.topCenter,
                                         child: trafficPane,
@@ -247,8 +247,19 @@ class _StatusSwitch extends StatelessWidget {
     if (duration == Duration.zero) return child;
     return AnimatedSwitcher(
       duration: duration,
-      switchInCurve: ExpressiveMotion.effectsCurve,
-      switchOutCurve: ExpressiveMotion.effectsCurve,
+      // Staged fade-through: exit occupies the first 40%, entry starts
+      // after 30%. The short low-opacity overlap avoids a blank flash and
+      // never superimposes two fully legible status labels.
+      switchInCurve: const Interval(
+        .30,
+        1,
+        curve: ExpressiveMotion.effectsCurve,
+      ),
+      switchOutCurve: const Interval(
+        .60,
+        1,
+        curve: ExpressiveMotion.effectsCurve,
+      ),
       layoutBuilder: (current, previous) => Stack(
         alignment: Alignment.center,
         children: [

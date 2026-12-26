@@ -121,70 +121,79 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
           final status = _status(info);
           final notice = _notice;
           return Column(
+            mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              if (widget.showHeading) ...[
-                Text(getLocalText.s("Updates"), style: titleStyle),
-                const SizedBox(height: 8),
-              ],
-              if (status != null) ...[
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    status,
-                    style: titleStyle?.copyWith(
-                      color: info == null ? scheme.onSurface : scheme.primary,
-                    ),
-                  ),
+              UpdatePanelReflow(
+                key: const ValueKey('ota-metadata-reflow'),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (widget.showHeading) ...[
+                      Text(getLocalText.s("Updates"), style: titleStyle),
+                      const SizedBox(height: 8),
+                    ],
+                    if (status != null) ...[
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          status,
+                          style: titleStyle?.copyWith(
+                            color: info == null
+                                ? scheme.onSurface
+                                : scheme.primary,
+                          ),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    if (widget.showInstalledVersion) ...[
+                      Text(
+                        getLocalText.s(
+                          "Installed version: %s",
+                          VersionInfo.I.version,
+                        ),
+                        style: status == null ? titleStyle : detailStyle,
+                      ),
+                      const SizedBox(height: 4),
+                    ],
+                    Text(lastCheckText, style: detailStyle),
+                    if (info != null) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        info.publishedAt != null
+                            ? getLocalText.s(
+                                "Released %s",
+                                relativeTime(DateTime.now(), info.publishedAt!),
+                              )
+                            : getLocalText.s("(cached info)"),
+                        style: detailStyle,
+                      ),
+                    ],
+                    if (notice != null) ...[
+                      const SizedBox(height: 8),
+                      Semantics(
+                        liveRegion: true,
+                        child: Text(
+                          notice,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            color: _result?.kind == UpdateCheckKind.failed
+                                ? scheme.error
+                                : scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ],
                 ),
-                const SizedBox(height: 4),
-              ],
-              if (widget.showInstalledVersion) ...[
-                Text(
-                  getLocalText.s(
-                    "Installed version: %s",
-                    VersionInfo.I.version,
-                  ),
-                  style: status == null ? titleStyle : detailStyle,
-                ),
-                const SizedBox(height: 4),
-              ],
-              Text(lastCheckText, style: detailStyle),
-              if (info != null) ...[
-                const SizedBox(height: 2),
-                Text(
-                  info.publishedAt != null
-                      ? getLocalText.s(
-                          "Released %s",
-                          relativeTime(DateTime.now(), info.publishedAt!),
-                        )
-                      : getLocalText.s("(cached info)"),
-                  style: detailStyle,
-                ),
-              ],
-              if (notice != null) ...[
-                const SizedBox(height: 8),
-                Semantics(
-                  liveRegion: true,
-                  child: Text(
-                    notice,
-                    style: theme.textTheme.bodyMedium?.copyWith(
-                      color: _result?.kind == UpdateCheckKind.failed
-                          ? scheme.error
-                          : scheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ],
+              ),
               const SizedBox(height: 12),
-              if (info == null)
-                UpdateCheckAction(onPressed: _checkNow, checking: _checking)
-              else
-                ReleaseUpdateActions(
-                  info: info,
-                  onCheckAgain: _checkNow,
-                  checking: _checking,
-                ),
+              ReleaseUpdateActions(
+                info: info,
+                onCheckAgain: _checkNow,
+                checking: _checking,
+              ),
             ],
           );
         },

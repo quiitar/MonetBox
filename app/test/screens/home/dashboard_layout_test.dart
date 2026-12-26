@@ -47,7 +47,28 @@ void main() {
     await tester.pump(const Duration(milliseconds: 350));
     expect(inside(Icons.power_settings_new_rounded), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isTrue);
+    final priorStatus = TunnelStatus.connecting.label();
+    final nextStatus = TunnelStatus.connected.label();
     await tester.pumpWidget(app(TunnelStatus.connected));
+    double visibility(String label) {
+      final text = find.widgetWithText(WholeWordLabel, label);
+      if (text.evaluate().isEmpty) return 0;
+      final fades = find.ancestor(
+        of: text.first,
+        matching: find.byType(FadeTransition),
+      );
+      return fades.evaluate().isEmpty
+          ? 1
+          : tester.widget<FadeTransition>(fades.first).opacity.value;
+    }
+
+    for (var frame = 0; frame < 14; frame++) {
+      await tester.pump(const Duration(milliseconds: 16));
+      expect(
+        visibility(priorStatus) > .5 && visibility(nextStatus) > .5,
+        isFalse,
+      );
+    }
     await tester.pumpAndSettle();
     expect(inside(Icons.verified_user_outlined), findsOneWidget);
     expect(tester.binding.hasScheduledFrame, isFalse);

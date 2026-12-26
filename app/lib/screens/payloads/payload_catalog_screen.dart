@@ -102,19 +102,94 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
           ),
       ],
     );
-    final refresh = TextButton.icon(
-      key: const ValueKey('catalog-refresh'),
-      onPressed: _busy ? null : () => unawaited(_load(refresh: true)),
-      icon: ExpressiveRotatingIcon(
-        active: _busy,
-        child: const Icon(Icons.refresh_rounded, size: 20),
-      ),
-      label: Text(getLocalText.s('Update')),
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        padding: const EdgeInsets.symmetric(horizontal: 10),
-      ),
-    );
+    final idleLabel = getLocalText.s('Update');
+    final busyLabel = getLocalText.s('Refreshing…');
+    final labelStyle =
+        theme.textTheme.labelLarge ?? const TextStyle(fontSize: 14);
+    final textScaler = MediaQuery.textScalerOf(context);
+    // Reserve room for either real state before the request starts. The
+    // refresh action and adjacent metadata must not shift on completion.
+    double measureLabel(String value) {
+      final painter = TextPainter(
+        text: TextSpan(text: value, style: labelStyle),
+        textDirection: Directionality.of(context),
+        textScaler: textScaler,
+        maxLines: 1,
+      )..layout();
+      final width = painter.width;
+      painter.dispose();
+      return width;
+    }
+
+    final labelWidth = [
+      idleLabel,
+      busyLabel,
+    ].map(measureLabel).reduce((first, next) => first > next ? first : next);
+    final labelHeight =
+        textScaler.scale(labelStyle.fontSize ?? 14) *
+        (labelStyle.height ?? 1.4);
+    Widget refresh(double availableWidth) {
+      final width = labelWidth
+          .clamp(0.0, (availableWidth - 64).clamp(0.0, double.infinity))
+          .toDouble();
+      final activeLabel = _busy ? busyLabel : idleLabel;
+      final effects = ExpressiveMotion.duration(
+        context,
+        ExpressiveMotion.effects,
+      );
+      return TextButton.icon(
+        key: const ValueKey('catalog-refresh'),
+        onPressed: _busy ? null : () => unawaited(_load(refresh: true)),
+        icon: ExpressiveRotatingIcon(
+          active: _busy,
+          child: const Icon(Icons.refresh_rounded, size: 20),
+        ),
+        label: Semantics(
+          liveRegion: _busy,
+          label: activeLabel,
+          excludeSemantics: true,
+          child: SizedBox(
+            width: width,
+            height: labelHeight,
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: AnimatedSwitcher(
+                duration: effects,
+                switchInCurve: Curves.linear,
+                switchOutCurve: Curves.linear,
+                transitionBuilder: (child, animation) => FadeTransition(
+                  opacity: animation.drive(
+                    CurveTween(
+                      curve: const Interval(
+                        .48,
+                        1,
+                        curve: ExpressiveMotion.effectsCurve,
+                      ),
+                    ),
+                  ),
+                  child: child,
+                ),
+                child: Text(
+                  activeLabel,
+                  key: ValueKey(activeLabel),
+                  maxLines: 1,
+                  // This label is useful status text while the actual control
+                  // is disabled; don't fade it to a low-contrast placeholder.
+                  style: _busy
+                      ? TextStyle(color: colors.onSurfaceVariant)
+                      : null,
+                ),
+              ),
+            ),
+          ),
+        ),
+        style: TextButton.styleFrom(
+          minimumSize: const Size(48, 48),
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+        ),
+      );
+    }
+
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
       child: Column(
@@ -125,8 +200,10 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
               // Prioritize intact, readable words at larger system fonts.
               // The action becomes its own line rather than squeezing the source.
               final stacked =
-                  constraints.maxWidth < 360 &&
-                  MediaQuery.textScalerOf(context).scale(16) > 19;
+                  (constraints.maxWidth < 360 && textScaler.scale(16) > 19) ||
+                  constraints.maxWidth - labelWidth - 64 <
+                      textScaler.scale(124);
+              final action = refresh(constraints.maxWidth);
               return stacked
                   ? Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -134,7 +211,7 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                         metadata,
                         Align(
                           alignment: AlignmentDirectional.centerEnd,
-                          child: refresh,
+                          child: action,
                         ),
                       ],
                     )
@@ -143,7 +220,7 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                       children: [
                         Expanded(child: metadata),
                         const SizedBox(width: 8),
-                        refresh,
+                        action,
                       ],
                     );
             },
