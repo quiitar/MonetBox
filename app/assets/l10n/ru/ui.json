@@ -905,9 +905,6 @@
   "0 nodes — %s": {
     "value": "0 узлов — %s"
   },
-  "1. Get a subscription URL from your VPN provider, or a direct proxy link (vless://, trojan://, vmess://, ss://…).": {
-    "value": "1. Возьмите у своего VPN-провайдера URL подписки или прямую proxy-ссылку (vless://, trojan://, vmess://, ss://…)."
-  },
   "192.168.1.1 / dns.example.com": {
     "value": "192.168.1.1 / dns.example.com"
   },
@@ -916,12 +913,6 @@
   },
   "1–200": {
     "value": "1–200"
-  },
-  "2. Paste it into the field above, or tap ⋮ → «Paste from clipboard», «Scan QR code».": {
-    "value": "2. Вставьте её в поле выше или нажмите ⋮ → «Вставить из буфера обмена», «Сканировать QR-код»."
-  },
-  "3. Hit «+». L×Box will fetch, parse and configure — and you can connect from the Home tab.": {
-    "value": "3. Нажмите «+». L×Box загрузит, разберёт и настроит всё сам — подключайтесь с главного экрана."
   },
   "A chain is a route through several hops in a row. It joins the pool as a node, so directions can pick it like any server.": {
     "value": "Цепочка — это маршрут через несколько хопов подряд. В общий пул она попадает узлом, и Направления отбирают её наравне с обычными серверами."
@@ -1421,9 +1412,6 @@
   },
   "Apps in this list (%d)": {
     "value": "Приложений в списке: %d"
-  },
-  "Apps may use ConnectivityManager to bypass tun.": {
-    "value": "Приложения могут обходить туннель через ConnectivityManager."
   },
   "Apps that honor the system proxy (Chrome, Play) connect over TCP via the core; no QUIC.": {
     "value": "Приложения, учитывающие системный прокси (Chrome, Play), подключаются по TCP через ядро; без QUIC."
@@ -2907,9 +2895,6 @@
   "Expired": {
     "value": "срок истёк"
   },
-  "Expires: %s": {
-    "value": "Истекает: %s"
-  },
   "Export": {
     "value": "Экспорт"
   },
@@ -3951,9 +3936,6 @@
   },
   "No positions yet — add at least two.": {
     "value": "Позиций пока нет — добавьте хотя бы две."
-  },
-  "No provider yet?": {
-    "value": "Провайдера пока нет?"
   },
   "No rule data": {
     "value": "Данных по правилам нет"
@@ -5835,9 +5817,6 @@
   "Standalone servers": {
     "value": "Отдельные серверы"
   },
-  "Start": {
-    "value": "Start"
-  },
   "Start / Stop / Toggle / Switch / Refresh / … (default OFF)": {
     "value": "Start / Stop / Toggle / Switch / Refresh / … (по умолчанию выключено)"
   },
@@ -5872,7 +5851,7 @@
     "value": "Закреплять сессии по"
   },
   "Stop": {
-    "value": "Stop"
+    "value": "Остановить"
   },
   "Stop VPN": {
     "value": "Остановить VPN"
@@ -5899,7 +5878,7 @@
     "value": "Правило с DNS-опциями ссылается на набор из одних IP-адресов, поэтому VPN не запускается. Выключите DNS-опции в правилах, чей набор содержит только IP-адреса."
   },
   "Stopping…": {
-    "value": "Остановка…"
+    "value": "Отключение…"
   },
   "Stored locally only. Existing entries persist when you turn this off — remove them one by one in Pick saved with ✕ (Remove from history).": {
     "value": "Хранится только на устройстве. При выключении записи не удаляются — убирайте их по одной в «Pick saved» крестиком ✕ («Убрать из истории»)."
@@ -5912,9 +5891,6 @@
   },
   "Streams": {
     "value": "Потоки"
-  },
-  "Strict tunnel — all traffic goes through tun.": {
-    "value": "Строгий туннель — весь трафик идёт через tun."
   },
   "Subscription": {
     "value": "Подписки",
@@ -5938,9 +5914,6 @@
   },
   "Subscriptions": {
     "value": "Подписки"
-  },
-  "Subscriptions & proxy": {
-    "value": "Подписки и прокси"
   },
   "Subscriptions and custom servers": {
     "value": "Подписки и собственные серверы"
@@ -6187,9 +6160,6 @@
   "The whole element as the provider sent it": {
     "value": "Элемент целиком, как прислал провайдер"
   },
-  "General, appearance, diagnostics, automation": {
-    "value": "Общие, внешний вид, диагностика, автоматизация"
-  },
   "These depend on dead node \"%1$s\" and are not working:": {
     "value": "Они зависят от мёртвого узла \"%1$s\" и не работают:"
   },
@@ -6259,9 +6229,6 @@
   "Timeout, ms": {
     "value": "Тайм-аут, мс"
   },
-  "Tip: pull down to refresh, or tap ⟳ in the top bar after adding.": {
-    "value": "Совет: потяните список вниз для обновления или нажмите ⟳ в верхней панели после добавления."
-  },
   "Title": {
     "value": "Название"
   },
@@ -6294,9 +6261,6 @@
   },
   "Tries HTTP/3 first, falls back to HTTP/2 where QUIC/UDP is blocked — best for hop chains.": {
     "value": "Сначала HTTP/3, при недоступности QUIC/UDP — откат на HTTP/2. Лучший выбор для цепочек хопов."
-  },
-  "Try a public test server — free, limited, good for first-time check:": {
-    "value": "Попробуйте публичный тестовый сервер — бесплатный, с ограничениями, подойдёт для первой проверки:"
   },
   "Tunnel apps": {
     "value": "Приложения туннеля"
@@ -6363,9 +6327,6 @@
   },
   "Update": {
     "value": "Обновить"
-  },
-  "Update all & generate": {
-    "value": "Обновить всё и собрать конфиг"
   },
   "Update disabled subscriptions": {
     "value": "Обновлять выключенные подписки"
@@ -10572,9 +10533,6 @@
   "Actual request headers": {
     "value": "Фактические заголовки запроса"
   },
-  "Adapters": {
-    "value": "Адаптеры"
-  },
   "Auto-select": {
     "value": "Автовыбор"
   },
@@ -10592,9 +10550,6 @@
   },
   "Could not show request headers": {
     "value": "Не удалось показать заголовки запроса"
-  },
-  "Dashboard": {
-    "value": "Главная"
   },
   "Device identity": {
     "value": "Профиль устройства"
@@ -10626,17 +10581,11 @@
   "Test latency": {
     "value": "Проверить задержку"
   },
-  "Time left in the next 30 days": {
-    "value": "Оставшийся срок в пределах 30 дней"
-  },
   "Updated from GitHub": {
     "value": "Обновлён с GitHub"
   },
   "Updated from jsDelivr": {
     "value": "Обновлён с jsDelivr"
-  },
-  "Use a pure black background in dark mode.": {
-    "value": "Использовать чисто чёрный фон в тёмном режиме."
   },
   "Use the palette from your wallpaper (Material You, Android 12+).": {
     "value": "Использовать палитру обоев Material You на Android 12 и новее."
@@ -10646,5 +10595,176 @@
   },
   "Traffic": {
     "value": "Трафик"
+  },
+  "Add a subscription or a direct server link to get online.": {
+    "value": "Добавьте подписку или ссылку на сервер, чтобы подключиться."
+  },
+  "Auto-select (fastest)": {
+    "value": "Автовыбор (быстрейший)"
+  },
+  "Basics": {
+    "value": "Основное"
+  },
+  "Change order": {
+    "value": "Изменить порядок"
+  },
+  "Choose VPN, proxy, or both": {
+    "value": "Выберите VPN, прокси или оба режима"
+  },
+  "Choose which apps use the VPN": {
+    "value": "Выберите приложения, использующие VPN"
+  },
+  "Connect the VPN to see live statistics": {
+    "value": "Подключите VPN для просмотра статистики"
+  },
+  "Connection tools": {
+    "value": "Инструменты подключения"
+  },
+  "Could not import the device profile": {
+    "value": "Не удалось импортировать профиль устройства"
+  },
+  "Current route": {
+    "value": "Текущий маршрут"
+  },
+  "Home": {
+    "value": "Главная"
+  },
+  "In use": {
+    "value": "Используется"
+  },
+  "Routing and DNS": {
+    "value": "Маршрутизация и DNS"
+  },
+  "Routing mode": {
+    "value": "Режим маршрутизации"
+  },
+  "Split tunneling": {
+    "value": "Раздельное туннелирование"
+  },
+  "Testing…": {
+    "value": "Проверяем…"
+  },
+  "Timeout": {
+    "value": "Тайм-аут"
+  },
+  "Wait": {
+    "value": "Подождите"
+  },
+  "Advanced tools": {
+    "value": "Для продвинутых"
+  },
+  "Device profile (HWID)": {
+    "value": "Профиль устройства (HWID)"
+  },
+  "Theme": {
+    "value": "Тема"
+  },
+  "Cancel latency test": {
+    "value": "Отменить тест задержки"
+  },
+  "Connect to change servers": {
+    "value": "Подключитесь, чтобы сменить сервер"
+  },
+  "No stable GitHub release has been published": {
+    "value": "Стабильный релиз на GitHub ещё не опубликован"
+  },
+  "Downloading update…": {
+    "value": "Скачиваю обновление…"
+  },
+  "Verifying APK…": {
+    "value": "Проверяю APK…"
+  },
+  "APK verified and ready to install": {
+    "value": "APK проверен и готов к установке"
+  },
+  "Confirm the update in Android": {
+    "value": "Подтвердите обновление в Android"
+  },
+  "Allow installation in Android settings, then try again.": {
+    "value": "Разрешите установку в настройках Android и повторите попытку."
+  },
+  "Installation canceled": {
+    "value": "Установка отменена"
+  },
+  "Update installed": {
+    "value": "Обновление установлено"
+  },
+  "Install update": {
+    "value": "Установить"
+  },
+  "Download APK": {
+    "value": "Скачать APK"
+  },
+  "Android settings": {
+    "value": "Настройки Android"
+  },
+  "Download failed. Check your connection and try again.": {
+    "value": "Не удалось скачать обновление. Проверьте подключение и повторите попытку."
+  },
+  "The APK failed its integrity check.": {
+    "value": "APK не прошёл проверку целостности."
+  },
+  "Could not read or save the APK. Download it again.": {
+    "value": "Не удалось прочитать или сохранить APK. Скачайте его снова."
+  },
+  "No compatible APK was found for this device.": {
+    "value": "Не найден APK, совместимый с этим устройством."
+  },
+  "The APK belongs to a different app.": {
+    "value": "APK относится к другому приложению."
+  },
+  "The APK is not a newer build of this app.": {
+    "value": "Версия APK не новее установленной."
+  },
+  "The APK was signed with a different key.": {
+    "value": "APK подписан другим ключом."
+  },
+  "Android could not install this update.": {
+    "value": "Android не смог установить обновление."
+  },
+  "VPN only": {
+    "value": "Только VPN"
+  },
+  "Proxy only": {
+    "value": "Только прокси"
+  },
+  "VPN and proxy": {
+    "value": "VPN и прокси"
+  },
+  "Only apps configured to use the proxy are routed.": {
+    "value": "Только приложения, в которых настроен прокси, будут его использовать."
+  },
+  "Use the VPN and keep a local proxy available.": {
+    "value": "VPN работает, при этом доступен локальный прокси."
+  },
+  "Use the VPN for your device traffic.": {
+    "value": "Направлять трафик устройства через VPN."
+  },
+  "Allow apps to connect outside the VPN": {
+    "value": "Разрешить приложениям подключаться в обход VPN"
+  },
+  "Enter a valid IPv4 (e.g. 127.0.0.1)": {
+    "value": "Введите корректный IPv4-адрес (например, 127.0.0.1)"
+  },
+  "Updates, notifications and startup": {
+    "value": "Обновления, уведомления и автозапуск"
+  },
+  "Test servers": {
+    "value": "Проверить серверы"
+  },
+  "No server selected": {
+    "value": "Сервер не выбран"
+  },
+  "Refresh all subscriptions": {
+    "value": "Обновить все подписки"
+  },
+  "Unread messages": {
+    "value": "Непрочитанные сообщения"
+  },
+  "Disconnect": {
+    "value": "Отключить"
+  },
+  "%s GB": {
+    "value": "%s ГБ"
   }
 }

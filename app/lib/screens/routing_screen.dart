@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:file_picker/file_picker.dart' show FileType;
 import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path_provider/path_provider.dart';
@@ -417,7 +418,7 @@ class _RoutingScreenState extends State<RoutingScreen>
   Widget build(BuildContext context) {
     if (_loading) {
       return Scaffold(
-        appBar: AppBar(title: Text(getLocalText.s("Routing"))),
+        appBar: ExpressiveTopBar(title: Text(getLocalText.s("Routing"))),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -427,7 +428,7 @@ class _RoutingScreenState extends State<RoutingScreen>
 
     // §262/§655 — начальная вкладка задаётся в initState (`initialTab`).
     return Scaffold(
-      appBar: AppBar(
+      appBar: ExpressiveTopBar(
         title: Text(getLocalText.s("Routing")),
         actions: [
           // §396 — меню экспорта/импорта правил. Живёт в AppBar (решение

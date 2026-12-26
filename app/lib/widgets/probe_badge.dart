@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 
 import '../services/l10n/locale_controller.dart';
 import '../services/probe/probe_runner.dart';
+import '../ui/motion/expressive_motion.dart';
+import 'expressive/expressive_widgets.dart';
 
-/// §339 — бейдж результата Test servers (общий для папки §236 и подписки).
-/// Извлечён из `_MemberRow._probeBadge` folder_detail_screen как есть:
-/// цвет задержки — по порогам шкалы, статусы — включая `group` (§336).
-/// Тап — на усмотрение экрана (обычно SnackBar с текстом ошибки).
+/// Tonal, accessible test result shared by folders and subscriptions.
+/// Latency-band meaning remains in the number; hue is supplementary.
 class ProbeBadge extends StatelessWidget {
   const ProbeBadge({
     super.key,
@@ -22,47 +22,87 @@ class ProbeBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final c = theme.colorScheme;
     final r = result;
-    final (String text, Color color) = switch (r.status) {
-      ProbeStatus.pending => ('…', theme.colorScheme.onSurfaceVariant),
-      ProbeStatus.ok => (
-          '${r.delayMs} ms', // l10n-exempt: latency value + unit
-          switch (thresholds.bandOf(r.delayMs)) {
-            0 => Colors.green,
-            1 => Colors.amber.shade800,
-            2 => Colors.orange.shade800,
-            _ => theme.colorScheme.error,
-          }
-        ),
-      ProbeStatus.failed => (getLocalText.s("err"), theme.colorScheme.error),
-      ProbeStatus.broken => (
-          getLocalText.s("broken"),
-          theme.colorScheme.error
-        ),
-      ProbeStatus.invalid => (
-          getLocalText.s("invalid"),
-          theme.colorScheme.error
-        ),
-      // §336 — группа не тестируется: нейтральный бейдж, не ошибка.
-      ProbeStatus.group => (
-          getLocalText.s("auto"),
-          theme.colorScheme.onSurfaceVariant
-        ),
-      ProbeStatus.needsVpn => (
-          '—', // l10n-exempt: нет замера, как на Home
-          theme.colorScheme.onSurfaceVariant
-        ),
+    final status = r.status;
+    final (latencySurface, latencyForeground) = switch (thresholds.bandOf(
+      r.delayMs,
+    )) {
+      0 => (c.primaryContainer, c.onPrimaryContainer),
+      1 => (c.secondaryContainer, c.onSecondaryContainer),
+      2 => (c.tertiaryContainer, c.onTertiaryContainer),
+      _ => (c.errorContainer, c.onErrorContainer),
     };
-    return GestureDetector(
-      onTap: onTap,
-      child: Text(
-        text,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w600,
-          color: color,
-          fontFeatures: const [FontFeature.tabularFigures()],
+    final (label, surface, foreground) = switch (status) {
+      ProbeStatus.pending => ('…', c.surfaceContainerHigh, c.onSurfaceVariant),
+      ProbeStatus.ok => (
+        '${r.delayMs} ms', // l10n-exempt: latency value + unit
+        latencySurface,
+        latencyForeground,
+      ),
+      ProbeStatus.failed => (
+        getLocalText.s('err'),
+        c.errorContainer,
+        c.onErrorContainer,
+      ),
+      ProbeStatus.broken => (
+        getLocalText.s('broken'),
+        c.errorContainer,
+        c.onErrorContainer,
+      ),
+      ProbeStatus.invalid => (
+        getLocalText.s('invalid'),
+        c.errorContainer,
+        c.onErrorContainer,
+      ),
+      ProbeStatus.group => (
+        getLocalText.s('auto'),
+        c.secondaryContainer,
+        c.onSecondaryContainer,
+      ),
+      ProbeStatus.needsVpn => ('—', c.surfaceContainerHigh, c.onSurfaceVariant),
+    };
+    final duration = ExpressiveMotion.duration(
+      context,
+      ExpressiveMotion.effects,
+    );
+    final radius = BorderRadius.circular(999);
+    final badge = AnimatedContainer(
+      duration: duration,
+      curve: ExpressiveMotion.effectsCurve,
+      decoration: BoxDecoration(color: surface, borderRadius: radius),
+      child: ExpressivePressable(
+        onTap: onTap,
+        borderRadius: radius,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: AnimatedSwitcher(
+          duration: duration,
+          switchInCurve: ExpressiveMotion.effectsCurve,
+          switchOutCurve: ExpressiveMotion.effectsCurve,
+          child: Text(
+            label,
+            key: ValueKey(label),
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w600,
+              fontFeatures: const [FontFeature.tabularFigures()],
+              color: foreground,
+            ),
+          ),
         ),
+      ),
+    );
+    // Finite feedback when a probe starts, so pending rows don't perpetually
+    // tick in obscured lists or leave widget test settle loops spinning.
+    if (ExpressiveMotion.reduce(context)) return badge;
+    final pending = status == ProbeStatus.pending;
+    return TweenAnimationBuilder<double>(
+      tween: Tween(begin: 0, end: pending ? 1 : 0),
+      duration: ExpressiveMotion.spatial * 2,
+      child: badge,
+      builder: (context, phase, child) => Opacity(
+        opacity: pending ? 1 - 0.30 * (1 - (phase * 2 - 1).abs()) : 1,
+        child: child,
       ),
     );
   }

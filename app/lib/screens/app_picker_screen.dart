@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../models/app_info.dart';
@@ -177,7 +178,7 @@ class _AppPickerScreenState extends State<AppPickerScreen> {
         _safePop();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text(getLocalText.s("Select apps")),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),

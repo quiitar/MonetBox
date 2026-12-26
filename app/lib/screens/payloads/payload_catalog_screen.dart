@@ -1,7 +1,14 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
+import '../../services/haptic_service.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../../services/payloads/catalog.dart';
+import '../../ui/motion/expressive_motion.dart';
+import '../../widgets/blocks.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
+import '../../widgets/safe_bottom.dart';
 
 class PayloadCatalogScreen extends StatefulWidget {
   const PayloadCatalogScreen({
@@ -9,11 +16,15 @@ class PayloadCatalogScreen extends StatefulWidget {
     this.loadCatalog,
     this.refreshCatalog,
     this.onUse,
+    this.activeAdapterIds = const {},
   });
 
   final Future<PayloadCatalog> Function()? loadCatalog;
   final Future<PayloadCatalog> Function()? refreshCatalog;
   final ValueChanged<String>? onUse;
+
+  /// Adapters currently applied to enabled subscriptions, not a local toggle.
+  final Set<String> activeAdapterIds;
 
   @override
   State<PayloadCatalogScreen> createState() => _PayloadCatalogScreenState();
@@ -21,13 +32,15 @@ class PayloadCatalogScreen extends StatefulWidget {
 
 class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
   PayloadCatalog? _catalog;
+  List<CommunityPayload> _entries = const [];
+  String? _expandedId;
   bool _busy = false;
   bool _failed = false;
 
   @override
   void initState() {
     super.initState();
-    _load(refresh: false);
+    unawaited(_load(refresh: false));
   }
 
   Future<void> _load({required bool refresh}) async {
@@ -41,7 +54,13 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
       final data = await (refresh
           ? (widget.refreshCatalog ?? store.refresh)()
           : (widget.loadCatalog ?? store.load)());
-      if (mounted) setState(() => _catalog = data);
+      if (!mounted) return;
+      setState(() {
+        _catalog = data;
+        _entries = data.payloads.values.toList()
+          ..sort((a, b) => a.name.compareTo(b.name));
+        if (!data.payloads.containsKey(_expandedId)) _expandedId = null;
+      });
     } on Exception {
       if (mounted) setState(() => _failed = true);
     } finally {
@@ -56,148 +75,236 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
     PayloadCatalogSource.cached => getLocalText.s('Saved catalog'),
   };
 
-  void _showDetails(CommunityPayload adapter) {
-    showModalBottomSheet<void>(
-      context: context,
-      useSafeArea: true,
-      isScrollControlled: true,
-      showDragHandle: true,
-      builder: (context) => SingleChildScrollView(
-        padding: const EdgeInsets.fromLTRB(24, 0, 24, 36),
+  Widget _status(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final catalog = _catalog;
+    final date = catalog?.updatedAt?.toLocal();
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(24),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Text(
-              adapter.name,
-              style: Theme.of(context).textTheme.headlineSmall,
+            Row(
+              children: [
+                Icon(Icons.inventory_2_outlined, color: colors.primary),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        catalog == null
+                            ? getLocalText.s('Community catalog')
+                            : _source(catalog.source),
+                        style: theme.textTheme.titleSmall,
+                      ),
+                      if (catalog != null)
+                        Text(
+                          [
+                            getLocalText.s(
+                              'Catalog format %d',
+                              PayloadCatalog.schemaVersion,
+                            ),
+                            if (date != null)
+                              MaterialLocalizations.of(
+                                context,
+                              ).formatCompactDate(date),
+                          ].join(' · '),
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: colors.onSurfaceVariant,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 6),
+                ExpressiveIconButton(
+                  key: const ValueKey('catalog-refresh'),
+                  tooltip: getLocalText.s('Update catalog'),
+                  onPressed: _busy
+                      ? null
+                      : () => unawaited(_load(refresh: true)),
+                  icon: ExpressiveRotatingIcon(
+                    active: _busy,
+                    child: const Icon(Icons.refresh_rounded),
+                  ),
+                ),
+              ],
             ),
-            Text('${adapter.author} · ${adapter.version}'),
-            const SizedBox(height: 24),
-            Text(
-              getLocalText.s('Request header templates'),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            for (final (name, value) in adapter.headerTemplates.entries.map(
-              (item) => (item.key, item.value),
-            ))
+            if (_failed)
               Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: SelectableText(
-                  '$name: $value',
-                  style: const TextStyle(fontFamily: 'monospace'),
+                padding: const EdgeInsets.only(top: 5, bottom: 4),
+                child: Text(
+                  getLocalText.s('Could not update the community catalog'),
+                  style: theme.textTheme.bodySmall?.copyWith(
+                    color: colors.error,
+                  ),
                 ),
               ),
-            const SizedBox(height: 20),
-            Text(
-              getLocalText.s('Supported links'),
-              style: Theme.of(context).textTheme.titleMedium,
-            ),
-            for (final scheme in adapter.schemes)
-              SelectableText(scheme == 'happ' ? 'happ://add/' : '$scheme://'),
-            if (widget.onUse != null) ...[
-              const SizedBox(height: 24),
-              FilledButton.tonalIcon(
-                icon: const Icon(Icons.add_link),
-                label: Text(getLocalText.s('Use this adapter')),
-                onPressed: () {
-                  Navigator.pop(context);
-                  widget.onUse!(adapter.id);
-                },
-              ),
-            ],
           ],
         ),
       ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _details(BuildContext context, CommunityPayload adapter) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
-    final catalog = _catalog;
-    final date = catalog?.updatedAt?.toLocal();
-    final list = catalog?.payloads.values.toList()
-      ?..sort((a, b) => a.name.compareTo(b.name));
-    return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s('Community adapters'))),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+    final use = widget.onUse;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Card(
-            color: colors.secondaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.extension_outlined,
-                    color: colors.onSecondaryContainer,
-                  ),
-                  const SizedBox(height: 10),
-                  Text(
-                    catalog != null
-                        ? _source(catalog.source)
-                        : getLocalText.s('Community catalog'),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onSecondaryContainer,
-                    ),
-                  ),
-                  if (catalog != null)
-                    Text(
-                      getLocalText.s(
-                        'Catalog format %d',
-                        PayloadCatalog.schemaVersion,
+          if (use != null) ...[
+            FilledButton.tonal(
+              key: ValueKey('catalog-use-${adapter.id}'),
+              onPressed: () => use(adapter.id),
+              child: Text(
+                getLocalText.s('Use this adapter'),
+                textAlign: TextAlign.center,
+              ),
+            ),
+            const SizedBox(height: 12),
+          ],
+          SelectionArea(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  getLocalText.s('Request header templates'),
+                  style: theme.textTheme.titleSmall,
+                ),
+                for (final item in adapter.headerTemplates.entries)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Text(
+                      '${item.key}: ${item.value}',
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontFamily: 'monospace',
                       ),
                     ),
-                  if (date != null)
-                    Text(
-                      MaterialLocalizations.of(context).formatFullDate(date),
-                    ),
-                  const SizedBox(height: 12),
-                  FilledButton.tonalIcon(
-                    key: const ValueKey('catalog-refresh'),
-                    onPressed: _busy ? null : () => _load(refresh: true),
-                    icon: const Icon(Icons.refresh),
-                    label: Text(getLocalText.s('Update catalog')),
                   ),
-                ],
-              ),
+                const SizedBox(height: 12),
+                Text(
+                  getLocalText.s('Supported links'),
+                  style: theme.textTheme.titleSmall,
+                ),
+                for (final scheme in adapter.schemes)
+                  Text(
+                    scheme == 'happ'
+                        ? 'happ://add/' // l10n-exempt: protocol URI prefix, not translatable
+                        : '$scheme://',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFamily: 'monospace',
+                    ),
+                  ),
+              ],
             ),
           ),
-          if (_busy) const LinearProgressIndicator(),
-          if (_failed)
-            Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(
-                getLocalText.s('Could not update the community catalog'),
-                style: TextStyle(color: colors.error),
-              ),
-            ),
-          for (final adapter in list ?? const <CommunityPayload>[])
-            Card(
-              color: colors.surfaceContainerLow,
-              child: ListTile(
-                key: ValueKey('catalog-adapter-${adapter.id}'),
-                contentPadding: const EdgeInsets.symmetric(
-                  horizontal: 18,
-                  vertical: 8,
-                ),
-                leading: CircleAvatar(
-                  backgroundColor: colors.tertiaryContainer,
-                  foregroundColor: colors.onTertiaryContainer,
-                  child: const Icon(Icons.extension),
-                ),
-                title: Text(adapter.name, style: theme.textTheme.titleMedium),
-                subtitle: Text('${adapter.author} · ${adapter.version}'),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showDetails(adapter),
-              ),
-            ),
         ],
       ),
     );
   }
+
+  Widget _adapter(BuildContext context, int index) {
+    final adapter = _entries[index];
+    final colors = Theme.of(context).colorScheme;
+    final expanded = _expandedId == adapter.id;
+    final inUse = widget.activeAdapterIds.contains(adapter.id);
+    final marked = expanded || inUse;
+    final effects = ExpressiveMotion.duration(
+      context,
+      ExpressiveMotion.effects,
+    );
+    final spatial = ExpressiveMotion.duration(
+      context,
+      ExpressiveMotion.spatial,
+    );
+    return Padding(
+      padding: EdgeInsets.only(top: index == 0 ? 0 : 3),
+      child: AnimatedContainer(
+        key: ValueKey(adapter.id),
+        duration: spatial,
+        curve: ExpressiveMotion.spatialCurve,
+        decoration: BoxDecoration(
+          borderRadius: marked
+              ? BorderRadius.circular(24)
+              : expressiveIslandRadius(index, _entries.length),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Material(
+          color: marked
+              ? colors.secondaryContainer
+              : colors.surfaceContainerLow,
+          animationDuration: effects,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                expanded: expanded,
+                selected: inUse,
+                child: BlockRow(
+                  key: ValueKey('catalog-adapter-${adapter.id}'),
+                  title: adapter.name,
+                  details: Text(
+                    [
+                      adapter.author,
+                      adapter.version,
+                      if (inUse) getLocalText.s('In use'),
+                    ].join(' · '),
+                  ),
+                  leading: AnimatedSwitcher(
+                    duration: effects,
+                    child: inUse
+                        ? Icon(
+                            Icons.check_circle_rounded,
+                            key: const ValueKey('in-use'),
+                            color: colors.primary,
+                          )
+                        : const Icon(
+                            Icons.extension_outlined,
+                            key: ValueKey('available'),
+                          ),
+                  ),
+                  trailing: AnimatedRotation(
+                    duration: spatial,
+                    curve: ExpressiveMotion.spatialCurve,
+                    turns: expanded ? .5 : 0,
+                    child: const Icon(Icons.expand_more_rounded),
+                  ),
+                  onTap: () {
+                    HapticService.I.onSelection();
+                    setState(() => _expandedId = expanded ? null : adapter.id);
+                  },
+                ),
+              ),
+              ExpressiveExpansion(
+                expanded: expanded,
+                child: _details(context, adapter),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: ExpressiveTopBar(title: Text(getLocalText.s('Community adapters'))),
+    body: ListView.builder(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24).withSafeBottom(context),
+      itemCount: _entries.length + 1,
+      itemBuilder: (context, index) => index == 0
+          ? Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: _status(context),
+            )
+          : _adapter(context, index - 1),
+    ),
+  );
 }

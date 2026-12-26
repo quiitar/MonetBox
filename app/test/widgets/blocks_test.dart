@@ -193,6 +193,29 @@ void main() {
     }
   });
 
+  testWidgets('Expressive island has clear row gaps at 320 dp and 1.7x',
+      (tester) async {
+    var taps = 0;
+    await host(tester, [
+      BlockRow(title: 'Appearance', onTap: () => taps++),
+      BlockRow(title: 'Device profile', onTap: () => taps++),
+      BlockRow(title: 'Community adapters', onTap: () => taps++),
+    ], width: 320, scale: 1.7);
+    expect(find.byType(Divider), findsNothing);
+    final items = find.byType(BlockRow);
+    final first = tester.getRect(items.at(0));
+    final middle = tester.getRect(items.at(1));
+    final last = tester.getRect(items.at(2));
+    expect(middle.top - first.bottom, 3);
+    expect(last.top - middle.bottom, 3);
+    for (final item in [items.at(0), items.at(1), items.at(2)]) {
+      await tester.tap(item);
+      await tester.pumpAndSettle();
+    }
+    expect(taps, 3);
+    expect(tester.takeException(), isNull);
+  });
+
   for (final brightness in Brightness.values) {
     testWidgets('слова-состояния читаются на блоке: $brightness',
         (tester) async {

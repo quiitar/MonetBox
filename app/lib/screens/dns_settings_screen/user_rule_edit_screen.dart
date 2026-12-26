@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 
 import '../../models/dns_ref.dart';
 import '../../services/error_format.dart';
@@ -123,7 +124,7 @@ class _UserRuleEditScreenState extends State<UserRuleEditScreen> {
         unawaited(_handleBack());
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text(_isNew
               ? getLocalText.s("Add DNS Rule")
               : getLocalText.s("Edit DNS Rule")),

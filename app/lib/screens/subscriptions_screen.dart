@@ -42,7 +42,9 @@ import 'chain_edit/chain_edit_flow.dart';
 import 'chain_edit/new_chain_dialog.dart';
 import 'link_group/link_group_edit_flow.dart';
 import 'link_group/new_link_group_dialog.dart';
-import 'subscriptions_screen/widgets/add_icon_button.dart';
+import '../ui/motion/expressive_motion.dart';
+import '../widgets/expressive/expressive_widgets.dart';
+import 'subscriptions_screen/widgets/subscription_import_sheet.dart';
 import '../widgets/new_entry_highlight.dart';
 import 'subscriptions_screen/widgets/parse_input_error_banner.dart';
 import 'subscriptions_screen/widgets/chains_section.dart';
@@ -65,6 +67,8 @@ class SubscriptionsScreen extends StatefulWidget {
     this.link,
     this.initialPayloadId,
     this.embedded = false,
+    this.serverSlivers = const [],
+    this.addRequest = 0,
   });
 
   final SubscriptionController subController;
@@ -86,6 +90,14 @@ class SubscriptionsScreen extends StatefulWidget {
   final String? initialPayloadId;
   final bool embedded;
 
+  /// A one-shot navigation request from the dashboard's primary add action.
+  /// A changed positive token opens the exact same picker as the toolbar.
+  final int addRequest;
+
+  /// Live route/node slivers from the dashboard's existing controller.
+  /// Co-locating them in this scroll view keeps only its visible rows mounted.
+  final List<Widget> serverSlivers;
+
   @override
   State<SubscriptionsScreen> createState() => _SubscriptionsScreenState();
 }
@@ -93,6 +105,9 @@ class SubscriptionsScreen extends StatefulWidget {
 class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   final _inputController = TextEditingController();
   bool _autoUpdateEnabled = true;
+  bool _refreshingAll = false;
+  bool _addSheetOpen = false;
+  bool _arranging = false;
   Map<String, CommunityPayload> _payloads = const {};
 
   /// §524 — ОБЩИЙ СПИСОК ИСТОЧНИКОВ в порядке `sources[]`: подписки, серверы,
@@ -168,20 +183,40 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     if (link != null) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) {
-          unawaited(isHappLink(link) ? _addCommunitySubscription(happLink: link) :
-              _addFromLxboxLink(link));
+          unawaited(
+            isHappLink(link)
+                ? _addCommunitySubscription(happLink: link)
+                : _addFromLxboxLink(link),
+          );
         }
       });
     } else if (widget.initialPayloadId case final id?) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_addCommunitySubscription(selectedId: id));
       });
+    } else if (_inputController.text.isNotEmpty || widget.addRequest > 0) {
+      _scheduleAddSheet();
     }
     final focus = widget.focusEntryId;
     if (focus != null) {
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _focusEntry(focus, attempt: 0));
+      WidgetsBinding.instance.addPostFrameCallback(
+        (_) => _focusEntry(focus, attempt: 0),
+      );
     }
+  }
+
+  @override
+  void didUpdateWidget(covariant SubscriptionsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.addRequest > 0 && widget.addRequest != oldWidget.addRequest) {
+      _scheduleAddSheet();
+    }
+  }
+
+  void _scheduleAddSheet() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) unawaited(_openAddSheet());
+    });
   }
 
   void _onInputForHighlightDismiss() {
@@ -252,10 +287,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     const maxAttempts = 6;
     final ctx = _tileKeys[id]?.currentContext;
     if (ctx != null) {
-      await Scrollable.ensureVisible(ctx,
-          duration: const Duration(milliseconds: 350),
-          curve: Curves.easeOutCubic,
-          alignment: 0.3);
+      await Scrollable.ensureVisible(
+        ctx,
+        duration: ExpressiveMotion.duration(context, ExpressiveMotion.spatial),
+        curve: ExpressiveMotion.spatialCurve,
+        alignment: .3,
+      );
     } else if (attempt < maxAttempts && _scrollController.hasClients) {
       final idx = widget.subController.entries.indexWhere((e) => e.id == id);
       if (idx >= 0) {
@@ -297,21 +334,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     });
   }
 
-  /// Прокрутка к строке записи (~300 мс, ближе к центру — не под SnackBar).
-  ///
-  /// ensureVisible не ждём до конца Future: в widget-тестах без pump'ов это
-  /// зависает, а SnackBar должен выйти после анимации — хватает длительности.
+  /// Center the newly added entry, including above any floating result toast.
   Future<void> _scrollToEntry(String id, {int attempt = 0}) async {
     if (!mounted) return;
     final ctx = _tileKeys[id]?.currentContext;
     if (ctx != null) {
-      unawaited(Scrollable.ensureVisible(
+      await Scrollable.ensureVisible(
         ctx,
-        duration: const Duration(milliseconds: 300),
-        curve: Curves.easeOutCubic,
-        alignment: 0.45,
-      ));
-      await Future<void>.delayed(const Duration(milliseconds: 320));
+        // Add-server/WARP wizards await their callback before popping.
+        // If they cover this route, its scroll ticker is muted: jump instead
+        // of waiting for an animation that cannot complete until they close.
+        duration: TickerMode.valuesOf(ctx).enabled
+            ? ExpressiveMotion.duration(context, ExpressiveMotion.spatial)
+            : Duration.zero,
+        curve: ExpressiveMotion.spatialCurve,
+        alignment: .45,
+      );
       return;
     }
     if (attempt < 6 && _scrollController.hasClients) {
@@ -741,38 +779,94 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             "Only the nodes are saved. The rest of the input is not kept."))));
   }
 
-  Future<void> _add() async {
-    final text = _inputController.text.trim();
-    if (text.isEmpty) {
-      // Пустое поле + тап «+» = paste-from-clipboard поток с диалогом
-      // подтверждения (анализ + предпросмотр).
-      await _pasteFromClipboard();
-      return;
+  Future<void> _openAddSheet({bool startWithLink = false}) async {
+    if (_addSheetOpen || widget.subController.busy) return;
+    setState(() {
+      _addSheetOpen = true;
+      _arranging = false;
+    });
+    final ServerImportAction? action;
+    try {
+      action = await showExpressiveBottomSheet<ServerImportAction>(
+        context: context,
+        isScrollControlled: true,
+        builder: (_) => SubscriptionImportSheet(
+          controller: widget.subController,
+          draft: _inputController,
+          onSubmit: _add,
+          hasCamera: _hasCamera ?? true,
+          hasPublicServers: CommunityServersLoader.enabled,
+          autoUpdateEnabled: _autoUpdateEnabled,
+          startWithLink:
+              startWithLink || _inputController.text.trim().isNotEmpty,
+        ),
+      );
+    } finally {
+      if (mounted) setState(() => _addSheetOpen = false);
     }
+    if (!mounted) return;
+    switch (action) {
+      case ServerImportAction.clipboard:
+        await _pasteFromClipboard();
+      case ServerImportAction.qr:
+        await _scanQrCode();
+      case ServerImportAction.adapter:
+        await _addCommunitySubscription();
+      case ServerImportAction.file:
+        await _importFromFile();
+      case ServerImportAction.manual:
+        _openAddServerWizard();
+      case ServerImportAction.chain:
+        await _addChain();
+      case ServerImportAction.group:
+        await _addLinkGroup();
+      case ServerImportAction.folder:
+        await _createFolder();
+      case ServerImportAction.warp:
+        _openWarpWizard();
+      case ServerImportAction.publicServers:
+        await _pickPublicTestServer();
+      case ServerImportAction.autoUpdate:
+        await _toggleAutoUpdate();
+      case ServerImportAction.settings:
+        _openSubscriptionSettings();
+      case null:
+        break;
+    }
+  }
+
+  Future<bool> _add() async {
+    final text = _inputController.text.trim();
+    if (text.isEmpty) return false;
     if (isHappLink(text)) {
       await _addCommunitySubscription(happLink: text);
-      return;
+      return mounted && _inputController.text.isEmpty;
     }
     if (_isLxboxLink(text)) {
-      if (await _addFromLxboxLink(text) && mounted) {
+      final added = await _addFromLxboxLink(text);
+      if (added && mounted) {
         _ignoreInputDismiss = true;
         _inputController.clear();
         _ignoreInputDismiss = false;
       }
-      return;
+      return added;
     }
     final baseline = _entryIds(widget.subController);
-    await widget.subController.addFromInput(text,
-        confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
+    await widget.subController.addFromInput(
+      text,
+      confirmRedirect: (origin) => confirmPayloadRedirect(context, origin),
+    );
+    if (!mounted) return false;
     if (widget.subController.lastError == null) {
       _ignoreInputDismiss = true;
       _inputController.clear();
       _ignoreInputDismiss = false;
       _snackExtrasDropped();
       await _regenerateAndSave(entryBaseline: baseline);
-    } else {
-      _presentParseRejectSheetIfNeeded();
+      return true;
     }
+    _presentParseRejectSheetIfNeeded();
+    return false;
   }
 
   Future<void> _loadPayloadNames() async {
@@ -1259,6 +1353,16 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 
   Future<void> _updateAll() async {
+    if (_refreshingAll || widget.subController.busy) return;
+    setState(() => _refreshingAll = true);
+    try {
+      await _refreshAllSubscriptions();
+    } finally {
+      if (mounted) setState(() => _refreshingAll = false);
+    }
+  }
+
+  Future<void> _refreshAllSubscriptions() async {
     // Ручной force-refresh: сбрасываем session-cap (5 фейлов) и форсим через
     // AutoUpdater — так получаем `_running` guard от дубль-кликов и общий
     // логирующий путь. После fetch'а — локальный generateConfig (без HTTP).
@@ -1302,171 +1406,49 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       animation: widget.subController,
       builder: (context, _) {
         final ctrl = widget.subController;
-        // §439 — уведомления о погашенных ссылках накопил контроллер
-        // (удаление источника идёт из контекстного меню, у которого нет ни
-        // нашего состояния, ни списка цепочек). Забираем их ПОСЛЕ кадра:
-        // snackbar во время build запрещён, а мутация уже завершилась —
-        // контроллер как раз поэтому и уведомил.
-        WidgetsBinding.instance
-            .addPostFrameCallback((_) => _drainLinkNotices());
+        WidgetsBinding.instance.addPostFrameCallback(
+          (_) => _drainLinkNotices(),
+        );
         return PopScope(
           canPop: widget.embedded,
           onPopInvokedWithResult: (didPop, _) async {
             if (didPop || widget.embedded) return;
-            if (await _onWillPop()) {
-              if (context.mounted) Navigator.of(context).pop();
+            if (await _onWillPop() && context.mounted) {
+              Navigator.of(context).pop();
             }
           },
           child: Scaffold(
-            appBar: AppBar(
-              title: Text(getLocalText.s("Servers"), maxLines: 1,
-                  overflow: TextOverflow.ellipsis),
+            appBar: ExpressiveTopBar(
+              automaticallyImplyLeading: !widget.embedded,
+              title: Text(getLocalText.s('Servers')),
               actions: [
-                IconButton(
-                  tooltip: getLocalText.s("Update all & generate"),
-                  onPressed: ctrl.busy ? null : () => unawaited(_updateAll()),
-                  icon: const Icon(Icons.refresh),
+                ExpressiveIconButton(
+                  key: const ValueKey('servers-add'),
+                  tooltip: getLocalText.s('Add servers'),
+                  onPressed: ctrl.busy
+                      ? null
+                      : () => unawaited(_openAddSheet()),
+                  icon: const Icon(Icons.add_rounded),
                 ),
-                PopupMenuButton<String>(
-                  onSelected: (v) {
-                    // §074: «Add server» — duplicate access к wizard'у
-                    // (long-press на «+» — discoverability через accidental,
-                    // overflow menu — explicit affordance).
-                    if (v == 'wizard') _openAddServerWizard();
-                    if (v == 'warp') _openWarpWizard();
-                    if (v == 'public') unawaited(_pickPublicTestServer());
-                    if (v == 'paste') unawaited(_pasteFromClipboard());
-                    if (v == 'qr') unawaited(_scanQrCode());
-                    if (v == 'file') unawaited(_importFromFile());
-                    if (v == 'folder') unawaited(_createFolder());
-                    if (v == 'chain') unawaited(_addChain());
-                    if (v == 'link_group') unawaited(_addLinkGroup());
-                    if (v == 'auto_update') unawaited(_toggleAutoUpdate());
-                    if (v == 'sub_settings') _openSubscriptionSettings();
-                    if (v == 'community_adapters') unawaited(_addCommunitySubscription());
-                  },
-                  itemBuilder: (_) => [
-                    // Раскладка утверждена оператором 24.08: четыре смысловые
-                    // секции — создать / получить готовое / импортировать / подписки.
-                    PopupMenuItem(value: 'wizard', child: Text(getLocalText.s("Add server…"))),
-                    // §393 C7 — цепочка это ТРЕТИЙ ТИП ИСТОЧНИКА (маршрут через
-                    // несколько хопов подряд): создание рядом с сервером, а не среди
-                    // Направлений (§393 L5).
-                    PopupMenuItem(
-                        value: 'chain',
-                        child: Text(getLocalText.s("Add hop chain…"))),
-                    // Фича 033 — группа из ссылок, сразу под цепочкой.
-                    PopupMenuItem(
-                        value: 'link_group',
-                        child: Text(getLocalText.s("Add auto group…"))),
-                    PopupMenuItem(value: 'folder', child: Text(getLocalText.s("New folder…"))),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(value: 'warp', child: Text(getLocalText.s("Get WARP"))),
-                    if (CommunityServersLoader.enabled)
-                      PopupMenuItem(value: 'public', child: Text(getLocalText.s("Get Public Test Servers"))),
-                    const PopupMenuDivider(),
-                    PopupMenuItem(value: 'paste', child: Text(getLocalText.s("Paste from clipboard"))),
-                    // §375 — на устройстве без камеры (Android TV) пункта нет:
-                    // альтернативы у сканирования не существует, и пункт,
-                    // который всегда отвечает «нельзя», — мусор в меню.
-                    if (_hasCamera ?? true)
-                      PopupMenuItem(value: 'qr', child: Text(getLocalText.s("Scan QR code"))),
-                    PopupMenuItem(value: 'file', child: Text(getLocalText.s("Import from file…"))),
-                    PopupMenuItem(value: 'community_adapters',
-                        child: Text(getLocalText.s('Community adapters'))),
-                    const PopupMenuDivider(),
-                    CheckedPopupMenuItem<String>(
-                      value: 'auto_update',
-                      checked: _autoUpdateEnabled,
-                      child: Text(getLocalText.s("Auto-update subscriptions")),
-                    ),
-                    PopupMenuItem(
-                      value: 'sub_settings',
-                      child: Text(getLocalText.s("Subscription settings…")),
-                    ),
-                  ],
+                ExpressiveIconButton(
+                  tooltip: getLocalText.s('Refresh all subscriptions'),
+                  onPressed: ctrl.busy || _refreshingAll
+                      ? null
+                      : () => unawaited(_updateAll()),
+                  icon: ExpressiveRotatingIcon(
+                    active: _refreshingAll,
+                    child: const Icon(Icons.refresh_rounded),
+                  ),
                 ),
               ],
             ),
-            body: Column(
-              children: [
-                _buildInputBar(ctrl),
-                if (ctrl.lastError != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: ParseInputErrorBanner(ctrl.lastError!),
-                  ),
-                if (ctrl.progressMessage != null)
-                  Padding(
-                    padding: const EdgeInsets.all(12),
-                    child: Row(
-                      children: [
-                        const SizedBox(
-                          width: 16,
-                          height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(child: Text(ctrl.progressMessage!.render())),
-                      ],
-                    ),
-                  ),
-                Expanded(
-                  child: RefreshIndicator(
-                    // Pull-to-refresh (night T3-2): стандартный Android UX-жест,
-                    // альтернативный кнопке refresh в AppBar. Эквивалент
-                    // `_updateAll()`; noop если уже busy.
-                    onRefresh: () async {
-                      if (ctrl.busy) return;
-                      await _updateAll();
-                    },
-                    child: _buildList(ctrl),
-                  ),
-                ),
-              ],
+            body: RefreshIndicator(
+              onRefresh: _updateAll,
+              child: _buildList(ctrl),
             ),
           ),
         );
       },
-    );
-  }
-
-  Widget _buildInputBar(SubscriptionController ctrl) {
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Row(
-        children: [
-          Expanded(
-            child: TextField(
-              controller: _inputController,
-              onChanged: (_) => _onInputForHighlightDismiss(),
-              decoration: InputDecoration(
-                hintText: getLocalText.s("Subscription URL or proxy link"),
-                border: const OutlineInputBorder(),
-                isDense: true,
-                contentPadding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-              ),
-              style: const TextStyle(fontSize: 13),
-            ),
-          ),
-          const SizedBox(width: 8),
-          // §074: tap = paste-from-clipboard / parse text input (existing).
-          // long-press = full-screen Add server wizard (SOCKS5 form / Paste
-          // URI / Paste JSON tabs).
-          //
-          // НЕ IconButton — у того встроенный Tooltip widget (даже без
-          // tooltip:, Material InkWell внутри его перехватывает long-press
-          // первым в gesture arena). Используем raw InkWell + Material
-          // styled под IconButton.filled (primary container + circle).
-          // Pattern уже applied для §070 sort button.
-          AddIconButton(
-            busy: ctrl.busy,
-            onTap: () => unawaited(_add()),
-            onLongPress: _openAddServerWizard,
-          ),
-        ],
-      ),
     );
   }
 
@@ -1492,10 +1474,14 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 
   Future<void> _pickPublicTestServer() async {
+    String? selected;
     await pickPublicTestServer(
       context,
-      onSelectSource: (source) => _inputController.text = source,
+      onSelectSource: (source) => selected = source,
     );
+    if (!mounted || selected == null) return;
+    _inputController.text = selected!;
+    await _openAddSheet(startWithLink: true);
   }
 
   /// §524 — строки общего списка: ОДИН [_sources], без сшивки трёх источников.
@@ -1541,167 +1527,258 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 
   Widget _buildList(SubscriptionController ctrl) {
-    if (_rows(ctrl).isEmpty) {
-      return SubscriptionsEmptyState(
-        busy: ctrl.busy,
-        onPickPublicTestServer: CommunityServersLoader.enabled
-            ? () => unawaited(_pickPublicTestServer())
-            : null,
-        // WARP quick start (P18): only with the VPN off — the server test
-        // needs it off.
-        onGetWarp: widget.homeController.state.tunnelUp
-            ? null
-            : () => _openWarpWizard(autoStart: true),
+    final rows = _rows(ctrl);
+    final colors = Theme.of(context).colorScheme;
+    return CustomScrollView(
+      controller: _scrollController,
+      physics: const AlwaysScrollableScrollPhysics(),
+      slivers: [
+        if (!_addSheetOpen &&
+            (ctrl.lastError != null || ctrl.progressMessage != null))
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            sliver: SliverToBoxAdapter(
+              child: Material(
+                color: colors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(20),
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (ctrl.lastError case final error?)
+                        ParseInputErrorBanner(error),
+                      if (ctrl.progressMessage case final progress?)
+                        Text(progress.render()),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        if (rows.isEmpty)
+          SliverPadding(
+            padding: const EdgeInsets.all(16),
+            sliver: SliverToBoxAdapter(
+              child: SubscriptionsEmptyState(
+                busy: ctrl.busy,
+                onAdd: () => unawaited(_openAddSheet()),
+                onPickPublicTestServer: CommunityServersLoader.enabled
+                    ? () => unawaited(_pickPublicTestServer())
+                    : null,
+                onGetWarp: widget.homeController.state.tunnelUp
+                    ? null
+                    : () => _openWarpWizard(autoStart: true),
+              ),
+            ),
+          )
+        else ...[
+          SliverPadding(
+            padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+            sliver: SliverToBoxAdapter(
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      getLocalText.s('Subscriptions'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
+                  ),
+                  if (rows.length > 1 || _arranging)
+                    ExpressiveIconButton(
+                      key: const ValueKey('servers-arrange'),
+                      icon: Icon(
+                        _arranging
+                            ? Icons.check_rounded
+                            : Icons.swap_vert_rounded,
+                      ),
+                      tooltip: _arranging
+                          ? getLocalText.s('Close')
+                          : getLocalText.s('Change order'),
+                      onPressed: () => setState(() => _arranging = !_arranging),
+                    ),
+                ],
+              ),
+            ),
+          ),
+          SliverPadding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            sliver: SliverReorderableList(
+              itemCount: rows.length,
+              onReorderItem: (oldIndex, newIndex) {
+                _onUserInteractionDismissHighlight();
+                unawaited(_reorderRows(ctrl, oldIndex, newIndex));
+              },
+              itemBuilder: (context, index) {
+                final row = rows[index];
+                if (_arranging) return _arrangeRow(row, index);
+                return _sourceRow(context, row);
+              },
+            ),
+          ),
+        ],
+        if (widget.serverSlivers.isNotEmpty) ...[
+          const SliverToBoxAdapter(child: SizedBox(height: 12)),
+          ...widget.serverSlivers,
+        ],
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height:
+                MediaQuery.paddingOf(context).bottom + 24 + _snackBarClearance,
+          ),
+        ),
+      ],
+    );
+  }
+
+  String _rowId(_SourceRow row) => switch (row) {
+    _SourceRow(group: final group?) => 'group:${group.tag}',
+    _SourceRow(chain: final chain?) => 'chain:${chain.tag}',
+    _ => row.entry!.id,
+  };
+
+  // Editing order is separate from the reading/toggle controls. A drag
+  // handle never sits on the main server cards or competes with their menus.
+  Widget _arrangeRow(_SourceRow row, int index) {
+    final title = row.entry?.displayName ?? row.chain?.tag ?? row.group!.tag;
+    return Padding(
+      key: ValueKey(_rowId(row)),
+      padding: const EdgeInsets.only(bottom: 3),
+      child: ExpressivePressable(
+        color: Theme.of(context).colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(24),
+        child: ListTile(
+          title: Text(title),
+          trailing: ReorderableDragStartListener(
+            index: index,
+            child: Tooltip(
+              message: getLocalText.s('Change order'),
+              child: const SizedBox(
+                width: 48,
+                height: 48,
+                child: Icon(Icons.drag_handle_rounded),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _sourceRow(BuildContext context, _SourceRow row) {
+    final group = row.group;
+    if (group != null) {
+      return KeyedSubtree(
+        key: ValueKey('group:${group.tag}'),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: LinkGroupEntryTile(
+            group: group,
+            onTap: () => unawaited(_editLinkGroup(group)),
+            onToggle: () => unawaited(_toggleLinkGroup(group)),
+            onLongPress: () => unawaited(_showLinkGroupMenu(group)),
+          ),
+        ),
       );
     }
-    final rows = _rows(ctrl);
-    return ReorderableListView.builder(
-      // §098 — drag-reorder источников (grab-strip слева, как routing rules).
-      // AlwaysScrollable — pull-to-refresh на коротких списках. Divider теперь
-      // внутри самой строки (у ReorderableListView нет separatorBuilder).
-      scrollController: _scrollController,
-      physics: const AlwaysScrollableScrollPhysics(),
-      // Bottom safe-area: последняя подписка не должна прятаться за системной
-      // навигацией Android (жесты/кнопки). Паттерн проекта — padding.bottom + 24.
-      padding: EdgeInsets.fromLTRB(
-          12, 0, 12,
-          MediaQuery.of(context).padding.bottom + 24 + _snackBarClearance),
-      buildDefaultDragHandles: false,
-      itemCount: rows.length,
-      onReorderItem: (oldIndex, newIndex) {
-        _onUserInteractionDismissHighlight();
-        // onReorderItem уже нормализует newIndex под удалённый элемент.
-        unawaited(_reorderRows(ctrl, oldIndex, newIndex));
-      },
-      itemBuilder: (context, i) {
-        final row = rows[i];
-        final group = row.group;
-        if (group != null) {
-          return KeyedSubtree(
-            key: ValueKey('group:${group.tag}'),
-            child: LinkGroupEntryTile(
-              dragIndex: i,
-              group: group,
-              onTap: () => unawaited(_editLinkGroup(group)),
-              onToggle: () => unawaited(_toggleLinkGroup(group)),
-              onLongPress: () => unawaited(_showLinkGroupMenu(group)),
-            ),
-          );
-        }
-        final chain = row.chain;
-        if (chain != null) {
-          return KeyedSubtree(
-            key: ValueKey('chain:${chain.tag}'),
-            child: ChainEntryTile(
-              dragIndex: i,
-              chain: chain,
-              onTap: () => unawaited(_editChain(chain)),
-              onToggle: () => unawaited(_toggleChain(chain)),
-              onLongPress: () => unawaited(_showChainMenu(chain)),
-            ),
-          );
-        }
-        final entry = row.entry!;
-        final at = row.entryIndex;
-        final highlighted = _highlightedEntryId == entry.id;
-        final showNewBadge = highlighted &&
-            _highlightMode == _HighlightMode.newEntry &&
-            _highlightOpacity > 0;
-        final cs = Theme.of(context).colorScheme;
-        // §255 / §504 — reorder-key остаётся top-level (KeyedSubtree);
-        // GlobalKey для ensureVisible + подсветка — на внутреннем Container.
-        return KeyedSubtree(
-          key: ValueKey(entry.id),
-          child: AnimatedContainer(
-            key: _tileKey(entry.id),
-            duration: const Duration(milliseconds: 400),
-            decoration: !highlighted
-                ? null
-                : _highlightMode == _HighlightMode.focus
-                    ? BoxDecoration(
-                        color: cs.primaryContainer
-                            .withValues(alpha: 0.5 * _highlightOpacity),
-                        border: Border(
-                            left: BorderSide(color: cs.primary, width: 3)),
-                      )
-                    : newEntryHighlightDecoration(cs, _highlightOpacity),
-            // Фон подсветки — DecoratedBox над ближайшим Material: без своего
-            // прозрачного Material ink строки рисовался бы под ним (невидим),
-            // а debug-сборка ловила assert ListTile.
-            child: Material(
-              type: MaterialType.transparency,
-              child: SubscriptionEntryTile(
-                dragIndex: i,
-                entry: entry,
-                subController: widget.subController,
-                showNewBadge: showNewBadge,
-                folderChains: _chains
-                    .where((c) => c.folderId == entry.id)
-                    .length,
-                onToggle: () {
-                  _onUserInteractionDismissHighlight();
-                  unawaited(widget.subController.toggleAt(at));
-                },
-                onLaunchUrl: _launchUrl,
-                onAddAsProxy: () => unawaited(_addAsProxy(entry)),
-                payloadName: switch (entry.list) {
-                  SubscriptionServers(:final payloadId) => _payloads[payloadId]?.name,
-                  _ => null,
-                },
-                onRefresh: entry.list is! SubscriptionServers ||
-                        entry.lastUpdateStatus == UpdateStatus.inProgress
-                    ? null : () => unawaited(_refreshEntry(entry)),
-                onIncreaseLimit: () => unawaited(_increaseNodeBudget()),
-                onLongPress: (context) => _showContextMenu(context, at, entry),
-                onTap: (context) {
-                  _onUserInteractionDismissHighlight();
-                  // §234 — папка открывает свой экран (члены + settings).
-                  if (entry.list is FolderServers) {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (_) => FolderDetailScreen(
+    final chain = row.chain;
+    if (chain != null) {
+      return KeyedSubtree(
+        key: ValueKey('chain:${chain.tag}'),
+        child: Padding(
+          padding: const EdgeInsets.only(bottom: 6),
+          child: ChainEntryTile(
+            chain: chain,
+            onTap: () => unawaited(_editChain(chain)),
+            onToggle: () => unawaited(_toggleChain(chain)),
+            onLongPress: () => unawaited(_showChainMenu(chain)),
+          ),
+        ),
+      );
+    }
+    final entry = row.entry!;
+    final at = row.entryIndex;
+    final highlighted = _highlightedEntryId == entry.id;
+    final showNewBadge =
+        highlighted &&
+        _highlightMode == _HighlightMode.newEntry &&
+        _highlightOpacity > 0;
+    // Stable key for source reordering + inner key for ensureVisible.
+    return KeyedSubtree(
+      key: ValueKey(entry.id),
+      child: Padding(
+        key: _tileKey(entry.id),
+        padding: const EdgeInsets.only(bottom: 6),
+        child: SubscriptionEntryTile(
+          entry: entry,
+          highlight: highlighted ? _highlightOpacity : 0,
+          subController: widget.subController,
+          showNewBadge: showNewBadge,
+          folderChains: _chains.where((c) => c.folderId == entry.id).length,
+          onToggle: () {
+            _onUserInteractionDismissHighlight();
+            unawaited(widget.subController.toggleAt(at));
+          },
+          onLaunchUrl: _launchUrl,
+          onAddAsProxy: () => unawaited(_addAsProxy(entry)),
+          payloadName: switch (entry.list) {
+            SubscriptionServers(:final payloadId) => _payloads[payloadId]?.name,
+            _ => null,
+          },
+          onRefresh:
+              entry.list is! SubscriptionServers ||
+                  entry.lastUpdateStatus == UpdateStatus.inProgress
+              ? null
+              : () => unawaited(_refreshEntry(entry)),
+          onIncreaseLimit: () => unawaited(_increaseNodeBudget()),
+          onLongPress: (context) => _showContextMenu(context, at, entry),
+          onTap: (context) {
+            _onUserInteractionDismissHighlight();
+            // §234 — папка открывает свой экран (члены + settings).
+            if (entry.list is FolderServers) {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => FolderDetailScreen(
+                    entry: entry,
+                    controller: widget.subController,
+                    homeController: widget.homeController,
+                  ),
+                ),
+              );
+              return;
+            }
+            final isDirectServer = entry.list is UserServer;
+            // «Duplicate to servers» на экране подписки кладёт копию в
+            // этот список: по возврату она подсвечивается, как новая.
+            final baseline = _entryIds(widget.subController);
+            unawaited(
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => isDirectServer
+                      ? NodeSettingsScreen(
+                          entry: entry,
+                          index: at,
+                          subController: widget.subController,
+                        )
+                      : SubscriptionDetailScreen(
                           entry: entry,
                           controller: widget.subController,
                           homeController: widget.homeController,
                         ),
-                      ),
-                    );
-                    return;
-                  }
-                  final isDirectServer = entry.list is UserServer;
-                  // «Duplicate to servers» на экране подписки кладёт копию в
-                  // этот список: по возврату она подсвечивается, как новая.
-                  final baseline = _entryIds(widget.subController);
-                  unawaited(Navigator.push(
-                    context,
-                    MaterialPageRoute(
-                      builder: (_) => isDirectServer
-                          ? NodeSettingsScreen(
-                              entry: entry,
-                              index: at,
-                              subController: widget.subController,
-                            )
-                          : SubscriptionDetailScreen(
-                              entry: entry,
-                              controller: widget.subController,
-                              homeController: widget.homeController,
-                            ),
-                    ),
-                  ).then((_) {
-                    if (!mounted) return;
-                    final newId =
-                        _firstNewEntryId(baseline, widget.subController);
-                    if (newId != null) {
-                      unawaited(_beginNewEntryHighlight(newId));
-                    }
-                  }));
-                },
-              ),
-            ),
-          ),
-        );
-      },
+                ),
+              ).then((_) {
+                if (!mounted) return;
+                final newId = _firstNewEntryId(baseline, widget.subController);
+                if (newId != null) {
+                  unawaited(_beginNewEntryHighlight(newId));
+                }
+              }),
+            );
+          },
+        ),
+      ),
     );
   }
 

@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../services/format_utils.dart';
@@ -245,7 +246,7 @@ class _OomReportViewScreenState extends State<OomReportViewScreen>
   Widget build(BuildContext context) {
     final r = widget.report;
     return Scaffold(
-      appBar: AppBar(
+      appBar: ExpressiveTopBar(
         title: Text(formatDateTime(r.mtime)),
         actions: [
           IconButton(

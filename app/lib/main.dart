@@ -43,6 +43,7 @@ import 'services/workspaces/workspace_controller.dart';
 import 'services/workspaces/workspace_store.dart';
 import 'services/startup_timing.dart';
 import 'services/wifi_history_listener.dart';
+import 'ui/app_brand.dart';
 import 'widgets/mouse_drag_scroll_behavior.dart';
 import 'widgets/dpad_text_field_exit.dart';
 
@@ -371,6 +372,13 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
   bool _amoled = false;
 
   bool get amoled => _amoled;
+
+  ExpressiveAppearance get appearanceMode => switch (_mode) {
+    ThemeMode.system => ExpressiveAppearance.system,
+    ThemeMode.light => ExpressiveAppearance.light,
+    ThemeMode.dark =>
+      _amoled ? ExpressiveAppearance.amoled : ExpressiveAppearance.dark,
+  };
   AndroidTonalPalettes? get palettes => _dynamicColor ? _palettes : null;
 
   /// Опция «System colors» включена пользователем.
@@ -426,9 +434,17 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
   /// Перечитать тему из хранилища (поколение `native_prefs` выросло:
   /// импорт бэкапа, смена Workspaces).
   Future<void> _reload({bool force = false}) async {
+    final generation = SettingsStorage.nativePrefsGeneration.value;
+    final writes = _appearanceWrites;
+    await writes;
     final mode = _fromWire(await SettingsStorage.getNativeThemeMode());
     final dyn = await SettingsStorage.getDynamicColor();
     final amoled = await SettingsStorage.getVar('amoled_dark', 'false') == 'true';
+    // An older read must not undo the latest tap or a newer workspace import.
+    if (writes != _appearanceWrites ||
+        generation != SettingsStorage.nativePrefsGeneration.value) {
+      return;
+    }
     if (!force && mode == _mode && dyn == _dynamicColor && amoled == _amoled) return;
     _mode = mode;
     _dynamicColor = dyn;
@@ -455,11 +471,42 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
     notifyListeners();
   }
 
-  Future<void> setMode(ThemeMode mode) async {
-    _mode = mode;
-    notifyListeners();
-    await SettingsStorage.setNativeThemeMode(_toWire(mode));
+  Future<void> _appearanceWrites = Future<void>.value();
+
+  /// Four mutually exclusive choices, stored using the existing theme fields
+  /// so old settings backups remain compatible. Commit queued changes in user
+  /// order while immediately reflecting the latest choice in the shell.
+  Future<void> setAppearanceMode(ExpressiveAppearance appearance) {
+    final mode = switch (appearance) {
+      ExpressiveAppearance.system => ThemeMode.system,
+      ExpressiveAppearance.light => ThemeMode.light,
+      ExpressiveAppearance.dark || ExpressiveAppearance.amoled => ThemeMode.dark,
+    };
+    return _setAppearance(mode, appearance == ExpressiveAppearance.amoled);
   }
+
+  Future<void> _setAppearance(ThemeMode mode, bool amoled) {
+    if (_mode == mode && _amoled == amoled) return _appearanceWrites;
+    _mode = mode;
+    _amoled = amoled;
+    final generation = SettingsStorage.nativePrefsGeneration.value;
+    final write = _appearanceWrites.then((_) async {
+      // Do not write a stale selection to a newly imported or switched slot.
+      if (generation != SettingsStorage.nativePrefsGeneration.value) return;
+      // The native setter flushes both existing fields in one disk snapshot.
+      await SettingsStorage.setVar('amoled_dark', amoled.toString(), flush: false);
+      if (generation != SettingsStorage.nativePrefsGeneration.value) return;
+      await SettingsStorage.setNativeThemeMode(_toWire(mode));
+    });
+    _appearanceWrites = write.then<void>(
+      (_) {},
+      onError: (Object _, StackTrace _) {},
+    );
+    notifyListeners();
+    return write;
+  }
+
+  Future<void> setMode(ThemeMode mode) => _setAppearance(mode, _amoled);
 
   Future<void> setDynamicColor(bool enabled) async {
     _dynamicColor = enabled;
@@ -468,11 +515,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
     if (enabled) await _refreshAccent();
   }
 
-  Future<void> setAmoled(bool enabled) async {
-    _amoled = enabled;
-    notifyListeners();
-    await SettingsStorage.setVar('amoled_dark', enabled.toString());
-  }
+  Future<void> setAmoled(bool enabled) => _setAppearance(_mode, enabled);
 }
 
 final themeNotifier = ThemeNotifier();
@@ -498,7 +541,7 @@ class LxBoxApp extends StatelessWidget {
         // per-build присваивания активного локализатора не требуется.
         return MaterialApp(
           navigatorKey: _rootNavigatorKey,
-          title: 'L×Box',
+          title: kAppName,
           theme: expressiveTheme(
             brightness: Brightness.light,
             seed: themeNotifier.seed,

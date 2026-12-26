@@ -21,8 +21,7 @@ The shell covers everything that surrounds the VPN but is not the VPN: how the
 app looks, which language it speaks, how to navigate it, what it asks on first
 launch, how it announces a new version and how it asks to support the author.
 Domain settings (tunnel, subscriptions, diagnostics, automation) are not
-described here — the feature gives them a home (the App Settings screen, the
-side menu) and shared conventions.
+described here — the feature gives them a home (the Settings tab and its nested screens) and shared conventions.
 
 The feature protects three principles:
 
@@ -38,8 +37,7 @@ The feature protects three principles:
 
 ## Promises
 
-- **P1. The theme follows the choice and applies immediately.** System / Light /
-  Dark, System by default (follows the device theme); a change repaints the
+- **P1. The theme follows the choice and applies immediately.** System / Light / Dark / AMOLED, System by default (follows the device theme); a change repaints the
   whole app without a restart and survives a restart. **Witness:** manual check —
   App Settings → Appearance → Dark, close and reopen the app. **Mutation:** the
   theme is read only at startup.
@@ -122,7 +120,7 @@ The feature protects three principles:
   baseline", "an app update does NOT mark messages unread BY ITSELF".
   **Mutation:** counting from the first launch.
 - **P20. A feed message never covers the screen.** It comes to the L×Box chat with
-  an orange dot and holds the next ones until it has been seen. **Witness:** widget
+  a tonal unread dot and holds the next ones until it has been seen. **Witness:** widget
   test "no window, there are dots; read when it has been on the screen".
   **Mutation:** pushing a screen on arrival.
 - **P21. Message buttons do nothing dangerous on their own.** An unknown action
@@ -132,18 +130,21 @@ The feature protects three principles:
   "buttons: https is visible; a future action is hidden". **Mutation:** `add:`
   adds the node right away.
 - **P22. Exit — by a double "back".** On the home screen the first "back" shows
-  a hint, the second within 2 s exits; an open menu is closed without a hint.
+  a hint, the second within 2 s exits; an open sheet or nested screen closes without a hint.
   **Witness:** widget tests "first press: message, no exit", "second press
   within 2 seconds: exit", "second press after 2 seconds: message again", "side
   menu is open". **Mutation:** a window with no time limit.
 - **P23. App Settings toggles are saved immediately.** **Witness:** manual check —
   toggle, kill the process, open. **Mutation:** writing on a button press.
 
+- **P24. One navigation shell.** Home, Servers, and Settings are the only bottom destinations; advanced tools remain reachable in Settings. Device profile and community adapters are grouped there. Pill headers and tonal grouped controls use Material 3 Expressive. System reduced motion disables non-essential transitions.
+- **P25. Explicit GitHub OTA.** A GitHub-installed app may download its own fork's compatible APK after user action and hand it to Android for confirmation. No silent install, downgrade or mismatched package/signing identity. Store builds retain their store paths.
+
 ## Controlled parameters
 
 | Setting | Where | Values | Default | When it takes effect |
 |---------|-------|--------|---------|----------------------|
-| Theme | App Settings → Appearance | System / Light / Dark | System | immediately |
+| Theme | App Settings → Appearance | System / Light / Dark / AMOLED | System | immediately |
 | Allow rotation | same place, Layout | on/off | off (portrait) | immediately |
 | Two columns on wide screens | same place, Layout | on/off | on | immediately |
 | Language | same place | System default / English / Русский / 中文（简体） | System default | immediately; mechanism — [029-LOCALIZATION](../029-LOCALIZATION/FEATURE.md) |
@@ -182,7 +183,7 @@ first launch: notifications → background activity → tile → update consent
 updates: [consent] 5 s after home → releases API ─ failure → own manifest
       → version cache → (next launch) popup Later / Ignore / tap → channel's store
 feed: [consent] network → cache → built-in copy → queue → gates (session,
-      uptime since baseline) → the L×Box chat, an orange dot → seen
+      uptime since baseline) → the L×Box chat, a tonal unread dot → seen
 tunnel and subscription events → toggle → throttling → vibration
 ```
 
@@ -224,7 +225,7 @@ tunnel and subscription events → toggle → throttling → vibration
 
 | Function | What it does | Promises | File |
 |----------|--------------|----------|------|
-| Navigation and exit | Reaches every screen from the home screen and side menu and exits only on a double "back". | P22 | [navigation.md](FUNCTIONS/navigation.md) |
+| Navigation and exit | Reaches every screen from the three tabs and nested Settings screens and exits only on a double "back". | P22 | [navigation.md](FUNCTIONS/navigation.md) |
 | App settings | Groups the settings outside the core config on one screen and saves each at once. | P23 | [app-settings.md](FUNCTIONS/app-settings.md) |
 | Appearance | Sets the theme, rotation, two-column layout, pull-to-refresh and app icon. | P1–P3 | [appearance.md](FUNCTIONS/appearance.md) |
 | Haptic feedback | Vibrates on significant tunnel and subscription events. | P4 | [haptic-feedback.md](FUNCTIONS/haptic-feedback.md) |

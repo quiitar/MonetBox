@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 import 'package:intl/intl.dart';
 
 import '../../services/ai_chat/chat_controller.dart';
@@ -141,7 +142,7 @@ class _AiChatsScreenState extends State<AiChatsScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(getLocalText.s("Chats"))),
+        appBar: ExpressiveTopBar(title: Text(getLocalText.s("Chats"))),
         floatingActionButton: FloatingActionButton.extended(
           onPressed: () => _show(() async {
             await _chat.load();
@@ -201,7 +202,7 @@ class _AiChatsScreenState extends State<AiChatsScreen> {
             overflow: TextOverflow.ellipsis,
           ),
           trailing: unseen
-              ? const Icon(Icons.circle, size: 10, color: Colors.orange)
+              ? Icon(Icons.circle, size: 10, color: Theme.of(context).colorScheme.tertiary)
               : null,
           onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
               settings: const RouteSettings(name: kAiChatRouteName),
@@ -225,7 +226,7 @@ class _AiChatsScreenState extends State<AiChatsScreen> {
         ),
         subtitle: Text(aiChatAbout(c, _chat.now())),
         trailing: c.unseen
-            ? const Icon(Icons.circle, size: 10, color: Colors.orange)
+            ? Icon(Icons.circle, size: 10, color: Theme.of(context).colorScheme.tertiary)
             : null,
         onTap: () => _show(() => _chat.openChat(c.id)),
         onLongPress: () => _menu(c),

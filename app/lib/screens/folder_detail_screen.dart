@@ -3,6 +3,7 @@ import '../models/node_spec.dart';
 import '../models/protocol_names.dart';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../models/source_chain.dart';
 
@@ -1285,7 +1286,7 @@ class _FolderDetailScreenState extends State<FolderDetailScreen>
       child: AnimatedBuilder(
       animation: widget.entry,
       builder: (context, _) => Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: _editing
               ? TextField(
                   controller: _nameCtrl,
@@ -1704,8 +1705,8 @@ class _FolderDetailScreenState extends State<FolderDetailScreen>
                       child: Container(
                         width: 8,
                         height: 8,
-                        decoration: const BoxDecoration(
-                          color: Colors.amber,
+                        decoration: BoxDecoration(
+                          color: theme.colorScheme.tertiary,
                           shape: BoxShape.circle,
                         ),
                       ),

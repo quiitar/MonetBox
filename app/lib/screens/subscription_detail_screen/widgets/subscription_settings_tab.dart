@@ -18,6 +18,8 @@ import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/safe_bottom.dart';
 import '../../../widgets/tls_policy_tiles.dart';
 import '../../../widgets/dpad_radio_group.dart';
+import '../../../widgets/expressive/expressive_widgets.dart';
+import '../../../services/haptic_service.dart';
 
 /// Settings tab: tag-prefix field, detour-mode radio group (+ sub-options) and
 /// the subscription-info block. Extracted verbatim from `_buildSettingsTab` /
@@ -188,7 +190,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
               color: theme.colorScheme.primary,
               fontWeight: FontWeight.bold,
             )),
-        const Divider(),
+        const SizedBox(height: 8),
         ListTile(
           key: const ValueKey('source-replace-tile'),
           contentPadding: EdgeInsets.zero,
@@ -270,7 +272,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
             color: theme.colorScheme.primary,
             fontWeight: FontWeight.bold,
           )),
-          const Divider(),
+          const SizedBox(height: 8),
           // Тернарный mode (radio): три mutually-exclusive варианта над парой
           // полей entry.{useDetourServers, overrideDetour}. Mapping:
           //   use      → useDetour=true,  override=''
@@ -386,7 +388,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
-          const Divider(),
+          const SizedBox(height: 8),
           ListTile(
             leading: const Icon(Icons.alt_route, size: 20),
             title: Text(getLocalText.s("Detour server")),
@@ -434,7 +436,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
             style: theme.textTheme.bodySmall
                 ?.copyWith(color: theme.colorScheme.onSurfaceVariant),
           ),
-          const Divider(),
+          const SizedBox(height: 8),
           TlsPolicyTiles(policy: entry.tls, onChanged: onTlsChanged!),
         ],
         if (entry.list is SubscriptionServers) ...[
@@ -443,7 +445,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
             color: theme.colorScheme.primary,
             fontWeight: FontWeight.bold,
           )),
-          const Divider(),
+          const SizedBox(height: 8),
           _buildSubscriptionInfo(context, theme),
           const SizedBox(height: 24),
           // §289 — per-subscription fetch identity (Default/Custom override).
@@ -451,12 +453,25 @@ class SubscriptionSettingsTab extends StatelessWidget {
             color: theme.colorScheme.primary,
             fontWeight: FontWeight.bold,
           )),
-          const Divider(),
+          const SizedBox(height: 8),
           ..._buildFetchIdentity(context, theme),
         ],
       ],
     );
   }
+
+  List<Widget> _islandRows(BuildContext context, List<Widget> rows) => [
+    for (final (index, row) in rows.indexed)
+      Padding(
+        padding: EdgeInsets.only(bottom: index == rows.length - 1 ? 0 : 3),
+        child: Material(
+          color: Theme.of(context).colorScheme.surfaceContainerLow,
+          borderRadius: expressiveIslandRadius(index, rows.length),
+          clipBehavior: Clip.antiAlias,
+          child: row,
+        ),
+      ),
+  ];
 
   /// §289 — секция Fetch identity подписки. Тумблер «Custom identity» (off =
   /// глобальная идентичность §118), при Custom — полный блок полей (UA, HWID,
@@ -465,14 +480,14 @@ class SubscriptionSettingsTab extends StatelessWidget {
   List<Widget> _buildFetchIdentity(BuildContext context, ThemeData theme) {
     final cs = theme.colorScheme;
     final id = entry.identity; // null = Default
-    return [
+    return _islandRows(context, [
       SwitchListTile(
         secondary: const Icon(Icons.badge_outlined),
         title: Text(getLocalText.s("Custom identity")),
         subtitle: Text(getLocalText.s(
             "Override global fetch identity for this subscription.")),
         value: entry.hasCustomIdentity,
-        onChanged: onToggleCustomIdentity,
+        onChanged: _hapticToggle(onToggleCustomIdentity),
       ),
       if (onCopyDeviceProfile != null || onImportDeviceProfile != null)
         Wrap(children: [
@@ -512,7 +527,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
           subtitle: Text(getLocalText.s("Send x-hwid + device headers on every subscription fetch — for panels with HWID device limits (Remnawave). On by default.")),
           secondary: const Icon(Icons.devices_outlined),
           value: id.sendHwid,
-          onChanged: onIdentitySendHwidChanged,
+          onChanged: _hapticToggle(onIdentitySendHwidChanged),
         ),
         if (id.sendHwid) ...[
           _editRow(
@@ -548,7 +563,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
           ),
         ],
       ],
-    ];
+    ]);
   }
 
   /// §289 — строка редактируемого заголовка идентичности (зеркало `_editRow`
@@ -602,7 +617,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
             title: Text(getLocalText.s("Register detour servers")),
             subtitle: Text(getLocalText.s("Add detour servers to proxy groups (visible in node list)")),
             value: entry.registerDetourServers,
-            onChanged: onRegisterDetourServersChanged,
+            onChanged: _hapticToggle(onRegisterDetourServersChanged),
           ),
           SwitchListTile(
             title: Text(getLocalText.s("Register detour in auto group")),
@@ -611,7 +626,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
             // §670 — в `-auto` звено идёт только из селектора: без первой
             // галки второй нечего добавлять.
             onChanged: entry.registerDetourServers
-                ? onRegisterDetourInAutoChanged
+                ? _hapticToggle(onRegisterDetourInAutoChanged)
                 : null,
           ),
         ]),
@@ -625,7 +640,7 @@ class SubscriptionSettingsTab extends StatelessWidget {
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
+      children: _islandRows(context, [
         // §129 — источник подписки. Клик по строке → сменить источник
         // (online URL ↔ файл). Для онлайн — copy-иконка справа (копировать URL);
         // для файла показываем имя (снапшот в кэше, сырого URL нет).
@@ -712,10 +727,16 @@ class SubscriptionSettingsTab extends StatelessWidget {
             label: Text(getLocalText.s("Refresh now")),
           ),
         ),
-      ],
+      ]),
     );
   }
 }
+
+ValueChanged<bool>? _hapticToggle(ValueChanged<bool>? callback) =>
+    callback == null ? null : (value) {
+      HapticService.I.onSelection();
+      callback(value);
+    };
 
 /// §752 — пустой [Listenable] для строки пути без источника итогов сборки.
 class _NoListenable implements Listenable {

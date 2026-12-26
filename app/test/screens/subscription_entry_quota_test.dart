@@ -4,6 +4,7 @@ import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/models/subscription_meta.dart';
 import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_entry_tile.dart';
+import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_meters.dart';
 
 import '../parser/engine_test_setup.dart';
 
@@ -14,11 +15,23 @@ void main() {
 
   const gb = 1024 * 1024 * 1024;
 
-  Future<void> pumpTile(WidgetTester tester, SubscriptionMeta? meta) async {
+  test('quota uses one matching unit and never hides nonzero usage', () {
+    expect(compactSubscriptionQuota(gb * 181 ~/ 10, 50 * gb), '18.1 / 50 GB');
+    expect(compactSubscriptionQuota(0, 50 * gb), '0 / 50 GB');
+    expect(compactSubscriptionQuota(1, 50 * gb), '<0.1 / 50 GB');
+    expect(compactSubscriptionQuota(512, 1024), '0.5 / 1 KB');
+  });
+
+  Future<void> pumpTile(
+    WidgetTester tester,
+    SubscriptionMeta? meta, {
+    bool reduceMotion = false,
+    String name = 'sub',
+  }) async {
     final entry = SubscriptionEntry(
       list: SubscriptionServers(
         id: 's1',
-        name: 'sub',
+        name: name,
         enabled: true,
         tagPrefix: '',
         detourPolicy: DetourPolicy.defaults,
@@ -28,38 +41,103 @@ void main() {
       ),
       nodeCount: 4,
     );
-    await tester.pumpWidget(MaterialApp(
-      home: Scaffold(
-        body: SubscriptionEntryTile(
-          entry: entry,
-          subController: SubscriptionController()..debugSetEntries([entry]),
-          dragIndex: 0,
-          onToggle: () {},
-          onLaunchUrl: (_) {},
-          onLongPress: (_) {},
-          onTap: (_) {},
+    final controller = SubscriptionController()..debugSetEntries([entry]);
+    addTearDown(controller.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.7),
+            disableAnimations: reduceMotion,
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SubscriptionEntryTile(
+            entry: entry,
+            subController: controller,
+            dragIndex: 0,
+            onToggle: () {},
+            onLaunchUrl: (_) {},
+            onLongPress: (_) {},
+            onTap: (_) {},
+          ),
         ),
       ),
-    ));
+    );
   }
 
-  testWidgets('лимит и срок — второй строкой, словами экрана подписки',
-      (tester) async {
+  testWidgets('quota animates on arrival and changes, then settles', (
+    tester,
+  ) async {
+    const key = ValueKey('traffic-meter');
+    double? value() =>
+        tester.widget<LinearProgressIndicator>(find.byKey(key)).value;
+    await pumpTile(
+      tester,
+      const SubscriptionMeta(downloadBytes: 2 * gb, totalBytes: 10 * gb),
+    );
+    expect(value(), closeTo(0, .001));
+    await tester.pumpAndSettle();
+    expect(value(), closeTo(.2, .001));
+
+    await pumpTile(
+      tester,
+      const SubscriptionMeta(downloadBytes: 7 * gb, totalBytes: 10 * gb),
+    );
+    expect(value(), closeTo(.2, .001));
+    await tester.pumpAndSettle();
+    expect(value(), closeTo(.7, .001));
+  });
+
+  testWidgets('long name and reduced motion are legible at 320 dp', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    const name =
+        'Forward VPN · A long subscription name in the list of sources';
+    await pumpTile(
+      tester,
+      const SubscriptionMeta(downloadBytes: 8 * gb, totalBytes: 10 * gb),
+      name: name,
+      reduceMotion: true,
+    );
+    final meter = tester.widget<LinearProgressIndicator>(
+      find.byKey(const ValueKey('traffic-meter')),
+    );
+    expect(meter.value, closeTo(.8, .001));
+    final title = tester.widget<Text>(find.text(name));
+    expect(title.maxLines, isNull);
+    expect(title.overflow, isNot(TextOverflow.ellipsis));
+    expect(find.byTooltip('More options'), findsOneWidget);
+    await tester.pumpAndSettle();
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('лимит и срок — второй строкой, словами экрана подписки', (
+    tester,
+  ) async {
     final expire = DateTime.now().add(const Duration(days: 18, hours: 1));
     await pumpTile(
-        tester,
-        SubscriptionMeta(
-          uploadBytes: 2 * gb,
-          downloadBytes: 10 * gb,
-          totalBytes: 50 * gb,
-          expireTimestamp: expire.millisecondsSinceEpoch ~/ 1000,
-        ));
-    expect(find.text('12.00 GB / 50.00 GB used'), findsOneWidget);
+      tester,
+      SubscriptionMeta(
+        uploadBytes: 2 * gb,
+        downloadBytes: 10 * gb,
+        totalBytes: 50 * gb,
+        expireTimestamp: expire.millisecondsSinceEpoch ~/ 1000,
+      ),
+    );
+    expect(find.text('12 / 50 GB'), findsOneWidget);
     expect(find.text('18 days left'), findsOneWidget);
   });
 
-  testWidgets('только срок — без расхода; срок вышел — Expired',
-      (tester) async {
+  testWidgets('только срок — без расхода; срок вышел — Expired', (
+    tester,
+  ) async {
     await pumpTile(tester, const SubscriptionMeta(expireTimestamp: 1000));
     expect(find.byKey(const ValueKey('entry-traffic-quota')), findsNothing);
     expect(find.text('Expired'), findsOneWidget);

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 
 import '../../controllers/home_controller.dart';
 import '../../services/l10n/locale_controller.dart';
@@ -147,7 +148,7 @@ class DiagnosticsScreen extends StatelessWidget {
     if (tool case final t?) {
       return Scaffold(
         // Полное имя рядом со стрелкой «назад» не помещается.
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
             title: Text(t == DiagnosticsTool.exits
                 ? getLocalText.s("Which server")
                 : _about(t).$2)),
@@ -155,7 +156,7 @@ class DiagnosticsScreen extends StatelessWidget {
       );
     }
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("Diagnostics"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("Diagnostics"))),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 16).withSafeBottom(context),
         children: [

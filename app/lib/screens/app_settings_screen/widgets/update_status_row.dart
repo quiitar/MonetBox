@@ -7,6 +7,7 @@ import '../../../services/settings_storage.dart';
 import '../../../services/update_checker.dart';
 import '../../../services/version_info.dart';
 import '../../../services/l10n/locale_controller.dart';
+import '../../../widgets/updates/release_update_actions.dart';
 
 /// "Last check: …" + Check now-кнопка под Updates-toggle. Подписан на
 /// `UpdateChecker.latest` чтобы при успешном fetch'е результат сразу
@@ -54,8 +55,15 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
           _resultLine = getLocalText.s(1, "%s available", result.info!.tag);
         case UpdateCheckKind.upToDate:
           _resultLine = getLocalText.s("You're up to date");
+        case UpdateCheckKind.noRelease:
+          _resultLine = getLocalText.s(
+            "No stable GitHub release has been published",
+          );
         case UpdateCheckKind.failed:
-          _resultLine = getLocalText.s("Check failed: %s", result.message ?? '');
+          _resultLine = getLocalText.s(
+            "Check failed: %s",
+            result.message ?? '',
+          );
         case UpdateCheckKind.skipped:
           _resultLine = null;
       }
@@ -67,30 +75,45 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
     final cs = Theme.of(context).colorScheme;
     final lastCheckText = _lastCheck == null
         ? getLocalText.s("Last check: never")
-        : getLocalText.s("Last check: %s",
-            relativeTime(DateTime.now(), _lastCheck!));
+        : getLocalText.s(
+            "Last check: %s",
+            relativeTime(DateTime.now(), _lastCheck!),
+          );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(72, 0, 16, 12),
-      child: Row(
-        children: [
-          Expanded(
-            child: Text(
-              _resultLine ?? lastCheckText,
-              style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: ValueListenableBuilder<UpdateInfo?>(
+        valueListenable: UpdateChecker.I.latest,
+        builder: (context, info, _) => Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              _resultLine ??
+                  (info == null
+                      ? lastCheckText
+                      : getLocalText.s("%s available", info.tag)),
+              style: Theme.of(context).textTheme.bodySmall
+                  ?.copyWith(color: cs.onSurfaceVariant),
             ),
-          ),
-          if (_checking)
-            const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            TextButton(
-              onPressed: _checkNow,
-              child: Text(getLocalText.s("Check now")),
-            ),
-        ],
+            if (_checking)
+              if (!MediaQuery.disableAnimationsOf(context))
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 8),
+                  child: SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(strokeWidth: 2),
+                  ),
+                )
+              else
+                Text(getLocalText.s("Checking…"))
+            else
+              TextButton(
+                onPressed: _checkNow,
+                child: Text(getLocalText.s("Check now")),
+              ),
+            if (info != null) ReleaseUpdateActions(info: info),
+          ],
+        ),
       ),
     );
   }

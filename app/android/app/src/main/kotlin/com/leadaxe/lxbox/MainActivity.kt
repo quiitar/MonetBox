@@ -15,6 +15,7 @@ import android.telephony.TelephonyManager
 import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
+import com.leadaxe.lxbox.ota.OtaInstallerPlugin
 import com.leadaxe.lxbox.vpn.BgClient
 import com.leadaxe.lxbox.vpn.BgEvents
 import com.leadaxe.lxbox.vpn.BoxApplication
@@ -167,6 +168,7 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger, "com.leadaxe.lxbox/ui_launch",
         )
         flutterEngine.plugins.add(VpnPlugin())
+        flutterEngine.plugins.add(OtaInstallerPlugin())
 
         // 027F — будильник обновления при закрытом окне: окно ставит его,
         // ждёт конца фонового прохода до первого чтения хранилища и делает

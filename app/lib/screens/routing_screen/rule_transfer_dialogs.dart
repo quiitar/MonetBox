@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 
 import '../../models/custom_rule.dart';
 import '../../models/dns_ref.dart';
@@ -137,7 +138,7 @@ class _RuleExportScreenState extends State<_RuleExportScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("Export rules"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("Export rules"))),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -280,7 +281,7 @@ class _DnsExportScreenState extends State<_DnsExportScreen> {
   Widget build(BuildContext context) {
     final total = _servers.length + _rules.length;
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("Include DNS"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("Include DNS"))),
       body: ListView(
         children: [
           Padding(

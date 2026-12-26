@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../controllers/home_controller.dart';
 import '../models/parser_config.dart' show SpeedTestServer;
@@ -388,7 +389,7 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     );
     if (widget.embedded) return body;
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("Speed Test"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("Speed Test"))),
       body: body,
     );
   }

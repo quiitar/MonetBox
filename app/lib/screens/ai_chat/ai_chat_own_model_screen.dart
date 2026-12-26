@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 
 import '../../services/ai_chat/ai_level.dart';
 import '../../services/ai_chat/chat_client.dart';
@@ -453,7 +454,7 @@ class _AiChatOwnModelScreenState extends State<AiChatOwnModelScreen>
     const spinner = SizedBox(
         width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2));
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("Own model"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("Own model"))),
       // Не ListView: высота экрана нужна точная — итог проверки ниже всего.
       body: SingleChildScrollView(
         controller: _scroll,
@@ -775,7 +776,7 @@ class _AiChatOwnModelScreenState extends State<AiChatOwnModelScreen>
                           : Icons.info_outline,
                   size: 20,
                   color: ok
-                      ? Colors.green
+                      ? cs.primary
                       : list.refused
                           ? cs.error
                           : cs.onSurfaceVariant),
@@ -902,7 +903,7 @@ class _ModelRow extends StatelessWidget {
               Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 // У отказа значка нет: рядом крестик «удалить».
                 if (fits) ...[
-                  const Icon(Icons.check, size: 16, color: Colors.green),
+                  Icon(Icons.check, size: 16, color: cs.primary),
                   const SizedBox(width: 4),
                 ],
                 Expanded(
@@ -915,7 +916,7 @@ class _ModelRow extends StatelessWidget {
                                 ? getLocalText.s("Cannot call functions")
                                 : reason(r.reply),
                     style:
-                        small?.copyWith(color: fits ? Colors.green : cs.error),
+                        small?.copyWith(color: fits ? cs.primary : cs.error),
                   ),
                 ),
               ]),

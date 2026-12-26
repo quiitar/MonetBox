@@ -969,7 +969,7 @@ class _DnsSettingsTabState extends State<DnsSettingsTab>
             padding: const EdgeInsets.symmetric(vertical: 16),
             child: Text(
               getLocalText.s("No DNS rules. Add user rules manually, or enable presets / template defaults."),
-              style: const TextStyle(color: Colors.grey, fontSize: 13),
+              style: TextStyle(color: theme.colorScheme.onSurfaceVariant, fontSize: 13),
             ),
           )
         else

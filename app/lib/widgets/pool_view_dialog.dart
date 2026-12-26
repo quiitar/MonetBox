@@ -14,8 +14,8 @@ import '../services/l10n/locale_controller.dart';
 Color poolDelayColor(BuildContext context, int delay) {
   final cs = Theme.of(context).colorScheme;
   if (delay <= 0) return cs.onSurfaceVariant;
-  if (delay < 200) return Colors.green;
-  if (delay < 500) return Colors.orange;
+  if (delay < 200) return cs.primary;
+  if (delay < 500) return cs.tertiary;
   return cs.error;
 }
 

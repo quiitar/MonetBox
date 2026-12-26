@@ -13,7 +13,6 @@ import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/screens/subscriptions_screen.dart';
-import 'package:lxbox/screens/subscriptions_screen/widgets/add_icon_button.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/parser/uri_parsers.dart';
 import 'package:lxbox/services/settings_storage.dart';
@@ -144,8 +143,15 @@ Future<void> _pumpServersScreen(
 
 /// Ввод + «+»: add → пересборка → прокрутка (~320 мс) → SnackBar.
 Future<void> _submitNewEntry(WidgetTester tester) async {
+  await tester.tap(find.byKey(const ValueKey('servers-add')));
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('servers-link-method')));
+  await tester.pumpAndSettle();
   await tester.enterText(find.byType(TextField), _newUri);
-  await tester.tap(find.byType(AddIconButton));
+  await tester.pump(); // Paint the enabled state from the edited draft.
+  final submit = find.byKey(const ValueKey('servers-submit-link'));
+  expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+  await tester.tap(submit);
   // Кадры для jumpTo/endOfFrame и ensureVisible; SnackBar выходит после
   // прокрутки. Шаги фиксированные — таймеры фейковые.
   for (var i = 0; i < 20 && find.byType(SnackBar).evaluate().isEmpty; i++) {
@@ -231,6 +237,28 @@ void main() {
       });
       await _pumpServersScreen(tester, controller: controller, home: home);
     }
+
+    testWidgets('link field lives in a sheet at the accessible phone width',
+        (tester) async {
+      final dispatcher = tester.platformDispatcher;
+      dispatcher.textScaleFactorTestValue = 1.7;
+      addTearDown(dispatcher.clearTextScaleFactorTestValue);
+      dispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: true);
+      addTearDown(dispatcher.clearAccessibilityFeaturesTestValue);
+      await openScreen(tester, [_entry('seed', _seedUri)],
+          size: const Size(320, 570));
+
+      expect(find.byType(TextField), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('servers-add')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('servers-import-sheet')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('servers-link-method')));
+      await tester.pumpAndSettle();
+      expect(find.byType(TextField), findsOneWidget);
+      expect(find.byKey(const ValueKey('servers-submit-link')), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    });
 
     testWidgets('длинный список: add → строка видима, New, выше SnackBar',
         (tester) async {

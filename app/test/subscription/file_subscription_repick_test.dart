@@ -12,6 +12,7 @@ import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_entry_su
 import 'package:lxbox/services/app_log.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/subscription/http_cache.dart';
+import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
@@ -136,6 +137,7 @@ void main() {
     var choose = 0;
     var updates = 0;
     await tester.pumpWidget(MaterialApp(
+      theme: expressiveTheme(brightness: Brightness.light),
       home: Scaffold(
         body: SubscriptionNodeList(
           nodes: const [],

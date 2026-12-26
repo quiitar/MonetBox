@@ -75,66 +75,82 @@ class _FilterPanelState extends State<FilterPanel>
     // §096 — префикс инверсии в лейбле чипа («!VLESS», «!/pat/»).
     String neg(bool invert) => invert ? '!' : '';
     if (f.regexActive) {
-      chips.add(InputChip(
-        label: Text(
-            '${neg(f.regexInvert)}/${_truncate(f.regexController.text)}/'),
-        onPressed: () => _tab.animateTo(0),
-        onDeleted: f.clearRegex,
-      ));
+      chips.add(
+        InputChip(
+          label: Text(
+            '${neg(f.regexInvert)}/${_truncate(f.regexController.text)}/',
+          ),
+          onPressed: () => _tab.animateTo(0),
+          onDeleted: f.clearRegex,
+        ),
+      );
     }
     for (final proto in f.enabledProtocols) {
-      chips.add(InputChip(
-        label: Text('${neg(f.protocolsInvert)}${protoLabel(proto)}'),
-        onPressed: () => _tab.animateTo(1),
-        onDeleted: () => f.toggleProtocol(proto),
-      ));
+      chips.add(
+        InputChip(
+          label: Text('${neg(f.protocolsInvert)}${protoLabel(proto)}'),
+          onPressed: () => _tab.animateTo(1),
+          onDeleted: () => f.toggleProtocol(proto),
+        ),
+      );
     }
     // §103 — transport/security чипы (тот же таб, что протоколы).
     for (final v in f.enabledVariants) {
-      chips.add(InputChip(
-        label: Text('${neg(f.variantsInvert)}${autoModeLabel(v)}'), // §359
-        onPressed: () => _tab.animateTo(1),
-        onDeleted: () => f.toggleVariant(v),
-      ));
+      chips.add(
+        InputChip(
+          label: Text('${neg(f.variantsInvert)}${autoModeLabel(v)}'), // §359
+          onPressed: () => _tab.animateTo(1),
+          onDeleted: () => f.toggleVariant(v),
+        ),
+      );
     }
     for (final id in f.enabledSubscriptions) {
-      chips.add(InputChip(
-        label:
-            Text('${neg(f.subscriptionsInvert)}${_truncate(_sourceName(id))}'),
-        onPressed: () => _tab.animateTo(2),
-        onDeleted: () => f.toggleSubscription(id),
-      ));
+      chips.add(
+        InputChip(
+          label: Text(
+            '${neg(f.subscriptionsInvert)}${_truncate(_sourceName(id))}',
+          ),
+          onPressed: () => _tab.animateTo(2),
+          onDeleted: () => f.toggleSubscription(id),
+        ),
+      );
     }
     final ms = f.activeMaxPingMs;
     if (ms != null) {
-      chips.add(InputChip(
-        label: Text(getLocalText.s("≤%dms", ms)),
-        onPressed: () => _tab.animateTo(3),
-        onDeleted: f.clearPing,
-      ));
+      chips.add(
+        InputChip(
+          label: Text(getLocalText.s("≤%dms", ms)),
+          onPressed: () => _tab.animateTo(3),
+          onDeleted: f.clearPing,
+        ),
+      );
     }
     // §096 — чип когда detour-фильтр включён (дефолт «показать всё» чипа не
     // даёт): ⊘ = скрыт detour, ⚙ = только detour. tap → Settings, ✕ → выкл
     // фильтр (вернуть «показать всё»).
     if (f.detourActive) {
-      chips.add(InputChip(
-        tooltip: f.detourHide
-            ? getLocalText.s("Detour hidden")
-            : getLocalText.s("Detour only"),
-        label: f.detourHide
-            ? _gearOffIcon()
-            : const Icon(Icons.settings, size: 18),
-        onPressed: () => _tab.animateTo(3),
-        onDeleted: () => f.setDetourEnabled(false),
-      ));
+      chips.add(
+        InputChip(
+          tooltip: f.detourHide
+              ? getLocalText.s("Detour hidden")
+              : getLocalText.s("Detour only"),
+          label: f.detourHide
+              ? _gearOffIcon()
+              : const Icon(Icons.settings, size: 18),
+          onPressed: () => _tab.animateTo(3),
+          onDeleted: () => f.setDetourEnabled(false),
+        ),
+      );
     }
     if (f.nonMatchingHidden) {
-      chips.add(InputChip(
-        tooltip: getLocalText.s("Non-matching hidden"),
-        label: const Icon(Icons.visibility_off, size: 18),
-        onPressed: () => _tab.animateTo(3),
-        onDeleted: () => f.setShowNonMatching(true),
-      ));
+      chips.add(
+        InputChip(
+          tooltip: getLocalText.s("Non-matching hidden"),
+          label: const Icon(Icons.visibility_off, size: 18),
+          onPressed: () => _tab.animateTo(3),
+          onDeleted: () => f.setShowNonMatching(true),
+        ),
+      );
     }
     return chips;
   }
@@ -159,7 +175,7 @@ class _FilterPanelState extends State<FilterPanel>
     );
   }
 
-  Widget _dotTab(String label, bool active) {
+  Widget _dotTab(BuildContext context, String label, bool active) {
     return Tab(
       height: 40,
       child: Row(
@@ -171,8 +187,8 @@ class _FilterPanelState extends State<FilterPanel>
             Container(
               width: 7,
               height: 7,
-              decoration: const BoxDecoration(
-                color: Colors.amber,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.primary,
                 shape: BoxShape.circle,
               ),
             ),
@@ -183,14 +199,14 @@ class _FilterPanelState extends State<FilterPanel>
   }
 
   Widget _hint(String text) => Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Text(
-          text,
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
-        ),
-      );
+    padding: const EdgeInsets.symmetric(vertical: 8),
+    child: Text(
+      text,
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+        color: Theme.of(context).colorScheme.onSurfaceVariant,
+      ),
+    ),
+  );
 
   Widget _tabContent(int index) {
     switch (index) {
@@ -293,7 +309,9 @@ class _FilterPanelState extends State<FilterPanel>
                     // при выкл-фильтре (две ортогональные оси, как в спеке).
                     active: f.detourHide,
                     onToggle: f.toggleDetourHide,
-                    tooltip: getLocalText.s("Hide detour (on) / detour only (off)"),
+                    tooltip: getLocalText.s(
+                      "Hide detour (on) / detour only (off)",
+                    ),
                   ),
                   const SizedBox(width: 4),
                   Expanded(
@@ -327,7 +345,9 @@ class _FilterPanelState extends State<FilterPanel>
     return Container(
       decoration: BoxDecoration(
         color: cs.surfaceContainerLow,
-        border: Border(bottom: BorderSide(color: cs.outlineVariant.withAlpha(128))),
+        border: Border(
+          bottom: BorderSide(color: cs.outlineVariant.withAlpha(128)),
+        ),
       ),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
       child: Column(
@@ -343,10 +363,14 @@ class _FilterPanelState extends State<FilterPanel>
                   tabAlignment: TabAlignment.start,
                   labelPadding: const EdgeInsets.symmetric(horizontal: 14),
                   tabs: [
-                    _dotTab('Regex', f.regexActive),
-                    _dotTab('Protocol', f.protocolActive || f.variantActive),
-                    _dotTab('Sources', f.subscriptionActive),
-                    _dotTab('Settings', f.settingsActive),
+                    _dotTab(context, 'Regex', f.regexActive),
+                    _dotTab(
+                      context,
+                      'Protocol',
+                      f.protocolActive || f.variantActive,
+                    ),
+                    _dotTab(context, 'Sources', f.subscriptionActive),
+                    _dotTab(context, 'Settings', f.settingsActive),
                   ],
                 ),
               ),

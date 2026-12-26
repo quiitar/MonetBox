@@ -27,6 +27,9 @@ import '../services/probe/probe_detour.dart';
 import '../services/probe/probe_runner.dart';
 import '../services/settings_storage.dart';
 import '../widgets/ui_helpers.dart';
+import '../services/haptic_service.dart';
+import '../ui/motion/expressive_motion.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import '../services/subscription/sources.dart';
 import '../services/payloads/catalog.dart';
 import '../services/payloads/device_profile.dart';
@@ -680,54 +683,49 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
     final hasNodes = widget.entry.list.nodes.isNotEmpty;
     // §391 — bulk вкл/выкл всех нод: только подписки с загруженными узлами
     // (у UserServer тогглов нет, без узлов выключать нечего).
-    final canToggleAll =
-        widget.entry.list is SubscriptionServers && hasNodes;
+    final canToggleAll = widget.entry.list is SubscriptionServers && hasNodes;
     // §391 — ВСЕ ноды выключены = переключатель выключен. Раньше иконка
     // выбиралась по будущему действию (`offCount > 0 ? toggle_on : …`) и
     // читалась как состояние — получалась противофаза с тогглами строк:
     // все ноды включены → серый «выключено».
     final allOff = hasNodes && _disabledNodes.length >= _togglableNodes.length;
     return Padding(
-      // Левый отступ 12 — как у ListView нод (`subscription_node_list`), чтобы
-      // bulk-Switch встал в один столбец с per-node Switch.
-      padding: const EdgeInsets.fromLTRB(12, 0, 4, 0),
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
       child: Row(
         children: [
-          // §391 — bulk вкл/выкл всех нод: тот же `SizedBox(40)` + Switch,
-          // что и leading строки узла (§283). В простое слева только он;
-          // сводка теста — по центру, только во время/после прогона.
-          if (canToggleAll) ...[
-            SizedBox(
-              width: 40,
-              child: Switch(
-                value: !allOff,
-                onChanged: (v) => unawaited(_toggleAllNodes(v)),
-              ),
-            ),
-            // Switch шире своих 40 и вылезает вправо; в строке узла его
-            // прикрывает зазор ListTile (horizontalTitleGap 16) — тот же
-            // зазор здесь, иначе сводка теста наезжает на переключатель,
-            // и текст встаёт в один столбец с названиями узлов.
-            const SizedBox(width: 16),
-          ] else
-            const SizedBox(width: 12),
           Expanded(
-            child: info != null
-                ? Text(info, style: TextStyle(fontSize: 12, color: muted))
-                : const SizedBox.shrink(),
+            child: info == null
+                ? const SizedBox.shrink()
+                : Text(
+                    info,
+                    style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                  ),
           ),
-          // §669 — на время «Stopping…» кнопка неактивна (как без узлов).
-          GestureDetector(
-            onTap: hasNodes && !_stopping
-                ? () => unawaited(_toggleProbeTest())
-                : null,
-            onLongPress: () => unawaited(_showPingSettings()),
-            child: Padding(
-              padding: const EdgeInsets.all(8),
-              child: Icon(
-                _testing ? Icons.stop_circle_outlined : Icons.speed,
-                size: 22,
-                color: hasNodes && !_stopping ? null : theme.disabledColor,
+          if (canToggleAll)
+            Switch(
+              value: !allOff,
+              onChanged: (value) {
+                HapticService.I.onSelection();
+                unawaited(_toggleAllNodes(value));
+              },
+            ),
+          Tooltip(
+            message: getLocalText.s('Test servers'),
+            triggerMode: TooltipTriggerMode.manual,
+            child: ExpressivePressable(
+              color: theme.colorScheme.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(999),
+              onTap: hasNodes && !_stopping
+                  ? () => unawaited(_toggleProbeTest())
+                  : null,
+              onLongPress: () => unawaited(_showPingSettings()),
+              child: SizedBox.square(
+                dimension: 48,
+                child: Icon(
+                  _testing ? Icons.stop_circle_outlined : Icons.speed,
+                  color: hasNodes && !_stopping ? null : theme.disabledColor,
+                  size: 22,
+                ),
               ),
             ),
           ),
@@ -750,19 +748,22 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
                 // пунктов ниже. Только у подписки: выключать узлы можно в ней.
                 if (canToggleAll) ...[
                   PopupMenuItem(
-                      value: 'test_enabled',
-                      enabled: !_testing && !_stopping && _hasEnabledNodes,
-                      child: Text(getLocalText.s("Test enabled only"))),
+                    value: 'test_enabled',
+                    enabled: !_testing && !_stopping && _hasEnabledNodes,
+                    child: Text(getLocalText.s("Test enabled only")),
+                  ),
                   const PopupMenuDivider(),
                 ],
                 PopupMenuItem(
-                    value: 'disable_slow',
-                    enabled: ready,
-                    child: Text(getLocalText.s("Disable slower than…"))),
+                  value: 'disable_slow',
+                  enabled: ready,
+                  child: Text(getLocalText.s("Disable slower than…")),
+                ),
                 PopupMenuItem(
-                    value: 'disable_dead',
-                    enabled: ready,
-                    child: Text(getLocalText.s("Disable unreachable"))),
+                  value: 'disable_dead',
+                  enabled: ready,
+                  child: Text(getLocalText.s("Disable unreachable")),
+                ),
               ];
             },
           ),
@@ -918,123 +919,127 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
         unawaited(_handleBack());
       },
       child: Scaffold(
-      appBar: AppBar(
-        title: _editing
-            ? TextField(
-                controller: _nameCtrl,
-                autofocus: true,
-                style: theme.textTheme.titleLarge,
-                decoration: InputDecoration(
-                  border: InputBorder.none,
-                  hintText: getLocalText.s("Display name"),
-                ),
-                onSubmitted: (_) => _toggleEdit(),
-              )
-            : Text(
-                entry.displayName,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+        appBar: ExpressiveTopBar(
+          title: _editing
+              ? TextField(
+                  controller: _nameCtrl,
+                  autofocus: true,
+                  style: theme.textTheme.titleMedium,
+                  decoration: InputDecoration(
+                    isDense: true,
+                    border: InputBorder.none,
+                    hintText: getLocalText.s('Display name'),
+                  ),
+                  onSubmitted: (_) => _toggleEdit(),
+                )
+              : Text(entry.displayName),
+          actions: [
+            ExpressiveIconButton(
+              tooltip: _editing
+                  ? getLocalText.s('Save')
+                  : getLocalText.s('Rename'),
+              icon: Icon(_editing ? Icons.check_rounded : Icons.edit_outlined),
+              onPressed: _toggleEdit,
+            ),
+            ExpressiveIconButton(
+              tooltip: getLocalText.s('Refresh'),
+              icon: ExpressiveRotatingIcon(
+                active: _loading,
+                child: const Icon(Icons.refresh_rounded),
               ),
-        actions: [
-          IconButton(
-            tooltip: _editing ? getLocalText.s("Save") : getLocalText.s("Rename"),
-            icon: Icon(_editing ? Icons.check : Icons.edit_outlined),
-            onPressed: _toggleEdit,
-          ),
-          IconButton(
-            tooltip: getLocalText.s("Refresh"),
-            icon: const Icon(Icons.refresh),
-            onPressed: _loading ? null : () => _loadNodes(cacheOnly: false),
-          ),
-          IconButton(
-            tooltip: getLocalText.s("Delete"),
-            icon: const Icon(Icons.delete_outline),
-            onPressed: _delete,
-          ),
-        ],
-        bottom: TabBar(
-          controller: _tabCtrl,
-          isScrollable: true,
-          tabs: [
-            Tab(text: getLocalText.s("Nodes")),
-            Tab(text: getLocalText.s("Settings")),
-            Tab(text: getLocalText.s("Source")),
-            Tab(text: getLocalText.s("Filters")),
+              onPressed: _loading ? null : () => _loadNodes(cacheOnly: false),
+            ),
+            ExpressiveIconButton(
+              tooltip: getLocalText.s('Delete'),
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _delete,
+            ),
           ],
-        ),
-      ),
-      body: FocusSafeTabBarView(
-        controller: _tabCtrl,
-        children: [
-          // Tab 1: Nodes
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              if (_loading) const LinearProgressIndicator(),
-              SubscriptionMeta(
-                entry: entry,
-                onOpenUrl: _openUrl,
-                offCount: _disabledNodes.length, // §283
-                controller: widget.controller, // §739 итер. 2
-                onOpenNodeBudget: () => Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                        builder: (_) => const AppSettingsScreen())),
-              ),
-              _buildProbeBar(theme), // §339 — Test servers
-              // §730 — учтён ли detour источника в тесте; видна всегда,
-              // когда detour задан, а не только после прогона.
-              ProbeDetourNote(
-                plan: _probeDetourPlan(),
-                padding: const EdgeInsets.fromLTRB(24, 0, 16, 6),
-              ),
-              const Divider(height: 1),
-              Expanded(
-                child: SubscriptionNodeList(
-                  nodes: _nodes,
-                  configTagOf:
-                      entry.list is SubscriptionServers ? _configTagOf : null,
-                  // §730 — разбор узла: диагностика без VPN через detour.
-                  probeDetourOf: _probeDetourOfNode,
-                  buildWarningsOf: _buildWarningsOfNode, // §739 итер. 2
-                  loading: _loading,
-                  error: _error,
-                  // §283 — toggle только у top-level нод подписки; chained-
-                  // дети управляются родителем, UserServer — без тогглов.
-                  // Set'ы — поля, пересобираемые _rebuildRowsFromEntry
-                  // синхронно со строками (одни инстансы — нет рассинхрона).
-                  togglableNodes: _togglableNodes,
-                  disabledNodes: _disabledNodes,
-                  chainHops: _chainHops, // §404
-                  onToggleNode:
-                      entry.list is SubscriptionServers ? _toggleNode : null,
-                  onDuplicateNode:
-                      entry.list is SubscriptionServers ? _duplicateNode : null,
-                  probe: _probeByNode(), // §339
-                  probeThresholds: _probeThresholds,
-                  // §392 — экран разбора адресует узел display-тегом, когда
-                  // диагностика идёт через боевое ядро.
-                  tagPrefix: entry.tagPrefix,
-                  // §615 — тела в кэше нет: Update вместо «No nodes found».
-                  notLoaded: entry.nodesNotLoaded,
-                  onUpdate: _refreshNow,
-                  // §734 — файла на устройстве нет: выбрать заново.
-                  fileMissing: entry.fileNeedsRepick,
-                  onChooseFile: _editSource,
-                ),
-              ),
+          bottom: TabBar(
+            controller: _tabCtrl,
+            isScrollable: true,
+            tabs: [
+              Tab(text: getLocalText.s("Nodes")),
+              Tab(text: getLocalText.s("Settings")),
+              Tab(text: getLocalText.s("Source")),
+              Tab(text: getLocalText.s("Filters")),
             ],
           ),
-          // Tab 2: Settings
-          _buildSettingsTab(theme),
-          // Tab 3: Source
-          _buildSourceTab(theme),
-          // Tab 4: Filters (§302 — import-rules)
-          SubscriptionFiltersTab(
-            entry: widget.entry,
-            controller: widget.controller,
-          ),
-        ],
-      ),
+        ),
+        body: FocusSafeTabBarView(
+          controller: _tabCtrl,
+          children: [
+            // Tab 1: header and lazy rows share one scroll viewport. The full
+            // metadata remains readable at large text scales or with a keyboard.
+            SubscriptionNodeList(
+              header: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (_loading && !ExpressiveMotion.reduce(context))
+                    const LinearProgressIndicator(),
+                  SubscriptionMeta(
+                    entry: entry,
+                    onOpenUrl: _openUrl,
+                    offCount: _disabledNodes.length,
+                    controller: widget.controller,
+                    onOpenNodeBudget: () => Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => const AppSettingsScreen(),
+                      ),
+                    ),
+                  ),
+                  _buildProbeBar(theme),
+                  ProbeDetourNote(
+                    plan: _probeDetourPlan(),
+                    padding: const EdgeInsets.fromLTRB(24, 0, 16, 6),
+                  ),
+                ],
+              ),
+              nodes: _nodes,
+              configTagOf: entry.list is SubscriptionServers
+                  ? _configTagOf
+                  : null,
+              // §730 — разбор узла: диагностика без VPN через detour.
+              probeDetourOf: _probeDetourOfNode,
+              buildWarningsOf: _buildWarningsOfNode, // §739 итер. 2
+              loading: _loading,
+              error: _error,
+              // §283 — toggle только у top-level нод подписки; chained-
+              // дети управляются родителем, UserServer — без тогглов.
+              // Set'ы — поля, пересобираемые _rebuildRowsFromEntry
+              // синхронно со строками (одни инстансы — нет рассинхрона).
+              togglableNodes: _togglableNodes,
+              disabledNodes: _disabledNodes,
+              chainHops: _chainHops, // §404
+              onToggleNode: entry.list is SubscriptionServers
+                  ? _toggleNode
+                  : null,
+              onDuplicateNode: entry.list is SubscriptionServers
+                  ? _duplicateNode
+                  : null,
+              probe: _probeByNode(), // §339
+              probeThresholds: _probeThresholds,
+              // §392 — экран разбора адресует узел display-тегом, когда
+              // диагностика идёт через боевое ядро.
+              tagPrefix: entry.tagPrefix,
+              // §615 — тела в кэше нет: Update вместо «No nodes found».
+              notLoaded: entry.nodesNotLoaded,
+              onUpdate: _refreshNow,
+              // §734 — файла на устройстве нет: выбрать заново.
+              fileMissing: entry.fileNeedsRepick,
+              onChooseFile: _editSource,
+            ),
+            // Tab 2: Settings
+            _buildSettingsTab(theme),
+            // Tab 3: Source
+            _buildSourceTab(theme),
+            // Tab 4: Filters (§302 — import-rules)
+            SubscriptionFiltersTab(
+              entry: widget.entry,
+              controller: widget.controller,
+            ),
+          ],
+        ),
       ),
     );
   }

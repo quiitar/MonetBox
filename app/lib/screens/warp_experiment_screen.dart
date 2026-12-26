@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../services/l10n/locale_controller.dart';
@@ -79,7 +80,7 @@ class _WarpExperimentScreenState extends State<WarpExperimentScreen> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Scaffold(
-      appBar: AppBar(
+      appBar: ExpressiveTopBar(
         title: Text(getLocalText.s("Make experiment")),
         actions: [
           TextButton(

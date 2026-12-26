@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../controllers/subscription_controller.dart';
@@ -520,7 +521,7 @@ class _WarpWizardScreenState extends State<WarpWizardScreen>
     return PopScope(
       canPop: !_quickRunning && !_quickSaving,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text(getLocalText.s("Get WARP")),
           actions: [
             TextButton(

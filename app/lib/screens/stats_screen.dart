@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
@@ -234,7 +235,7 @@ class _StatsScreenState extends State<StatsScreen> {
       initialIndex: widget.initialTab.index,
       child: Builder(
         builder: (innerCtx) => Scaffold(
-          appBar: AppBar(
+          appBar: ExpressiveTopBar(
             title: Text(getLocalText.s("Statistics")),
             actions: [
               // §069 — warning если bypass реально applied в текущей VPN-сессии

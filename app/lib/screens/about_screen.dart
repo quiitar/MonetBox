@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../services/donate_methods.dart';
@@ -11,6 +12,7 @@ import '../services/version_info.dart';
 import '../vpn/box_vpn_client.dart';
 import '../services/l10n/locale_controller.dart';
 import '../widgets/safe_bottom.dart';
+import '../widgets/updates/release_update_actions.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key, this.openDonate = false});
@@ -59,7 +61,7 @@ class AboutScreen extends StatelessWidget {
       });
     }
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("About"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("About"))),
       body: ListView(
         padding: const EdgeInsets.all(16).withSafeBottom(context),
         children: [
@@ -429,6 +431,8 @@ class _UpdateBlockState extends State<_UpdateBlock> {
           _statusLine = null; // banner-block ниже сам отрисует info
         case UpdateCheckKind.upToDate:
           _statusLine = getLocalText.s("You're up to date");
+        case UpdateCheckKind.noRelease:
+          _statusLine = getLocalText.s("No stable GitHub release has been published");
         case UpdateCheckKind.failed:
           _statusLine = getLocalText.s("Check failed: %s",
               result.message ?? getLocalText.s("unknown error"));
@@ -468,11 +472,14 @@ class _UpdateBlockState extends State<_UpdateBlock> {
                       ),
                     ),
                     if (_checking)
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
+                      if (MediaQuery.disableAnimationsOf(context))
+                        const Icon(Icons.sync, size: 18)
+                      else
+                        const SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(strokeWidth: 2),
+                        )
                     else
                       TextButton(
                         onPressed: _checkNow,
@@ -494,23 +501,9 @@ class _UpdateBlockState extends State<_UpdateBlock> {
                     ),
                   ),
                   const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Builder(builder: (context) {
-                      // §390 — ведём в СВОЙ канал: APK с GitHub не встанет
-                      // поверх Play/F-Droid-сборки (разные подписи).
-                      final source = InstallSourceResolver.current;
-                      return TextButton.icon(
-                        onPressed: () => ul.UrlLauncher.open(
-                          source.updateUrl(info.tag),
-                          fallbackUrl: source.updateUrlFallback,
-                        ),
-                        icon: const Icon(Icons.open_in_new, size: 16),
-                        label: Text(source == InstallSource.github
-                            ? getLocalText.s("View release")
-                            : getLocalText.s("Open in %s", source.label)),
-                      );
-                    }),
+                  Padding(
+                    padding: const EdgeInsets.only(left: 26),
+                    child: ReleaseUpdateActions(info: info),
                   ),
                 ],
                 if (_statusLine != null) ...[

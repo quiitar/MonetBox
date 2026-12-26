@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../../widgets/expressive/expressive_widgets.dart';
 
 import '../../../services/contract/rule_conditions.dart';
 import '../../../services/l10n/locale_controller.dart';
@@ -637,7 +638,7 @@ class SubRuleScreen extends StatelessWidget {
     return CustomRuleEditScope(
       notifier: controller,
       child: Scaffold(
-        appBar: AppBar(title: Text(title)),
+        appBar: ExpressiveTopBar(title: Text(title)),
         body: ListView(
           padding: EdgeInsets.fromLTRB(
               16, 16, 16, MediaQuery.of(context).padding.bottom + 24),

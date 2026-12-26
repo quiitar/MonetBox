@@ -101,10 +101,10 @@ String intervalHuman(int hours) {
 /// `0 B` / `500 B` / `1.5 KB` / `2.34 GB`.
 String formatBytes(int bytes) => fmt.formatBytes(bytes, spaced: true);
 
-String formatExpire(int timestamp) {
+String formatExpire(int timestamp, {DateTime? now}) {
   if (timestamp <= 0) return getLocalText.s("Unlimited");
   final dt = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
-  final diff = dt.difference(DateTime.now());
+  final diff = dt.difference(now ?? DateTime.now());
   if (diff.isNegative) return getLocalText.s("Expired");
   if (diff.inDays > 0) return getLocalText.plural("%d days left", diff.inDays);
   return getLocalText.plural("%d hours left", diff.inHours);

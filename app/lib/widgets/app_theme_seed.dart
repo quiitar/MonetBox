@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 /// §735 — фирменный seed приложения (палитра по умолчанию).
-const Color kAppSeedColor = Colors.indigo;
+const Color kAppSeedColor = Color(0xFF6754A8);
 
 /// §735 — seed темы: акцент системной палитры (Material You), только если
 /// опция «System colors» включена и устройство палитру отдаёт (Android 12+,

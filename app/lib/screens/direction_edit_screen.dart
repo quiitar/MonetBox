@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../models/direction.dart';
 import '../widgets/ui_helpers.dart';
@@ -490,7 +491,7 @@ class _DirectionEditScreenState extends State<DirectionEditScreen> {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           // Заголовок — label (как плитка Routing), tag — строкой ниже.
           title: Text(getLocalText.s("Edit direction · %s", c.displayLabel)),
           leading: IconButton(

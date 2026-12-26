@@ -1,6 +1,41 @@
 import 'package:flutter/material.dart';
 
 import '../../../services/l10n/locale_controller.dart';
+import '../../../widgets/expressive/expressive_theme.dart';
+import '../../../widgets/expressive/expressive_widgets.dart';
+import '../../subscription_detail_screen/subscription_detail_format.dart';
+
+/// Keep both quantities in the same unit, show only useful precision, and
+/// use the interface locale's unit suffix. The progress calculation still
+/// uses the original byte counts, never these rounded display values.
+String compactSubscriptionQuota(int used, int total) {
+  const kb = 1024;
+  const mb = kb * 1024;
+  const gb = mb * 1024;
+  final divisor = total >= gb
+      ? gb
+      : total >= mb
+      ? mb
+      : total >= kb
+      ? kb
+      : 1;
+  String amount(int bytes) {
+    if (bytes <= 0) return '0';
+    final value = bytes / divisor;
+    if (value < 0.1) return '<0.1';
+    return value
+        .toStringAsFixed(divisor == 1 ? 0 : 1)
+        .replaceFirst(RegExp(r'\.0$'), '');
+  }
+
+  final pair = '${amount(used)} / ${amount(total)}';
+  return switch (divisor) {
+    gb => getLocalText.s('%s GB', pair),
+    mb => getLocalText.s('%s MB', pair),
+    kb => getLocalText.s('%s KB', pair),
+    _ => getLocalText.s('%s B', pair),
+  };
+}
 
 class SubscriptionMeters extends StatelessWidget {
   const SubscriptionMeters({
@@ -21,28 +56,33 @@ class SubscriptionMeters extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    const horizon = Duration(days: 30);
-    final remaining = expiry?.difference(now ?? DateTime.now()).inSeconds;
+    // No billing start date is supplied by the subscription format. The
+    // visual bar conveys urgency, not the percentage of a billing period.
+    const expiryAttentionWindow = Duration(days: 30);
+    final clock = now ?? DateTime.now();
+    final remaining = expiry?.difference(clock).inSeconds;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (totalBytes > 0)
           _meter(
             context,
-            'traffic-meter',
-            getLocalText.s('Traffic'),
+            const ValueKey('traffic-meter'),
+            const ValueKey('entry-traffic-quota'),
+            compactSubscriptionQuota(uploadBytes + downloadBytes, totalBytes),
             ((uploadBytes + downloadBytes) / totalBytes).clamp(0, 1).toDouble(),
             colors.primary,
-            colors.primaryContainer,
           ),
         if (remaining != null)
           _meter(
             context,
-            'expiry-meter',
-            getLocalText.s('Time left in the next 30 days'),
-            (remaining / horizon.inSeconds).clamp(0, 1).toDouble(),
-            remaining <= 0 ? colors.error : colors.tertiary,
-            colors.tertiaryContainer,
+            const ValueKey('expiry-meter'),
+            const ValueKey('entry-expire'),
+            formatExpire(expiry!.millisecondsSinceEpoch ~/ 1000, now: clock),
+            (remaining / expiryAttentionWindow.inSeconds)
+                .clamp(0, 1)
+                .toDouble(),
+            remaining <= 0 ? colors.error : colors.secondary,
           ),
       ],
     );
@@ -50,26 +90,32 @@ class SubscriptionMeters extends StatelessWidget {
 
   Widget _meter(
     BuildContext context,
-    String key,
+    Key indicatorKey,
+    Key labelKey,
     String label,
     double fraction,
     Color color,
-    Color track,
   ) => Padding(
-    padding: const EdgeInsets.only(top: 8),
+    padding: const EdgeInsets.only(top: 10),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(label, style: Theme.of(context).textTheme.labelMedium),
-        const SizedBox(height: 4),
-        LinearProgressIndicator(
-          key: ValueKey(key),
-          value: fraction,
-          minHeight: 8,
-          borderRadius: BorderRadius.circular(12),
-          color: color,
-          backgroundColor: track,
-          semanticsLabel: label,
+        Text(
+          label,
+          key: labelKey,
+          style: metricStyle(
+            Theme.of(context).textTheme.labelMedium ?? const TextStyle(),
+          ),
+        ),
+        const SizedBox(height: 5),
+        // The text conveys the exact quantities, without progress semantics
+        // announcing a transient or misleading percentage as the bar animates.
+        ExcludeSemantics(
+          child: ExpressiveProgress(
+            indicatorKey: indicatorKey,
+            value: fraction,
+            color: color,
+          ),
         ),
       ],
     ),

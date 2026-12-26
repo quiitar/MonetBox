@@ -2,6 +2,9 @@ import 'dart:io' show InternetAddress;
 
 import 'package:flutter/material.dart';
 
+import 'expressive/expressive_widgets.dart';
+
+import '../services/haptic_service.dart';
 import '../services/l10n/locale_controller.dart';
 
 /// Общие блоки экранов: настройки, списки и инструменты выглядят одинаково.
@@ -14,19 +17,17 @@ import '../services/l10n/locale_controller.dart';
 /// размером шрифта телефона.
 
 const double _kGutter = 10;
-const double _kRadius = 20;
 const double _kMinTouch = 48;
 
 /// Цвет слова-состояния. Состояние всегда называется словом, цвет — добавка.
 enum BlockTone { ok, warning, error }
 
 Color blockToneColor(BuildContext context, BlockTone tone) {
-  final dark = Theme.of(context).brightness == Brightness.dark;
+  final cs = Theme.of(context).colorScheme;
   return switch (tone) {
-    BlockTone.ok => dark ? const Color(0xFF6ADB93) : const Color(0xFF1A7338),
-    BlockTone.warning =>
-      dark ? const Color(0xFFFFBE6B) : const Color(0xFF7D4B00),
-    BlockTone.error => Theme.of(context).colorScheme.error,
+    BlockTone.ok => cs.primary,
+    BlockTone.warning => cs.tertiary,
+    BlockTone.error => cs.error,
   };
 }
 
@@ -70,7 +71,7 @@ class BlockNote extends StatelessWidget {
       );
 }
 
-/// Блок: строки на общем фоне с тонкими чертами между ними.
+/// Expressive island: tonal rows separated by a small gap, not rules.
 class Block extends StatelessWidget {
   const Block({
     super.key,
@@ -86,26 +87,20 @@ class Block extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: margin,
-      child: Material(
-        color: cs.surfaceContainer,
-        borderRadius: BorderRadius.circular(_kRadius),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, child) in children.indexed) ...[
-              if (i > 0)
-                Divider(
-                    height: 1,
-                    thickness: 1,
-                    indent: 14,
-                    endIndent: 14,
-                    color: cs.outlineVariant.withValues(alpha: 0.6)),
-              child,
-            ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0) const SizedBox(height: 3),
+            Material(
+              color: cs.surfaceContainer,
+              borderRadius: expressiveIslandRadius(i, children.length),
+              clipBehavior: Clip.antiAlias,
+              child: child,
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -283,9 +278,10 @@ class BlockRow extends StatelessWidget {
     );
     final body = enabled ? row : Opacity(opacity: 0.5, child: row);
     if (onTap == null && onLongPress == null) return body;
-    return InkWell(
+    return ExpressivePressable(
       onTap: enabled ? onTap : null,
       onLongPress: enabled ? onLongPress : null,
+      borderRadius: BorderRadius.zero,
       child: body,
     );
   }
@@ -312,15 +308,21 @@ class BlockSwitchRow extends StatelessWidget {
   /// Сколько строк [subtitle] видно до «more».
   final int hintLines;
 
+  void _change(bool next) {
+    if (onChanged == null) return;
+    HapticService.I.onSelection();
+    onChanged!(next);
+  }
+
   @override
   Widget build(BuildContext context) => BlockRow(
         title: title,
         subtitle: subtitle,
         hintLines: hintLines,
-        onTap: onChanged == null ? null : () => onChanged!(!value),
+        onTap: onChanged == null ? null : () => _change(!value),
         trailing: Semantics(
           label: title,
-          child: Switch(value: value, onChanged: onChanged),
+          child: Switch(value: value, onChanged: onChanged == null ? null : _change),
         ),
       );
 }
@@ -415,7 +417,11 @@ class BlockValueRow extends StatelessWidget {
     final body = enabled ? row : Opacity(opacity: 0.5, child: row);
     return onTap == null
         ? body
-        : InkWell(onTap: enabled ? onTap : null, child: body);
+        : ExpressivePressable(
+            onTap: enabled ? onTap : null,
+            borderRadius: BorderRadius.zero,
+            child: body,
+          );
   }
 }
 

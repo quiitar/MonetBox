@@ -214,6 +214,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
       expect(find.text('Forward VPN'), findsOneWidget);
       final traffic = tester.widget<LinearProgressIndicator>(
         find.byKey(const ValueKey('traffic-meter')),

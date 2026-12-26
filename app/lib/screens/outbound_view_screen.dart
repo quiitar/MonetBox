@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert' show JsonEncoder, jsonEncode;
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../config/consts.dart';
 import '../controllers/group_status_poller.dart';
@@ -420,7 +421,7 @@ class _OutboundViewScreenState extends State<OutboundViewScreen> {
               ? 2
               : 0,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text('${widget.kind} · ${widget.tag}',
               overflow: TextOverflow.ellipsis),
           bottom: TabBar(
@@ -1383,7 +1384,7 @@ class _GroupMembersScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(title, overflow: TextOverflow.ellipsis)),
+        appBar: ExpressiveTopBar(title: Text(title, overflow: TextOverflow.ellipsis)),
         body: ListenableBuilder(
           listenable: listenable,
           builder: (context, _) {

@@ -22,6 +22,7 @@
 // ядро не стартует вовсе.
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../config/consts.dart' show kDetourTagPrefix;
 import '../models/config_node.dart';
@@ -382,7 +383,7 @@ class _ChainEditScreenState extends State<ChainEditScreen> with SnackHelper {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text(getLocalText.s("Hop chain · %s", _tagCtrl.text)),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),

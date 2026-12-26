@@ -11,7 +11,6 @@ import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/node_warning.dart';
 import 'package:lxbox/models/ui_msg.dart';
 import 'package:lxbox/screens/subscriptions_screen.dart';
-import 'package:lxbox/screens/subscriptions_screen/widgets/add_icon_button.dart';
 import 'package:lxbox/screens/subscriptions_screen/widgets/parse_input_error_banner.dart';
 import 'package:lxbox/services/debug/context.dart';
 import 'package:lxbox/services/debug/contract/errors.dart';
@@ -349,8 +348,15 @@ void main() {
       ));
       await tester.pumpAndSettle();
 
+      await tester.tap(find.byKey(const ValueKey('servers-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('servers-link-method')));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), _badCidrUri);
-      await tester.tap(find.byType(AddIconButton));
+      await tester.pump(); // Paint the enabled state from the edited draft.
+      final submit = find.byKey(const ValueKey('servers-submit-link'));
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      await tester.tap(submit);
       await tester.runAsync(() async {
         for (var i = 0;
             i < 400 &&
@@ -398,8 +404,15 @@ void main() {
       await tester.pumpAndSettle();
 
       const garbage = 'это не конфиг';
+      await tester.tap(find.byKey(const ValueKey('servers-add')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('servers-link-method')));
+      await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextField), garbage);
-      await tester.tap(find.byType(AddIconButton));
+      await tester.pump(); // Paint the enabled state from the edited draft.
+      final submit = find.byKey(const ValueKey('servers-submit-link'));
+      expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+      await tester.tap(submit);
       await tester.runAsync(() async {
         for (var i = 0; i < 400 && controller.lastError == null; i++) {
           await Future<void>.delayed(const Duration(milliseconds: 5));

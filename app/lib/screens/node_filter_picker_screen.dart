@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../services/l10n/locale_controller.dart';
 import '../widgets/ui_helpers.dart';
@@ -124,7 +125,7 @@ class _NodeFilterPickerScreenState extends State<NodeFilterPickerScreen> {
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text(getLocalText.s("Node filter")),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),
@@ -222,7 +223,7 @@ class _NodeFilterPickerScreenState extends State<NodeFilterPickerScreen> {
 
   Widget _row(ColorScheme cs, String tag, bool hit, {bool off = false}) {
     final base =
-        hit ? Colors.green.shade600 : cs.onSurfaceVariant.withAlpha(150);
+        hit ? cs.primary : cs.onSurfaceVariant.withAlpha(150);
     // Выключенный узел — серый при любом совпадении, с пометкой справа.
     final color = off ? cs.onSurfaceVariant.withAlpha(110) : base;
     return Padding(

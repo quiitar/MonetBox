@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'expressive/expressive_widgets.dart';
 
 import '../models/import_rule.dart';
 import '../services/l10n/locale_controller.dart';
@@ -56,9 +57,9 @@ class ImportRuleTile extends StatelessWidget {
     // Цвет бейджа действия: Replace — синий, Disable — оранжевый,
     // Enable (§332) — зелёный.
     final badgeColor = switch (rule.action) {
-      ImportRuleAction.replace => Colors.blue,
-      ImportRuleAction.disable => Colors.orange,
-      ImportRuleAction.enable => Colors.green,
+      ImportRuleAction.replace => theme.colorScheme.secondary,
+      ImportRuleAction.disable => theme.colorScheme.tertiary,
+      ImportRuleAction.enable => theme.colorScheme.primary,
     };
     final badgeText = switch (rule.action) {
       ImportRuleAction.replace => getLocalText.s("Replace"),
@@ -331,7 +332,7 @@ class _RuleEditorScreenState extends State<ImportRuleEditorScreen> {
       child: DefaultTabController(
       length: 2,
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           leading: IconButton(
             icon: const Icon(Icons.close),
             tooltip: getLocalText.s("Cancel"),
@@ -791,15 +792,15 @@ class _RuleEditorScreenState extends State<ImportRuleEditorScreen> {
                     final (icon, color, subtitle) = switch (hit.disabled) {
                       true => (
                           Icons.block,
-                          Colors.orange,
+                          theme.colorScheme.tertiary,
                           getLocalText.s("Will be disabled"),
                         ),
                       false => (
                           Icons.check_circle_outline,
-                          Colors.green,
+                          theme.colorScheme.primary,
                           getLocalText.s("Will be enabled"),
                         ),
-                      null => (Icons.find_replace, Colors.blue, hit.detail),
+                      null => (Icons.find_replace, theme.colorScheme.secondary, hit.detail),
                     };
                     return ListTile(
                       dense: true,

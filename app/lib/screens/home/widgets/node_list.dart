@@ -16,7 +16,7 @@ import '../../../services/openconnect_auth.dart';
 import '../../../services/subscription/auto_updater.dart';
 import '../../../widgets/node_row.dart';
 import '../../../widgets/node_view_item.dart';
-import '../../../widgets/reorder_grab_strip.dart';
+import '../../../widgets/expressive/expressive_widgets.dart';
 import '../../../services/builder/direction_pool_preview.dart';
 import '../../direction_edit_screen.dart';
 import '../node_actions.dart';
@@ -51,8 +51,7 @@ bool showAddServerGuide({
   required bool configEmpty,
   required int configNodeCount,
   required bool anyServerNodes,
-}) =>
-    !tunnelUp && (configEmpty || (configNodeCount == 0 && !anyServerNodes));
+}) => !tunnelUp && (configEmpty || (configNodeCount == 0 && !anyServerNodes));
 
 /// §537 — порог широкого окна для двух колонок списка узлов (issue #134).
 /// 600 dp — граница Material «compact → medium»: телефон в портрете остаётся
@@ -71,10 +70,9 @@ int nodeListColumnCount(
   double width, {
   required bool isManual,
   bool twoColumnsEnabled = true,
-}) =>
-    (twoColumnsEnabled && !isManual && width >= kNodeListTwoColumnsMinWidth)
-        ? 2
-        : 1;
+}) => (twoColumnsEnabled && !isManual && width >= kNodeListTwoColumnsMinWidth)
+    ? 2
+    : 1;
 
 /// Node-list секция главного экрана.
 ///
@@ -185,15 +183,19 @@ class HomeNodeList extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.dns_outlined,
-                      size: 48, color: cs.onSurfaceVariant.withAlpha(120)),
+                  Icon(
+                    Icons.dns_outlined,
+                    size: 48,
+                    color: cs.onSurfaceVariant.withAlpha(120),
+                  ),
                   const SizedBox(height: 12),
                   Text(
-                    getLocalText.s("No nodes in this direction.\nTry another one."),
+                    getLocalText.s(
+                      "No nodes in this direction.\nTry another one.",
+                    ),
                     textAlign: TextAlign.center,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                          color: cs.onSurfaceVariant,
-                        ),
+                    style: Theme.of(context).textTheme.bodyMedium
+                        ?.copyWith(color: cs.onSurfaceVariant),
                   ),
                 ],
               ),
@@ -203,7 +205,8 @@ class HomeNodeList extends StatelessWidget {
       }
       // Конфиг есть, не подключены — большая кликабельная Start-зона.
       // Тап = тот же путь что и FilledButton Start в _buildControls.
-      final canStart = !state.busy &&
+      final canStart =
+          !state.busy &&
           state.tunnel != TunnelStatus.connecting &&
           state.tunnel != TunnelStatus.stopping;
       return Expanded(
@@ -219,20 +222,26 @@ class HomeNodeList extends StatelessWidget {
                     }
                   : null,
               child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24, vertical: 16),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 24,
+                  vertical: 16,
+                ),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.play_circle_outline,
-                        size: 64, color: cs.primary),
+                    Icon(
+                      Icons.play_circle_outline,
+                      size: 64,
+                      color: cs.primary,
+                    ),
                     const SizedBox(height: 12),
                     Text(
                       getLocalText.s("Tap to connect"),
                       textAlign: TextAlign.center,
                       style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                            color: cs.primary,
-                            fontWeight: FontWeight.w600,
-                          ),
+                        color: cs.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
                     ),
                   ],
                 ),
@@ -246,19 +255,20 @@ class HomeNodeList extends StatelessWidget {
     final data = presenter.computeListData(state);
     final filterPanel = filter.panelExpanded
         ? FilterPanel(
-              filter: filter,
-              emojis: data.emojis,
-              availableProtocols: data.availableProtocols,
-              availableVariants: data.availableVariants,
-              sourceOptions: data.sourceOptions,
-              // §195 — 💾 показываем только когда активное Направление валиден
-              // (selectedGroup ∈ groups). Иначе некуда сохранять → null скрывает.
-              onSaveRegex: (state.selectedGroup != null &&
-                      state.groups.contains(state.selectedGroup))
-                  ? (pattern, invert) =>
+            filter: filter,
+            emojis: data.emojis,
+            availableProtocols: data.availableProtocols,
+            availableVariants: data.availableVariants,
+            sourceOptions: data.sourceOptions,
+            // §195 — 💾 показываем только когда активное Направление валиден
+            // (selectedGroup ∈ groups). Иначе некуда сохранять → null скрывает.
+            onSaveRegex:
+                (state.selectedGroup != null &&
+                    state.groups.contains(state.selectedGroup))
+                ? (pattern, invert) =>
                       _saveRegexToDirection(context, pattern, invert)
-                  : null,
-            )
+                : null,
+          )
         : null;
     // Задача 780 — в компактном режиме панель фильтра уезжает вместе с шапкой.
     final header = scrollHeader == null
@@ -277,10 +287,7 @@ class HomeNodeList extends StatelessWidget {
             child: RefreshIndicator(
               onRefresh: controller.pullToRefresh,
               // §071: ReorderableListView вместо ListView.separated.
-              // - buildDefaultDragHandles: false — мы провайдим свои через
-              //   transparent strip на левом 5% края каждого non-pinned ряда.
-              // - Separator делается через BorderSide bottom внутри itemBuilder
-              //   (ReorderableListView не имеет separatorBuilder).
+              // - Explicit trailing grips keep scroll and row actions separate.
               // - pinnedCount определяется sequential check'ом первых элементов
               //   displayList — robust против фильтра §048 (если pinned попал
               //   в nonMatching, он не на index 0 → pinnedCount=0, корректно).
@@ -359,14 +366,17 @@ class HomeNodeList extends StatelessWidget {
   /// узла (как «View details»), выбора узла и замера задержки нет; на месте
   /// задержки — состояние узла из потока ядра.
   Widget _buildNetworksList(BuildContext context) {
-    final dividerColor =
-        Theme.of(context).colorScheme.outlineVariant.withAlpha(128);
+    final colors = Theme.of(context).colorScheme;
     final model = state.activeModel;
     final tags = state.networksNodes;
-    void openDetails(String tag) => viewOutboundJson(context, tag, state,
-        subController: subController,
-        homeController: controller,
-        openNetwork: true);
+    void openDetails(String tag) => viewOutboundJson(
+      context,
+      tag,
+      state,
+      subController: subController,
+      homeController: controller,
+      openNetwork: true,
+    );
     return Expanded(
       child: _scrollWithHeader(
         context,
@@ -379,52 +389,53 @@ class HomeNodeList extends StatelessWidget {
           final protoType = model.protocolOf(tag);
           return KeyedSubtree(
             key: rowKeyFor(tag),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                border: Border(
-                  bottom: BorderSide(color: dividerColor, width: 1),
-                ),
-              ),
-              child: NodeRow(
-                item: NodeViewItem(
-                  tag: tag,
-                  active: false,
-                  highlighted: false,
-                  delay: null,
-                  pingBusy: false,
-                  tunnelUp: state.tunnelUp,
-                  busy: state.busy,
-                  urltestNow: null,
-                  hasDetour: node?.detour != null,
-                  outboundType: node?.type,
-                  notificationWarnings: const <NodeWarning>[],
-                  protocolLabel: protoType == null
-                      ? null
-                      : [
-                          protoLabel(shownTypeOfBody(protoType, node?.raw)),
-                          ?node?.transportLabel,
-                          ?node?.securityLabel,
-                        ].join('·'),
-                  tailnetState: tailnetRowState(
-                    tunnelUp: state.tunnelUp,
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 3),
+              child: Material(
+                color: colors.surfaceContainerLow,
+                borderRadius: expressiveIslandRadius(i, tags.length),
+                clipBehavior: Clip.antiAlias,
+                child: NodeRow(
+                  item: NodeViewItem(
                     tag: tag,
-                    byTag: state.tailscaleStatus,
-                  ),
-                  // §608 — срок ключа на месте `running`.
-                  tailnetNote: tailnetRowNote(
+                    active: false,
+                    highlighted: false,
+                    delay: null,
+                    pingBusy: false,
                     tunnelUp: state.tunnelUp,
-                    s: state.tailscaleStatus[tag],
-                    now: DateTime.now(),
-                    withExit: false,
+                    busy: state.busy,
+                    urltestNow: null,
+                    hasDetour: node?.detour != null,
+                    outboundType: node?.type,
+                    notificationWarnings: const <NodeWarning>[],
+                    protocolLabel: protoType == null
+                        ? null
+                        : [
+                            protoLabel(shownTypeOfBody(protoType, node?.raw)),
+                            ?node?.transportLabel,
+                            ?node?.securityLabel,
+                          ].join('·'),
+                    tailnetState: tailnetRowState(
+                      tunnelUp: state.tunnelUp,
+                      tag: tag,
+                      byTag: state.tailscaleStatus,
+                    ),
+                    // §608 — срок ключа на месте `running`.
+                    tailnetNote: tailnetRowNote(
+                      tunnelUp: state.tunnelUp,
+                      s: state.tailscaleStatus[tag],
+                      now: DateTime.now(),
+                      withExit: false,
+                    ),
                   ),
+                  onHighlight: () => openDetails(tag),
+                  // Выбора узла нет: пункт и кнопка скрыты в NodeRow.
+                  onActivate: () {},
+                  onPing: () {},
+                  onCopyUri: () =>
+                      unawaited(copyNodeUri(context, tag, subController)),
+                  onViewJson: () => openDetails(tag),
                 ),
-                onHighlight: () => openDetails(tag),
-                // Выбора узла нет: пункт и кнопка скрыты в NodeRow.
-                onActivate: () {},
-                onPing: () {},
-                onCopyUri: () =>
-                    unawaited(copyNodeUri(context, tag, subController)),
-                onViewJson: () => openDetails(tag),
               ),
             ),
           );
@@ -433,11 +444,8 @@ class HomeNodeList extends StatelessWidget {
     );
   }
 
-  /// §071 — ReorderableListView для нод. Pinned section (direct/auto)
-  /// non-draggable; остальное — Stack с transparent 5%-strip overlay'ом
-  /// слева, который ловит long-press+drag через `ReorderableDragStartListener`.
-  /// Drag → `commitManualReorder` переключает в `NodeSortMode.manual` +
-  /// сохраняет новый порядок.
+  /// Reorderable technical list. Pinned rows remain fixed; an explicit
+  /// trailing grip in custom sort moves nodes without stealing row gestures.
   Widget _buildReorderableNodeList(
     BuildContext context, {
     required ScrollController scrollController,
@@ -459,12 +467,7 @@ class HomeNodeList extends StatelessWidget {
       pinnedCount++;
     }
 
-    final dividerColor =
-        Theme.of(context).colorScheme.outlineVariant.withAlpha(128);
-
-    // §098 — видимый grab-strip (как в routing) показываем ТОЛЬКО в ручной
-    // сортировке. В остальных режимах drag-аффорданс — прежний transparent
-    // overlay (long-press → drag переключает в manual).
+    final colors = Theme.of(context).colorScheme;
     final isManual = state.sortMode == NodeSortMode.manual;
 
     return ReorderableListView.builder(
@@ -495,70 +498,48 @@ class HomeNodeList extends StatelessWidget {
             .viewSortedNodes(state)
             .where((t) => !pinnedTags.contains(t))
             .toList();
-        controller.commitManualReorder(mergeManualReorder(
-          fullOrder: fullOrder,
-          visibleReordered: restOnly,
-          moved: moved,
-        ));
+        controller.commitManualReorder(
+          mergeManualReorder(
+            fullOrder: fullOrder,
+            visibleReordered: restOnly,
+            moved: moved,
+          ),
+        );
       },
       itemBuilder: (ctx, i) {
         final tag = displayList[i];
-        final keyedRow = _buildNodeCell(
-          context,
-          tag,
-          cache: cache,
-          matchingSet: matchingSet,
-          warningsByTag: warningsByTag,
-          dividerColor: dividerColor,
-        );
-        // Pinned ряды — без grab strip.
-        if (i < pinnedCount) {
-          return KeyedSubtree(key: ValueKey('node-$tag'), child: keyedRow);
-        }
-        // §098 — manual-режим: видимый grab-strip слева (как routing/DNS/subs),
-        // immediate-drag (dedicated handle не конфликтует со scroll-ареной).
-        if (isManual) {
-          return KeyedSubtree(
-            key: ValueKey('node-$tag'),
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  ReorderGrabStrip(index: i),
-                  Expanded(child: keyedRow),
-                ],
-              ),
-            ),
-          );
-        }
-        // Non-pinned, не-manual — overlay strip 5% от ширины слева (transparent).
-        // LayoutBuilder даёт actual row width → strip всегда proportional.
-        return KeyedSubtree(
+        return Padding(
           key: ValueKey('node-$tag'),
-          child: LayoutBuilder(
-            builder: (ctx, c) => Stack(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 3),
+          child: Material(
+            color: colors.surfaceContainerLow,
+            borderRadius: expressiveIslandRadius(i, displayList.length),
+            clipBehavior: Clip.antiAlias,
+            child: Row(
               children: [
-                keyedRow,
-                Positioned(
-                  left: 0,
-                  top: 0,
-                  bottom: 0,
-                  width: c.maxWidth * 0.08,
-                  // ReorderableDelayedDragStartListener (long-press → drag)
-                  // вместо ReorderableDragStartListener (immediate). С
-                  // immediate scroll-жест Scrollable выигрывает gesture
-                  // arena у нашего vertical drag и reorder не начинается.
-                  // Delayed обходит арбитраж: scroll работает immediately,
-                  // drag активируется после long-press hold.
-                  child: ReorderableDelayedDragStartListener(
-                    index: i,
-                    // Container(color:...) — иначе пустой SizedBox не
-                    // hit-testable (RenderConstrainedBox.hitTestSelf=false,
-                    // нет child'а → жест проваливается на NodeRow ниже,
-                    // InkWell его съедает).
-                    child: Container(color: Colors.transparent),
+                Expanded(
+                  child: _buildNodeCell(
+                    context,
+                    tag,
+                    cache: cache,
+                    matchingSet: matchingSet,
+                    warningsByTag: warningsByTag,
                   ),
                 ),
+                if (isManual && i >= pinnedCount)
+                  ReorderableDragStartListener(
+                    index: i,
+                    child: Tooltip(
+                      message: getLocalText.s('Change order'),
+                      child: SizedBox.square(
+                        dimension: 40,
+                        child: Icon(
+                          Icons.drag_indicator,
+                          color: colors.onSurfaceVariant,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             ),
           ),
@@ -586,8 +567,7 @@ class HomeNodeList extends StatelessWidget {
     required Set<String> matchingSet,
     required Map<String, List<NodeWarning>> warningsByTag,
   }) {
-    final dividerColor =
-        Theme.of(context).colorScheme.outlineVariant.withAlpha(128);
+    final colors = Theme.of(context).colorScheme;
     final rows = (displayList.length + columns - 1) ~/ columns;
     return _scrollWithHeader(
       context,
@@ -605,21 +585,21 @@ class HomeNodeList extends StatelessWidget {
                   cache: cache,
                   matchingSet: matchingSet,
                   warningsByTag: warningsByTag,
-                  dividerColor: dividerColor,
                 )
               : const SizedBox.shrink();
-          cells.add(Expanded(
-            child: c < columns - 1
-                // Вертикальный разделитель между колонками.
-                ? DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(
-                          right: BorderSide(color: dividerColor, width: 1)),
-                    ),
-                    child: cell,
-                  )
-                : cell,
-          ));
+          cells.add(
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(3),
+                child: Material(
+                  color: colors.surfaceContainerLow,
+                  borderRadius: BorderRadius.circular(24),
+                  clipBehavior: Clip.antiAlias,
+                  child: cell,
+                ),
+              ),
+            ),
+          );
         }
         return IntrinsicHeight(
           key: ValueKey('node-row-${displayList[r * columns]}'),
@@ -632,7 +612,7 @@ class HomeNodeList extends StatelessWidget {
     );
   }
 
-  /// §537 — одна ячейка узла: [NodeRow] с нижним разделителем и §203-GlobalKey.
+  /// §537 — одна ячейка узла: [NodeRow] и §203-GlobalKey.
   /// Общая для одноколоночного списка и сетки ≥600 dp: тап, long-press-меню и
   /// подсветка живут внутри [NodeRow], поэтому в обеих раскладках одинаковы.
   Widget _buildNodeCell(
@@ -641,7 +621,6 @@ class HomeNodeList extends StatelessWidget {
     required ParsedConfig cache,
     required Set<String> matchingSet,
     required Map<String, List<NodeWarning>> warningsByTag,
-    required Color dividerColor,
   }) {
     final urltestNow = state.urltestNowOf(tag);
     final group = state.groupOf(tag);
@@ -655,8 +634,8 @@ class HomeNodeList extends StatelessWidget {
     final protoSrc = cache.protocolOf(tag) != null
         ? tag
         : (urltestNow != null && cache.protocolOf(urltestNow) != null
-            ? urltestNow
-            : null);
+              ? urltestNow
+              : null);
     final protoSrcNode = protoSrc != null ? cache[protoSrc] : null;
     final protoType = protoSrc != null ? cache.protocolOf(protoSrc) : null;
     final transport = protoSrcNode?.transportLabel;
@@ -669,7 +648,8 @@ class HomeNodeList extends StatelessWidget {
     // Обращение 262 — у вложенного Направления (selector) видно, что выбрано
     // в нём: ядро отдаёт выбор группы, как у автогрупп. Без VPN групп нет —
     // строка как была.
-    final selectorNow = dirLabel != null &&
+    final selectorNow =
+        dirLabel != null &&
             group != null &&
             group.type.toLowerCase().contains('selector') &&
             group.selected.isNotEmpty
@@ -692,7 +672,8 @@ class HomeNodeList extends StatelessWidget {
         ? state.openConnect.endpoints[tag]
         : null;
     final ocRow = openConnectRowState(openConnect);
-    final ocTap = ocRow.kind == OpenConnectRowKind.waiting &&
+    final ocTap =
+        ocRow.kind == OpenConnectRowKind.waiting &&
             openConnect?.challenge != null &&
             onOpenConnectTap != null
         ? () => onOpenConnectTap!(tag)
@@ -702,120 +683,126 @@ class HomeNodeList extends StatelessWidget {
       isDirectionAuto: isDirectionAuto,
       warnings: warningsByTag[tag],
     );
-    final row = DecoratedBox(
-      decoration: BoxDecoration(
-        border: Border(
-          bottom: BorderSide(color: dividerColor, width: 1),
+    final row = NodeRow(
+      item: NodeViewItem(
+        tag: tag,
+        displayLabel: showDirLabel ? dirLabel : null,
+        active: tag == state.activeInGroup,
+        highlighted: tag == state.highlightedNode,
+        delay: state.delayOf(tag),
+        // §325 — замер не этого Направления: рисуем приглушённо со значком.
+        delayIsForeign: state.delayIsForeign(tag),
+        pingBusy: state.pingBusy[tag] == '…',
+        // §535 — состояние WG/AWG-endpoint'а: не собран / спит вместо
+        // пустого бейджа. Тега нет в карте = узел не endpoint.
+        endpointState: state.endpointStates[tag] ?? '',
+        tunnelUp: state.tunnelUp,
+        busy: state.busy,
+        // §322 — у round_robin одного «выбранного» нет: трафик
+        // раскладывается по пулу. Стрелку не рисуем — вместо неё
+        // значки живого пула в метке.
+        urltestNow: cache.rawOf(tag)?['balancer'] != null ? null : urltestNow,
+        selectedLabel: selectedLabel,
+        hasDetour: cache[tag]?.detour != null,
+        outboundType: outboundType, // §125 — точный тип из конфига
+        noInternetRoute: cache.hasNoInternetRoute(tag), // §718
+        notificationWarnings: notificationWarnings,
+        // §322 — двойник Направления vs узел автовыбора: ядру оба `urltest`.
+        isDirectionAuto: isDirectionAuto,
+        // §322 — метка режима узла автовыбора (`🎯 [3]` / `🚦 [15/7]` /
+        // `📌 [3]` / `🔻 [3]`) в подзаголовке. §773 — у двойника Направления
+        // («✨ Auto») тоже, решение владельца 30.11.2026: имя строки режима
+        // не говорит. §715 — у Load balance метка вместо стрелки.
+        autoGroupLabel: _autoLabelWithBadges(
+          controller,
+          subController,
+          cache,
+          tag,
         ),
-      ),
-      child: NodeRow(
-        item: NodeViewItem(
-          tag: tag,
-          displayLabel: showDirLabel ? dirLabel : null,
-          active: tag == state.activeInGroup,
-          highlighted: tag == state.highlightedNode,
-          delay: state.delayOf(tag),
-          // §325 — замер не этого Направления: рисуем приглушённо со значком.
-          delayIsForeign: state.delayIsForeign(tag),
-          pingBusy: state.pingBusy[tag] == '…',
-          // §535 — состояние WG/AWG-endpoint'а: не собран / спит вместо
-          // пустого бейджа. Тега нет в карте = узел не endpoint.
-          endpointState: state.endpointStates[tag] ?? '',
+        protocolLabel: protoType == null
+            ? (showDirLabel ? tag : null)
+            : [
+                if (showDirLabel) tag,
+                protoLabel(shownTypeOfBody(protoType, cache.rawOf(tag))),
+                ?transport,
+                ?security,
+                if (exitName != null) getLocalText.s("via %s", exitName),
+                ?exitPath,
+              ].join('·'),
+        tailnetNote: tailnetRowNote(
           tunnelUp: state.tunnelUp,
-          busy: state.busy,
-          // §322 — у round_robin одного «выбранного» нет: трафик
-          // раскладывается по пулу. Стрелку не рисуем — вместо неё
-          // значки живого пула в метке.
-          urltestNow:
-              cache.rawOf(tag)?['balancer'] != null ? null : urltestNow,
-          selectedLabel: selectedLabel,
-          hasDetour: cache[tag]?.detour != null,
-          outboundType: outboundType, // §125 — точный тип из конфига
-          noInternetRoute: cache.hasNoInternetRoute(tag), // §718
-          notificationWarnings: notificationWarnings,
-          // §322 — двойник Направления vs узел автовыбора: ядру оба `urltest`.
-          isDirectionAuto: isDirectionAuto,
-          // §322 — метка режима узла автовыбора (`🎯 [3]` / `🚦 [15/7]` /
-          // `📌 [3]` / `🔻 [3]`) в подзаголовке. §773 — у двойника Направления
-          // («✨ Auto») тоже, решение владельца 30.11.2026: имя строки режима
-          // не говорит. §715 — у Load balance метка вместо стрелки.
-          autoGroupLabel:
-              _autoLabelWithBadges(controller, subController, cache, tag),
-          protocolLabel: protoType == null
-              ? (showDirLabel ? tag : null)
-              : [
-                  if (showDirLabel) tag,
-                  protoLabel(shownTypeOfBody(protoType, cache.rawOf(tag))),
-                  ?transport,
-                  ?security,
-                  if (exitName != null) getLocalText.s("via %s", exitName),
-                  ?exitPath,
-                ].join('·'),
-          tailnetNote: tailnetRowNote(
-            tunnelUp: state.tunnelUp,
-            s: tailnet,
-            now: DateTime.now(),
-            withExit: true,
-          ),
-          openConnectKind: ocRow.kind,
-          openConnectText: ocRow.text,
-          matches: matchingSet.contains(tag),
-          // §355 — мёртвая нода с зависимыми (DNS/ноды через detour):
-          // ⚠-метка, тап по ней — sheet со списком пострадавших.
-          isSickRoot: state.sickRoots.containsKey(tag),
+          s: tailnet,
+          now: DateTime.now(),
+          withExit: true,
         ),
-        onHighlight: () => controller.setHighlightedNode(tag),
-        onActivate: () {
-          HapticService.I.onSelection();
-          unawaited(controller.switchNode(tag));
-        },
-        onPing: () => unawaited(controller.runNodeUrltest(tag)),
-        // §466 — copyNodeUri стал async (диалог подтверждения у узла с
-        // приватным ключом в ссылке); пункт меню — VoidCallback.
-        // Обращение 263 — у строки-Направления ссылки нет (не узел
-        // подписки): пункт давал только «No source URI», буфер пуст.
-        onCopyUri: state.groups.contains(tag)
-            ? null
-            : () => unawaited(copyNodeUri(context, tag, subController)),
-        onViewJson: () => viewOutboundJson(context, tag, state,
-            subController: subController, homeController: controller),
-        onRunUrltest: isUrltestGroup
-            ? () => unawaited(controller.runGroupUrltest(tag))
-            : null,
-        // §203 — для auto/urltest-ноды с текущим выбором: «перейти к
-        // выбранному серверу» (подсветка + scroll). Иначе null → пункт скрыт.
-        onSelectServer:
-            urltestNow != null ? () => onSelectServer(urltestNow) : null,
-        // §208 — «View pool» только для auto-ноды round_robin-Направления
-        // (у least_test пула нет). tag здесь = auto-тег группы.
-        onViewPool: (isUrltestGroup && controller.isRoundRobinAuto(tag))
-            ? () => onViewPool(tag)
-            : null,
-        // Обращение 263 — строка-Направление (вложенное, тег ∈ groups):
-        // «Open direction» = тот же путь, что выбор в списке сверху.
-        onOpenDirection: (state.groups.contains(tag) &&
-                tag != state.selectedGroup)
-            ? () {
-                controller.setSelectedGroup(tag);
-                unawaited(controller.applyGroup(tag));
-              }
-            : null,
-        // §355 — ⚠-тап: View details сразу на вкладке Dependents
-        // («кто сломан этой мёртвой нодой»).
-        // §557 — выключатель WG/AWG-узла: только когда ядро отдало его
-        // состояние (значит, узел — endpoint) и туннель поднят.
-        onToggleEndpoint:
-            state.tunnelUp && (state.endpointStates[tag] ?? '').isNotEmpty
-                ? () => unawaited(toggleEndpoint(context, controller, tag))
-                : null,
-        onSickTap: state.sickRoots.containsKey(tag)
-            ? () => viewOutboundJson(context, tag, state,
-                subController: subController,
-                homeController: controller,
-                openDependents: true)
-            : null,
-        onOpenConnectTap: ocTap,
+        openConnectKind: ocRow.kind,
+        openConnectText: ocRow.text,
+        matches: matchingSet.contains(tag),
+        // §355 — мёртвая нода с зависимыми (DNS/ноды через detour):
+        // ⚠-метка, тап по ней — sheet со списком пострадавших.
+        isSickRoot: state.sickRoots.containsKey(tag),
       ),
+      onHighlight: () => controller.setHighlightedNode(tag),
+      onActivate: () {
+        HapticService.I.onSelection();
+        unawaited(controller.switchNode(tag));
+      },
+      onPing: () => unawaited(controller.runNodeUrltest(tag)),
+      // §466 — copyNodeUri стал async (диалог подтверждения у узла с
+      // приватным ключом в ссылке); пункт меню — VoidCallback.
+      // Обращение 263 — у строки-Направления ссылки нет (не узел
+      // подписки): пункт давал только «No source URI», буфер пуст.
+      onCopyUri: state.groups.contains(tag)
+          ? null
+          : () => unawaited(copyNodeUri(context, tag, subController)),
+      onViewJson: () => viewOutboundJson(
+        context,
+        tag,
+        state,
+        subController: subController,
+        homeController: controller,
+      ),
+      onRunUrltest: isUrltestGroup
+          ? () => unawaited(controller.runGroupUrltest(tag))
+          : null,
+      // §203 — для auto/urltest-ноды с текущим выбором: «перейти к
+      // выбранному серверу» (подсветка + scroll). Иначе null → пункт скрыт.
+      onSelectServer: urltestNow != null
+          ? () => onSelectServer(urltestNow)
+          : null,
+      // §208 — «View pool» только для auto-ноды round_robin-Направления
+      // (у least_test пула нет). tag здесь = auto-тег группы.
+      onViewPool: (isUrltestGroup && controller.isRoundRobinAuto(tag))
+          ? () => onViewPool(tag)
+          : null,
+      // Обращение 263 — строка-Направление (вложенное, тег ∈ groups):
+      // «Open direction» = тот же путь, что выбор в списке сверху.
+      onOpenDirection:
+          (state.groups.contains(tag) && tag != state.selectedGroup)
+          ? () {
+              controller.setSelectedGroup(tag);
+              unawaited(controller.applyGroup(tag));
+            }
+          : null,
+      // §355 — ⚠-тап: View details сразу на вкладке Dependents
+      // («кто сломан этой мёртвой нодой»).
+      // §557 — выключатель WG/AWG-узла: только когда ядро отдало его
+      // состояние (значит, узел — endpoint) и туннель поднят.
+      onToggleEndpoint:
+          state.tunnelUp && (state.endpointStates[tag] ?? '').isNotEmpty
+          ? () => unawaited(toggleEndpoint(context, controller, tag))
+          : null,
+      onSickTap: state.sickRoots.containsKey(tag)
+          ? () => viewOutboundJson(
+              context,
+              tag,
+              state,
+              subController: subController,
+              homeController: controller,
+              openDependents: true,
+            )
+          : null,
+      onOpenConnectTap: ocTap,
     );
     // §203 — GlobalKey на сам row (для Scrollable.ensureVisible); reorder-key
     // остаётся ValueKey('node-$tag') (его требует ReorderableListView).
@@ -828,7 +815,10 @@ class HomeNodeList extends StatelessWidget {
   /// может доредактировать и сохранить явно. Результат применяем здесь (на
   /// главной нет routing-стейта, который пишет direction-edit).
   Future<void> _saveRegexToDirection(
-      BuildContext context, String pattern, bool invert) async {
+    BuildContext context,
+    String pattern,
+    bool invert,
+  ) async {
     final tag = state.selectedGroup;
     if (tag == null) return;
     final directions = await SettingsStorage.getDirections();
@@ -881,8 +871,9 @@ class HomeNodeList extends StatelessWidget {
       initial: seeded,
       canDelete: !direction.isRequired,
       // §674 — пул от сборщика, как в Routing: превью без туннеля.
-      nodePool: directionPoolPreview(
-          [for (final e in subController.entries) e.list]),
+      nodePool: directionPoolPreview([
+        for (final e in subController.entries) e.list,
+      ]),
       // §393 A3 + §568 — те же кандидаты опций, что в Routing: без них
       // сохранение отсюда вычёркивало бы опции Направления.
       directionsAbove: idx <= 0 ? const [] : directions.sublist(0, idx),
@@ -896,8 +887,11 @@ class HomeNodeList extends StatelessWidget {
       // Задача 783 — удаление с Home идёт тем же путём, что из Routing:
       // подтверждение с выбором цели уже показал редактор; правила,
       // route_final и DNS → выбранная цель, detour/цепочки/группы снимаются.
-      await DirectionMutations.delete(direction.tag, subController,
-          to: result.deleteTarget);
+      await DirectionMutations.delete(
+        direction.tag,
+        subController,
+        to: result.deleteTarget,
+      );
       await controller.refreshDirectionLabels();
       if (!context.mounted) return;
       final config = await subController.generateConfig();
@@ -912,7 +906,8 @@ class HomeNodeList extends StatelessWidget {
           controller.state.configChangedNeedRestart) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(getLocalText.s("Restart VPN to apply changes"))),
+            content: Text(getLocalText.s("Restart VPN to apply changes")),
+          ),
         );
       }
       return;
@@ -923,14 +918,21 @@ class HomeNodeList extends StatelessWidget {
     // §275 — DirectionMutations зеркалит detour-heal в _entries: generateConfig
     // ниже идёт от in-memory контроллера, без ресинка он воскресил бы
     // вылеченный storage.
-    final saved = subController.followReplaceRenames(result.saved!,
-        since: renameMark);
+    final saved = subController.followReplaceRenames(
+      result.saved!,
+      since: renameMark,
+    );
     final healed = await DirectionMutations.update(saved, subController);
     // Задача 811 — сервер по умолчанию сменился: ядро держит члена из
     // `cache.db`, новый `default` ждёт старта или перезагрузки ядра парой.
     // Без ожидания: пересчёт пар при записи конфига ниже ждёт очередь.
-    unawaited(PendingGroupPicks.defaultFilterEdited(direction.tag,
-        direction.defaultFilter, saved.defaultFilter));
+    unawaited(
+      PendingGroupPicks.defaultFilterEdited(
+        direction.tag,
+        direction.defaultFilter,
+        saved.defaultFilter,
+      ),
+    );
     await controller.refreshDirectionLabels();
     if (!context.mounted) return;
     final config = await subController.generateConfig();
@@ -951,10 +953,16 @@ class HomeNodeList extends StatelessWidget {
     final healedParts = DirectionMutations.healMessageParts(healed);
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-          content: Text(healedParts.isEmpty
+        content: Text(
+          healedParts.isEmpty
               ? getLocalText.s("Saved direction \"%s\"", label)
-              : getLocalText.s("Saved direction \"%1\$s\" — %2\$s", label,
-                  healedParts.join('; ')))),
+              : getLocalText.s(
+                  "Saved direction \"%1\$s\" — %2\$s",
+                  label,
+                  healedParts.join('; '),
+                ),
+        ),
+      ),
     );
     // §338/§667 — просить рестарт только когда гейт reload не запустил, а
     // применять есть что (туннель up, saved разошёлся с running — §324).
@@ -983,14 +991,16 @@ class HomeNodeList extends StatelessWidget {
     }
     return warnings ?? const [];
   }
-
 }
 
 /// Обращение 262 — имя члена Направления так, как его строка подписана в
 /// списке: Направление — своим названием, служебный узел (direct, auto-двойник
 /// Направления, block) — подменённым именем, остальное — тегом.
 String _memberDisplayName(
-    HomeController controller, ParsedConfig cache, String tag) {
+  HomeController controller,
+  ParsedConfig cache,
+  String tag,
+) {
   final dir = controller.state.groupLabels[tag];
   if (dir != null) return dir;
   final type = cache[tag]?.type;
@@ -1016,8 +1026,9 @@ String? _autoLabelWithBadges(
   final slots = controller.poolSlots(tag);
   if (slots == null || slots.isEmpty) return base;
   // §715 — значки, а без них имена слотов (как в View pool).
-  final suffix =
-      poolLabelSuffix([for (final s in slots) s.tag], poolBadgeOf(subs, tag));
+  final suffix = poolLabelSuffix([
+    for (final s in slots) s.tag,
+  ], poolBadgeOf(subs, tag));
   return suffix.isEmpty ? base : '$base $suffix';
 }
 
@@ -1056,9 +1067,10 @@ List<(String, String)> _autoSpecsOf(SubscriptionController subs) {
   if (cached != null &&
       cachedPrefixes != null &&
       cached.length == source.length &&
-      Iterable<int>.generate(source.length).every((i) =>
-          identical(cached[i], source[i]) &&
-          cachedPrefixes[i] == prefixes[i])) {
+      Iterable<int>.generate(source.length).every(
+        (i) =>
+            identical(cached[i], source[i]) && cachedPrefixes[i] == prefixes[i],
+      )) {
     return _autoSpecs;
   }
   _autoSpecsSource = source;
@@ -1099,7 +1111,8 @@ class _NodeListColumns extends StatefulWidget {
     BuildContext context,
     int columns,
     ScrollController scrollController,
-  ) builder;
+  )
+  builder;
 
   @override
   State<_NodeListColumns> createState() => _NodeListColumnsState();

@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -5,6 +6,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
+import 'package:lxbox/services/install_source.dart';
+import 'package:lxbox/services/ota/github_ota_release.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/update_checker.dart';
 
@@ -88,12 +91,12 @@ void main() {
       tmp = await Directory.systemTemp.createTemp('lxbox_update_checker_');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'getApplicationDocumentsDirectory' ||
-            call.method == 'getApplicationDocumentsPath') {
-          return tmp.path;
-        }
-        return null;
-      });
+            if (call.method == 'getApplicationDocumentsDirectory' ||
+                call.method == 'getApplicationDocumentsPath') {
+              return tmp.path;
+            }
+            return null;
+          });
       SettingsStorage.resetCacheForTesting();
       UpdateChecker.I.latest.value = null;
     });
@@ -139,12 +142,12 @@ void main() {
       tmp = await Directory.systemTemp.createTemp('lxbox_update_checker_gate_');
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'getApplicationDocumentsDirectory' ||
-            call.method == 'getApplicationDocumentsPath') {
-          return tmp.path;
-        }
-        return null;
-      });
+            if (call.method == 'getApplicationDocumentsDirectory' ||
+                call.method == 'getApplicationDocumentsPath') {
+              return tmp.path;
+            }
+            return null;
+          });
       SettingsStorage.resetCacheForTesting();
       UpdateChecker.I.latest.value = null;
     });
@@ -184,67 +187,156 @@ void main() {
       Future<T> Function() body, {
       required List<Uri> log,
       int status = 200,
-    }) =>
-        http.runWithClient(body, () => MockClient((req) async {
-              log.add(req.url);
-              if (status != 200) return http.Response('', status);
-              final primary = req.url.host == 'api.github.com';
-              return http.Response(
-                primary
-                    ? '{"tag_name":"v9.9.9","name":"v9.9.9",'
-                        '"html_url":"https://example.invalid/r"}'
-                    : '{"tag":"v9.9.9","name":"v9.9.9"}',
-                200,
-              );
-            }));
+    }) => http.runWithClient(
+      body,
+      () => MockClient((req) async {
+        log.add(req.url);
+        if (status != 200) return http.Response('', status);
+        final primary = req.url.host == 'api.github.com';
+        return http.Response(
+          jsonEncode({
+            (primary ? 'tag_name' : 'tag'): 'v9.9.9',
+            'name': 'v9.9.9',
+            'html_url': githubOtaReleasePage('v9.9.9'),
+            if (primary) ...{'draft': false, 'prerelease': false},
+          }),
+          200,
+        );
+      }),
+    );
 
-    test('P12: по умолчанию автопроверка не делает ни одного запроса',
-        () async {
-      final log = <Uri>[];
-      await withNet(() => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
-          log: log);
-      expect(log, isEmpty);
+    test(
+      'fork GitHub release lookup 404 does not offer upstream versions',
+      () async {
+        final log = <Uri>[];
+        final result = await withNet(
+          () => UpdateChecker.I.forceCheck(localVersion: '2.27.2'),
+          log: log,
+          status: 404,
+        );
+        expect(log, [Uri.parse(githubOtaLatestApi)]);
+        expect(result.kind, UpdateCheckKind.noRelease);
+        expect(UpdateChecker.I.latest.value, isNull);
+      },
+    );
+
+    test(
+      'ignores a cached version from before the fork-specific feed',
+      () async {
+        await SettingsStorage.setLastKnownVersion('v9.9.9');
+        await UpdateChecker.I.hydrate(localVersion: '2.27.2');
+        expect(UpdateChecker.I.latest.value, isNull);
+      },
+    );
+
+    test('rejects inherited upstream metadata if the fork API is rate-limited', () async {
+      final result = await http.runWithClient(
+        () => UpdateChecker.I.forceCheck(localVersion: '2.27.2'),
+        () => MockClient(
+          (req) async => req.url.host == 'api.github.com'
+              ? http.Response('', 403)
+              : http.Response(
+                  jsonEncode({
+                    'tag': 'v9.9.9',
+                    'html_url':
+                        'https://github.com/Leadaxe/LxBox/releases/tag/v9.9.9',
+                  }),
+                  200,
+                ),
+        ),
+      );
+      expect(result.kind, UpdateCheckKind.failed);
+      expect(UpdateChecker.I.latest.value, isNull);
     });
+
+    test(
+      'store installs still check upstream for release notifications',
+      () async {
+        InstallSourceResolver.setForTest(InstallSource.play);
+        addTearDown(InstallSourceResolver.resetForTest);
+        final log = <Uri>[];
+        final result = await withNet(
+          () => UpdateChecker.I.forceCheck(localVersion: '2.27.2'),
+          log: log,
+        );
+        expect(log.single.path, '/repos/Leadaxe/LxBox/releases/latest');
+        expect(result.kind, UpdateCheckKind.newer);
+        expect(result.info?.ota, isNull);
+      },
+    );
+
+    test(
+      'P12: по умолчанию автопроверка не делает ни одного запроса',
+      () async {
+        final log = <Uri>[];
+        await withNet(
+          () => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
+          log: log,
+        );
+        expect(log, isEmpty);
+      },
+    );
 
     test('P13: неудачная попытка не сдвигает суточный порог', () async {
       await SettingsStorage.setAutoCheckUpdates(true);
       final log = <Uri>[];
-      await withNet(() => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
-          log: log, status: 503);
+      await withNet(
+        () => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
+        log: log,
+        status: 503,
+      );
       expect(log, isNotEmpty, reason: 'первая попытка пошла в сеть');
-      expect(await SettingsStorage.getLastUpdateCheck(), isNull,
-          reason: 'порог считается от успеха, не от попытки');
+      expect(
+        await SettingsStorage.getLastUpdateCheck(),
+        isNull,
+        reason: 'порог считается от успеха, не от попытки',
+      );
 
       final before = log.length;
-      await withNet(() => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
-          log: log, status: 503);
-      expect(log.length, greaterThan(before),
-          reason: 'после неудачи следующая автопроверка снова идёт в сеть');
+      await withNet(
+        () => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
+        log: log,
+        status: 503,
+      );
+      expect(
+        log.length,
+        greaterThan(before),
+        reason: 'после неудачи следующая автопроверка снова идёт в сеть',
+      );
     });
 
     test('P13: успех ставит порог — повторная автопроверка молчит', () async {
       await SettingsStorage.setAutoCheckUpdates(true);
       final log = <Uri>[];
-      await withNet(() => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
-          log: log);
+      await withNet(
+        () => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
+        log: log,
+      );
       expect(await SettingsStorage.getLastUpdateCheck(), isNotNull);
       final before = log.length;
-      await withNet(() => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
-          log: log);
+      await withNet(
+        () => UpdateChecker.I.maybeCheck(localVersion: '1.0.0'),
+        log: log,
+      );
       expect(log.length, before);
     });
 
-    test('P13: «Check now» идёт в сеть мимо тумблера, порога и dev-сборки',
-        () async {
-      final recent = DateTime.now().toUtc().subtract(const Duration(hours: 1));
-      await SettingsStorage.setLastUpdateCheck(recent);
-      final log = <Uri>[];
-      final res = await withNet(
+    test(
+      'P13: «Check now» идёт в сеть мимо тумблера, порога и dev-сборки',
+      () async {
+        final recent = DateTime.now().toUtc().subtract(
+          const Duration(hours: 1),
+        );
+        await SettingsStorage.setLastUpdateCheck(recent);
+        final log = <Uri>[];
+        final res = await withNet(
           () => UpdateChecker.I.forceCheck(localVersion: '1.0.0-dev.1'),
-          log: log);
-      expect(log, isNotEmpty);
-      expect(res.kind, UpdateCheckKind.newer);
-      expect(res.info?.tag, 'v9.9.9');
-    });
+          log: log,
+        );
+        expect(log, isNotEmpty);
+        expect(res.kind, UpdateCheckKind.newer);
+        expect(res.info?.tag, 'v9.9.9');
+      },
+    );
   });
 }

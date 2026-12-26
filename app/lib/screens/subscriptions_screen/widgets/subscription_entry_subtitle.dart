@@ -28,6 +28,7 @@ Widget? buildSubscriptionEntrySubtitle(
   SubscriptionController subController, {
   int folderChains = 0,
   VoidCallback? onAddAsProxy,
+  bool showQuota = true,
 }) {
   final scheme = Theme.of(context).colorScheme;
   final muted = entry.enabled ? scheme.onSurfaceVariant : scheme.onSurfaceVariant.withValues(alpha: 0.6);
@@ -196,7 +197,7 @@ Widget? buildSubscriptionEntrySubtitle(
   // Задача 812 — лимит трафика и срок подписки второй строкой, теми же
   // словами, что на экране подписки. Нет данных от провайдера — строки нет.
   final quotaParts = <Widget>[];
-  if (entry.list is SubscriptionServers) {
+  if (showQuota && entry.list is SubscriptionServers) {
     if (entry.totalBytes > 0) {
       quotaParts.add(Icon(Icons.data_usage, size: 12, color: muted));
       quotaParts.add(Text(

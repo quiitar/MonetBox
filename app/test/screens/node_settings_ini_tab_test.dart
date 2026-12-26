@@ -110,9 +110,22 @@ void main() {
   Future<void> tapEditIni(WidgetTester tester) async {
     await tester.tap(tab('INI'));
     await tester.pumpAndSettle();
-    await tester.ensureVisible(find.text('Edit INI'));
+    final edit = find.text('Edit INI');
+    final iniList = find.descendant(
+      of: find.byType(TabBarView),
+      matching: find.byType(ListView),
+    ).hitTestable().first;
+    final viewport = tester.getRect(iniList);
+    // Scroll at the edge of the INI list, not inside the nested code viewer.
+    final listEdge = Offset(viewport.left + 8, viewport.center.dy);
+    for (var i = 0; i < 6 && edit.evaluate().isEmpty; i++) {
+      await tester.dragFrom(listEdge, const Offset(0, -160));
+      await tester.pumpAndSettle();
+    }
+    await tester.ensureVisible(edit);
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Edit INI'));
+    expect(edit.hitTestable(), findsOneWidget);
+    await tester.tap(edit.hitTestable());
     await tester.pumpAndSettle();
   }
 

@@ -5,29 +5,34 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
 import 'app_log.dart';
-import 'project_links.dart';
 import 'automation/event_emitter.dart';
+import 'install_source.dart';
+import 'ota/github_ota_release.dart';
 import 'settings_storage.dart';
 import 'subscription/user_agent.dart';
 
 /// Light-weight GitHub Releases polling. Pings `/releases/latest` once a day
 /// max, surfaces new versions via [latest] notifier. UI subscribes and shows
-/// a SnackBar / About-section. No in-app APK install — opens release page in
-/// browser, user downloads APK manually (standard sideload flow).
+/// a SnackBar or an update panel. Only a fresh, canonical fork release can
+/// supply verified OTA APKs; store builds retain their store destinations.
 ///
 /// Spec: docs/spec/tasks/036F-update-check/spec.md
 class UpdateChecker {
   UpdateChecker._();
   static final UpdateChecker I = UpdateChecker._();
 
-  static const _repoApi =
+  static const _upstreamApi =
       'https://api.github.com/repos/Leadaxe/LxBox/releases/latest';
+
   /// Fallback — own manifest, committed to repo on every release by CI.
   /// Используется когда api.github.com даёт 403/429/5xx/timeout (типичный
   /// сценарий — shared VPN exit IP исчерпал anonymous 60 req/h cap).
   /// Schema контролируем сами; raw-endpoint cdn-cached, anti-abuse лояльнее.
-  static const _repoFallback =
+  static const _upstreamManifest =
       'https://raw.githubusercontent.com/Leadaxe/LxBox/main/docs/latest.json';
+  static const _forkCachePrefix = '$githubOtaRepository:';
+  static const _upstreamRelease =
+      'https://github.com/Leadaxe/LxBox/releases/tag';
   static const _httpTimeout = Duration(seconds: 10);
   static const _minCheckInterval = Duration(hours: 24);
 
@@ -54,15 +59,21 @@ class UpdateChecker {
 
   Future<void> hydrate({required String localVersion}) async {
     if (isDevBuild(localVersion)) return;
-    final tag = await SettingsStorage.getLastKnownVersion();
+    final fork = InstallSourceResolver.current == InstallSource.github;
+    final cached = await SettingsStorage.getLastKnownVersion();
+    final tag = fork
+        ? (cached.startsWith(_forkCachePrefix)
+              ? cached.substring(_forkCachePrefix.length)
+              : '')
+        : (cached.startsWith(_forkCachePrefix) ? '' : cached);
     if (tag.isEmpty) return;
     final dismissed = await SettingsStorage.getDismissedUpdateVersion();
     if (tag == dismissed) return;
-    if (!isNewer(tag, localVersion)) return;
+    if (!_newer(tag, localVersion, fork)) return;
     latest.value = UpdateInfo(
       tag: tag,
       name: tag,
-      htmlUrl: ProjectLinks.releaseTag(tag),
+      htmlUrl: _releasePage(tag, fork),
       publishedAt: null,
     );
   }
@@ -78,7 +89,8 @@ class UpdateChecker {
     final enabled = await SettingsStorage.getAutoCheckUpdates();
     if (!enabled) return;
     final last = await SettingsStorage.getLastUpdateCheck();
-    if (last != null && DateTime.now().toUtc().difference(last) < _minCheckInterval) {
+    if (last != null &&
+        DateTime.now().toUtc().difference(last) < _minCheckInterval) {
       return;
     }
     await _check(localVersion: localVersion, source: 'auto');
@@ -97,29 +109,35 @@ class UpdateChecker {
     required String localVersion,
     required String source,
   }) async {
+    if (_inFlight) return UpdateCheckResult.skipped('check already in flight');
     _inFlight = true;
+    final fork = InstallSourceResolver.current == InstallSource.github;
     try {
       // 1. Primary — api.github.com (canonical, full meta).
-      var info = await _fetchPrimary(source);
+      var info = await _fetchPrimary(source, fork);
       // 2. Fallback — raw манифест (избегает 403 при shared VPN exit IP).
-      info ??= await _fetchFallback(source);
+      info ??= await _fetchFallback(source, fork);
       if (info == null) {
         // Friendly message — оба источника недоступны. Конкретный HTTP/network
         // error логирован в подметодах.
         return UpdateCheckResult.failed(
-            "Couldn't reach GitHub — check network or try later");
+          "Couldn't reach GitHub — check network or try later",
+        );
       }
 
       // Persist throttle / cache regardless of newer-or-not.
       await SettingsStorage.setLastUpdateCheck(DateTime.now().toUtc());
       if (info.tag.isNotEmpty) {
-        await SettingsStorage.setLastKnownVersion(info.tag);
+        await SettingsStorage.setLastKnownVersion(
+          fork ? '$_forkCachePrefix${info.tag}' : info.tag,
+        );
       }
 
       AppLog.I.info(
-          'UpdateChecker[$source]: latest=${info.tag} local=$localVersion');
+        'UpdateChecker[$source]: latest=${info.tag} local=$localVersion',
+      );
 
-      if (!isNewer(info.tag, localVersion)) {
+      if (!_newer(info.tag, localVersion, fork)) {
         latest.value = null;
         return UpdateCheckResult.upToDate(localVersion);
       }
@@ -129,25 +147,43 @@ class UpdateChecker {
       // §047 — outgoing lifecycle event (gated, default OFF).
       AutomationEventEmitter.I.emitUpdateAvailable(info.tag, info.htmlUrl);
       return UpdateCheckResult.newer(info, dismissed: dismissed == info.tag);
+    } on _NoGitHubRelease {
+      await SettingsStorage.setLastUpdateCheck(DateTime.now().toUtc());
+      await SettingsStorage.setLastKnownVersion('');
+      latest.value = null;
+      return UpdateCheckResult.noRelease();
     } finally {
       _inFlight = false;
     }
   }
 
+  static bool _newer(String tag, String local, bool fork) =>
+      fork ? isNewerGitHubOtaTag(tag, local) : isNewer(tag, local);
+
+  static String _releasePage(String tag, bool fork) =>
+      fork ? githubOtaReleasePage(tag) : '$_upstreamRelease/$tag';
+
   /// Primary source: api.github.com. Возвращает [UpdateInfo] на 200,
   /// `null` на любую ошибку — caller тогда пробует fallback.
-  Future<UpdateInfo?> _fetchPrimary(String source) async {
+  Future<UpdateInfo?> _fetchPrimary(String source, bool fork) async {
     try {
       final resp = await http
-          .get(Uri.parse(_repoApi), headers: {
-            'User-Agent': resolveAppUserAgent(),
-            'Accept': 'application/vnd.github+json',
-          })
+          .get(
+            Uri.parse(fork ? githubOtaLatestApi : _upstreamApi),
+            headers: {
+              'User-Agent': resolveAppUserAgent(),
+              'Accept': 'application/vnd.github+json',
+            },
+          )
           .timeout(_httpTimeout);
+      // A public fork can have no stable GitHub Release yet. Do not silently
+      // substitute an inherited upstream APK or stale manifest in that case.
+      if (fork && resp.statusCode == 404) throw const _NoGitHubRelease();
       if (resp.statusCode != 200) {
         AppLog.I.warning(
-            'UpdateChecker[$source]: api.github.com HTTP ${resp.statusCode} — '
-            'will try fallback');
+          'UpdateChecker[$source]: api.github.com HTTP ${resp.statusCode} — '
+          'will try fallback',
+        );
         return null;
       }
       final json = jsonDecode(resp.body);
@@ -158,17 +194,21 @@ class UpdateChecker {
       final tag = (json['tag_name'] as String?) ?? '';
       if (tag.isEmpty) return null;
       final name = (json['name'] as String?) ?? tag;
-      final htmlUrl = (json['html_url'] as String?) ??
-          ProjectLinks.releaseTag(tag);
+      final ota = fork ? GitHubOtaRelease.parse(json) : null;
+      if (fork && ota == null) return null;
       final publishedRaw = json['published_at'] as String?;
-      final publishedAt =
-          publishedRaw != null ? DateTime.tryParse(publishedRaw) : null;
+      final publishedAt = publishedRaw != null
+          ? DateTime.tryParse(publishedRaw)
+          : null;
       return UpdateInfo(
         tag: tag,
         name: name,
-        htmlUrl: htmlUrl,
+        htmlUrl: _releasePage(tag, fork),
         publishedAt: publishedAt,
+        ota: ota,
       );
+    } on _NoGitHubRelease {
+      rethrow;
     } catch (e) {
       AppLog.I.warning('UpdateChecker[$source]: api.github.com $e');
       return null;
@@ -178,16 +218,18 @@ class UpdateChecker {
   /// Fallback source: own manifest at raw.githubusercontent.com.
   /// Schema мы контролируем (см. docs/latest.json в repo). Этот endpoint
   /// CDN-кэширован GitHub'ом — anti-abuse намного лояльнее API.
-  Future<UpdateInfo?> _fetchFallback(String source) async {
+  Future<UpdateInfo?> _fetchFallback(String source, bool fork) async {
     try {
       final resp = await http
-          .get(Uri.parse(_repoFallback), headers: {
-            'User-Agent': resolveAppUserAgent(),
-          })
+          .get(
+            Uri.parse(fork ? githubOtaFallbackManifest : _upstreamManifest),
+            headers: {'User-Agent': resolveAppUserAgent()},
+          )
           .timeout(_httpTimeout);
       if (resp.statusCode != 200) {
         AppLog.I.warning(
-            'UpdateChecker[$source]: fallback HTTP ${resp.statusCode}');
+          'UpdateChecker[$source]: fallback HTTP ${resp.statusCode}',
+        );
         return null;
       }
       final json = jsonDecode(resp.body);
@@ -198,11 +240,16 @@ class UpdateChecker {
       final tag = (json['tag'] as String?) ?? '';
       if (tag.isEmpty) return null;
       final name = (json['name'] as String?) ?? tag;
-      final htmlUrl = (json['html_url'] as String?) ??
-          ProjectLinks.releaseTag(tag);
+      // The fork inherits upstream's file until its first stable release.
+      // A fallback supplies status and the release page, not binary metadata.
+      final htmlUrl = _releasePage(tag, fork);
+      if (fork && (!isGitHubOtaStableTag(tag) || json['html_url'] != htmlUrl)) {
+        return null;
+      }
       final publishedRaw = json['published_at'] as String?;
-      final publishedAt =
-          publishedRaw != null ? DateTime.tryParse(publishedRaw) : null;
+      final publishedAt = publishedRaw != null
+          ? DateTime.tryParse(publishedRaw)
+          : null;
       AppLog.I.info('UpdateChecker[$source]: fallback hit tag=$tag');
       return UpdateInfo(
         tag: tag,
@@ -236,12 +283,14 @@ class UpdateInfo {
     required this.name,
     required this.htmlUrl,
     this.publishedAt,
+    this.ota,
   });
 
   final String tag;
   final String name;
   final String htmlUrl;
   final DateTime? publishedAt;
+  final GitHubOtaRelease? ota;
 }
 
 /// Outcome of a check — для UI кнопки "Check now" чтобы показать toast'ом.
@@ -262,20 +311,17 @@ class UpdateCheckResult {
         dismissed: dismissed,
       );
 
-  factory UpdateCheckResult.upToDate(String local) => UpdateCheckResult._(
-        kind: UpdateCheckKind.upToDate,
-        localVersion: local,
-      );
+  factory UpdateCheckResult.upToDate(String local) =>
+      UpdateCheckResult._(kind: UpdateCheckKind.upToDate, localVersion: local);
 
-  factory UpdateCheckResult.failed(String msg) => UpdateCheckResult._(
-        kind: UpdateCheckKind.failed,
-        message: msg,
-      );
+  factory UpdateCheckResult.noRelease() =>
+      const UpdateCheckResult._(kind: UpdateCheckKind.noRelease);
 
-  factory UpdateCheckResult.skipped(String msg) => UpdateCheckResult._(
-        kind: UpdateCheckKind.skipped,
-        message: msg,
-      );
+  factory UpdateCheckResult.failed(String msg) =>
+      UpdateCheckResult._(kind: UpdateCheckKind.failed, message: msg);
+
+  factory UpdateCheckResult.skipped(String msg) =>
+      UpdateCheckResult._(kind: UpdateCheckKind.skipped, message: msg);
 
   final UpdateCheckKind kind;
   final UpdateInfo? info;
@@ -284,7 +330,11 @@ class UpdateCheckResult {
   final bool dismissed;
 }
 
-enum UpdateCheckKind { newer, upToDate, failed, skipped }
+enum UpdateCheckKind { newer, upToDate, noRelease, failed, skipped }
+
+class _NoGitHubRelease implements Exception {
+  const _NoGitHubRelease();
+}
 
 /// Pure semver compare — `vX.Y.Z` vs `X.Y.Z` (или с `v`-префиксом). Возвращает
 /// `true` если remote строго newer, `false` иначе или при malformed input.

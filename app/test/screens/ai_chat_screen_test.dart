@@ -18,7 +18,7 @@ import 'package:lxbox/screens/ai_chat/ai_chat_screen.dart';
 import 'package:lxbox/screens/ai_chat/ai_chat_icons.dart';
 import 'package:lxbox/screens/ai_chat/ai_chat_text.dart';
 import 'package:lxbox/screens/ai_chat/ai_chat_transcript.dart';
-import 'package:lxbox/screens/home/widgets/home_menu_button.dart';
+import 'package:lxbox/screens/home/widgets/expressive_home_tabs.dart';
 import 'package:lxbox/services/ai_chat/batch_runner.dart';
 import 'package:lxbox/services/ai_chat/chat_client.dart';
 import 'package:lxbox/services/ai_chat/chat_controller.dart';
@@ -1371,18 +1371,26 @@ void main() {
     await act(tester, () => chat.send('two'));
     await tester.pump();
     expect(chat.unseen, isTrue);
-    // Точка на ≡ главного экрана.
+    // A reply outside Chats reaches the real Settings destination badge.
+    var selected = 0;
     nav.push(MaterialPageRoute<void>(
-        builder: (_) => Scaffold(
-            appBar: AppBar(leading: HomeMenuButton(chat: chat)),
-            drawer: const Drawer(child: Text('MENU')))));
+      builder: (_) => StatefulBuilder(
+        builder: (context, setState) => ExpressiveHomeTabs(
+          selectedIndex: selected,
+          onSelect: (index) => setState(() => selected = index),
+          chat: chat,
+          pages: const [Text('HOME'), Text('SERVERS'), Text('SETTINGS')],
+        ),
+      ),
+    ));
     await tester.pumpAndSettle();
-    expect(tester.widget<Badge>(find.byType(Badge)).isLabelVisible, isTrue);
-    await tester.tap(find.byIcon(Icons.menu));
+    final settings = find.byKey(const ValueKey('home-tab-2'));
+    final badge = find.descendant(of: settings, matching: find.byType(Badge));
+    expect(tester.widget<Badge>(badge).isLabelVisible, isTrue);
+    expect(find.byType(Drawer), findsNothing);
+    await tester.tap(settings);
     await tester.pumpAndSettle();
-    await sees(tester, find.text('MENU'), findsOneWidget);
-    nav.pop();
-    await tester.pumpAndSettle();
+    await sees(tester, find.text('SETTINGS').hitTestable(), findsOneWidget);
     nav.pop();
     await tester.pumpAndSettle();
     nav.pop();

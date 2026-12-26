@@ -9,18 +9,12 @@ import '../services/debug/transport/server.dart';
 import '../services/haptic_service.dart';
 import '../services/l10n/locale_controller.dart';
 import '../services/settings_storage.dart';
-import '../services/subscription/subscription_identity.dart';
-import '../services/payloads/catalog.dart';
-import '../services/payloads/device_profile.dart';
-import 'payloads/payload_dialogs.dart';
 import 'payloads/device_identity_screen.dart';
-import '../services/subscription/user_agent.dart';
 import '../services/url_launcher.dart' as ul;
 import '../services/usage_region.dart';
 import '../services/warp/warp_endpoint_picker.dart';
 import '../services/wifi_history_listener.dart';
 import '../widgets/wifi_permission_dialog.dart';
-import '../widgets/user_agent_dialog.dart';
 import '../vpn/box_vpn_client.dart';
 import 'app_settings_screen/app_settings_dialogs.dart';
 import 'app_settings_screen/widgets/appearance_tab.dart';
@@ -30,13 +24,21 @@ import 'app_settings_screen/widgets/general_tab.dart';
 import 'app_settings_screen/widgets/subscriptions_tab.dart';
 import 'backup_screen.dart';
 import '../widgets/focus_safe_tab_bar_view.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 class AppSettingsScreen extends StatefulWidget {
   const AppSettingsScreen({
     super.key,
     this.initialTab = 0,
     this.highlightCoreLogs = false,
-  });
+  }) : _appearanceOnly = false;
+
+  const AppSettingsScreen.appearance({super.key})
+      : initialTab = 1,
+        highlightCoreLogs = false,
+        _appearanceOnly = true;
+
+  final bool _appearanceOnly;
 
   /// 0 = General, 1 = Appearance (§541), 2 = Subscriptions, 3 = Diagnostics,
   /// 4 = Automation.
@@ -97,14 +99,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
   // §051 Phase 3 — auto-record visited Wi-Fi networks (default off).
   bool _autoRecordWifi = false;
 
-  // §118 — subscription fetch identity (UA override + HWID + device-meta).
-  // _deviceOs/_verOs/_deviceModel — OVERRIDE-значения (пусто = device-дефолт).
-  String _userAgent = '';
-  bool _sendHwid = false;
-  String _hwid = '';
-  String _deviceOs = '';
-  String _verOs = '';
-  String _deviceModel = '';
   // §425 — регион использования + автоопределённая страна.
   String _region = SettingsStorage.regionAuto;
   String _detectedRegion = '';
@@ -114,7 +108,11 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
     super.initState();
     WidgetsBinding.instance.addObserver(this);
     _debugPortCtl = TextEditingController();
-    unawaited(_loadAutoStart());
+    if (widget._appearanceOnly) {
+      unawaited(_loadAppearance());
+    } else {
+      unawaited(_loadAutoStart());
+    }
     unawaited(ul.UrlLauncher.isTelevision().then((tv) {
       if (tv && mounted) setState(() => _isTelevision = true);
     }));
@@ -155,9 +153,20 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     // Юзер вернулся из системных настроек — перечитать whitelist-статус.
-    if (state == AppLifecycleState.resumed) {
+    if (!widget._appearanceOnly && state == AppLifecycleState.resumed) {
       unawaited(_refreshBatteryStatus());
     }
+  }
+
+  Future<void> _loadAppearance() async {
+    final allowRotation = await SettingsStorage.getAllowRotation();
+    final nodeListTwoColumns = await SettingsStorage.getNodeListTwoColumns();
+    if (!mounted) return;
+    setState(() {
+      _allowRotation = allowRotation;
+      _nodeListTwoColumns = nodeListTwoColumns;
+      _loaded = true;
+    });
   }
 
   Future<void> _loadAutoStart() async {
@@ -187,30 +196,12 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
         await SettingsStorage.getNativeBool(NativePrefsKeys.coreLogsEnabled);
     final configLocked = await SettingsStorage.getConfigLockedForDebug();
     final autoRecordWifi = await SettingsStorage.getAutoRecordWifi();
-    final userAgent =
-        await SettingsStorage.getVar(SubscriptionIdentity.varUserAgent, '');
-    final sendHwid = SubscriptionIdentity.parseSendHwid(
-        await SettingsStorage.getVar(SubscriptionIdentity.varSendHwid, ''));
-    final hwid =
-        await SettingsStorage.getVar(SubscriptionIdentity.varHwid, '');
-    final deviceOs =
-        await SettingsStorage.getVar(SubscriptionIdentity.varDeviceOs, '');
-    final verOs =
-        await SettingsStorage.getVar(SubscriptionIdentity.varVerOs, '');
-    final deviceModel =
-        await SettingsStorage.getVar(SubscriptionIdentity.varDeviceModel, '');
     final region = await SettingsStorage.getRegion();
     final detectedRegion = await UsageRegion.detected();
     if (mounted) {
       setState(() {
         _region = region;
         _detectedRegion = detectedRegion;
-        _userAgent = userAgent;
-        _sendHwid = sendHwid;
-        _hwid = hwid;
-        _deviceOs = deviceOs;
-        _verOs = verOs;
-        _deviceModel = deviceModel;
         _autoStart = auto;
         _notificationButtons = notificationButtons;
         _haptic = haptic != 'false';
@@ -517,13 +508,21 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
       // и не перерисовывала строки самого экрана настроек.
       animation: Listenable.merge([themeNotifier, LocaleController.I]),
       builder: (context, _) {
+        if (widget._appearanceOnly) {
+          return Scaffold(
+            appBar: ExpressiveTopBar(title: Text(getLocalText.s('Appearance'))),
+            body: _buildAppearanceTab(context),
+          );
+        }
         return DefaultTabController(
           length: 5,
           initialIndex: widget.initialTab.clamp(0, 4),
           child: Scaffold(
-            appBar: AppBar(
+            appBar: ExpressiveTopBar(
               title: Text(getLocalText.s("App Settings")),
-              bottom: _FadingTabBar(
+              bottom: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
                 tabs: [
                   Tab(text: getLocalText.s("General")),
                   Tab(text: getLocalText.s("Appearance")),
@@ -551,148 +550,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
   EdgeInsets _tabPadding(BuildContext context) => EdgeInsets.fromLTRB(
       12, 12, 12, MediaQuery.of(context).padding.bottom + 24);
 
-  // ─── §118 subscription fetch identity (UA override + HWID + meta) ──────
-
-  Future<String?> _editIdentityText({
-    required String title,
-    required String initial,
-    String? hint,
-    bool monospace = false,
-  }) async {
-    final ctl = TextEditingController(text: initial);
-    final result = await showDialog<String>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: TextField(
-          controller: ctl,
-          autofocus: true,
-          maxLines: null,
-          style: monospace
-              ? const TextStyle(fontFamily: 'monospace', fontSize: 13)
-              : null,
-          decoration: InputDecoration(
-            hintText: hint,
-            border: const OutlineInputBorder(),
-            isDense: true,
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx),
-            child: Text(getLocalText.s("Cancel")),
-          ),
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, ctl.text),
-            child: Text(getLocalText.s("Save")),
-          ),
-        ],
-      ),
-    );
-    ctl.dispose();
-    return result;
-  }
-
-  Future<void> _editUserAgent() async {
-    // §610 — общий диалог с пресетами популярных клиентов.
-    final trimmed = await showUserAgentDialog(context, initial: _userAgent);
-    if (trimmed == null || !mounted) return;
-    setState(() => _userAgent = trimmed);
-    await SettingsStorage.setVar(SubscriptionIdentity.varUserAgent, trimmed);
-    SubscriptionIdentity.apply(userAgentOverride: trimmed);
-  }
-
-  void _setSendHwid(bool val) {
-    if (val && _hwid.isEmpty) {
-      _hwid = generateDeviceHwid();
-      unawaited(SettingsStorage.setVar(SubscriptionIdentity.varHwid, _hwid));
-      SubscriptionIdentity.apply(hwid: _hwid);
-    }
-    setState(() => _sendHwid = val);
-    unawaited(SettingsStorage.setVar(
-        SubscriptionIdentity.varSendHwid, val.toString()));
-    SubscriptionIdentity.apply(sendHwid: val);
-  }
-
-  Future<void> _editHwid() async {
-    final v = await _editIdentityText(
-      title: 'HWID',
-      initial: _hwid,
-      monospace: true,
-    );
-    if (v == null || !mounted) return;
-    if (!isIdentityHeaderValue(v)) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-          content: Text(getLocalText.s('Invalid device profile header'))));
-      return;
-    }
-    setState(() => _hwid = v);
-    await SettingsStorage.setVar(SubscriptionIdentity.varHwid, v);
-    SubscriptionIdentity.apply(hwid: v);
-  }
-
-  Future<void> _regenerateHwid() async {
-    if (!await confirmNewDeviceHwid(context) || !mounted) return;
-    final v = generateDeviceHwid();
-    setState(() => _hwid = v);
-    await SettingsStorage.setVar(SubscriptionIdentity.varHwid, v);
-    SubscriptionIdentity.apply(hwid: v);
-  }
-
-  Future<void> _importDeviceProfile() async {
-    final profile = await pasteDeviceProfile(context);
-    if (profile == null || !mounted) return;
-    await SubscriptionIdentity.saveProfile(profile);
-    if (!mounted) return;
-    setState(() {
-      _sendHwid = profile.sendHwid;
-      _hwid = profile.hwid;
-      _userAgent = profile.userAgent;
-      _deviceOs = profile.deviceOs;
-      _verOs = profile.verOs;
-      _deviceModel = profile.deviceModel;
-    });
-  }
-
-  Future<void> _editDeviceOs() async {
-    final v = await _editIdentityText(
-      title: 'x-device-os',
-      initial: _deviceOs,
-      hint: SubscriptionIdentity.deviceOsDefault,
-    );
-    if (v == null) return;
-    final t = v.trim();
-    setState(() => _deviceOs = t);
-    await SettingsStorage.setVar(SubscriptionIdentity.varDeviceOs, t);
-    SubscriptionIdentity.apply(deviceOsOverride: t);
-  }
-
-  Future<void> _editVerOs() async {
-    final v = await _editIdentityText(
-      title: 'x-ver-os',
-      initial: _verOs,
-      hint: SubscriptionIdentity.osVersion,
-    );
-    if (v == null) return;
-    final t = v.trim();
-    setState(() => _verOs = t);
-    await SettingsStorage.setVar(SubscriptionIdentity.varVerOs, t);
-    SubscriptionIdentity.apply(verOsOverride: t);
-  }
-
-  Future<void> _editDeviceModel() async {
-    final v = await _editIdentityText(
-      title: 'x-device-model',
-      initial: _deviceModel,
-      hint: SubscriptionIdentity.deviceModel,
-    );
-    if (v == null) return;
-    final t = v.trim();
-    setState(() => _deviceModel = t);
-    await SettingsStorage.setVar(SubscriptionIdentity.varDeviceModel, t);
-    SubscriptionIdentity.apply(deviceModelOverride: t);
-  }
-
   Widget _buildSubscriptionsTab(BuildContext context) {
     return SubscriptionsTab(
       loaded: _loaded,
@@ -707,28 +564,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
         setState(() => _autoUpdateDisabledSubs = val);
         unawaited(SettingsStorage.setAutoUpdateDisabledSubs(val));
       },
-      userAgent: _userAgent,
-      defaultUserAgent: resolveSubscriptionUserAgent(),
-      onEditUserAgent: () => unawaited(_editUserAgent()),
-      sendHwid: _sendHwid,
-      onSendHwidChanged: _setSendHwid,
-      hwid: _hwid,
-      deviceOs: SubscriptionIdentity.effectiveDeviceOs,
-      verOs: SubscriptionIdentity.effectiveVerOs,
-      deviceModel: SubscriptionIdentity.effectiveDeviceModel,
-      onEditHwid: () => unawaited(_editHwid()),
-      onRegenerateHwid: _regenerateHwid,
-      onEditDeviceOs: () => unawaited(_editDeviceOs()),
-      onEditVerOs: () => unawaited(_editVerOs()),
-      onEditDeviceModel: () => unawaited(_editDeviceModel()),
-      onCopyDeviceProfile: () => unawaited(
-          copyDeviceProfile(context, SubscriptionIdentity.exportableGlobal())),
-      onImportDeviceProfile: () => unawaited(_importDeviceProfile()),
-      onOpenDeviceProfile: () async {
-        await Navigator.of(context).push(MaterialPageRoute<void>(
-            builder: (_) => DeviceIdentityScreen.global()));
-        if (mounted) await _loadAutoStart();
-      },
+      onOpenDeviceProfile: () => Navigator.of(context).push(
+        MaterialPageRoute<void>(builder: (_) => DeviceIdentityScreen.global()),
+      ),
     );
   }
 
@@ -944,48 +782,6 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
         content: Text(enabled
             ? getLocalText.s("Auto-record on. Networks added after 5 min of stay.")
             : getLocalText.s("Auto-record off. Existing history kept.")),
-      ),
-    );
-  }
-}
-
-/// Centered scrollable [TabBar] whose left & right edges fade to transparent,
-/// so a tab clipped by the screen edge dissolves instead of being cut off —
-/// a soft hint that the bar scrolls. The fade is a fixed-width edge gradient
-/// (no scroll-metrics tracking) so it always renders on the first frame.
-class _FadingTabBar extends StatelessWidget implements PreferredSizeWidget {
-  const _FadingTabBar({required this.tabs});
-
-  final List<Widget> tabs;
-
-  // Width of each edge fade, in px.
-  static const double _fadeWidth = 32;
-
-  @override
-  Size get preferredSize => const TabBar(tabs: []).preferredSize;
-
-  @override
-  Widget build(BuildContext context) {
-    return ShaderMask(
-      blendMode: BlendMode.dstIn,
-      shaderCallback: (rect) {
-        final stop = (_fadeWidth / rect.width).clamp(0.0, 0.5);
-        return LinearGradient(
-          begin: Alignment.centerLeft,
-          end: Alignment.centerRight,
-          colors: const [
-            Colors.transparent,
-            Colors.white,
-            Colors.white,
-            Colors.transparent,
-          ],
-          stops: [0.0, stop, 1.0 - stop, 1.0],
-        ).createShader(rect);
-      },
-      child: TabBar(
-        isScrollable: true,
-        tabAlignment: TabAlignment.center,
-        tabs: tabs,
       ),
     );
   }

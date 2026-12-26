@@ -37,7 +37,7 @@ void confirmStop(
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(getLocalText.s("Stop")),
+            child: Text(getLocalText.s("Disconnect")),
           ),
         ],
       ),

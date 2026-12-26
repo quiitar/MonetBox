@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../models/server_list.dart';
@@ -7,7 +9,12 @@ import '../../services/payloads/catalog.dart';
 import '../../services/payloads/device_profile.dart';
 import '../../services/payloads/request_headers.dart';
 import '../../services/subscription/subscription_identity.dart';
+import '../../ui/motion/expressive_motion.dart';
+import '../../widgets/blocks.dart';
 import '../../widgets/expressive/expressive_theme.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
+import '../../widgets/safe_bottom.dart';
+import '../../widgets/user_agent_dialog.dart';
 import 'payload_dialogs.dart';
 
 class DeviceIdentityScreen extends StatefulWidget {
@@ -53,10 +60,20 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
   Future<Map<String, String>>? _headers;
   bool _expanded = false;
   bool _saving = false;
+  bool _copyPending = false;
+  bool _copied = false;
+  bool _highlighted = false;
+  Timer? _copyTimer;
+  Timer? _highlightTimer;
 
-  void _report(String error) => ScaffoldMessenger.of(
-    context,
-  ).showSnackBar(SnackBar(content: Text(error)));
+  @override
+  void dispose() {
+    _copyTimer?.cancel();
+    _highlightTimer?.cancel();
+    super.dispose();
+  }
+
+  void _report(String error) => showExpressiveSnack(context, error);
 
   Future<void> _save(SubscriptionIdentityOverride next) async {
     if (_saving || next == _profile) return;
@@ -65,10 +82,20 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
       await widget.onSave(next);
       if (!mounted) return;
       HapticService.I.onSelection();
+      final hwidChanged = _profile.hwid != next.hwid;
       setState(() {
         _profile = next;
+        _copied = false;
         _headers = _expanded ? widget.loadHeaders() : null;
+        if (hwidChanged) _highlighted = true;
       });
+      _copyTimer?.cancel();
+      if (hwidChanged) {
+        _highlightTimer?.cancel();
+        _highlightTimer = Timer(const Duration(milliseconds: 600), () {
+          if (mounted) setState(() => _highlighted = false);
+        });
+      }
     } on Exception {
       if (mounted) _report(getLocalText.s('Could not save the device profile'));
     } finally {
@@ -82,6 +109,20 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
     String? hint,
     SubscriptionIdentityOverride Function(String) update,
   ) async {
+    if (label == 'User-Agent') {
+      final result = await showUserAgentDialog(
+        context,
+        initial: rawValue,
+        hint: hint,
+      );
+      if (result == null || !mounted) return;
+      if (!isIdentityHeaderValue(result)) {
+        _report(getLocalText.s('Invalid device profile header'));
+        return;
+      }
+      await _save(update(result));
+      return;
+    }
     String value = rawValue;
     String? error;
     final result = await showDialog<String>(
@@ -125,17 +166,35 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
   }
 
   Future<void> _copy() async {
+    if (_copyPending) return;
+    _copyPending = true;
     try {
       final profile = await widget.loadTransferProfile?.call() ?? _profile;
-      if (mounted) await copyDeviceProfile(context, profile);
+      if (!mounted) return;
+      await copyDeviceProfile(context, profile, showFeedback: false);
+      if (!mounted) return;
+      HapticService.I.onFetchSuccess();
+      _copyTimer?.cancel();
+      setState(() => _copied = true);
+      _copyTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted) setState(() => _copied = false);
+      });
     } on Exception {
       if (mounted) _report(getLocalText.s('Could not copy the device profile'));
+    } finally {
+      _copyPending = false;
     }
   }
 
   Future<void> _paste() async {
-    final profile = await pasteDeviceProfile(context);
-    if (mounted && profile != null) await _save(profile);
+    try {
+      final profile = await pasteDeviceProfile(context);
+      if (mounted && profile != null) await _save(profile);
+    } on Exception {
+      if (mounted) {
+        _report(getLocalText.s('Could not import the device profile'));
+      }
+    }
   }
 
   Future<void> _regenerate() async {
@@ -150,97 +209,259 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
     String? defaultValue,
     SubscriptionIdentityOverride Function(String) update,
   ) {
-    return ListTile(
-      title: Text(label),
-      subtitle: Text(
-        value.isEmpty
-            ? defaultValue?.takeNonEmpty ?? getLocalText.s('Default')
-            : value,
-      ),
-      trailing: const Icon(Icons.edit_outlined),
+    return ExpressivePressable(
+      borderRadius: BorderRadius.zero,
       onTap: _saving ? null : () => _edit(label, value, defaultValue, update),
+      child: ListTile(
+        enabled: !_saving,
+        title: Text(label),
+        subtitle: Text(
+          value.isEmpty
+              ? defaultValue?.takeNonEmpty ?? getLocalText.s('Default')
+              : value,
+        ),
+        trailing: const Icon(Icons.edit_outlined),
+      ),
     );
   }
 
-  @override
-  Widget build(BuildContext context) {
+  Widget _profileCard(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s('Device identity'))),
-      body: ListView(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-        children: [
-          Card(
-            color: colors.primaryContainer,
-            child: Padding(
-              padding: const EdgeInsets.all(20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.fingerprint,
-                    color: colors.onPrimaryContainer,
-                    size: 31,
+    final effects = ExpressiveMotion.duration(
+      context,
+      ExpressiveMotion.effects,
+    );
+    return Material(
+      color: colors.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(28),
+      child: Padding(
+        padding: const EdgeInsets.all(14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: colors.secondaryContainer,
+                    shape: BoxShape.circle,
                   ),
-                  const SizedBox(height: 10),
-                  Text(
-                    widget.subscriptionName ??
-                        getLocalText.s('Global device profile'),
-                    style: theme.textTheme.titleLarge?.copyWith(
-                      color: colors.onPrimaryContainer,
+                  child: Padding(
+                    padding: const EdgeInsets.all(10),
+                    child: Icon(
+                      Icons.fingerprint_rounded,
+                      color: colors.onSecondaryContainer,
                     ),
                   ),
-                  const SizedBox(height: 10),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    widget.subscriptionName ??
+                        getLocalText.s('Global device profile'),
+                    style: theme.textTheme.titleMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            AnimatedContainer(
+              duration: effects,
+              curve: ExpressiveMotion.effectsCurve,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: _highlighted
+                    ? colors.primaryContainer
+                    : colors.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(16),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
                   // l10n-exempt: HTTP header name shared by every locale.
-                  const Text('x-hwid'),
+                  Text('x-hwid', style: theme.textTheme.labelMedium),
+                  const SizedBox(height: 2),
+                  // SelectableText with one line scrolls horizontally instead
+                  // of truncating or wrapping an identifier to the next line.
                   SelectableText(
                     _profile.hwid.isEmpty
                         ? getLocalText.s('No identifier')
                         : _profile.hwid,
                     key: const ValueKey('device-current-hwid'),
-                    style: metricStyle(
-                      theme.textTheme.titleMedium,
-                    )?.copyWith(fontFamily: 'monospace'),
-                  ),
-                  const SizedBox(height: 12),
-                  Wrap(
-                    spacing: 8,
-                    runSpacing: 4,
-                    children: [
-                      FilledButton.tonalIcon(
-                        onPressed: _saving || _profile.hwid.isEmpty
-                            ? null
-                            : _copy,
-                        label: Text(getLocalText.s('Copy device profile')),
-                        icon: const Icon(Icons.copy_outlined),
-                      ),
-                      OutlinedButton.icon(
-                        onPressed: _saving ? null : _paste,
-                        label: Text(getLocalText.s('Import device profile')),
-                        icon: const Icon(Icons.content_paste_outlined),
-                      ),
-                      TextButton.icon(
-                        onPressed: _saving ? null : _regenerate,
-                        label: Text(getLocalText.s('Regenerate')),
-                        icon: const Icon(Icons.refresh),
-                      ),
-                    ],
+                    maxLines: 1,
+                    style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
+                      fontFamily: 'monospace',
+                      color: _highlighted
+                          ? colors.onPrimaryContainer
+                          : colors.onSurface,
+                    ),
                   ),
                 ],
               ),
             ),
-          ),
-          if (_saving) const LinearProgressIndicator(),
-          Card(
-            child: Column(
+            const SizedBox(height: 10),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                SwitchListTile(
-                  title: Text(getLocalText.s('Send HWID')),
-                  value: _profile.sendHwid,
-                  onChanged: _saving
-                      ? null
-                      : (value) => _save(
+                Expanded(
+                  child: _ProfileAction(
+                    key: const ValueKey('device-copy'),
+                    label: _copied
+                        ? getLocalText.s('Copied')
+                        : getLocalText.s('Copy'),
+                    tooltip: getLocalText.s('Copy device profile'),
+                    icon: _copied ? Icons.check_rounded : Icons.copy_outlined,
+                    onTap: _saving || _profile.hwid.isEmpty ? null : _copy,
+                    confirmed: _copied,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: _ProfileAction(
+                    key: const ValueKey('device-import'),
+                    label: getLocalText.s(1, 'Import'),
+                    tooltip: getLocalText.s('Import device profile'),
+                    icon: Icons.content_paste_outlined,
+                    onTap: _saving ? null : _paste,
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton.icon(
+                onPressed: _saving ? null : _regenerate,
+                label: Text(getLocalText.s('Regenerate')),
+                icon: const Icon(Icons.refresh_rounded),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _requestHeaders(BuildContext context) {
+    final theme = Theme.of(context);
+    return Material(
+      color: theme.colorScheme.surfaceContainerLow,
+      borderRadius: BorderRadius.circular(24),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Semantics(
+            expanded: _expanded,
+            child: BlockRow(
+              key: const ValueKey('device-request-headers'),
+              title: getLocalText.s('Actual request headers'),
+              leading: const Icon(Icons.code_rounded),
+              trailing: AnimatedRotation(
+                turns: _expanded ? .5 : 0,
+                duration: ExpressiveMotion.duration(
+                  context,
+                  ExpressiveMotion.spatial,
+                ),
+                curve: ExpressiveMotion.spatialCurve,
+                child: const Icon(Icons.expand_more_rounded),
+              ),
+              onTap: () => setState(() {
+                _expanded = !_expanded;
+                if (_expanded) _headers = widget.loadHeaders();
+              }),
+            ),
+          ),
+          ExpressiveExpansion(
+            expanded: _expanded,
+            child: FutureBuilder<Map<String, String>>(
+              future: _headers,
+              builder: (context, state) {
+                if (state.hasError) {
+                  return Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      getLocalText.s('Could not show request headers'),
+                    ),
+                  );
+                }
+                if (!state.hasData) {
+                  return LinearProgressIndicator(
+                    value: ExpressiveMotion.reduce(context) ? .4 : null,
+                  );
+                }
+                return Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+                  child: SelectableText(
+                    state.data!.entries
+                        .map((item) => '${item.key}: ${item.value}')
+                        .join('\n'),
+                    style: const TextStyle(fontFamily: 'monospace'),
+                  ),
+                );
+              },
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: ExpressiveTopBar(
+      title: Text(getLocalText.s('Device profile (HWID)')),
+    ),
+    body: ListView(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 24).withSafeBottom(context),
+      children: [
+        _profileCard(context),
+        const SizedBox(height: 12),
+        Block(
+          margin: EdgeInsets.zero,
+          children: [
+            _field(
+              'x-hwid',
+              _profile.hwid,
+              null,
+              (value) => _profile.copyWith(hwid: value),
+            ),
+            _field(
+              'x-device-model',
+              _profile.deviceModel,
+              widget.fallback?.deviceModel,
+              (value) => _profile.copyWith(deviceModel: value),
+            ),
+            _field(
+              'x-device-os',
+              _profile.deviceOs,
+              widget.fallback?.deviceOs,
+              (value) => _profile.copyWith(deviceOs: value),
+            ),
+            _field(
+              'x-ver-os',
+              _profile.verOs,
+              widget.fallback?.verOs,
+              (value) => _profile.copyWith(verOs: value),
+            ),
+            _field(
+              'User-Agent',
+              _profile.userAgent,
+              widget.fallback?.userAgent,
+              (value) => _profile.copyWith(userAgent: value),
+            ),
+            SwitchListTile(
+              title: Text(getLocalText.s('Send HWID')),
+              value: _profile.sendHwid,
+              onChanged: _saving
+                  ? null
+                  : (value) {
+                      HapticService.I.onSelection();
+                      unawaited(
+                        _save(
                           _profile.copyWith(
                             sendHwid: value,
                             hwid: value && _profile.hwid.isEmpty
@@ -248,79 +469,116 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
                                 : _profile.hwid,
                           ),
                         ),
-                ),
-                _field(
-                  'x-hwid',
-                  _profile.hwid,
-                  null,
-                  (value) => _profile.copyWith(hwid: value),
-                ),
-                _field(
-                  'x-device-model',
-                  _profile.deviceModel,
-                  widget.fallback?.deviceModel,
-                  (value) => _profile.copyWith(deviceModel: value),
-                ),
-                _field(
-                  'x-device-os',
-                  _profile.deviceOs,
-                  widget.fallback?.deviceOs,
-                  (value) => _profile.copyWith(deviceOs: value),
-                ),
-                _field(
-                  'x-ver-os',
-                  _profile.verOs,
-                  widget.fallback?.verOs,
-                  (value) => _profile.copyWith(verOs: value),
-                ),
-                _field(
-                  'User-Agent',
-                  _profile.userAgent,
-                  widget.fallback?.userAgent,
-                  (value) => _profile.copyWith(userAgent: value),
-                ),
-              ],
-            ),
-          ),
-          Card(
-            child: ExpansionTile(
-              key: const ValueKey('device-request-headers'),
-              title: Text(getLocalText.s('Actual request headers')),
-              onExpansionChanged: (open) => setState(() {
-                _expanded = open;
-                if (open) _headers = widget.loadHeaders();
-              }),
-              children: [
-                FutureBuilder<Map<String, String>>(
-                  future: _headers,
-                  builder: (context, state) {
-                    if (state.hasError) {
-                      return Padding(
-                        padding: const EdgeInsets.all(16),
-                        child: Text(
-                          getLocalText.s('Could not show request headers'),
-                        ),
                       );
-                    }
-                    if (!state.hasData) return const LinearProgressIndicator();
-                    return Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: SelectableText(
-                          state.data!.entries
-                              .map((item) => '${item.key}: ${item.value}')
-                              .join('\n'),
-                          style: const TextStyle(fontFamily: 'monospace'),
-                        ),
+                    },
+            ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        _requestHeaders(context),
+      ],
+    ),
+  );
+}
+
+/// Even at large type each button occupies the same width and keeps one line.
+/// Icon-over-label only at compact widths, rather than hiding or clipping text.
+class _ProfileAction extends StatelessWidget {
+  const _ProfileAction({
+    super.key,
+    required this.label,
+    required this.tooltip,
+    required this.icon,
+    required this.onTap,
+    this.confirmed = false,
+  });
+
+  final String label;
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool confirmed;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final style = theme.textTheme.labelLarge;
+    final effects = ExpressiveMotion.duration(
+      context,
+      ExpressiveMotion.effects,
+    );
+    return Tooltip(
+      message: tooltip,
+      excludeFromSemantics: true,
+      child: Semantics(
+        button: true,
+        enabled: onTap != null,
+        liveRegion: confirmed,
+        label: confirmed ? label : tooltip,
+        child: ExpressivePressable(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(999),
+          color: confirmed
+              ? colors.primaryContainer
+              : colors.secondaryContainer,
+          child: Container(
+            constraints: const BoxConstraints(minHeight: 48),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+            alignment: Alignment.center,
+            child: ExcludeSemantics(
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact =
+                      constraints.maxWidth < 122 &&
+                      MediaQuery.textScalerOf(context).scale(14) > 18;
+                  final foreground = onTap == null
+                      ? colors.onSurface.withValues(alpha: .38)
+                      : confirmed
+                      ? colors.onPrimaryContainer
+                      : colors.onSecondaryContainer;
+                  final leading = AnimatedSwitcher(
+                    duration: effects,
+                    switchInCurve: ExpressiveMotion.effectsCurve,
+                    child: Icon(
+                      icon,
+                      key: ValueKey(icon),
+                      size: 18,
+                      color: foreground,
+                    ),
+                  );
+                  final text = FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: AnimatedSwitcher(
+                      duration: effects,
+                      switchInCurve: ExpressiveMotion.effectsCurve,
+                      child: Text(
+                        label,
+                        key: ValueKey(label),
+                        maxLines: 1,
+                        softWrap: false,
+                        style: style?.copyWith(color: foreground),
                       ),
-                    );
-                  },
-                ),
-              ],
+                    ),
+                  );
+                  return compact
+                      ? Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [leading, const SizedBox(height: 2), text],
+                        )
+                      : Row(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            leading,
+                            const SizedBox(width: 5),
+                            Flexible(child: text),
+                          ],
+                        );
+                },
+              ),
             ),
           ),
-        ],
+        ),
       ),
     );
   }

@@ -1,5 +1,10 @@
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
+
+import '../../ui/motion/expressive_motion.dart';
 import '../app_theme_seed.dart';
+
+enum ExpressiveAppearance { system, light, dark, amoled }
 
 typedef AndroidTonalPalettes = Map<String, Map<String, int>>;
 
@@ -22,7 +27,9 @@ ThemeData expressiveTheme({
   final base = ColorScheme.fromSeed(
     seedColor: seed,
     brightness: brightness,
-    dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+    // The fallback accents share one muted brand hue. The Expressive
+    // appearance comes from shape, type and motion, not clashing accent hues.
+    dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
   );
   Color? tone(String palette, int value) {
     final argb = palettes?[palette]?['$value'];
@@ -95,6 +102,7 @@ ThemeData expressiveTheme({
   );
   final theme = ThemeData(
     useMaterial3: true,
+    splashFactory: InkRipple.splashFactory,
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
   );
@@ -112,6 +120,35 @@ ThemeData expressiveTheme({
       color: scheme.surfaceContainerLow,
       elevation: 0,
       shape: expressiveCardShape,
+    ),
+    pageTransitionsTheme: const PageTransitionsTheme(
+      builders: {
+        TargetPlatform.android: ExpressivePageTransitionsBuilder(),
+        TargetPlatform.fuchsia: ExpressivePageTransitionsBuilder(),
+        TargetPlatform.linux: ExpressivePageTransitionsBuilder(),
+        TargetPlatform.windows: ExpressivePageTransitionsBuilder(),
+        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+      },
+    ),
+    snackBarTheme: SnackBarThemeData(
+      behavior: SnackBarBehavior.floating,
+      backgroundColor: scheme.inverseSurface,
+      contentTextStyle: theme.textTheme.bodyMedium?.copyWith(
+        color: scheme.onInverseSurface,
+      ),
+      actionTextColor: scheme.inversePrimary,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(24)),
+      ),
+    ),
+    bottomSheetTheme: BottomSheetThemeData(
+      backgroundColor: scheme.surfaceContainerLow,
+      modalBackgroundColor: scheme.surfaceContainerLow,
+      dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: .55),
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      ),
     ),
     navigationBarTheme: NavigationBarThemeData(
       backgroundColor: scheme.surfaceContainer,

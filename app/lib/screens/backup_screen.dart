@@ -4,6 +4,7 @@ import 'dart:io';
 
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -90,7 +91,7 @@ class _BackupScreenState extends State<BackupScreen> with SnackHelper {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("Backup & restore"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("Backup & restore"))),
       body: ListView(
         padding: const EdgeInsets.symmetric(vertical: 8).withSafeBottom(context),
         children: [

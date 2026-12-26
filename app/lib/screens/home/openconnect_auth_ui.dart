@@ -326,7 +326,7 @@ class _OpenConnectChallengeDialogState
         text,
         style: TextStyle(
           fontSize: 13,
-          color: error ? cs.error : Colors.orange.shade800,
+          color: error ? cs.error : cs.tertiary,
         ),
       ),
     );

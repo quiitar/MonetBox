@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../services/crash_share.dart';
@@ -188,7 +189,7 @@ class _CrashReportViewScreenState extends State<CrashReportViewScreen>
   Widget build(BuildContext context) {
     final r = widget.report;
     return Scaffold(
-      appBar: AppBar(
+      appBar: ExpressiveTopBar(
         title: Text(formatDateTime(r.mtime)),
         actions: [
           // §333 — «выделить всё» в построчном вьюере невозможно, копия

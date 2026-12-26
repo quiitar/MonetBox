@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
@@ -278,7 +279,7 @@ class _ConfigScreenState extends State<ConfigScreen>
             unawaited(_handleBack());
           },
           child: Scaffold(
-            appBar: AppBar(
+            appBar: ExpressiveTopBar(
               title: Text(getLocalText.s("Config")),
               // §704 — Save и ⋮ относятся к вкладке Config.
               actions: [

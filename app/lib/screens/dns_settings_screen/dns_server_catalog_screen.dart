@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 
 import '../../models/dns_ref.dart';
 import '../../services/builder/domain_resolver_ref.dart'
@@ -163,7 +164,7 @@ class _DnsServerCatalogScreenState extends State<DnsServerCatalogScreen> {
       color: theme.colorScheme.onSurfaceVariant,
     );
     return Scaffold(
-      appBar: AppBar(
+      appBar: ExpressiveTopBar(
         title: Text(getLocalText.s("Add DNS server")),
         actions: [
           PopupMenuButton<String>(
