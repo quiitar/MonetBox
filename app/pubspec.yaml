@@ -82,6 +82,20 @@ flutter:
     # `assets/contract/registry/source_kinds.json`), черновик снят.
     - assets/icons/app_icon.png
     - assets/icons/cloudflare.png # §025 — официальный логотип Cloudflare (Simple Icons, CC0)
+    - assets/fonts/Onest-OFL.txt
+  fonts:
+    # §826 — Onest (SIL OFL 1.1), static instances from the original variable font.
+    # No webfont fetching; missing glyphs use Flutter's platform font fallback.
+    - family: Onest
+      fonts:
+        - asset: assets/fonts/Onest-Regular.ttf
+          weight: 400
+        - asset: assets/fonts/Onest-Medium.ttf
+          weight: 500
+        - asset: assets/fonts/Onest-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Onest-Bold.ttf
+          weight: 700
 
 # Иконка из sing-box Launcher (macOS .app Resources/app.icns → PNG 1024²).
 flutter_launcher_icons:

@@ -6,6 +6,7 @@ import '../../../controllers/home_controller.dart';
 import '../../../controllers/subscription_controller.dart';
 import '../../../models/home_state.dart';
 import '../../../services/format_utils.dart';
+import '../../../services/l10n/locale_controller.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/traffic_profiler.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
@@ -88,6 +89,78 @@ class _TrafficBarState extends State<TrafficBar> {
       );
     }
 
+    if (!widget.showDetails) {
+      final traffic = state.traffic;
+      return AnimatedBuilder(
+        animation: TrafficProfiler.I,
+        builder: (context, _) => Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 344),
+            child: Material(
+              color: cs.surfaceContainerLow,
+              borderRadius: BorderRadius.circular(20),
+              clipBehavior: Clip.antiAlias,
+              child: Row(
+                children: [
+                  Expanded(
+                    child: InkWell(
+                      key: const ValueKey('traffic-bar-mode-zone'),
+                      onTap: _toggleMode,
+                      onLongPress: openStats,
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 8,
+                        ),
+                        child: Row(
+                          children: [
+                            Expanded(
+                              child: _compactMetric(
+                                context,
+                                Icons.arrow_downward,
+                                _showSpeed
+                                    ? traffic.downloadSpeedFormatted
+                                    : traffic.downloadFormatted,
+                                getLocalText.s('Download'),
+                              ),
+                            ),
+                            Expanded(
+                              child: _compactMetric(
+                                context,
+                                Icons.arrow_upward,
+                                _showSpeed
+                                    ? traffic.uploadSpeedFormatted
+                                    : traffic.uploadFormatted,
+                                getLocalText.s('Upload'),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    key: const ValueKey('traffic-bar-stats-zone'),
+                    tooltip: getLocalText.s('Statistics'),
+                    onPressed: openStats,
+                    icon: Icon(
+                      TrafficProfiler.I.isGlobalRecording
+                          ? Icons.podcasts
+                          : Icons.bar_chart_outlined,
+                      size: 22,
+                      color: TrafficProfiler.I.isGlobalRecording
+                          ? cs.error
+                          : cs.onSurfaceVariant,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
     // §800 — полоса делится на две зоны короткого тапа: левая (отступ + ↑/↓)
     // переключает режим, правая (всё правее ↓ до края) открывает Statistics.
     // Отступы полосы разнесены по зонам, вид не меняется.
@@ -99,9 +172,7 @@ class _TrafficBarState extends State<TrafficBar> {
         builder: (_, _) {
           final profiler = TrafficProfiler.I;
           return Container(
-            margin: widget.showDetails
-                ? const EdgeInsets.fromLTRB(16, 8, 16, 0)
-                : EdgeInsets.zero,
+            margin: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             decoration: BoxDecoration(
               color: cs.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(28),
@@ -110,7 +181,6 @@ class _TrafficBarState extends State<TrafficBar> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  flex: widget.showDetails ? 1 : 4,
                   child: GestureDetector(
                     key: const ValueKey('traffic-bar-mode-zone'),
                     behavior: HitTestBehavior.opaque,
@@ -158,14 +228,7 @@ class _TrafficBarState extends State<TrafficBar> {
                         spacing: 8,
                         runSpacing: 4,
                         children: [
-                          if (!widget.showDetails)
-                            Icon(
-                              Icons.bar_chart_outlined,
-                              size: 20,
-                              color: cs.onSurfaceVariant,
-                            ),
-                          if (widget.showDetails &&
-                              state.traffic.activeConnections > 0) ...[
+                          if (state.traffic.activeConnections > 0) ...[
                             // §194 — РАЗДЕЛЬНО: connectionsIn = соединения
                             // приложений (трафик-трекер ядра = то, что в списке
                             // на Stats); connectionsOut = физические соединения
@@ -188,7 +251,7 @@ class _TrafficBarState extends State<TrafficBar> {
                           if (profiler.isGlobalRecording) ...[
                             _chip(context, Icons.podcasts, 'Live', cs.error),
                           ],
-                          if (widget.showDetails && uptime.isNotEmpty)
+                          if (uptime.isNotEmpty)
                             Text(
                               uptime,
                               style: Theme.of(context).textTheme.labelSmall
@@ -207,6 +270,48 @@ class _TrafficBarState extends State<TrafficBar> {
     );
   }
 
+  static Widget _compactMetric(
+    BuildContext context,
+    IconData direction,
+    String value,
+    String semanticLabel,
+  ) {
+    final theme = Theme.of(context);
+    return Semantics(
+      label: semanticLabel,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(minHeight: 40),
+        child: Center(
+          child: Wrap(
+            spacing: 5,
+            runSpacing: 4,
+            alignment: WrapAlignment.center,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              Icon(
+                direction,
+                size: 16,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              FittedBox(
+                fit: BoxFit.scaleDown,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
+                    color: theme.colorScheme.onSurface,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   static Widget _chip(
     BuildContext context,
     IconData icon,
@@ -220,8 +325,9 @@ class _TrafficBarState extends State<TrafficBar> {
         Icon(icon, size: 14, color: color),
         Text(
           label,
-          style: metricStyle(Theme.of(context).textTheme.labelLarge)
-              ?.copyWith(color: color),
+          style: metricStyle(
+            Theme.of(context).textTheme.labelLarge,
+          )?.copyWith(color: color),
         ),
       ],
     );

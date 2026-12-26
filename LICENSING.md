@@ -37,6 +37,8 @@ L×Box использует [`libbox`](https://github.com/SagerNet/sing-box) и�
 
 ### Сторонние материалы
 
+- Шрифт интерфейса [Onest](https://github.com/googlefonts/onest), Copyright 2021 The Onest Project Authors, [SIL Open Font License 1.1](app/assets/fonts/Onest-OFL.txt). В приложение входят четыре локальных статических начертания оригинального вариативного шрифта (400, 500, 600, 700).
+
 - Буква G на экране AI-чата (своя модель) — контур одного знака шрифта [Outfit](https://github.com/Outfitio/Outfit-Fonts), Copyright 2021 The Outfit Project Authors, [SIL Open Font License 1.1](https://openfontlicense.org). Сам шрифт в приложение не входит.
 
 ### Коммерческая лицензия — область и ограничения

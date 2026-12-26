@@ -192,12 +192,17 @@ class ExpressiveIconButton extends StatelessWidget {
     required this.onPressed,
     this.tooltip,
     this.color,
+    this.tonal = true,
   });
 
   final Widget icon;
   final VoidCallback? onPressed;
   final String? tooltip;
   final Color? color;
+
+  /// Secondary controls within an already-tonal card may omit their own disk.
+  /// The touch target, shape, ink ripple and press spring remain identical.
+  final bool tonal;
 
   @override
   Widget build(BuildContext context) {
@@ -210,14 +215,15 @@ class ExpressiveIconButton extends StatelessWidget {
         child: ExpressivePressable(
           onTap: onPressed,
           customBorder: const CircleBorder(),
-          color: scheme.surfaceContainerHigh,
+          color: tonal ? scheme.surfaceContainerHigh : Colors.transparent,
           child: Center(
             child: IconTheme.merge(
               data: IconThemeData(
                 size: 22,
                 color: onPressed == null
                     ? scheme.onSurface.withValues(alpha: .38)
-                    : color ?? scheme.onSurface,
+                    : color ??
+                          (tonal ? scheme.onSurface : scheme.onSurfaceVariant),
               ),
               child: icon,
             ),

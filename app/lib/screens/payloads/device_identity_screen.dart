@@ -11,7 +11,6 @@ import '../../services/payloads/request_headers.dart';
 import '../../services/subscription/subscription_identity.dart';
 import '../../ui/motion/expressive_motion.dart';
 import '../../widgets/blocks.dart';
-import '../../widgets/expressive/expressive_theme.dart';
 import '../../widgets/expressive/expressive_widgets.dart';
 import '../../widgets/safe_bottom.dart';
 import '../../widgets/user_agent_dialog.dart';
@@ -215,12 +214,16 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
       child: ListTile(
         enabled: !_saving,
         title: Text(label),
-        subtitle: Text(
-          value.isEmpty
-              ? defaultValue?.takeNonEmpty ?? getLocalText.s('Default')
-              : value,
-        ),
-        trailing: const Icon(Icons.edit_outlined),
+        // The exact ID is already presented in the panel above. The row
+        // remains an edit affordance, without repeating a long key.
+        subtitle: label == 'x-hwid'
+            ? null
+            : Text(
+                value.isEmpty
+                    ? defaultValue?.takeNonEmpty ?? getLocalText.s('Default')
+                    : value,
+              ),
+        trailing: const Icon(Icons.edit_outlined, size: 20),
       ),
     );
   }
@@ -240,49 +243,34 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Row(
-              children: [
-                DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: colors.secondaryContainer,
-                    shape: BoxShape.circle,
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: Icon(
-                      Icons.fingerprint_rounded,
-                      color: colors.onSecondaryContainer,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    widget.subscriptionName ??
-                        getLocalText.s('Global device profile'),
-                    style: theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 12),
+            if (widget.subscriptionName != null) ...[
+              Text(
+                widget.subscriptionName!,
+                style: theme.textTheme.titleMedium,
+              ),
+              const SizedBox(height: 8),
+            ],
             AnimatedContainer(
               duration: effects,
               curve: ExpressiveMotion.effectsCurve,
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 8),
               decoration: BoxDecoration(
                 color: _highlighted
                     ? colors.primaryContainer
-                    : colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(16),
+                    : colors.surfaceContainerLow,
+                borderRadius: BorderRadius.circular(12),
               ),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  // l10n-exempt: HTTP header name shared by every locale.
-                  Text('x-hwid', style: theme.textTheme.labelMedium),
+                  Text(
+                    'x-hwid', // l10n-exempt: HTTP header name shared by every locale.
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      color: _highlighted
+                          ? colors.onPrimaryContainer
+                          : colors.onSurfaceVariant,
+                    ),
+                  ),
                   const SizedBox(height: 2),
                   // SelectableText with one line scrolls horizontally instead
                   // of truncating or wrapping an identifier to the next line.
@@ -292,8 +280,9 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
                         : _profile.hwid,
                     key: const ValueKey('device-current-hwid'),
                     maxLines: 1,
-                    style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
-                      fontFamily: 'monospace',
+                    style: theme.textTheme.bodyLarge?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                      fontWeight: FontWeight.w500,
                       color: _highlighted
                           ? colors.onPrimaryContainer
                           : colors.onSurface,
@@ -316,6 +305,7 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
                     icon: _copied ? Icons.check_rounded : Icons.copy_outlined,
                     onTap: _saving || _profile.hwid.isEmpty ? null : _copy,
                     confirmed: _copied,
+                    primary: true,
                   ),
                 ),
                 const SizedBox(width: 8),
@@ -336,7 +326,11 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
               child: TextButton.icon(
                 onPressed: _saving ? null : _regenerate,
                 label: Text(getLocalText.s('Regenerate')),
-                icon: const Icon(Icons.refresh_rounded),
+                icon: const Icon(Icons.refresh_rounded, size: 20),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  foregroundColor: colors.onSurfaceVariant,
+                ),
               ),
             ),
           ],
@@ -399,7 +393,9 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
                     state.data!.entries
                         .map((item) => '${item.key}: ${item.value}')
                         .join('\n'),
-                    style: const TextStyle(fontFamily: 'monospace'),
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
                 );
               },
@@ -419,7 +415,7 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24).withSafeBottom(context),
       children: [
         _profileCard(context),
-        const SizedBox(height: 12),
+        BlockTitle(getLocalText.s('Profile fields')),
         Block(
           margin: EdgeInsets.zero,
           children: [
@@ -453,6 +449,12 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
               widget.fallback?.userAgent,
               (value) => _profile.copyWith(userAgent: value),
             ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Block(
+          margin: EdgeInsets.zero,
+          children: [
             SwitchListTile(
               title: Text(getLocalText.s('Send HWID')),
               value: _profile.sendHwid,
@@ -491,6 +493,7 @@ class _ProfileAction extends StatelessWidget {
     required this.icon,
     required this.onTap,
     this.confirmed = false,
+    this.primary = false,
   });
 
   final String label;
@@ -498,6 +501,7 @@ class _ProfileAction extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
   final bool confirmed;
+  final bool primary;
 
   @override
   Widget build(BuildContext context) {
@@ -519,9 +523,13 @@ class _ProfileAction extends StatelessWidget {
         child: ExpressivePressable(
           onTap: onTap,
           borderRadius: BorderRadius.circular(999),
-          color: confirmed
+          color: onTap == null
+              ? colors.surfaceContainerHighest
+              : confirmed
               ? colors.primaryContainer
-              : colors.secondaryContainer,
+              : primary
+              ? colors.secondaryContainer
+              : colors.surfaceContainerHighest,
           child: Container(
             constraints: const BoxConstraints(minHeight: 48),
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
@@ -536,7 +544,9 @@ class _ProfileAction extends StatelessWidget {
                       ? colors.onSurface.withValues(alpha: .38)
                       : confirmed
                       ? colors.onPrimaryContainer
-                      : colors.onSecondaryContainer;
+                      : primary
+                      ? colors.onSecondaryContainer
+                      : colors.onSurface;
                   final leading = AnimatedSwitcher(
                     duration: effects,
                     switchInCurve: ExpressiveMotion.effectsCurve,
@@ -547,17 +557,27 @@ class _ProfileAction extends StatelessWidget {
                       color: foreground,
                     ),
                   );
-                  final text = FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: AnimatedSwitcher(
-                      duration: effects,
-                      switchInCurve: ExpressiveMotion.effectsCurve,
-                      child: Text(
-                        label,
-                        key: ValueKey(label),
-                        maxLines: 1,
-                        softWrap: false,
-                        style: style?.copyWith(color: foreground),
+                  // Both buttons reserve the same scaled line box, even
+                  // when their translated labels need different fit factors.
+                  final lineHeight =
+                      MediaQuery.textScalerOf(
+                        context,
+                      ).scale(style?.fontSize ?? 14) *
+                      (style?.height ?? 1.4);
+                  final text = SizedBox(
+                    height: lineHeight,
+                    child: FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: AnimatedSwitcher(
+                        duration: effects,
+                        switchInCurve: ExpressiveMotion.effectsCurve,
+                        child: Text(
+                          label,
+                          key: ValueKey(label),
+                          maxLines: 1,
+                          softWrap: false,
+                          style: style?.copyWith(color: foreground),
+                        ),
                       ),
                     ),
                   );

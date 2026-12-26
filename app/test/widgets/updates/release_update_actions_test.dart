@@ -38,7 +38,12 @@ void main() {
     InstallSourceResolver.resetForTest();
   });
 
-  Future<void> pump(WidgetTester tester, UpdateInfo info) async {
+  Future<void> pump(
+    WidgetTester tester,
+    UpdateInfo info, {
+    VoidCallback? onCheckAgain,
+    bool checking = false,
+  }) async {
     await tester.binding.setSurfaceSize(const Size(320, 640));
     addTearDown(() => tester.binding.setSurfaceSize(null));
     await tester.pumpWidget(
@@ -52,7 +57,11 @@ void main() {
           child: Scaffold(
             body: Padding(
               padding: const EdgeInsets.all(16),
-              child: ReleaseUpdateActions(info: info),
+              child: ReleaseUpdateActions(
+                info: info,
+                onCheckAgain: onCheckAgain,
+                checking: checking,
+              ),
             ),
           ),
         ),
@@ -86,5 +95,52 @@ void main() {
     );
     expect(find.byType(FilledButton), findsNothing);
     expect(find.byType(TextButton), findsOneWidget);
+  });
+
+  testWidgets('a fresh release keeps download primary and recheck secondary', (
+    tester,
+  ) async {
+    var checks = 0;
+    await pump(tester, release, onCheckAgain: () => checks++);
+    expect(find.widgetWithText(FilledButton, 'Download APK'), findsOneWidget);
+    expect(find.widgetWithText(TextButton, 'Check now'), findsOneWidget);
+    expect(find.byType(FilledButton), findsOneWidget);
+    await tester.tap(find.widgetWithText(TextButton, 'Check now'));
+    expect(checks, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'cached release lets the user check again instead of downloading',
+    (tester) async {
+      var checks = 0;
+      await pump(
+        tester,
+        UpdateInfo(tag: tag, name: tag, htmlUrl: release.htmlUrl),
+        onCheckAgain: () => checks++,
+      );
+      expect(find.widgetWithText(FilledButton, 'Check now'), findsOneWidget);
+      expect(find.widgetWithText(TextButton, 'View release'), findsOneWidget);
+      expect(find.text('Download APK'), findsNothing);
+      await tester.tap(find.widgetWithText(FilledButton, 'Check now'));
+      expect(checks, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('reduced motion settles during a release metadata refresh', (
+    tester,
+  ) async {
+    await pump(
+      tester,
+      UpdateInfo(tag: tag, name: tag, htmlUrl: release.htmlUrl),
+      onCheckAgain: () {},
+      checking: true,
+    );
+    final control = tester.widget<FilledButton>(
+      find.widgetWithText(FilledButton, 'Checking…'),
+    );
+    expect(control.onPressed, isNull);
+    expect(tester.takeException(), isNull);
   });
 }

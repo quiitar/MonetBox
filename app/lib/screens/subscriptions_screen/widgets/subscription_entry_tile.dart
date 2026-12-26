@@ -9,6 +9,7 @@ import '../../../services/telegram_link.dart';
 import '../../../ui/motion/expressive_motion.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import '../../../widgets/new_entry_highlight.dart';
+import '../../subscription_detail_screen/subscription_detail_format.dart';
 import '../../subscription_detail_screen/widgets/node_budget_cut_row.dart';
 import '../entry_warnings.dart';
 import 'subscription_entry_subtitle.dart';
@@ -71,6 +72,7 @@ class SubscriptionEntryTile extends StatelessWidget {
   );
 
   Widget _supportButton() => ExpressiveIconButton(
+    tonal: false,
     tooltip: getLocalText.s('Support'),
     icon: Icon(
       isTelegramUrl(entry.supportUrl) ? Icons.telegram : Icons.open_in_new,
@@ -84,10 +86,10 @@ class SubscriptionEntryTile extends StatelessWidget {
     final list = entry.list;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final radius = BorderRadius.circular(26);
-    final base = list is SubscriptionServers && entry.enabled
-        ? colors.surfaceContainerHigh
-        : colors.surfaceContainerLow;
+    final radius = BorderRadius.circular(24);
+    // Availability belongs to the switch and readable status; reserving a
+    // stronger container for the actual selected route keeps feeds quiet.
+    final base = colors.surfaceContainerLow;
     final tint = Color.lerp(base, colors.primaryContainer, highlight * 0.6)!;
 
     return AnimatedContainer(
@@ -164,18 +166,60 @@ class SubscriptionEntryTile extends StatelessWidget {
   Widget _subscriptionCard(BuildContext context, SubscriptionServers list) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final warning = _warning(context);
+    final cut = entry.budgetCut;
+    final refreshing = entry.lastUpdateStatus == UpdateStatus.inProgress;
     final subtitle = buildSubscriptionEntrySubtitle(
       context,
       entry,
       subController,
       onAddAsProxy: onAddAsProxy,
       showQuota: false,
+      showUpdateTime: false,
+      showFailureCount: list.lastUpdateStatus != UpdateStatus.failed,
+      leading: [
+        if (list.payloadId case final id?)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              child: Text(
+                payloadName ?? id,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        if (showNewBadge) const NewEntryBadge(),
+        ?warning,
+      ],
     );
-    final warning = _warning(context);
-    final cut = entry.budgetCut;
-    final refreshing = entry.lastUpdateStatus == UpdateStatus.inProgress;
+    final actions = <Widget>[
+      if (entry.supportUrl.isNotEmpty) _supportButton(),
+      if (onRefresh != null || refreshing)
+        ExpressiveIconButton(
+          key: ValueKey('refresh-subscription-${entry.id}'),
+          tonal: false,
+          tooltip: getLocalText.s('Refresh subscription'),
+          icon: ExpressiveRotatingIcon(
+            active: refreshing,
+            child: const Icon(Icons.refresh_rounded, size: 20),
+          ),
+          onPressed: refreshing ? null : onRefresh,
+        ),
+      ExpressiveIconButton(
+        tonal: false,
+        tooltip: getLocalText.s('More options'),
+        icon: const Icon(Icons.more_vert, size: 20),
+        onPressed: () => onLongPress(context),
+      ),
+    ];
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 12, 12),
+      padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -186,7 +230,6 @@ class SubscriptionEntryTile extends StatelessWidget {
                 child: Text(
                   entry.displayName,
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
                     color: entry.enabled
                         ? colors.onSurface
                         : colors.onSurfaceVariant,
@@ -197,48 +240,23 @@ class SubscriptionEntryTile extends StatelessWidget {
               _switch(),
             ],
           ),
-          if (list.payloadId != null || showNewBadge || warning != null)
-            Wrap(
-              spacing: 6,
-              runSpacing: 4,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              children: [
-                if (list.payloadId case final id?)
-                  DecoratedBox(
-                    decoration: BoxDecoration(
-                      color: colors.secondaryContainer,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 6,
-                      ),
-                      child: Text(
-                        payloadName ?? id,
-                        style: theme.textTheme.labelLarge?.copyWith(
-                          color: colors.onSecondaryContainer,
-                        ),
-                      ),
-                    ),
-                  ),
-                if (showNewBadge) const NewEntryBadge(),
-                ?warning,
-              ],
-            ),
           ?subtitle,
-          SubscriptionMeters(
-            uploadBytes: entry.uploadBytes,
-            downloadBytes: entry.downloadBytes,
-            totalBytes: entry.totalBytes,
-            expiry: entry.expireTimestamp <= 0
-                ? null
-                : DateTime.fromMillisecondsSinceEpoch(
-                    entry.expireTimestamp * 1000,
-                  ),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: SubscriptionMeters(
+              uploadBytes: entry.uploadBytes,
+              downloadBytes: entry.downloadBytes,
+              totalBytes: entry.totalBytes,
+              expiry: entry.expireTimestamp <= 0
+                  ? null
+                  : DateTime.fromMillisecondsSinceEpoch(
+                      entry.expireTimestamp * 1000,
+                    ),
+              enabled: entry.enabled,
+            ),
           ),
           if (cut != null && onIncreaseLimit != null) ...[
-            const SizedBox(height: 10),
+            const SizedBox(height: 8),
             NodeBudgetBanner(
               message: nodeBudgetCutText(
                 cut,
@@ -248,30 +266,52 @@ class SubscriptionEntryTile extends StatelessWidget {
               onIncrease: onIncreaseLimit,
             ),
           ],
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Row(
-            mainAxisAlignment: MainAxisAlignment.end,
             children: [
-              if (entry.supportUrl.isNotEmpty) _supportButton(),
-              if (onRefresh != null || refreshing)
-                ExpressiveIconButton(
-                  key: ValueKey('refresh-subscription-${entry.id}'),
-                  tooltip: getLocalText.s('Refresh subscription'),
-                  icon: ExpressiveRotatingIcon(
-                    active: refreshing,
-                    child: const Icon(Icons.refresh_rounded, size: 20),
-                  ),
-                  onPressed: refreshing ? null : onRefresh,
-                ),
-              ExpressiveIconButton(
-                tooltip: getLocalText.s('More options'),
-                icon: const Icon(Icons.more_vert, size: 20),
-                onPressed: () => onLongPress(context),
-              ),
+              Expanded(child: _updateStatus(context, list)),
+              for (final action in actions) ...[
+                const SizedBox(width: 8),
+                action,
+              ],
             ],
           ),
         ],
       ),
+    );
+  }
+
+  Widget _updateStatus(BuildContext context, SubscriptionServers list) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final last = list.lastUpdated;
+    final failed = list.lastUpdateStatus == UpdateStatus.failed;
+    final refreshing = list.lastUpdateStatus == UpdateStatus.inProgress;
+    if (failed || refreshing) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            statusLabel(list),
+            style: failed
+                ? style?.copyWith(color: theme.colorScheme.error)
+                : style,
+          ),
+          if (failed && last != null)
+            Text(
+              getLocalText.s('Updated %s', SubscriptionEntry.formatAgo(last)),
+              style: style,
+            ),
+        ],
+      );
+    }
+    return Text(
+      last != null
+          ? getLocalText.s('Updated %s', SubscriptionEntry.formatAgo(last))
+          : statusLabel(list),
+      style: style,
     );
   }
 }

@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
 
 /// §735 — фирменный seed приложения (палитра по умолчанию).
-const Color kAppSeedColor = Color(0xFF6754A8);
+// Тёплый оранжевый исходной иконки маршрута L×Box; остальные цвета
+// рассчитывает Material (tonalSpot или тональная палитра системы).
+const Color kAppSeedColor = Color(0xFFC6531B);
 
 /// §735 — seed темы: акцент системной палитры (Material You), только если
 /// опция «System colors» включена и устройство палитру отдаёт (Android 12+,

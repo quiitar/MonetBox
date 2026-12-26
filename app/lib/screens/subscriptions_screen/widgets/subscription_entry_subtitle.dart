@@ -29,11 +29,16 @@ Widget? buildSubscriptionEntrySubtitle(
   int folderChains = 0,
   VoidCallback? onAddAsProxy,
   bool showQuota = true,
+  bool showUpdateTime = true,
+  bool showFailureCount = true,
+  List<Widget> leading = const [],
 }) {
   final scheme = Theme.of(context).colorScheme;
-  final muted = entry.enabled ? scheme.onSurfaceVariant : scheme.onSurfaceVariant.withValues(alpha: 0.6);
-  final parts = <Widget>[];
-  final textStyle = TextStyle(fontSize: 12, color: muted);
+  final muted = scheme.onSurfaceVariant;
+  final parts = <Widget>[...leading];
+  final textStyle =
+      Theme.of(context).textTheme.bodySmall?.copyWith(color: muted) ??
+      TextStyle(color: muted);
 
   // UserServer всегда single-node — показываем протокол (VLESS/WG/...).
   // SubscriptionServers — нодcount + ⚙ если есть detour-цепочки.
@@ -58,16 +63,21 @@ Widget? buildSubscriptionEntrySubtitle(
     final off = folder.disabledCount;
     // Цепочки папки — тоже её содержимое: папка с одной цепочкой не пуста.
     final chainsText = folderChains > 0
-        ? countLabel(folderChains,
+        ? countLabel(
+            folderChains,
             getLocalText.plural("%d hop chains", folderChains),
-            getLocalText.s("1 hop chain"))
+            getLocalText.s("1 hop chain"),
+          )
         : '';
     final serversText = total == 0
         ? ''
         : off > 0
-            ? getLocalText.plural("%1\$d servers · %2\$d off", total, off)
-            : countLabel(total, getLocalText.plural("%d servers", total),
-                getLocalText.s("1 server"));
+        ? getLocalText.plural("%1\$d servers · %2\$d off", total, off)
+        : countLabel(
+            total,
+            getLocalText.plural("%d servers", total),
+            getLocalText.s("1 server"),
+          );
     statusText = total == 0 && folderChains == 0
         ? getLocalText.s("Empty folder")
         : [serversText, chainsText].where((t) => t.isNotEmpty).join(' · ');
@@ -81,51 +91,71 @@ Widget? buildSubscriptionEntrySubtitle(
       // узлов, как «N hops» у строки цепочки.
       final count = recordNodesOf(entry.list.nodes).length;
       if (count > 1) {
-        final nodesText = countLabel(count,
-            getLocalText.plural("%d nodes", count), getLocalText.s("1 node"));
-        statusText = statusText.isEmpty ? nodesText : '$statusText · $nodesText';
+        final nodesText = countLabel(
+          count,
+          getLocalText.plural("%d nodes", count),
+          getLocalText.s("1 node"),
+        );
+        statusText = statusText.isEmpty
+            ? nodesText
+            : '$statusText · $nodesText';
       }
     } else {
       statusText = '';
     }
   } else if (entry.blockedRedirectOrigin case final origin?) {
-    statusText = getLocalText.s('Refresh manually to approve the redirect to %s', origin);
+    statusText = getLocalText.s(
+      'Refresh manually to approve the redirect to %s',
+      origin,
+    );
   } else if (entry.status != null) {
     statusText = entry.status!.render();
   } else {
     statusText = entry.nodeCount > 0
-        ? countLabel(entry.nodeCount,
+        ? countLabel(
+            entry.nodeCount,
             getLocalText.plural("%d nodes", entry.nodeCount),
-            getLocalText.s("1 node"))
+            getLocalText.s("1 node"),
+          )
         : '';
   }
   // Бюджет узлов — выдача обрезана по доле подписки: «N of M nodes».
   final cut = entry.budgetCut;
   if (cut != null && (entry.status == null || entry.status is SubStatusNodes)) {
-    statusText =
-        getLocalText.plural("%2\$d of %1\$d nodes", cut.total, cut.kept);
+    statusText = getLocalText.plural(
+      "%2\$d of %1\$d nodes",
+      cut.total,
+      cut.kept,
+    );
   }
   if (statusText.isNotEmpty) {
     // §615 — узлы не загружены (тела в кэше нет): число — с прошлого
     // обновления, показываем его серым как устаревшее.
-    parts.add(entry.nodesNotLoaded
-        ? Text(statusText,
-            key: const ValueKey('entry-node-count-stale'),
-            style: textStyle.copyWith(color: scheme.outline))
-        : Text(statusText, style: textStyle));
+    parts.add(
+      entry.nodesNotLoaded
+          ? Text(
+              statusText,
+              key: const ValueKey('entry-node-count-stale'),
+              style: textStyle.copyWith(color: scheme.outline),
+            )
+          : Text(statusText, style: textStyle),
+    );
   }
   // §734 — файловая подписка без текста на устройстве: просим выбрать файл.
   if (entry.fileNeedsRepick) {
-    parts.add(Text(getLocalText.s("Choose the file again"),
+    parts.add(
+      Text(
+        getLocalText.s("Choose the file again"),
         key: const ValueKey('entry-file-repick'),
-        style: textStyle.copyWith(color: scheme.error)));
+        style: textStyle.copyWith(color: scheme.error),
+      ),
+    );
   }
 
   if (entry.list is SubscriptionServers) {
     // §129 — файловая подписка: бейдж «file» вместо sync-интервала
     // (auto-update файл не читает; обновление вручную через Edit source).
-    final isFile =
-        isFileSubscription((entry.list as SubscriptionServers).url);
+    final isFile = isFileSubscription((entry.list as SubscriptionServers).url);
     if (isFile) {
       parts.add(Icon(Icons.insert_drive_file_outlined, size: 12, color: muted));
       parts.add(Text(getLocalText.s("file"), style: textStyle));
@@ -141,21 +171,23 @@ Widget? buildSubscriptionEntrySubtitle(
     }
 
     final last = entry.lastUpdated;
-    if (last != null) {
+    if (showUpdateTime && last != null) {
       parts.add(Icon(Icons.schedule, size: 12, color: muted));
       parts.add(Text(SubscriptionEntry.formatAgo(last), style: textStyle));
-    } else if (entry.lastUpdateStatus == UpdateStatus.never) {
+    } else if (showUpdateTime && entry.lastUpdateStatus == UpdateStatus.never) {
       parts.add(Icon(Icons.schedule, size: 12, color: muted));
       parts.add(Text(getLocalText.s("never"), style: textStyle));
     }
 
     final fails = entry.consecutiveFails;
-    if (fails > 0) {
+    if (showFailureCount && fails > 0) {
       final failColor = entry.enabled ? scheme.error : muted;
-      parts.add(Text(
-        getLocalText.plural("(%d fails)", fails),
-        style: TextStyle(fontSize: 12, color: failColor),
-      ));
+      parts.add(
+        Text(
+          getLocalText.plural("(%d fails)", fails),
+          style: TextStyle(fontSize: 12, color: failColor),
+        ),
+      );
     }
 
     // §561 — счётчик записей тела, не ставших узлами; причины — в сводке
@@ -163,10 +195,9 @@ Widget? buildSubscriptionEntrySubtitle(
     final dropped = entry.dropped.length;
     if (dropped > 0) {
       parts.add(Icon(Icons.error_outline, size: 12, color: muted));
-      parts.add(Text(
-        getLocalText.plural("%d dropped", dropped),
-        style: textStyle,
-      ));
+      parts.add(
+        Text(getLocalText.plural("%d dropped", dropped), style: textStyle),
+      );
     }
 
     // Бюджет узлов — значок обрезки; пояснение (то же, что строка на экране
@@ -174,22 +205,33 @@ Widget? buildSubscriptionEntrySubtitle(
     // ручных серверов объясняется словами и рядом со значком.
     if (cut != null) {
       final usedByManual = subController.nodeBudgetUsedByManual;
-      parts.add(Tooltip(
-        key: const ValueKey('entry-node-budget-cut'),
-        message: nodeBudgetCutText(cut,
+      parts.add(
+        Tooltip(
+          key: const ValueKey('entry-node-budget-cut'),
+          message: nodeBudgetCutText(
+            cut,
             budget: SettingsStorage.nodeBudget.value,
-            usedByManual: usedByManual),
-        triggerMode: TooltipTriggerMode.tap,
-        showDuration: const Duration(seconds: 5),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 4),
-          child: Icon(Icons.warning_amber_rounded,
-              size: 12, color: entry.enabled ? scheme.error : muted),
+            usedByManual: usedByManual,
+          ),
+          triggerMode: TooltipTriggerMode.tap,
+          showDuration: const Duration(seconds: 5),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            child: Icon(
+              Icons.warning_amber_rounded,
+              size: 12,
+              color: entry.enabled ? scheme.error : muted,
+            ),
+          ),
         ),
-      ));
+      );
       if (cut.kept == 0 && usedByManual) {
-        parts.add(Text(getLocalText.s("Budget used by manual servers"),
-            style: textStyle));
+        parts.add(
+          Text(
+            getLocalText.s("Budget used by manual servers"),
+            style: textStyle,
+          ),
+        );
       }
     }
   }
@@ -200,18 +242,27 @@ Widget? buildSubscriptionEntrySubtitle(
   if (showQuota && entry.list is SubscriptionServers) {
     if (entry.totalBytes > 0) {
       quotaParts.add(Icon(Icons.data_usage, size: 12, color: muted));
-      quotaParts.add(Text(
-        getLocalText.s("%1\$s / %2\$s used",
+      quotaParts.add(
+        Text(
+          getLocalText.s(
+            "%1\$s / %2\$s used",
             formatBytes(entry.uploadBytes + entry.downloadBytes),
-            formatBytes(entry.totalBytes)),
-        key: const ValueKey('entry-traffic-quota'),
-        style: metricStyle(textStyle),
-      ));
+            formatBytes(entry.totalBytes),
+          ),
+          key: const ValueKey('entry-traffic-quota'),
+          style: metricStyle(textStyle),
+        ),
+      );
     }
     if (entry.expireTimestamp > 0) {
       quotaParts.add(Icon(Icons.event_outlined, size: 12, color: muted));
-      quotaParts.add(Text(formatExpire(entry.expireTimestamp),
-          key: const ValueKey('entry-expire'), style: metricStyle(textStyle)));
+      quotaParts.add(
+        Text(
+          formatExpire(entry.expireTimestamp),
+          key: const ValueKey('entry-expire'),
+          style: metricStyle(textStyle),
+        ),
+      );
     }
   }
 
@@ -223,7 +274,12 @@ Widget? buildSubscriptionEntrySubtitle(
       // §479 — только info: значок в строке протокола, третьей строки нет.
       if (statusText.isNotEmpty) {
         parts.insert(
-            0, Padding(padding: const EdgeInsets.only(right: 2), child: NodeInfoBadge(userWarnings)));
+          0,
+          Padding(
+            padding: const EdgeInsets.only(right: 2),
+            child: NodeInfoBadge(userWarnings),
+          ),
+        );
       }
     }
   }
@@ -267,9 +323,9 @@ Widget? buildSubscriptionEntrySubtitle(
 
 String _compactHours(int hours) {
   if (hours <= 0) return '';
-  if (hours < 24) return '${hours}h';
-  final d = hours ~/ 24;
-  final rem = hours % 24;
-  if (rem == 0) return '${d}d';
-  return '${d}d${rem}h';
+  // Exact hours for partial days; the unit (unlike the protocol's 1d/1h
+  // syntax) belongs to the interface language.
+  return hours % 24 == 0
+      ? getLocalText.s('%s d', (hours ~/ 24).toString())
+      : getLocalText.s('%s h', hours.toString());
 }

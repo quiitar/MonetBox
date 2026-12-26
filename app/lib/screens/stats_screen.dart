@@ -268,27 +268,34 @@ class _StatsScreenState extends State<StatsScreen> {
               // чтобы влезли без horizontal scroll'а на 360dp экранах.
               tabs: [
                 Tab(
-                    icon: const Icon(Icons.dashboard_outlined),
-                    text: getLocalText.s("Stats")),
-                Tab(icon: const Icon(Icons.link), text: getLocalText.s("Conns")),
+                  icon: const Icon(Icons.dashboard_outlined),
+                  text: getLocalText.s("Stats"),
+                ),
+                Tab(
+                  icon: const Icon(Icons.link),
+                  text: getLocalText.s("Conns"),
+                ),
                 Tab(
                   icon: const Icon(Icons.podcasts),
                   child: AnimatedBuilder(
                     animation: TrafficProfiler.I,
-                    builder: (_, _) => Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(getLocalText.s("Profiler")),
-                        if (TrafficProfiler.I.unattributedBannerActive) ...[
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.warning_amber,
-                            size: 14,
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                    builder: (_, _) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(getLocalText.s("Profiler")),
+                          if (TrafficProfiler.I.unattributedBannerActive) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.warning_amber,
+                              size: 14,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

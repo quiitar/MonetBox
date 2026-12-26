@@ -118,6 +118,107 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('a populated feed is compact and its actions stay explicit', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 840);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final entry = SubscriptionEntry(
+      list: SubscriptionServers(
+        id: 'demo',
+        name: 'My subscription',
+        enabled: true,
+        tagPrefix: '',
+        detourPolicy: DetourPolicy.defaults,
+        url: 'https://example.com/sub',
+        payloadId: 'forward-vpn',
+        lastUpdated: DateTime.now(),
+        lastNodeCount: 3,
+        meta: SubscriptionMeta(
+          downloadBytes: 18 * gb,
+          totalBytes: 50 * gb,
+          expireTimestamp:
+              DateTime.now()
+                  .add(const Duration(days: 65))
+                  .millisecondsSinceEpoch ~/
+              1000,
+        ),
+      ),
+      nodeCount: 3,
+    );
+    final controller = SubscriptionController()..debugSetEntries([entry]);
+    addTearDown(controller.dispose);
+    var refreshed = 0, toggled = 0, openedMenu = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: SubscriptionEntryTile(
+              entry: entry,
+              subController: controller,
+              onToggle: () => toggled++,
+              onLaunchUrl: (_) {},
+              onLongPress: (_) => openedMenu++,
+              onTap: (_) {},
+              payloadName: 'Forward VPN',
+              onRefresh: () => refreshed++,
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final rect = tester.getRect(
+      find.byKey(const ValueKey('subscription-card-demo')),
+    );
+    expect(rect.height, lessThanOrEqualTo(196));
+    expect(find.text('Forward VPN'), findsOneWidget);
+    expect(find.byKey(const ValueKey('entry-expire')), findsOneWidget);
+    expect(find.byKey(const ValueKey('expiry-meter')), findsNothing);
+    final refresh = find.byTooltip('Refresh subscription');
+    final menu = find.byTooltip('More options');
+    expect(tester.getSize(refresh).width, greaterThanOrEqualTo(48));
+    expect(tester.getSize(menu).width, greaterThanOrEqualTo(48));
+    await tester.tap(refresh);
+    await tester.tap(menu);
+    await tester.tap(find.byType(Switch));
+    expect((refreshed, openedMenu, toggled), (1, 1, 1));
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'expiry meter denotes the 30 day reminder window, not plan life',
+    (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: SubscriptionMeters(
+              uploadBytes: 0,
+              downloadBytes: 0,
+              totalBytes: 0,
+              expiry: DateTime(2026, 12, 27),
+              now: DateTime(2026, 12, 12),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final meter = tester.widget<LinearProgressIndicator>(
+        find.byKey(const ValueKey('expiry-meter')),
+      );
+      expect(meter.value, .5);
+      expect(
+        find.byTooltip('Expiry reminder window: last 30 days'),
+        findsOneWidget,
+      );
+      expect(find.text('15 days left'), findsOneWidget);
+    },
+  );
+
   testWidgets('лимит и срок — второй строкой, словами экрана подписки', (
     tester,
   ) async {
@@ -141,6 +242,7 @@ void main() {
     await pumpTile(tester, const SubscriptionMeta(expireTimestamp: 1000));
     expect(find.byKey(const ValueKey('entry-traffic-quota')), findsNothing);
     expect(find.text('Expired'), findsOneWidget);
+    expect(find.byKey(const ValueKey('expiry-meter')), findsNothing);
   });
 
   testWidgets('провайдер ничего не прислал — строки нет', (tester) async {

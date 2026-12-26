@@ -2,18 +2,24 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../../services/l10n/locale_controller.dart';
 import '../../../services/relative_time.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/update_checker.dart';
 import '../../../services/version_info.dart';
-import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/updates/release_update_actions.dart';
 
-/// "Last check: …" + Check now-кнопка под Updates-toggle. Подписан на
-/// `UpdateChecker.latest` чтобы при успешном fetch'е результат сразу
-/// отрендерился.
+/// Shared update panel for the settings sheet, General and About. Opening it
+/// reads local status only; fetching a release is always a separate action.
 class UpdateStatusRow extends StatefulWidget {
-  const UpdateStatusRow({super.key});
+  const UpdateStatusRow({
+    super.key,
+    this.showInstalledVersion = true,
+    this.showHeading = false,
+  });
+
+  final bool showInstalledVersion;
+  final bool showHeading;
 
   @override
   State<UpdateStatusRow> createState() => _UpdateStatusRowState();
@@ -22,7 +28,7 @@ class UpdateStatusRow extends StatefulWidget {
 class _UpdateStatusRowState extends State<UpdateStatusRow> {
   DateTime? _lastCheck;
   bool _checking = false;
-  String? _resultLine;
+  UpdateCheckResult? _result;
 
   @override
   void initState() {
@@ -32,47 +38,75 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
 
   Future<void> _loadLastCheck() async {
     final dt = await SettingsStorage.getLastUpdateCheck();
-    if (mounted) setState(() => _lastCheck = dt);
+    if (mounted && !_checking) setState(() => _lastCheck = dt);
   }
 
   Future<void> _checkNow() async {
+    if (_checking) return;
     setState(() {
       _checking = true;
-      _resultLine = null;
+      _result = null;
     });
-    final result = await UpdateChecker.I.forceCheck(
-      localVersion: VersionInfo.I.version,
-    );
-    final dt = await SettingsStorage.getLastUpdateCheck();
+    UpdateCheckResult result;
+    DateTime? dt = _lastCheck;
+    try {
+      result = await UpdateChecker.I.forceCheck(
+        localVersion: VersionInfo.I.version,
+      );
+      dt = await SettingsStorage.getLastUpdateCheck();
+    } catch (_) {
+      result = UpdateCheckResult.failed(getLocalText.s("unknown error"));
+    }
     if (!mounted) return;
-    // §279 — screen-local transient render (mounted-гейт выше): строка живёт
-    // до следующего чека, смену локали не переживает сознательно.
     setState(() {
       _checking = false;
       _lastCheck = dt;
-      switch (result.kind) {
-        case UpdateCheckKind.newer:
-          _resultLine = getLocalText.s(1, "%s available", result.info!.tag);
-        case UpdateCheckKind.upToDate:
-          _resultLine = getLocalText.s("You're up to date");
-        case UpdateCheckKind.noRelease:
-          _resultLine = getLocalText.s(
-            "No stable GitHub release has been published",
-          );
-        case UpdateCheckKind.failed:
-          _resultLine = getLocalText.s(
-            "Check failed: %s",
-            result.message ?? '',
-          );
-        case UpdateCheckKind.skipped:
-          _resultLine = null;
-      }
+      _result = result;
     });
   }
 
+  String? _status(UpdateInfo? info) {
+    if (info != null) {
+      return widget.showInstalledVersion
+          ? getLocalText.s(1, "%s available", info.tag)
+          : getLocalText.s("%s available", info.tag);
+    }
+    switch (_result?.kind) {
+      case UpdateCheckKind.upToDate:
+        return getLocalText.s("You're up to date");
+      case UpdateCheckKind.noRelease:
+        return getLocalText.s("No stable GitHub release has been published");
+      case UpdateCheckKind.newer:
+      case UpdateCheckKind.failed:
+      case UpdateCheckKind.skipped:
+        return null;
+      case null:
+        return _lastCheck == null || _checking
+            ? null
+            : getLocalText.s("No updates pending");
+    }
+  }
+
+  String? get _notice => switch (_result?.kind) {
+    UpdateCheckKind.failed => getLocalText.s(
+      "Check failed: %s",
+      _result?.message ?? getLocalText.s("unknown error"),
+    ),
+    UpdateCheckKind.skipped => getLocalText.s(
+      "Check skipped: %s",
+      _result?.message ?? '',
+    ),
+    _ => null,
+  };
+
   @override
   Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final titleStyle = theme.textTheme.titleMedium;
+    final detailStyle = theme.textTheme.bodySmall?.copyWith(
+      color: scheme.onSurfaceVariant,
+    );
     final lastCheckText = _lastCheck == null
         ? getLocalText.s("Last check: never")
         : getLocalText.s(
@@ -80,40 +114,80 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
             relativeTime(DateTime.now(), _lastCheck!),
           );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
       child: ValueListenableBuilder<UpdateInfo?>(
         valueListenable: UpdateChecker.I.latest,
-        builder: (context, info, _) => Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              _resultLine ??
-                  (info == null
-                      ? lastCheckText
-                      : getLocalText.s("%s available", info.tag)),
-              style: Theme.of(context).textTheme.bodySmall
-                  ?.copyWith(color: cs.onSurfaceVariant),
-            ),
-            if (_checking)
-              if (!MediaQuery.disableAnimationsOf(context))
-                const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 8),
-                  child: SizedBox(
-                    width: 18,
-                    height: 18,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+        builder: (context, info, _) {
+          final status = _status(info);
+          final notice = _notice;
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              if (widget.showHeading) ...[
+                Text(getLocalText.s("Updates"), style: titleStyle),
+                const SizedBox(height: 8),
+              ],
+              if (status != null) ...[
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    status,
+                    style: titleStyle?.copyWith(
+                      color: info == null ? scheme.onSurface : scheme.primary,
+                    ),
                   ),
-                )
+                ),
+                const SizedBox(height: 4),
+              ],
+              if (widget.showInstalledVersion) ...[
+                Text(
+                  getLocalText.s(
+                    "Installed version: %s",
+                    VersionInfo.I.version,
+                  ),
+                  style: status == null ? titleStyle : detailStyle,
+                ),
+                const SizedBox(height: 4),
+              ],
+              Text(lastCheckText, style: detailStyle),
+              if (info != null) ...[
+                const SizedBox(height: 2),
+                Text(
+                  info.publishedAt != null
+                      ? getLocalText.s(
+                          "Released %s",
+                          relativeTime(DateTime.now(), info.publishedAt!),
+                        )
+                      : getLocalText.s("(cached info)"),
+                  style: detailStyle,
+                ),
+              ],
+              if (notice != null) ...[
+                const SizedBox(height: 8),
+                Semantics(
+                  liveRegion: true,
+                  child: Text(
+                    notice,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      color: _result?.kind == UpdateCheckKind.failed
+                          ? scheme.error
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (info == null)
+                UpdateCheckAction(onPressed: _checkNow, checking: _checking)
               else
-                Text(getLocalText.s("Checking…"))
-            else
-              TextButton(
-                onPressed: _checkNow,
-                child: Text(getLocalText.s("Check now")),
-              ),
-            if (info != null) ReleaseUpdateActions(info: info),
-          ],
-        ),
+                ReleaseUpdateActions(
+                  info: info,
+                  onCheckAgain: _checkNow,
+                  checking: _checking,
+                ),
+            ],
+          );
+        },
       ),
     );
   }

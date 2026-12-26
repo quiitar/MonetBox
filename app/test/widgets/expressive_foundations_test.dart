@@ -15,6 +15,42 @@ void main() {
     home: child,
   );
 
+  test(
+    'shared visual roles use accessible brand colors and deliberate type weights',
+    () {
+      for (final brightness in Brightness.values) {
+        final theme = expressiveTheme(brightness: brightness);
+        final colors = theme.colorScheme;
+        expect(colors.primary.r, greaterThan(colors.primary.b));
+        double contrast(Color first, Color second) {
+          final a = first.computeLuminance();
+          final b = second.computeLuminance();
+          return a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+        }
+
+        expect(
+          contrast(colors.primary, colors.onPrimary),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          contrast(colors.onSurface, colors.surface),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(theme.textTheme.titleLarge?.fontFamily, 'Onest');
+        expect(theme.textTheme.titleLarge?.fontWeight, FontWeight.w600);
+        expect(theme.textTheme.titleMedium?.fontWeight, FontWeight.w500);
+        expect(theme.textTheme.bodyMedium?.fontWeight, FontWeight.w400);
+      }
+      expect(
+        expressiveTheme(
+          brightness: Brightness.dark,
+          amoled: true,
+        ).colorScheme.surface,
+        Colors.black,
+      );
+    },
+  );
+
   testWidgets('a pill top bar fits large text and preserves its actions', (
     tester,
   ) async {

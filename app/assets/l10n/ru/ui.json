@@ -10557,9 +10557,6 @@
   "Enter a limit greater than %d": {
     "value": "Введите лимит больше %d"
   },
-  "Global device profile": {
-    "value": "Глобальный профиль устройства"
-  },
   "Increase limit": {
     "value": "Увеличить лимит"
   },
@@ -10766,5 +10763,23 @@
   },
   "%s GB": {
     "value": "%s ГБ"
+  },
+  "No active route": {
+    "value": "Нет активного маршрута"
+  },
+  "Profile fields": {
+    "value": "Поля профиля"
+  },
+  "Installed version: %s": {
+    "value": "Установлена версия %s"
+  },
+  "%s h": {
+    "value": "%s ч"
+  },
+  "%s d": {
+    "value": "%s дн."
+  },
+  "Expiry reminder window: last 30 days": {
+    "value": "Период предупреждения об истечении: последние 30 дней"
   }
 }

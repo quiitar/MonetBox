@@ -166,6 +166,7 @@ class SubscriptionMeta extends StatelessWidget {
                 uploadBytes: entry.uploadBytes,
                 downloadBytes: entry.downloadBytes,
                 totalBytes: entry.totalBytes,
+                enabled: entry.enabled,
                 expiry: entry.expireTimestamp <= 0
                     ? null
                     : DateTime.fromMillisecondsSinceEpoch(

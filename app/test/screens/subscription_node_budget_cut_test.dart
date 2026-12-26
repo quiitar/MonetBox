@@ -108,7 +108,7 @@ void main() {
 
     // Крупный шрифт: вторая строка переносится, строка подписки растёт по
     // содержимому — текст не вылезает за неё и не наезжает на соседнюю.
-    testWidgets('шрифт 1.5: строка растёт по перенесённой второй строке',
+    testWidgets('320 dp / шрифт 1.7: строка растёт по перенесённой второй строке',
         (tester) async {
       final entry = SubscriptionEntry(
         list: SubscriptionServers(
@@ -118,6 +118,7 @@ void main() {
           tagPrefix: '',
           detourPolicy: DetourPolicy.defaults,
           url: 'https://example.com/sub',
+          payloadId: 'adapter',
           lastNodeCount: 448,
           totalNodeCount: 594,
           consecutiveFails: 116,
@@ -129,6 +130,7 @@ void main() {
             entry: entry,
             subController: controllerWith([entry]),
             dragIndex: 0,
+            payloadName: 'Community subscription adapter',
             onToggle: () {},
             onLaunchUrl: (_) {},
             onLongPress: (_) {},
@@ -137,10 +139,10 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: MediaQuery(
           data: const MediaQueryData(
-              size: Size(360, 800), textScaler: TextScaler.linear(1.5)),
+              size: Size(320, 800), textScaler: TextScaler.linear(1.7)),
           child: Scaffold(
             body: SizedBox(
-              width: 360,
+              width: 320,
               child: ListView(children: [tile(), tile()]),
             ),
           ),

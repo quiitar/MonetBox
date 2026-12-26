@@ -4,15 +4,21 @@ import 'package:flutter/material.dart';
 
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
+import '../main.dart';
 import '../models/server_list.dart';
 import '../services/ai_chat/chat_controller.dart';
 import '../services/haptic_service.dart';
 import '../services/l10n/locale_controller.dart';
 import '../services/lxbox_chat/lxbox_chat.dart';
 import '../services/nudges/nudge_nav.dart';
+import '../services/payloads/catalog.dart';
+import '../services/settings_storage.dart';
+import '../services/subscription/subscription_identity.dart';
+import '../services/version_info.dart';
 import '../services/subscription/auto_updater.dart';
 import '../ui/app_brand.dart';
 import '../widgets/blocks.dart';
+import '../widgets/expressive/expressive_theme.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'about_screen.dart';
 import 'ai_chat/ai_chats_screen.dart';
@@ -31,7 +37,7 @@ import 'subscriptions_screen.dart';
 
 /// The Settings destination keeps daily controls up front without removing
 /// any of the engineering or support routes formerly in the navigation drawer.
-class ExpressiveSettingsScreen extends StatelessWidget {
+class ExpressiveSettingsScreen extends StatefulWidget {
   const ExpressiveSettingsScreen({
     super.key,
     required this.controller,
@@ -51,13 +57,77 @@ class ExpressiveSettingsScreen extends StatelessWidget {
   final VoidCallback? onOpenConnectionTools;
   final bool embedded;
 
+  @override
+  State<ExpressiveSettingsScreen> createState() =>
+      _ExpressiveSettingsScreenState();
+}
+
+class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
+  late Future<String?> _routingMode = _readRoutingMode();
+  int _lastConfigGeneration = SettingsStorage.configDirtyGeneration;
+
+  @override
+  void didUpdateWidget(ExpressiveSettingsScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (_lastConfigGeneration != SettingsStorage.configDirtyGeneration) {
+      _lastConfigGeneration = SettingsStorage.configDirtyGeneration;
+      _routingMode = _readRoutingMode();
+    }
+  }
+
+  Future<String?> _readRoutingMode() async {
+    try {
+      return (await SettingsStorage.getVpnMode()).mode;
+    } catch (_) {
+      // The summary is optional: don't make settings access depend on storage.
+      return null;
+    }
+  }
+
+  String _appearanceSummary() => switch (themeNotifier.appearanceMode) {
+    ExpressiveAppearance.system => getLocalText.s('System'),
+    ExpressiveAppearance.light => getLocalText.s('Light'),
+    ExpressiveAppearance.dark => getLocalText.s('Dark'),
+    ExpressiveAppearance.amoled => getLocalText.s('AMOLED black'),
+  };
+
+  String? _identitySummary() {
+    final id = SubscriptionIdentity.hwid;
+    if (id.trim().isEmpty || !isIdentityHeaderValue(id)) return null;
+    return SubscriptionIdentity.sendHwid
+        ? getLocalText.s('Enabled')
+        : getLocalText.s('Disabled');
+  }
+
+  String _modeSummary(String? mode) => switch (mode) {
+    'vpn' => getLocalText.s('VPN only'),
+    'proxy' => getLocalText.s('Proxy only'),
+    'vpn_proxy' => getLocalText.s('VPN and proxy'),
+    _ => getLocalText.s('Choose VPN, proxy, or both'),
+  };
+
+  /// A setting is read again after its editor closes, without persisting or
+  /// polling on this landing page.
+  void _openDailyRoute(WidgetBuilder builder) {
+    unawaited(
+      _openSettingsRouteFuture(context, builder).then((_) {
+        if (mounted) {
+          setState(() {
+            _lastConfigGeneration = SettingsStorage.configDirtyGeneration;
+            _routingMode = _readRoutingMode();
+          });
+        }
+      }),
+    );
+  }
+
   void _openAdapters(BuildContext context) => _openSettingsRoute(
     context,
     (_) => ListenableBuilder(
-      listenable: subController,
+      listenable: widget.subController,
       builder: (context, _) => PayloadCatalogScreen(
         activeAdapterIds: {
-          for (final entry in subController.entries)
+          for (final entry in widget.subController.entries)
             if (entry.list case SubscriptionServers(
               enabled: true,
               payloadId: final String id,
@@ -67,9 +137,9 @@ class ExpressiveSettingsScreen extends StatelessWidget {
         onUse: (id) => _openSettingsRoute(
           context,
           (_) => SubscriptionsScreen(
-            subController: subController,
-            homeController: controller,
-            autoUpdater: autoUpdater,
+            subController: widget.subController,
+            homeController: widget.controller,
+            autoUpdater: widget.autoUpdater,
             initialPayloadId: id,
           ),
         ),
@@ -100,23 +170,22 @@ class ExpressiveSettingsScreen extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([themeNotifier, LocaleController.I]),
+    builder: (context, _) => _buildHub(context),
+  );
+
+  Widget _buildHub(BuildContext context) {
     return Scaffold(
       key: const ValueKey('settings-hub'),
       appBar: ExpressiveTopBar(
-        automaticallyImplyLeading: !embedded,
+        automaticallyImplyLeading: !widget.embedded,
         title: Text(getLocalText.s('Settings')),
-        actions: [
-          ExpressiveIconButton(
-            tooltip: getLocalText.s('Updates'),
-            icon: const Icon(Icons.system_update_alt_rounded),
-            onPressed: () => _openUpdates(context),
-          ),
-        ],
       ),
       body: ListView(
         padding: EdgeInsets.only(
-          bottom: 24 + (embedded ? 0 : MediaQuery.paddingOf(context).bottom),
+          bottom:
+              24 + (widget.embedded ? 0 : MediaQuery.paddingOf(context).bottom),
         ),
         children: [
           BlockTitle(getLocalText.s('Basics')),
@@ -126,8 +195,8 @@ class ExpressiveSettingsScreen extends StatelessWidget {
                 key: const ValueKey('settings-appearance'),
                 icon: Icons.palette_outlined,
                 title: getLocalText.s('Appearance'),
-                onTap: () => _openSettingsRoute(
-                  context,
+                subtitle: _appearanceSummary(),
+                onTap: () => _openDailyRoute(
                   (_) => const AppSettingsScreen.appearance(),
                 ),
               ),
@@ -135,10 +204,9 @@ class ExpressiveSettingsScreen extends StatelessWidget {
                 key: const ValueKey('settings-device'),
                 icon: Icons.fingerprint_rounded,
                 title: getLocalText.s('Device profile (HWID)'),
-                onTap: () => _openSettingsRoute(
-                  context,
-                  (_) => DeviceIdentityScreen.global(),
-                ),
+                subtitle: _identitySummary(),
+                onTap: () =>
+                    _openDailyRoute((_) => DeviceIdentityScreen.global()),
               ),
               _SettingsLink(
                 key: const ValueKey('settings-adapters'),
@@ -159,48 +227,133 @@ class ExpressiveSettingsScreen extends StatelessWidget {
                 onTap: () => _openSettingsRoute(
                   context,
                   (_) => RoutingScreen(
-                    subController: subController,
-                    homeController: controller,
+                    subController: widget.subController,
+                    homeController: widget.controller,
                     initialTab: RoutingTab.tunnelApps,
                   ),
                 ),
               ),
-              _SettingsLink(
-                key: const ValueKey('settings-route-mode'),
-                icon: Icons.alt_route_rounded,
-                title: getLocalText.s('Routing mode'),
-                subtitle: getLocalText.s('Choose VPN, proxy, or both'),
-                onTap: () => _openSettingsRoute(
-                  context,
-                  (_) => SettingsScreen.routingMode(
-                    subController: subController,
-                    homeController: controller,
+              FutureBuilder<String?>(
+                future: _routingMode,
+                builder: (context, state) => _SettingsLink(
+                  key: const ValueKey('settings-route-mode'),
+                  icon: Icons.alt_route_outlined,
+                  title: getLocalText.s('Routing mode'),
+                  subtitle: _modeSummary(state.data),
+                  onTap: () => _openDailyRoute(
+                    (_) => SettingsScreen.routingMode(
+                      subController: widget.subController,
+                      homeController: widget.controller,
+                    ),
                   ),
                 ),
               ),
             ],
           ),
-          BlockTitle('$kAppName ${getLocalText.s('Core')}'),
+          // l10n-exempt: L×Box Core product name, not a localizable phrase.
+          BlockTitle('$kAppName Core'),
           Block(
             children: [
               _SettingsLink(
                 key: const ValueKey('settings-advanced'),
                 icon: Icons.construction_outlined,
                 title: getLocalText.s('Advanced tools'),
-                onTap: () => _openSettingsRoute(
-                  context,
+                onTap: () => _openDailyRoute(
                   (_) => _AdvancedSettingsScreen(
-                    controller: controller,
-                    subController: subController,
-                    buildRouteScreen: buildRouteScreen,
-                    stopForWorkspaceSwitch: stopForWorkspaceSwitch,
-                    onOpenConnectionTools: onOpenConnectionTools,
+                    controller: widget.controller,
+                    subController: widget.subController,
+                    buildRouteScreen: widget.buildRouteScreen,
+                    stopForWorkspaceSwitch: widget.stopForWorkspaceSwitch,
+                    onOpenConnectionTools: widget.onOpenConnectionTools,
                   ),
                 ),
               ),
             ],
           ),
+          SettingsReleaseFooter(
+            version: VersionInfo.I.version,
+            onUpdates: () => _openUpdates(context),
+          ),
         ],
+      ),
+    );
+  }
+}
+
+/// Unboxed installed release details. The installed version comes from
+/// VersionInfo; its unavailable sentinel is never presented as a build.
+class SettingsReleaseFooter extends StatelessWidget {
+  const SettingsReleaseFooter({
+    super.key,
+    required this.version,
+    required this.onUpdates,
+  });
+
+  final String version;
+  final VoidCallback onUpdates;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final installed = version.trim();
+    final known = installed.isNotEmpty && installed != '0.0.0';
+    final versionLabel = known
+        ? Text(
+            installed.startsWith('v')
+                ? installed
+                : 'v$installed', // l10n-exempt: installed version
+            key: const ValueKey('settings-release-version'),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          )
+        : null;
+    final updates = TextButton.icon(
+      key: const ValueKey('settings-updates'),
+      onPressed: onUpdates,
+      iconAlignment: IconAlignment.end,
+      icon: const Icon(Icons.chevron_right_rounded, size: 20),
+      label: Text(getLocalText.s('Updates')),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        foregroundColor: colors.onSurfaceVariant,
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 16, 0),
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          if (versionLabel == null) {
+            return Align(
+              alignment: AlignmentDirectional.centerEnd,
+              child: updates,
+            );
+          }
+          final stacked =
+              constraints.maxWidth < 340 &&
+              MediaQuery.textScalerOf(context).scale(14) > 18;
+          if (stacked) {
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                versionLabel,
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: updates,
+                ),
+              ],
+            );
+          }
+          return Row(
+            children: [
+              Expanded(child: versionLabel),
+              const SizedBox(width: 8),
+              updates,
+            ],
+          );
+        },
       ),
     );
   }
@@ -398,29 +551,52 @@ class _SettingsLink extends StatelessWidget {
   final Widget? indicator;
 
   @override
-  Widget build(BuildContext context) => BlockRow(
-    title: title,
-    // These are short instructions, not previews: let them wrap at large text.
-    details: subtitle == null ? null : Text(subtitle!),
-    leading: Icon(icon),
-    trailing: indicator ?? const Icon(Icons.chevron_right_rounded),
-    enabled: onTap != null,
-    onTap: onTap,
-  );
+  Widget build(BuildContext context) {
+    // At narrow widths and large system text, keep the full meaningful label
+    // instead of retaining a decorative leading icon at the word's expense.
+    final compact =
+        MediaQuery.sizeOf(context).width < 380 &&
+        MediaQuery.textScalerOf(context).scale(16) > 22;
+    return BlockRow(
+      title: title,
+      // These are short instructions, not previews: let them wrap at large text.
+      details: subtitle == null ? null : Text(subtitle!),
+      leading: compact
+          ? null
+          : Icon(
+              icon,
+              size: 22,
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+      trailing:
+          indicator ??
+          Icon(
+            Icons.chevron_right_rounded,
+            size: 20,
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+      enabled: onTap != null,
+      onTap: onTap,
+    );
+  }
 }
 
 void _openSettingsRoute(
   BuildContext context,
   WidgetBuilder builder, {
   String? name,
-}) {
+}) => unawaited(_openSettingsRouteFuture(context, builder, name: name));
+
+Future<void> _openSettingsRouteFuture(
+  BuildContext context,
+  WidgetBuilder builder, {
+  String? name,
+}) async {
   HapticService.I.onSelection();
-  unawaited(
-    Navigator.of(context).push(
-      MaterialPageRoute<void>(
-        settings: RouteSettings(name: name),
-        builder: builder,
-      ),
+  await Navigator.of(context).push(
+    MaterialPageRoute<void>(
+      settings: RouteSettings(name: name),
+      builder: builder,
     ),
   );
 }

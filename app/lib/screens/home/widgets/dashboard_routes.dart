@@ -144,13 +144,14 @@ class DashboardRouteSlivers extends StatelessWidget {
             slivers: [
               SliverToBoxAdapter(
                 child: Padding(
-                  padding: const EdgeInsets.only(bottom: 12),
+                  padding: const EdgeInsets.only(bottom: 8),
                   child: Row(
                     children: [
                       Expanded(
                         child: Text(
                           getLocalText.s('Nodes'),
-                          style: Theme.of(context).textTheme.titleLarge,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w600),
                         ),
                       ),
                       ExpressiveIconButton(
@@ -181,7 +182,7 @@ class DashboardRouteSlivers extends StatelessWidget {
                     child: routes.row(
                       tag: auto,
                       featured: true,
-                      radius: BorderRadius.circular(26),
+                      radius: BorderRadius.circular(24),
                       onTap: onTap(auto),
                       showDetails: !routes.canSwitch,
                       onLongPress: () => onDetails(auto),
@@ -303,7 +304,7 @@ class _DashboardRoutePickerState extends State<DashboardRoutePicker> {
                     child: routes.row(
                       tag: auto,
                       featured: true,
-                      radius: BorderRadius.circular(26),
+                      radius: BorderRadius.circular(24),
                       onTap: onPick(auto),
                     ),
                   ),

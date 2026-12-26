@@ -80,73 +80,83 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
     final colors = theme.colorScheme;
     final catalog = _catalog;
     final date = catalog?.updatedAt?.toLocal();
-    return Material(
-      color: colors.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(24),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(Icons.inventory_2_outlined, color: colors.primary),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(
-                        catalog == null
-                            ? getLocalText.s('Community catalog')
-                            : _source(catalog.source),
-                        style: theme.textTheme.titleSmall,
-                      ),
-                      if (catalog != null)
-                        Text(
-                          [
-                            getLocalText.s(
-                              'Catalog format %d',
-                              PayloadCatalog.schemaVersion,
-                            ),
-                            if (date != null)
-                              MaterialLocalizations.of(
-                                context,
-                              ).formatCompactDate(date),
-                          ].join(' · '),
-                          style: theme.textTheme.bodySmall?.copyWith(
-                            color: colors.onSurfaceVariant,
-                          ),
-                        ),
-                    ],
-                  ),
-                ),
-                const SizedBox(width: 6),
-                ExpressiveIconButton(
-                  key: const ValueKey('catalog-refresh'),
-                  tooltip: getLocalText.s('Update catalog'),
-                  onPressed: _busy
-                      ? null
-                      : () => unawaited(_load(refresh: true)),
-                  icon: ExpressiveRotatingIcon(
-                    active: _busy,
-                    child: const Icon(Icons.refresh_rounded),
-                  ),
-                ),
-              ],
-            ),
-            if (_failed)
-              Padding(
-                padding: const EdgeInsets.only(top: 5, bottom: 4),
-                child: Text(
-                  getLocalText.s('Could not update the community catalog'),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colors.error,
-                  ),
-                ),
-              ),
-          ],
+    final metadata = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          catalog == null
+              ? getLocalText.s('Community catalog')
+              : _source(catalog.source),
+          style: theme.textTheme.titleMedium,
         ),
+        if (catalog != null)
+          Text(
+            [
+              getLocalText.s('Catalog format %d', PayloadCatalog.schemaVersion),
+              if (date != null)
+                MaterialLocalizations.of(context).formatCompactDate(date),
+            ].join(' · '),
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: colors.onSurfaceVariant,
+            ),
+          ),
+      ],
+    );
+    final refresh = TextButton.icon(
+      key: const ValueKey('catalog-refresh'),
+      onPressed: _busy ? null : () => unawaited(_load(refresh: true)),
+      icon: ExpressiveRotatingIcon(
+        active: _busy,
+        child: const Icon(Icons.refresh_rounded, size: 20),
+      ),
+      label: Text(getLocalText.s('Update')),
+      style: TextButton.styleFrom(
+        minimumSize: const Size(48, 48),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+      ),
+    );
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          LayoutBuilder(
+            builder: (context, constraints) {
+              // Prioritize intact, readable words at larger system fonts.
+              // The action becomes its own line rather than squeezing the source.
+              final stacked =
+                  constraints.maxWidth < 360 &&
+                  MediaQuery.textScalerOf(context).scale(16) > 19;
+              return stacked
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        metadata,
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: refresh,
+                        ),
+                      ],
+                    )
+                  : Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
+                      children: [
+                        Expanded(child: metadata),
+                        const SizedBox(width: 8),
+                        refresh,
+                      ],
+                    );
+            },
+          ),
+          if (_failed)
+            Padding(
+              padding: const EdgeInsets.only(top: 5, bottom: 4),
+              child: Text(
+                getLocalText.s('Could not update the community catalog'),
+                style: theme.textTheme.bodySmall?.copyWith(color: colors.error),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -184,7 +194,7 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                     child: Text(
                       '${item.key}: ${item.value}',
                       style: theme.textTheme.bodySmall?.copyWith(
-                        fontFamily: 'monospace',
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
                   ),
@@ -199,7 +209,7 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                         ? 'happ://add/' // l10n-exempt: protocol URI prefix, not translatable
                         : '$scheme://',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: 'monospace',
+                      fontFeatures: const [FontFeature.tabularFigures()],
                     ),
                   ),
               ],
@@ -237,9 +247,7 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
         ),
         clipBehavior: Clip.antiAlias,
         child: Material(
-          color: marked
-              ? colors.secondaryContainer
-              : colors.surfaceContainerLow,
+          color: inUse ? colors.secondaryContainer : colors.surfaceContainerLow,
           animationDuration: effects,
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -250,12 +258,14 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                 child: BlockRow(
                   key: ValueKey('catalog-adapter-${adapter.id}'),
                   title: adapter.name,
-                  details: Text(
-                    [
-                      adapter.author,
-                      adapter.version,
-                      if (inUse) getLocalText.s('In use'),
-                    ].join(' · '),
+                  details: Wrap(
+                    spacing: 8,
+                    runSpacing: 2,
+                    children: [
+                      Text(adapter.author),
+                      Text(adapter.version),
+                      if (inUse) Text(getLocalText.s('In use')),
+                    ],
                   ),
                   leading: AnimatedSwitcher(
                     duration: effects,
@@ -263,18 +273,25 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                         ? Icon(
                             Icons.check_circle_rounded,
                             key: const ValueKey('in-use'),
+                            size: 22,
                             color: colors.primary,
                           )
-                        : const Icon(
+                        : Icon(
                             Icons.extension_outlined,
-                            key: ValueKey('available'),
+                            key: const ValueKey('available'),
+                            size: 22,
+                            color: colors.onSurfaceVariant,
                           ),
                   ),
                   trailing: AnimatedRotation(
                     duration: spatial,
                     curve: ExpressiveMotion.spatialCurve,
                     turns: expanded ? .5 : 0,
-                    child: const Icon(Icons.expand_more_rounded),
+                    child: Icon(
+                      Icons.expand_more_rounded,
+                      size: 20,
+                      color: colors.onSurfaceVariant,
+                    ),
                   ),
                   onTap: () {
                     HapticService.I.onSelection();

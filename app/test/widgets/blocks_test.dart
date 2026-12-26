@@ -72,8 +72,8 @@ void main() {
           ], scale: 1.5, width: width);
           final why = '$width $value $tap';
           expect(tester.takeException(), isNull, reason: why);
-          // Поле блока 10 и поле строки 14.
-          var edge = width - 24;
+          // Общий 16dp gutter блока и поле строки 14.
+          var edge = width - 30;
           if (tap) {
             final arrow = tester.getRect(find.byIcon(Icons.chevron_right));
             expect(arrow.right, closeTo(edge, 0.5), reason: why);

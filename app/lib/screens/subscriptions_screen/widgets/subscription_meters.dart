@@ -45,6 +45,7 @@ class SubscriptionMeters extends StatelessWidget {
     required this.totalBytes,
     this.expiry,
     this.now,
+    this.enabled = true,
   });
 
   final int uploadBytes;
@@ -52,74 +53,128 @@ class SubscriptionMeters extends StatelessWidget {
   final int totalBytes;
   final DateTime? expiry;
   final DateTime? now;
+  final bool enabled;
 
   @override
   Widget build(BuildContext context) {
     final colors = Theme.of(context).colorScheme;
-    // No billing start date is supplied by the subscription format. The
-    // visual bar conveys urgency, not the percentage of a billing period.
+    // The provider exposes a deadline, not the subscription start date.
+    // Outside the reminder window there's no defensible lifetime fraction.
     const expiryAttentionWindow = Duration(days: 30);
     final clock = now ?? DateTime.now();
     final remaining = expiry?.difference(clock).inSeconds;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        if (totalBytes > 0)
-          _meter(
-            context,
-            const ValueKey('traffic-meter'),
-            const ValueKey('entry-traffic-quota'),
-            compactSubscriptionQuota(uploadBytes + downloadBytes, totalBytes),
-            ((uploadBytes + downloadBytes) / totalBytes).clamp(0, 1).toDouble(),
-            colors.primary,
+    final showReminder =
+        remaining != null &&
+        remaining > 0 &&
+        remaining < expiryAttentionWindow.inSeconds;
+    final metrics = <Widget>[
+      if (totalBytes > 0)
+        _meter(
+          context,
+          labelKey: const ValueKey('entry-traffic-quota'),
+          label: compactSubscriptionQuota(
+            uploadBytes + downloadBytes,
+            totalBytes,
           ),
-        if (remaining != null)
-          _meter(
-            context,
-            const ValueKey('expiry-meter'),
-            const ValueKey('entry-expire'),
-            formatExpire(expiry!.millisecondsSinceEpoch ~/ 1000, now: clock),
-            (remaining / expiryAttentionWindow.inSeconds)
-                .clamp(0, 1)
-                .toDouble(),
-            remaining <= 0 ? colors.error : colors.secondary,
+          indicatorKey: const ValueKey('traffic-meter'),
+          fraction: ((uploadBytes + downloadBytes) / totalBytes)
+              .clamp(0, 1)
+              .toDouble(),
+          color: enabled ? colors.primary : colors.outline,
+        ),
+      if (remaining != null)
+        _meter(
+          context,
+          labelKey: const ValueKey('entry-expire'),
+          label: formatExpire(
+            expiry!.millisecondsSinceEpoch ~/ 1000,
+            now: clock,
           ),
-      ],
+          labelColor: remaining <= 0 ? colors.error : colors.onSurfaceVariant,
+          indicatorKey: const ValueKey('expiry-meter'),
+          fraction: showReminder
+              ? remaining / expiryAttentionWindow.inSeconds
+              : null,
+          // Explicitly a deadline reminder, not a percent of a plan's life.
+          hint: showReminder
+              ? getLocalText.s('Expiry reminder window: last 30 days')
+              : null,
+          color: colors.outline,
+        ),
+    ];
+    if (metrics.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (index, metric) in metrics.indexed) ...[
+            if (index > 0) const SizedBox(height: 8),
+            metric,
+          ],
+        ],
+      ),
     );
   }
 
   Widget _meter(
-    BuildContext context,
-    Key indicatorKey,
-    Key labelKey,
-    String label,
-    double fraction,
-    Color color,
-  ) => Padding(
-    padding: const EdgeInsets.only(top: 10),
-    child: Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          label,
-          key: labelKey,
-          style: metricStyle(
-            Theme.of(context).textTheme.labelMedium ?? const TextStyle(),
-          ),
-        ),
-        const SizedBox(height: 5),
-        // The text conveys the exact quantities, without progress semantics
-        // announcing a transient or misleading percentage as the bar animates.
-        ExcludeSemantics(
-          child: ExpressiveProgress(
-            indicatorKey: indicatorKey,
-            value: fraction,
-            color: color,
-          ),
-        ),
-      ],
-    ),
-  );
+    BuildContext context, {
+    required Key labelKey,
+    required String label,
+    required Key indicatorKey,
+    required double? fraction,
+    required Color color,
+    Color? labelColor,
+    String? hint,
+  }) {
+    final theme = Theme.of(context);
+    final value = Text(
+      label,
+      key: labelKey,
+      style: metricStyle(
+        theme.textTheme.bodySmall,
+      )?.copyWith(color: labelColor),
+    );
+    if (fraction == null) return value;
+    // The real quantities are in the label; don't announce intermediate
+    // animation values or claim the countdown represents a plan percentage.
+    Widget bar = ExcludeSemantics(
+      child: ExpressiveProgress(
+        indicatorKey: indicatorKey,
+        value: fraction,
+        color: color,
+      ),
+    );
+    if (hint != null) {
+      bar = Tooltip(
+        message: hint,
+        excludeFromSemantics: true,
+        child: Semantics(label: hint, child: bar),
+      );
+    }
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final spacious =
+            constraints.maxWidth >= 290 &&
+            MediaQuery.textScalerOf(context).scale(14) <= 16.8;
+        if (spacious) {
+          return Row(
+            children: [
+              Expanded(flex: 5, child: value),
+              const SizedBox(width: 8),
+              Expanded(flex: 5, child: bar),
+            ],
+          );
+        }
+        // Keep a full-width label at 320 dp / 1.7×, not squeezed against
+        // a competing progress bar.
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [value, const SizedBox(height: 4), bar],
+        );
+      },
+    );
+  }
 }
 
 class NodeBudgetBanner extends StatelessWidget {

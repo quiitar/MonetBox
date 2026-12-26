@@ -9,6 +9,68 @@ import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 import 'package:lxbox/widgets/expressive/expressive_widgets.dart';
 
 void main() {
+  testWidgets('dashboard keeps recognizable VPN actions across all states', (
+    tester,
+  ) async {
+    Widget app(
+      TunnelStatus status, {
+      bool reduced = false,
+      bool empty = false,
+      String? checking,
+    }) => MaterialApp(
+      theme: expressiveTheme(brightness: Brightness.light),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: VpnDashboardView(
+          state: HomeState(tunnel: status),
+          needsServer: empty,
+          checkingLabel: checking,
+          onToggle: () {},
+          headerAction: ExpressiveIconButton(
+            icon: const Icon(Icons.speed),
+            onPressed: () {},
+          ),
+          route: const SizedBox.shrink(),
+        ),
+      ),
+    );
+    final hero = find.byKey(const ValueKey('expressive-vpn-button'));
+    Finder inside(IconData icon) =>
+        find.descendant(of: hero, matching: find.byIcon(icon));
+    await tester.pumpWidget(app(TunnelStatus.disconnected));
+    expect(inside(Icons.power_settings_new_rounded), findsOneWidget);
+
+    await tester.pumpWidget(app(TunnelStatus.connecting));
+    await tester.pump(const Duration(milliseconds: 350));
+    expect(inside(Icons.power_settings_new_rounded), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isTrue);
+    await tester.pumpWidget(app(TunnelStatus.connected));
+    await tester.pumpAndSettle();
+    expect(inside(Icons.verified_user_outlined), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+
+    await tester.pumpWidget(app(TunnelStatus.stopping));
+    await tester.pumpAndSettle();
+    expect(inside(Icons.stop_circle_outlined), findsOneWidget);
+    await tester.pumpWidget(app(TunnelStatus.disconnected, empty: true));
+    await tester.pumpAndSettle();
+    expect(inside(Icons.add_rounded), findsOneWidget);
+
+    await tester.pumpWidget(
+      app(TunnelStatus.disconnected, checking: 'Checking…', reduced: true),
+    );
+    await tester.pumpAndSettle();
+    expect(inside(Icons.stop_circle_outlined), findsOneWidget);
+    await tester.pumpWidget(app(TunnelStatus.connecting, reduced: true));
+    expect(await tester.pumpAndSettle(), lessThanOrEqualTo(2));
+    expect(inside(Icons.power_settings_new_rounded), findsOneWidget);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expectNoLayoutException(tester);
+  });
+
   const layouts = [
     (size: Size(320, 620), scale: 1.7, locale: 'ru', reduced: false),
     (size: Size(320, 620), scale: 1.7, locale: 'ru', reduced: true),
@@ -54,6 +116,7 @@ void main() {
                     ? TunnelStatus.connected
                     : TunnelStatus.disconnected,
                 connectedSince: connected ? DateTime.now() : null,
+                activeInGroup: connected ? 'Tallinn' : null,
               ),
               needsServer: !connected,
               onToggle: () => setupOpens++,
@@ -88,18 +151,39 @@ void main() {
         await tester.pumpWidget(app(connected: false));
         await tester.pumpAndSettle();
         expect(hero.hitTestable(), findsOneWidget);
+        final idleHeroTop = tester.getTopLeft(hero).dy;
+        if (layout.size.width >= 400) {
+          expect(
+            tester
+                .getBottomRight(find.byKey(const ValueKey('active-route-card')))
+                .dy,
+            greaterThan(layout.size.height - 32),
+            reason: 'Route card should occupy the lower thumb zone.',
+          );
+        }
         await tester.tap(hero);
         expect(setupOpens, 1);
         expectNoLayoutException(tester);
 
         await tester.pumpWidget(app(connected: true));
         await tester.pumpAndSettle();
+        if (layout.size.width >= 400) {
+          expect(
+            tester.getTopLeft(hero).dy,
+            closeTo(idleHeroTop, .5),
+            reason: 'Connection feedback must not move the primary target.',
+          );
+        }
         final route = find.byKey(const ValueKey('active-route-card'));
         await tester.ensureVisible(route);
         await tester.pumpAndSettle();
         expect(route.hitTestable(), findsOneWidget);
         expect(find.text('Forward VPN'), findsOneWidget);
         expect(find.byKey(const ValueKey('vpn-uptime')), findsOneWidget);
+        final clock = tester.widget<Text>(
+          find.byKey(const ValueKey('vpn-uptime')),
+        );
+        expect(clock.data, matches(r'^\d{2,}:\d{2}:\d{2}$'));
         await tester.tap(route);
         await tester.pumpAndSettle();
         expect(routeOpens, 1);

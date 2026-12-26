@@ -14,8 +14,60 @@ const expressiveCardShape = RoundedRectangleBorder(
 
 TextStyle? metricStyle(TextStyle? base) => base?.copyWith(
   fontFeatures: const [FontFeature.tabularFigures()],
-  fontWeight: FontWeight.w700,
+  fontWeight: FontWeight.w500,
 );
+
+/// Fixed Material role scale with one deliberately quiet, Cyrillic-complete
+/// family. Device font scaling is applied normally by Flutter.
+TextTheme _instrumentType(TextTheme base) {
+  TextStyle? role(
+    TextStyle? style,
+    FontWeight weight,
+    double height, {
+    double spacing = 0,
+  }) => style?.copyWith(
+    fontWeight: weight,
+    height: height,
+    letterSpacing: spacing,
+  );
+  return base.copyWith(
+    displayLarge: role(base.displayLarge, FontWeight.w500, 1.10, spacing: -.8),
+    displayMedium: role(
+      base.displayMedium,
+      FontWeight.w500,
+      1.12,
+      spacing: -.5,
+    ),
+    displaySmall: role(base.displaySmall, FontWeight.w600, 1.15, spacing: -.4),
+    headlineLarge: role(
+      base.headlineLarge,
+      FontWeight.w600,
+      1.18,
+      spacing: -.4,
+    ),
+    headlineMedium: role(
+      base.headlineMedium,
+      FontWeight.w600,
+      1.20,
+      spacing: -.3,
+    ),
+    headlineSmall: role(
+      base.headlineSmall,
+      FontWeight.w600,
+      1.20,
+      spacing: -.2,
+    ),
+    titleLarge: role(base.titleLarge, FontWeight.w600, 1.20, spacing: -.15),
+    titleMedium: role(base.titleMedium, FontWeight.w500, 1.35),
+    titleSmall: role(base.titleSmall, FontWeight.w500, 1.35),
+    bodyLarge: role(base.bodyLarge, FontWeight.w400, 1.38),
+    bodyMedium: role(base.bodyMedium, FontWeight.w400, 1.40),
+    bodySmall: role(base.bodySmall, FontWeight.w400, 1.40),
+    labelLarge: role(base.labelLarge, FontWeight.w500, 1.25),
+    labelMedium: role(base.labelMedium, FontWeight.w500, 1.30),
+    labelSmall: role(base.labelSmall, FontWeight.w500, 1.30),
+  );
+}
 
 ThemeData expressiveTheme({
   required Brightness brightness,
@@ -102,19 +154,32 @@ ThemeData expressiveTheme({
   );
   final theme = ThemeData(
     useMaterial3: true,
+    fontFamily: 'Onest',
+    fontFamilyFallback: const [
+      'Roboto',
+      'Noto Sans',
+      'Noto Sans CJK SC',
+      'Noto Color Emoji',
+    ],
     splashFactory: InkRipple.splashFactory,
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
   );
+  final type = _instrumentType(theme.textTheme);
   return theme.copyWith(
+    textTheme: type,
+    primaryTextTheme: _instrumentType(theme.primaryTextTheme),
+    listTileTheme: ListTileThemeData(
+      iconColor: scheme.onSurfaceVariant,
+      titleTextStyle: type.titleMedium,
+      subtitleTextStyle: type.bodyMedium?.copyWith(
+        color: scheme.onSurfaceVariant,
+      ),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       scrolledUnderElevation: 0,
-      titleTextStyle: theme.textTheme.headlineSmall?.copyWith(
-        color: scheme.onSurface,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -.5,
-      ),
+      titleTextStyle: type.titleLarge?.copyWith(color: scheme.onSurface),
     ),
     cardTheme: CardThemeData(
       color: scheme.surfaceContainerLow,
@@ -134,7 +199,7 @@ ThemeData expressiveTheme({
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: scheme.inverseSurface,
-      contentTextStyle: theme.textTheme.bodyMedium?.copyWith(
+      contentTextStyle: type.bodyMedium?.copyWith(
         color: scheme.onInverseSurface,
       ),
       actionTextColor: scheme.inversePrimary,

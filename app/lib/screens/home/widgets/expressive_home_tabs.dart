@@ -144,105 +144,104 @@ class _ExpressiveBottomDock extends StatelessWidget {
       context,
       ExpressiveMotion.spatial,
     );
+    final labelGutter =
+        MediaQuery.sizeOf(context).width < 360 &&
+            MediaQuery.textScalerOf(context).scale(12) > 16
+        ? 8.0
+        : 3.0;
     return Material(
-      color: cs.surface,
+      color: cs.surfaceContainer,
       child: SafeArea(
         top: false,
-        minimum: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-        child: Material(
-          color: cs.surfaceContainer,
-          shape: const StadiumBorder(),
-          clipBehavior: Clip.antiAlias,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
-            child: Stack(
-              children: [
-                Positioned.fill(
-                  top: 2,
-                  child: LayoutBuilder(
-                    builder: (context, limits) {
-                      final width = limits.maxWidth / tabs.length;
-                      final iconPillWidth = width < 68 ? width : 68.0;
-                      return Stack(
-                        children: [
-                          AnimatedPositionedDirectional(
-                            duration: duration,
-                            curve: ExpressiveMotion.spatialCurve,
-                            top: 0,
-                            start: width * index + (width - iconPillWidth) / 2,
-                            width: iconPillWidth,
-                            height: 34,
-                            child: DecoratedBox(
-                              decoration: BoxDecoration(
-                                color: cs.secondaryContainer,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(8, 8, 8, 9),
+          child: Stack(
+            children: [
+              Positioned.fill(
+                top: 4,
+                child: LayoutBuilder(
+                  builder: (context, limits) {
+                    final width = limits.maxWidth / tabs.length;
+                    final iconPillWidth = width < 64 ? width : 64.0;
+                    return Stack(
+                      children: [
+                        AnimatedPositionedDirectional(
+                          duration: duration,
+                          curve: ExpressiveMotion.spatialCurve,
+                          top: 0,
+                          start: width * index + (width - iconPillWidth) / 2,
+                          width: iconPillWidth,
+                          height: 32,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: cs.secondaryContainer,
+                              borderRadius: BorderRadius.circular(999),
                             ),
                           ),
-                        ],
-                      );
-                    },
-                  ),
+                        ),
+                      ],
+                    );
+                  },
                 ),
-                Row(
-                  children: [
-                    for (var i = 0; i < tabs.length; i++)
-                      Expanded(
-                        child: Semantics(
-                          button: true,
-                          label: tabs[i].$1,
-                          selected: i == index,
-                          child: InkWell(
-                            key: ValueKey('home-tab-$i'),
-                            borderRadius: BorderRadius.circular(28),
-                            onTap: () => onSelect(i),
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 3,
-                                vertical: 4,
-                              ),
-                              child: Column(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  SizedBox(
-                                    height: 30,
-                                    child: Center(
-                                      child: _destinationIcon(
-                                        i,
-                                        tabs[i].$2,
-                                        tabs[i].$3,
-                                      ),
+              ),
+              Row(
+                children: [
+                  for (var i = 0; i < tabs.length; i++)
+                    Expanded(
+                      child: Semantics(
+                        button: true,
+                        label: tabs[i].$1,
+                        selected: i == index,
+                        child: InkWell(
+                          key: ValueKey('home-tab-$i'),
+                          borderRadius: BorderRadius.circular(28),
+                          onTap: () => onSelect(i),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: labelGutter,
+                              vertical: 4,
+                            ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                SizedBox(
+                                  height: 32,
+                                  child: Center(
+                                    child: _destinationIcon(
+                                      i,
+                                      tabs[i].$2,
+                                      tabs[i].$3,
                                     ),
                                   ),
-                                  const SizedBox(height: 4),
-                                  ExcludeSemantics(
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown,
-                                      child: Text(
-                                        tabs[i].$1,
-                                        maxLines: 1,
-                                        style: theme.textTheme.labelMedium
-                                            ?.copyWith(
-                                              fontWeight: i == index
-                                                  ? FontWeight.w800
-                                                  : FontWeight.w600,
-                                              color: i == index
-                                                  ? cs.onSurface
-                                                  : cs.onSurfaceVariant,
-                                            ),
-                                      ),
+                                ),
+                                const SizedBox(height: 4),
+                                ExcludeSemantics(
+                                  child: FittedBox(
+                                    fit: BoxFit.scaleDown,
+                                    child: Text(
+                                      tabs[i].$1,
+                                      maxLines: 1,
+                                      style: theme.textTheme.labelMedium
+                                          ?.copyWith(
+                                            fontWeight: i == index
+                                                ? FontWeight.w600
+                                                : FontWeight.w500,
+                                            color: i == index
+                                                ? cs.onSurface
+                                                : cs.onSurfaceVariant,
+                                          ),
                                     ),
                                   ),
-                                ],
-                              ),
+                                ),
+                              ],
                             ),
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ],
-            ),
+                    ),
+                ],
+              ),
+            ],
           ),
         ),
       ),

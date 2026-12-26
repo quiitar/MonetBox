@@ -5,14 +5,12 @@ import 'package:flutter/services.dart';
 import '../services/donate_methods.dart';
 import '../services/install_source.dart';
 import '../services/project_links.dart';
-import '../services/relative_time.dart';
-import '../services/update_checker.dart';
 import '../services/url_launcher.dart' as ul;
 import '../services/version_info.dart';
 import '../vpn/box_vpn_client.dart';
 import '../services/l10n/locale_controller.dart';
 import '../widgets/safe_bottom.dart';
-import '../widgets/updates/release_update_actions.dart';
+import 'app_settings_screen/widgets/update_status_row.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key, this.openDonate = false});
@@ -106,7 +104,9 @@ class AboutScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          const _UpdateBlock(),
+          const Card(
+            child: UpdateStatusRow(showInstalledVersion: false, showHeading: true),
+          ),
           const SizedBox(height: 8),
           const _SourcesCard(),
           const SizedBox(height: 8),
@@ -397,130 +397,6 @@ class _SourcesCard extends StatelessWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// "Latest available" block — pings GitHub Releases (24h cap), shows result
-/// inline + manual "Check now" button. Spec §036.
-class _UpdateBlock extends StatefulWidget {
-  const _UpdateBlock();
-
-  @override
-  State<_UpdateBlock> createState() => _UpdateBlockState();
-}
-
-class _UpdateBlockState extends State<_UpdateBlock> {
-  bool _checking = false;
-  String? _statusLine;
-
-  Future<void> _checkNow() async {
-    setState(() {
-      _checking = true;
-      _statusLine = null;
-    });
-    final result = await UpdateChecker.I.forceCheck(
-      localVersion: VersionInfo.I.version,
-    );
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      switch (result.kind) {
-        case UpdateCheckKind.newer:
-          _statusLine = null; // banner-block ниже сам отрисует info
-        case UpdateCheckKind.upToDate:
-          _statusLine = getLocalText.s("You're up to date");
-        case UpdateCheckKind.noRelease:
-          _statusLine = getLocalText.s("No stable GitHub release has been published");
-        case UpdateCheckKind.failed:
-          _statusLine = getLocalText.s("Check failed: %s",
-              result.message ?? getLocalText.s("unknown error"));
-        case UpdateCheckKind.skipped:
-          _statusLine =
-              getLocalText.s("Check skipped: %s", result.message ?? '');
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Card(
-      child: ValueListenableBuilder<UpdateInfo?>(
-        valueListenable: UpdateChecker.I.latest,
-        builder: (context, info, _) {
-          return Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      info != null ? Icons.system_update_alt : Icons.check_circle_outline,
-                      size: 18,
-                      color: info != null ? cs.primary : cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        info != null
-                            ? getLocalText.s("%s available", info.tag)
-                            : getLocalText.s("No updates pending"),
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    if (_checking)
-                      if (MediaQuery.disableAnimationsOf(context))
-                        const Icon(Icons.sync, size: 18)
-                      else
-                        const SizedBox(
-                          width: 14,
-                          height: 14,
-                          child: CircularProgressIndicator(strokeWidth: 2),
-                        )
-                    else
-                      TextButton(
-                        onPressed: _checkNow,
-                        child: Text(getLocalText.s("Check now")),
-                      ),
-                  ],
-                ),
-                if (info != null) ...[
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 26),
-                    child: Text(
-                      info.publishedAt != null
-                          ? getLocalText.s("Released %s",
-                              relativeTime(DateTime.now(), info.publishedAt!))
-                          : getLocalText.s("(cached info)"),
-                      style: TextStyle(
-                          fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 26),
-                    child: ReleaseUpdateActions(info: info),
-                  ),
-                ],
-                if (_statusLine != null) ...[
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 26),
-                    child: Text(
-                      _statusLine!,
-                      style: TextStyle(
-                          fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          );
-        },
       ),
     );
   }

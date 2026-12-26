@@ -10188,9 +10188,6 @@
   "Enter a limit greater than %d": {
     "value": "请输入大于 %d 的上限"
   },
-  "Global device profile": {
-    "value": "全局设备资料"
-  },
   "Increase limit": {
     "value": "提高上限"
   },
@@ -10397,5 +10394,23 @@
   },
   "%s GB": {
     "value": "%s GB"
+  },
+  "No active route": {
+    "value": "没有活动路由"
+  },
+  "Profile fields": {
+    "value": "配置字段"
+  },
+  "Installed version: %s": {
+    "value": "已安装版本 %s"
+  },
+  "%s h": {
+    "value": "%s 小时"
+  },
+  "%s d": {
+    "value": "%s 天"
+  },
+  "Expiry reminder window: last 30 days": {
+    "value": "到期提醒窗口：最后 30 天"
   }
 }

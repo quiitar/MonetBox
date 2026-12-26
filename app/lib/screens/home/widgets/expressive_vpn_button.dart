@@ -9,7 +9,7 @@ import '../../../ui/motion/expressive_motion.dart';
 /// The hero form is distinct; all its timings use the shared motion tokens.
 abstract final class _VpnMotion {
   static const pressedScale = .94;
-  static const lobes = 9;
+  static const lobes = 8;
 }
 
 class ExpressiveVpnButton extends StatefulWidget {
@@ -173,19 +173,20 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final targetBackground = widget.active
-        ? colors.primaryContainer
-        : widget.transitioning
+        ? colors.primary
+        : widget.onPressed != null || widget.transitioning
         ? colors.secondaryContainer
         : colors.surfaceContainerHigh;
     final targetForeground = widget.active
-        ? colors.onPrimaryContainer
-        : widget.transitioning
+        ? colors.onPrimary
+        : widget.onPressed != null || widget.transitioning
         ? colors.onSecondaryContainer
-        : colors.onSurface;
+        : colors.onSurfaceVariant;
     final time = ExpressiveMotion.duration(context, ExpressiveMotion.effects);
     final content = TweenAnimationBuilder<Color?>(
       duration: time,
       tween: ColorTween(end: targetForeground),
+      curve: ExpressiveMotion.effectsCurve,
       builder: (context, foreground, _) => Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -204,7 +205,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
               value: widget.label,
               style: (theme.textTheme.titleSmall ?? const TextStyle()).copyWith(
                 color: foreground,
-                fontWeight: FontWeight.w800,
+                fontWeight: FontWeight.w500,
               ),
             ),
           ),
@@ -213,7 +214,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     );
     return SizedBox.square(
       key: const ValueKey('expressive-vpn-button'),
-      dimension: 184,
+      dimension: 180,
       child: Semantics(
         label: widget.label,
         button: true,
@@ -226,6 +227,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
             onPointerCancel: _pointerEnd,
             child: TweenAnimationBuilder<Color?>(
               tween: ColorTween(end: targetBackground),
+              curve: ExpressiveMotion.effectsCurve,
               duration: time,
               child: content,
               builder: (context, background, content) => AnimatedBuilder(
@@ -313,14 +315,24 @@ class _HeroOutline {
   final double angle;
   Size? _lastSize;
   Path? _lastPath;
-  static const _sampleCount = 108;
+  static const _sampleCount = 64;
+  static const _step = 2 * math.pi / _sampleCount;
+  static const _squirclePower = 3.4;
   static final _points = List.generate(_sampleCount, (i) {
-    final theta = i * 2 * math.pi / _sampleCount;
+    final theta = i * _step;
     final x = math.cos(theta);
     final y = math.sin(theta);
-    final radius =
-        1 / math.pow(math.pow(x.abs(), 4) + math.pow(y.abs(), 4), .25);
-    return (theta: theta, x: x, y: y, radius: radius.toDouble());
+    final sum =
+        math.pow(x.abs(), _squirclePower) + math.pow(y.abs(), _squirclePower);
+    final radius = math.pow(sum, -1 / _squirclePower).toDouble();
+    // d/dtheta of the polar superellipse. The endpoints' derivatives are
+    // continuous, including at the four axes, so the outline is never faceted.
+    final derivative =
+        (-math.pow(sum, -1 / _squirclePower - 1) *
+                (-y * x.sign * math.pow(x.abs(), _squirclePower - 1) +
+                    x * y.sign * math.pow(y.abs(), _squirclePower - 1)))
+            .toDouble();
+    return (theta: theta, x: x, y: y, radius: radius, derivative: derivative);
   }, growable: false);
 
   Path path(Size size) {
@@ -328,18 +340,36 @@ class _HeroOutline {
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2;
     final mix = morph.clamp(0.0, 1.0);
-    final path = Path();
-    for (var i = 0; i < _points.length; i++) {
-      final p = _points[i];
-      final cookie = .9 + .09 * math.cos(_VpnMotion.lobes * (p.theta - angle));
-      final r = radius * (p.radius + (cookie - p.radius) * mix);
-      final x = center.dx + p.x * r;
-      final y = center.dy + p.y * r;
-      if (i == 0) {
-        path.moveTo(x, y);
-      } else {
-        path.lineTo(x, y);
-      }
+    final curve = [
+      for (final p in _points)
+        () {
+          final phase = _VpnMotion.lobes * (p.theta - angle);
+          final cookie = .926 + .055 * math.cos(phase);
+          final cookieDerivative = -.055 * _VpnMotion.lobes * math.sin(phase);
+          final r = p.radius + (cookie - p.radius) * mix;
+          final dr = p.derivative + (cookieDerivative - p.derivative) * mix;
+          return (
+            point: center + Offset(r * p.x, r * p.y) * radius,
+            tangent:
+                Offset(dr * p.x - r * p.y, dr * p.y + r * p.x) *
+                (radius * _step / 3),
+          );
+        }(),
+    ];
+    final path = Path()..moveTo(curve.first.point.dx, curve.first.point.dy);
+    for (var i = 0; i < curve.length; i++) {
+      final current = curve[i];
+      final next = curve[(i + 1) % curve.length];
+      final control1 = current.point + current.tangent;
+      final control2 = next.point - next.tangent;
+      path.cubicTo(
+        control1.dx,
+        control1.dy,
+        control2.dx,
+        control2.dy,
+        next.point.dx,
+        next.point.dy,
+      );
     }
     _lastSize = size;
     return _lastPath = path..close();

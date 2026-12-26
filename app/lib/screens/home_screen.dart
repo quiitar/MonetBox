@@ -1204,7 +1204,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return ActiveRouteCard(
         nodeName: empty
             ? getLocalText.s('No server selected')
-            : getLocalText.s('Servers'),
+            : getLocalText.s('No active route'),
         subscriptionName: empty || state.tunnelUp
             ? null
             : getLocalText.s('Connect to change servers'),

@@ -1574,7 +1574,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           )
         else ...[
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 4),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             sliver: SliverToBoxAdapter(
               child: Row(
                 children: [
@@ -1587,6 +1587,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   if (rows.length > 1 || _arranging)
                     ExpressiveIconButton(
                       key: const ValueKey('servers-arrange'),
+                      tonal: false,
                       icon: Icon(
                         _arranging
                             ? Icons.check_rounded

@@ -74,31 +74,46 @@ void main() {
     }
   });
 
-  Future<_PushCounter> pumpBar(WidgetTester tester, HomeController home) async {
+  Future<_PushCounter> pumpBar(
+    WidgetTester tester,
+    HomeController home, {
+    bool compact = false,
+  }) async {
     final observer = _PushCounter();
-    await tester.pumpWidget(MaterialApp(
-      localizationsDelegates: const [
-        GlobalMaterialLocalizations.delegate,
-        GlobalWidgetsLocalizations.delegate,
-        GlobalCupertinoLocalizations.delegate,
-      ],
-      supportedLocales: LocaleController.supportedLocales,
-      navigatorObservers: [observer],
-      home: Scaffold(
-        body: TrafficBar(
-          state: HomeState(
-            traffic: const TrafficSnapshot(
-              uploadTotal: 2048,
-              uploadSpeed: 512,
-              activeConnections: 5,
-              connectionsIn: 3,
-              connectionsOut: 2,
+    await tester.pumpWidget(
+      MaterialApp(
+        localizationsDelegates: const [
+          GlobalMaterialLocalizations.delegate,
+          GlobalWidgetsLocalizations.delegate,
+          GlobalCupertinoLocalizations.delegate,
+        ],
+        supportedLocales: LocaleController.supportedLocales,
+        navigatorObservers: [observer],
+        builder: (context, child) => !compact
+            ? child!
+            : MediaQuery(
+                data: MediaQuery.of(
+                  context,
+                ).copyWith(textScaler: TextScaler.linear(1.7)),
+                child: child!,
+              ),
+        home: Scaffold(
+          body: TrafficBar(
+            state: HomeState(
+              traffic: const TrafficSnapshot(
+                uploadTotal: 2048,
+                uploadSpeed: 512,
+                activeConnections: 5,
+                connectionsIn: 3,
+                connectionsOut: 2,
+              ),
             ),
+            controller: home,
+            showDetails: !compact,
           ),
-          controller: home,
         ),
       ),
-    ));
+    );
     await tester.pump();
     observer.pushes = 0; // начальный маршрут home не считаем
     return observer;
@@ -109,8 +124,9 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   }
 
-  testWidgets('tap on ↑/↓ switches volume ↔ speed, Statistics stays closed',
-      (tester) async {
+  testWidgets('tap on ↑/↓ switches volume ↔ speed, Statistics stays closed', (
+    tester,
+  ) async {
     final home = HomeController();
     addTearDown(home.dispose);
     final observer = await pumpBar(tester, home);
@@ -130,9 +146,48 @@ void main() {
     await closeAll(tester);
   });
 
+  testWidgets('dashboard compact traffic at 320 dp / 1.7× keeps both actions', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final home = HomeController();
+    addTearDown(home.dispose);
+    final observer = await pumpBar(tester, home, compact: true);
+
+    expect(find.text('2.0KB'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await tester.tap(find.byIcon(Icons.arrow_downward));
+    await tester.pump();
+    expect(find.text('512 B/s'), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_upward));
+    await tester.pump();
+    expect(find.text('2.0KB'), findsOneWidget);
+    expect(observer.pushes, 0);
+    expect(tester.takeException(), isNull);
+
+    await tester.tap(find.byKey(const ValueKey('traffic-bar-stats-zone')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(observer.pushes, 1);
+    expect(find.byType(StatsScreen), findsOneWidget);
+    final exception = tester.takeException();
+    expect(
+      exception,
+      isNull,
+      reason: exception is FlutterError
+          ? exception.toDiagnosticsNode().toStringDeep()
+          : null,
+    );
+    await closeAll(tester);
+  });
+
   for (final icon in [Icons.link, Icons.dns_outlined]) {
-    testWidgets('tap on the $icon counter opens Statistics, mode unchanged',
-        (tester) async {
+    testWidgets('tap on the $icon counter opens Statistics, mode unchanged', (
+      tester,
+    ) async {
       final home = HomeController();
       addTearDown(home.dispose);
       final observer = await pumpBar(tester, home);
@@ -149,8 +204,9 @@ void main() {
     });
   }
 
-  testWidgets('tap on the empty right part of the bar opens Statistics',
-      (tester) async {
+  testWidgets('tap on the empty right part of the bar opens Statistics', (
+    tester,
+  ) async {
     final home = HomeController();
     addTearDown(home.dispose);
     final observer = await pumpBar(tester, home);
