@@ -16,3 +16,10 @@ The About screen distinguishes the fork source link from the upstream project an
 - Icon resources exist at every original density, the adaptive foreground and monochrome stay within the safe circle, and legacy/iOS/web/desktop exports remain consistent. The Android package and signing configuration are unchanged.
 - Flutter visual fixture uses simulated data and real gestures; current motion behavior and three-tab navigation stay intact. The physical-device APK install and launcher performance are not claimed.
 - The presentation and build/release status are accurate and keep upstream GPL attribution. Code stays on the `beta` branch.
+
+## Verification result
+
+- Flutter 3.47.1 / Dart 3.13.1: final analyzer zero findings; strict template, Russian and Chinese locale (3377 keys each), hardcoded literal, Kotlin and docs parity checks all green. Targeted scopes: 209 passed, 3 skipped; final focused About, application branding, project links and OTA: 71/71.
+- Actual MonetBox render 6/6 green with ordinary, narrow 320 dp/1.7× and reduced-motion views and real gesture fixtures. Generated current README PNGs and GIFs. Static resource audit decoded all 25 Android density PNGs, verified adaptive/monochrome references and safe-zone bounds; package ID and signing unchanged.
+- Complete Flutter suite of 892 source files: 11,671 passed, 62 skipped, one pre-existing debug API `payload_id` failure reproduced on base 04e56e5. No new failures. The seeded AI chat stress test passed (20.694s).
+- Physical-device APK installation/launcher performance not checked; no public binary or stable release is claimed.

@@ -69,7 +69,7 @@ Beta 版采用 Material 3 Expressive 设计、Android 动态配色、适配不�
 
 ## Beta 验证情况
 
-当前界面和动画版本已通过 Flutter 静态分析及专项回归测试（133 项通过，3 项跳过）。完整 Flutter 测试结果为 11,668 项通过、62 项跳过，以及 1 项上游基础版本中已存在的调试记录字段 API 测试失败，涉及 `payload_id`。该失败可在未修改的基础版本中复现。
+MonetBox 最终源代码已通过 `flutter analyze` 静态分析，专项回归测试 209 项通过、3 项跳过，最后的针对性检查 71/71 项通过。完整 Flutter 测试结果为 11,671 项通过、62 项跳过，以及 1 项上游基础版本中已存在的调试记录字段 API 测试失败，涉及 `payload_id`。该失败可在未修改的基础版本中复现。
 
 布局和动画已在 400 dp 宽度及 320 dp 宽度、字体放大至 1.7 倍的条件下测试，并覆盖减少动画模式。当前版本尚未进行新 APK 的 Android 真机安装及性能测试。[验证记录（英文）](https://github.com/quiitar/LxBox/blob/beta/docs/spec/tasks/827-motion-dock-refinement.md)。
 

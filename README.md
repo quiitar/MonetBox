@@ -69,7 +69,7 @@ The [upstream project](https://github.com/Leadaxe/LxBox) maintains the original 
 
 ## Beta validation
 
-The current UI and motion checkpoint passed Flutter analysis and its targeted regression suite (133 passed, 3 skipped). The full Flutter suite recorded 11,668 passed, 62 skipped and one pre-existing failure concerning the debug record-fields API and `payload_id`, reproduced on the unchanged base.
+The final MonetBox source passed `flutter analyze`, the targeted regression run (209 passed, 3 skipped) and a final 71/71 focused run. The full Flutter suite recorded 11,671 passed, 62 skipped and one pre-existing failure concerning the debug record-fields API and `payload_id`, reproduced on the unchanged base.
 
 Layouts and motion were checked at 400 dp and at 320 dp with 1.7× text scaling, including reduced motion. A fresh Android APK has not been installed or performance-tested on a physical device for this checkpoint. See the [verification record](https://github.com/quiitar/LxBox/blob/beta/docs/spec/tasks/827-motion-dock-refinement.md).
 
