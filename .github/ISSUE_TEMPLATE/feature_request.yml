@@ -1,0 +1,34 @@
+name: Feature request / Предложение
+description: Suggest an improvement for the MonetBox fork.
+title: '[Feature] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please describe the problem or task first, not only the proposed implementation. Search existing requests before submitting.
+        Можно писать на русском; не прикладывайте секреты, личные данные и настоящие ссылки на подписки.
+        Security vulnerabilities should be reported according to the [security policy](https://github.com/quiitar/LxBox/security/policy).
+  - type: textarea
+    id: goal
+    attributes:
+      label: What are you trying to achieve? / Какую задачу нужно решить?
+      description: Describe the use case and what is difficult today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed improvement / Предложение
+      description: Describe the desired behavior or interaction and what would make it useful.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives or workarounds / Альтернативы
+      description: How do you handle the task today? Are other approaches acceptable?
+  - type: textarea
+    id: context
+    attributes:
+      label: Additional context / Дополнительная информация
+      description: Optional app version, device context, or sanitized mockup. Never include a real subscription link, credential, or personal identifier.

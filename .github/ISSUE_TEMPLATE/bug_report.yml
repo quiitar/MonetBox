@@ -1,0 +1,71 @@
+name: Bug report / Ошибка
+description: Report reproducible incorrect behavior in the MonetBox fork.
+title: '[Bug] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This is a public report. For vulnerabilities, use the [security policy](https://github.com/quiitar/LxBox/security/policy) instead.
+        Remove real subscription URLs, server addresses, keys, tokens, HWID, QR codes and personal data from every field and attachment.
+        Можно писать на русском. Не публикуйте ссылки на подписки, секреты и личные данные.
+  - type: input
+    id: version
+    attributes:
+      label: App version or commit / Версия или коммит
+      description: Exact version from Settings → About, or the commit hash for a source build.
+    validations:
+      required: true
+  - type: dropdown
+    id: install_source
+    attributes:
+      label: Installation source / Источник установки
+      options:
+        - MonetBox source build or CI artifact
+        - MonetBox GitHub release
+        - Upstream L×Box build or release
+        - Other or unknown
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android version and device model / Версия Android и модель
+      description: Do not include IMEI, serial number, HWID, or other unique identifiers.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Шаги воспроизведения
+      description: Describe the smallest reproducible sequence, using dummy server and subscription details if needed.
+      placeholder: |
+        1. Open …
+        2. Tap …
+        3. Observe …
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior / Ожидаемое поведение
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior / Фактическое поведение
+      description: Include the error wording, if any, and how often the problem occurs.
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: Optional evidence / Дополнительная информация
+      description: Sanitized screenshots or a minimal, redacted log excerpt only. Do not upload complete diagnostics, backups, real URLs or credentials.
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: Privacy and scope / Конфиденциальность
+      options:
+        - label: This is not a security vulnerability report, and I removed real credentials, identifiers, private links and personal information.
+          required: true

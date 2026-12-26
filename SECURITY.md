@@ -1,44 +1,32 @@
-# Security Policy
+# Security policy
 
-[Русская версия ниже](#политика-безопасности)
+[Русская версия](#политика-безопасности)
 
 ## Reporting a vulnerability
 
-Please **do not** open a public issue for a security problem.
+Please **do not** disclose a suspected vulnerability or any secrets in a public issue, pull request, discussion, comment, or attachment.
 
-Use GitHub's private reporting instead:
-**[Report a vulnerability](https://github.com/Leadaxe/LxBox/security/advisories/new)**.
-The report is visible only to you and the maintainer until a fix is released.
+For MonetBox (the [quiitar/LxBox fork](https://github.com/quiitar/LxBox)), use GitHub's [private vulnerability reporting form](https://github.com/quiitar/LxBox/security/advisories/new) if it is enabled. If it is unavailable, ask the fork maintainer for a private reporting channel through a verified private contact you already have; do not post the details publicly to request contact. This policy does not guarantee that private reporting is enabled.
 
-Include what you can:
+A useful private report includes:
 
-- affected app version (Settings → About, e.g. `2.25.4`), Android version and device;
-- the feature involved (VPN mode / per-app rules, subscription import, node parsing,
-  the Intent API, the debug/support feed, on-device secrets, …);
-- steps to reproduce, a minimal config or subscription link, or a proof of concept;
-- impact as you understand it: traffic leak, local attack surface, secret exposure.
+- The affected MonetBox version or commit, installation source, Android version and device model.
+- The affected feature, prerequisites, minimal reproduction steps, expected behavior, and observed security impact.
+- A minimal, sanitized example or proof of concept when applicable.
 
-You will get a reply within a few days. Fixes ship as a patch release on the current
-line; the advisory is published after the fix, with credit to the reporter unless you
-ask otherwise.
+Do not send real subscription URLs, authentication tokens, private keys, passwords, HWID/unique device identifiers, server IP addresses, complete backups, or unredacted logs. Use dummy data or clearly redacted excerpts even in a private report.
 
-## Scope
+Please coordinate disclosure privately where possible. There is no guaranteed response time, fix date, or security support schedule for this fork.
 
-Report here for anything in the LxBox app itself: the Android client, the Flutter UI,
-the config pipeline (parsing, guards, emitted sing-box JSON), the VPN service and its
-routing policy, the public Intent API, storage of keys and subscription credentials.
+## Scope and versions
 
-The tunnel core is [sing-box-lx](https://github.com/Leadaxe/sing-box-lx). If the problem
-is in the core (transports, protocols, DNS engine), report it there; if you are not sure,
-report here and we will route it.
+- MonetBox-specific changes, including its Flutter UI, GitHub updater, subscription handling, credential storage, and VPN integration: report to this fork.
+- Defects inherited from [upstream L×Box](https://github.com/Leadaxe/LxBox): follow the [upstream security policy](https://github.com/Leadaxe/LxBox/security/policy).
+- Vulnerabilities in the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) core itself (protocols, transports or DNS engine): follow that project's own private security reporting process.
 
-The threat model and the protections in place are described in
-[docs/SECURITY.md](docs/SECURITY.md).
+If you cannot distinguish an app integration issue from an upstream or core defect, describe the affected component in a private report without disclosing secrets. The inherited [security model](docs/SECURITY.md) documents the original architecture and protections; it is not an independent security audit of the fork.
 
-## Supported versions
-
-Only the latest release (see [Releases](https://github.com/Leadaxe/LxBox/releases))
-receives security fixes. Older versions and pre-releases are not patched.
+Consult this fork's [releases](https://github.com/quiitar/LxBox/releases) and [security advisories](https://github.com/quiitar/LxBox/security/advisories) for published builds and disclosed fixes. Beta builds are under development; no long-term maintenance or security-fix coverage is guaranteed. Upstream releases, store builds and release schedules are separate from MonetBox.
 
 ---
 
@@ -46,38 +34,26 @@ receives security fixes. Older versions and pre-releases are not patched.
 
 ## Как сообщить об уязвимости
 
-**Не открывайте** публичный issue для проблемы безопасности.
+**Не раскрывайте** возможную уязвимость и секреты в публичных issues, pull requests, обсуждениях, комментариях или вложениях.
 
-Используйте приватную форму GitHub:
-**[Report a vulnerability](https://github.com/Leadaxe/LxBox/security/advisories/new)**.
-Отчёт виден только вам и мейнтейнеру до выхода исправления.
+Для MonetBox ([форк quiitar/LxBox](https://github.com/quiitar/LxBox)) используйте [приватную форму GitHub для сообщения об уязвимости](https://github.com/quiitar/LxBox/security/advisories/new), если она включена. Если форма недоступна, запросите у сопровождающего форк приватный канал через уже известный вам проверенный приватный контакт. Не публикуйте детали уязвимости ради поиска контакта. Эта политика не гарантирует, что приватная форма включена.
 
-Укажите, что сможете:
+В приватном отчёте полезно указать:
 
-- версию приложения (Settings → About, например `2.25.4`), версию Android и устройство;
-- фичу (VPN-режим / per-app правила, импорт подписок, разбор узлов, Intent API,
-  отладочная/support-лента, секреты на устройстве, …);
-- шаги воспроизведения, минимальный конфиг или ссылку подписки, либо PoC;
-- последствия, как вы их понимаете: утечка трафика, локальная поверхность атаки,
-  раскрытие секретов.
+- Затронутую версию MonetBox или коммит, источник установки, версию Android и модель устройства.
+- Затронутую функцию, необходимые условия, минимальные шаги воспроизведения, ожидаемое поведение и наблюдаемые последствия для безопасности.
+- Минимальный обезличенный пример или демонстрацию проблемы, если это применимо.
 
-Ответ — в течение нескольких дней. Исправление выходит патч-релизом в текущей линии;
-advisory публикуется после фикса с упоминанием репортёра, если вы не против.
+Не отправляйте реальные ссылки на подписки, токены доступа, приватные ключи, пароли, HWID и уникальные идентификаторы устройств, IP-адреса серверов, полные резервные копии или логи без предварительной очистки. Используйте вымышленные данные или обезличенные фрагменты даже в приватных отчётах.
 
-## Область
+По возможности согласуйте раскрытие уязвимости приватно. Фиксированных сроков ответа, исправления и графика поддержки безопасности форка нет.
 
-Сюда — всё, что относится к самому приложению: Android-клиент, Flutter-UI, конвейер
-конфига (разбор, гарды, итоговый sing-box JSON), VPN-сервис и его политика маршрутизации,
-публичный Intent API, хранение ключей и учётных данных подписок.
+## Область и версии
 
-Ядро туннеля — [sing-box-lx](https://github.com/Leadaxe/sing-box-lx). Если проблема
-в ядре (транспорты, протоколы, DNS-движок), сообщайте туда; если не уверены — сюда,
-мы перенаправим.
+- Изменения в MonetBox, включая Flutter-интерфейс, обновления через GitHub, обработку подписок, хранение учётных данных и интеграцию VPN: сообщайте в этот форк.
+- Унаследованные проблемы [upstream L×Box](https://github.com/Leadaxe/LxBox): используйте [политику безопасности upstream](https://github.com/Leadaxe/LxBox/security/policy).
+- Уязвимости самого ядра [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) (протоколы, транспорты, DNS-движок): следуйте приватному процессу сообщения об уязвимостях этого проекта.
 
-Модель угроз и реализованные защиты описаны в [docs/SECURITY.ru.md](docs/SECURITY.ru.md).
+Если неясно, находится ли проблема в интеграции приложения, upstream или ядре, опишите затронутый компонент в приватном отчёте без секретов. Унаследованная [модель безопасности](docs/SECURITY.ru.md) описывает исходную архитектуру и реализованные защиты, но не является независимым аудитом форка.
 
-## Поддерживаемые версии
-
-Исправления безопасности получает только последний релиз
-(см. [Releases](https://github.com/Leadaxe/LxBox/releases)). Старые версии и пререлизы
-не патчатся.
+Информация об опубликованных сборках и раскрытых исправлениях находится в [релизах](https://github.com/quiitar/LxBox/releases) и [рекомендациях по безопасности](https://github.com/quiitar/LxBox/security/advisories) этого форка. Бета-сборки находятся в разработке; долгосрочная поддержка и регулярное исправление уязвимостей не гарантируются. Релизы, сборки в магазинах и график обновлений upstream не относятся к MonetBox.
