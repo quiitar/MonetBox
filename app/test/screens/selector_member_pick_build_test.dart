@@ -14,7 +14,11 @@ import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/services/contract/group_genus.dart';
 import 'package:lxbox/services/parser/body_decoder.dart';
 import 'package:lxbox/services/parser/parse_all.dart';
+import 'package:lxbox/services/build_records_store.dart';
+import 'package:lxbox/services/config_dirty_check.dart';
+import 'package:lxbox/services/pending_group_picks.dart';
 import 'package:lxbox/services/settings_storage.dart';
+import 'package:lxbox/services/workspaces/workspace_store.dart';
 import 'package:lxbox/services/template_loader.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -39,7 +43,8 @@ String _vless(String uuid, String host, String name) =>
     'vless://$uuid@$host:443?type=tcp&security=none#$name';
 
 /// Тело sing-box подписки: два узла и selector над ними.
-const _body = '{"outbounds":['
+const _body =
+    '{"outbounds":['
     '{"type":"vless","tag":"s-a","server":"sa.example","server_port":443,'
     '"uuid":"11111111-1111-1111-1111-111111111111"},'
     '{"type":"vless","tag":"s-b","server":"sb.example","server_port":443,'
@@ -49,6 +54,22 @@ const _body = '{"outbounds":['
 
 void main() {
   late Directory tempDir;
+  late PathProviderPlatform originalPaths;
+  final controllers = <SubscriptionController>[];
+
+  SubscriptionController newController() {
+    final c = SubscriptionController();
+    controllers.add(c);
+    return c;
+  }
+
+  Future<void> settle(SubscriptionController c) async {
+    await c.rehydrationDone.timeout(const Duration(seconds: 10));
+    await c.lastNodeBudgetRebalanceForTesting?.timeout(
+      const Duration(seconds: 10),
+    );
+    await PendingGroupPicks.read().timeout(const Duration(seconds: 10));
+  }
 
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
@@ -61,16 +82,33 @@ void main() {
     tempDir = await Directory.systemTemp.createTemp('lxbox_791_5_');
     await Directory('${tempDir.path}/docs').create(recursive: true);
     await Directory('${tempDir.path}/support').create(recursive: true);
+    originalPaths = PathProviderPlatform.instance;
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     SettingsStorage.resetCacheForTesting();
+    WorkspaceStore.I.resetForTesting();
+    ConfigDirtyCheck.resetForTesting();
+    BuildRecordsStore.resetForTesting();
+    PendingGroupPicks.resetForTesting();
+    PendingGroupPicks.onPick = null;
   });
 
   tearDown(() async {
-    SettingsStorage.resetCacheForTesting();
     try {
+      for (final c in controllers) {
+        await settle(c);
+      }
+    } finally {
+      for (final c in controllers) {
+        c.dispose();
+      }
+      controllers.clear();
+      PendingGroupPicks.resetForTesting();
+      PendingGroupPicks.onPick = null;
+      BuildRecordsStore.resetForTesting();
+      ConfigDirtyCheck.resetForTesting();
+      SettingsStorage.resetCacheForTesting();
+      PathProviderPlatform.instance = originalPaths;
       if (tempDir.existsSync()) await tempDir.delete(recursive: true);
-    } on FileSystemException {
-      // ignore
     }
   });
 
@@ -87,17 +125,17 @@ void main() {
   );
 
   FolderServers folder() => FolderServers(
-        id: 'f1',
-        name: 'F',
-        enabled: true,
-        tagPrefix: 'F:',
-        detourPolicy: const DetourPolicy(),
-        members: [
-          FolderMember(raw: _vless('u1', '1.1.1.1', 'A')),
-          FolderMember(raw: _vless('u2', '2.2.2.2', 'B')),
-          FolderMember.auto(manual),
-        ],
-      );
+    id: 'f1',
+    name: 'F',
+    enabled: true,
+    tagPrefix: 'F:',
+    detourPolicy: const DetourPolicy(),
+    members: [
+      FolderMember(raw: _vless('u1', '1.1.1.1', 'A')),
+      FolderMember(raw: _vless('u2', '2.2.2.2', 'B')),
+      FolderMember.auto(manual),
+    ],
+  );
 
   SubscriptionServers subscription() {
     final nodes = parseAll(decode(_body));
@@ -120,27 +158,29 @@ void main() {
 
   /// Итоговый тег группы последней сборки — по карте групп.
   String groupTag(SubscriptionController c, String rawTag) => c
-      .lastEmittedGroupMap.entries
+      .lastEmittedGroupMap
+      .entries
       .singleWhere((e) => e.value.tag == rawTag)
       .key;
 
   /// Итоговый тег узла последней сборки — по карте узлов.
-  String nodeTag(SubscriptionController c, String rawTag) => c
-      .lastEmittedTagMap.entries
-      .singleWhere((e) => e.value.tag == rawTag)
-      .key;
+  String nodeTag(SubscriptionController c, String rawTag) =>
+      c.lastEmittedTagMap.entries.singleWhere((e) => e.value.tag == rawTag).key;
 
   test('папка: выбор хранится у группы и уходит в default сборки', () async {
-    final c = SubscriptionController();
+    final c = newController();
     await c.init();
+    await settle(c);
     c.debugSetEntries([SubscriptionEntry(list: folder())]);
     final json = await c.generateConfig();
     expect(json, isNotNull);
     final g = groupTag(c, 'Pick');
     expect(outboundOf(json!, g)['default'], nodeTag(c, 'A'));
 
-    expect(await c.rememberGroupMember(g, nodeTag(c, 'B'), live: false),
-        isTrue);
+    expect(
+      await c.rememberGroupMember(g, nodeTag(c, 'B'), live: false),
+      isTrue,
+    );
     final f = c.entries.single.list as FolderServers;
     final stored = f.members
         .map((m) => m.node)
@@ -149,70 +189,92 @@ void main() {
     expect(stored.manualDefault, 'B');
 
     final again = await c.generateConfig();
-    expect(outboundOf(again!, groupTag(c, 'Pick'))['default'],
-        nodeTag(c, 'B'));
+    expect(outboundOf(again!, groupTag(c, 'Pick'))['default'], nodeTag(c, 'B'));
 
     // Второй выбор подряд, без пересборки между ними.
-    expect(await c.rememberGroupMember(g, nodeTag(c, 'A'), live: false),
-        isTrue);
     expect(
-        (c.entries.single.list as FolderServers)
-            .members
-            .map((m) => m.node)
-            .whereType<AutoSelectSpec>()
-            .single
-            .manualDefault,
-        'A');
+      await c.rememberGroupMember(g, nodeTag(c, 'A'), live: false),
+      isTrue,
+    );
+    expect(
+      (c.entries.single.list as FolderServers).members
+          .map((m) => m.node)
+          .whereType<AutoSelectSpec>()
+          .single
+          .manualDefault,
+      'A',
+    );
 
     // Хранилище: новый контроллер читает тот же выбор.
+    await settle(c);
     SettingsStorage.resetCacheForTesting();
-    final back = SubscriptionController();
+    final back = newController();
     await back.init();
+    await settle(back);
     final bf = back.entries
         .map((e) => e.list)
         .whereType<FolderServers>()
         .single;
     expect(
-        bf.members
-            .map((m) => m.node)
-            .whereType<AutoSelectSpec>()
-            .single
-            .manualDefault,
-        'A');
+      bf.members
+          .map((m) => m.node)
+          .whereType<AutoSelectSpec>()
+          .single
+          .manualDefault,
+      'A',
+    );
   });
 
   test('подписка: выбор в groupDefaults и в default сборки', () async {
-    final c = SubscriptionController();
+    final c = newController();
     await c.init();
+    await settle(c);
     c.debugSetEntries([SubscriptionEntry(list: subscription(), nodeCount: 3)]);
     final json = await c.generateConfig();
     expect(json, isNotNull);
     final g = groupTag(c, 'sgrp');
     expect(outboundOf(json!, g)['default'], nodeTag(c, 's-a'));
 
-    expect(await c.rememberGroupMember(g, nodeTag(c, 's-b'), live: false),
-        isTrue);
+    expect(
+      await c.rememberGroupMember(g, nodeTag(c, 's-b'), live: false),
+      isTrue,
+    );
     final list = c.entries.single.list as SubscriptionServers;
     expect(list.groupDefaults, {'sgrp': 's-b'});
 
     final again = await c.generateConfig();
-    expect(outboundOf(again!, groupTag(c, 'sgrp'))['default'],
-        nodeTag(c, 's-b'));
+    expect(
+      outboundOf(again!, groupTag(c, 'sgrp'))['default'],
+      nodeTag(c, 's-b'),
+    );
 
     // Второй выбор после сборки с наложенным выбором (в карте групп —
     // копия группы с другим `manualDefault`).
-    expect(await c.rememberGroupMember(
-            groupTag(c, 'sgrp'), nodeTag(c, 's-a'), live: false),
-        isTrue);
-    expect((c.entries.single.list as SubscriptionServers).groupDefaults,
-        {'sgrp': 's-a'});
-    expect(await c.rememberGroupMember(
-            groupTag(c, 'sgrp'), nodeTag(c, 's-b'), live: false),
-        isTrue);
+    expect(
+      await c.rememberGroupMember(
+        groupTag(c, 'sgrp'),
+        nodeTag(c, 's-a'),
+        live: false,
+      ),
+      isTrue,
+    );
+    expect((c.entries.single.list as SubscriptionServers).groupDefaults, {
+      'sgrp': 's-a',
+    });
+    expect(
+      await c.rememberGroupMember(
+        groupTag(c, 'sgrp'),
+        nodeTag(c, 's-b'),
+        live: false,
+      ),
+      isTrue,
+    );
 
+    await settle(c);
     SettingsStorage.resetCacheForTesting();
-    final back = SubscriptionController();
+    final back = newController();
     await back.init();
+    await settle(back);
     final bs = back.entries
         .map((e) => e.list)
         .whereType<SubscriptionServers>()

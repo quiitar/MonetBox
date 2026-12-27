@@ -27,6 +27,7 @@ import 'package:lxbox/screens/mixin_edit_screen.dart';
 import 'package:lxbox/services/app_info_cache.dart';
 import 'package:lxbox/services/app_log.dart';
 import 'package:lxbox/services/automation/event_emitter.dart';
+import 'package:lxbox/services/build_records_store.dart';
 import 'package:lxbox/services/builder/core_chain_capability.dart';
 import 'package:lxbox/services/config_dirty_check.dart';
 import 'package:lxbox/models/custom_rule.dart' show debugSetRuleConditionTable;
@@ -45,6 +46,7 @@ import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/lx_backup_slice.dart'
     show overrideBackupFieldsForTesting;
 import 'package:lxbox/services/parser/engine/section_loader.dart';
+import 'package:lxbox/services/pending_group_picks.dart';
 import 'package:lxbox/vpn/platform_channels.dart';
 import 'package:lxbox/services/rule_set_downloader.dart';
 import 'package:lxbox/services/selector_info.dart';
@@ -113,8 +115,11 @@ void captureTestGlobals() {
 void installRuleConditionTable() {
   final f = File('assets/contract/registry/rule_conditions.json');
   if (!f.existsSync()) return;
-  debugSetRuleConditionTable(RuleConditionTable.fromJson(
-      jsonDecode(f.readAsStringSync()) as Map<String, dynamic>));
+  debugSetRuleConditionTable(
+    RuleConditionTable.fromJson(
+      jsonDecode(f.readAsStringSync()) as Map<String, dynamic>,
+    ),
+  );
 }
 
 /// Вернуть глобальное состояние к состоянию свежего изолята.
@@ -146,6 +151,9 @@ void resetTestGlobals({bool binding = true}) {
   SettingsStorage.resetCacheForTesting();
   SettingsStorage.nodeListTwoColumns.value = true;
   ConfigDirtyCheck.resetForTesting();
+  BuildRecordsStore.resetForTesting();
+  PendingGroupPicks.resetForTesting();
+  PendingGroupPicks.onPick = null;
   SubscriptionController.debugTailscaleStateRoot = null;
   SubscriptionController.debugCoreStopped = null;
   RuleSetDownloader.resetCacheForTesting();
