@@ -11,8 +11,9 @@ import 'ota/github_ota_release.dart';
 import 'settings_storage.dart';
 import 'subscription/user_agent.dart';
 
-/// Light-weight GitHub Releases polling. Pings `/releases/latest` once a day
-/// max, surfaces new versions via [latest] notifier. UI subscribes and shows
+/// Lightweight GitHub Releases polling, once a day per channel. Stable
+/// installs use latest, RC builds use the fork's published prerelease list.
+/// Surfaces new versions via [latest] notifier. UI subscribes and shows
 /// a SnackBar or an update panel. Only a fresh, canonical fork release can
 /// supply verified OTA APKs; store builds retain their store destinations.
 ///
@@ -31,6 +32,13 @@ class UpdateChecker {
   static const _upstreamManifest =
       'https://raw.githubusercontent.com/Leadaxe/LxBox/main/docs/latest.json';
   static const _forkCachePrefix = '$githubOtaRepository:';
+  static const _betaCachePrefix = '$githubOtaRepository:beta:';
+  static const _betaCheckKey = 'ota_beta_last_check_at';
+  static const _betaCacheKey = 'ota_beta_last_known_version';
+  static const _betaDismissKey = 'ota_beta_dismissed_version';
+  static const _betaPageSize = 100;
+  // Bound requests, but never declare success with an incomplete scan.
+  static const _maxBetaPages = 20;
   static const _upstreamRelease =
       'https://github.com/Leadaxe/LxBox/releases/tag';
   static const _httpTimeout = Duration(seconds: 10);
@@ -55,20 +63,48 @@ class UpdateChecker {
   /// §605 — публичная и статическая: first-run вопрос об автопроверке
   /// (`home_dialogs.dart`) проверяет dev-сборку тем же правилом.
   static bool isDevBuild(String version) =>
-      version.contains('-dev') || version.startsWith('0.0.0');
+      version.contains('-dev') ||
+      (version.startsWith('0.0.0') && !isGitHubOtaBetaVersion(version));
+
+  static bool _isBeta(String localVersion) =>
+      InstallSourceResolver.current == InstallSource.github &&
+      isGitHubOtaBetaVersion(localVersion);
+
+  /// Local status and auto-throttle read the currently installed feed only.
+  Future<DateTime?> lastCheckFor({required String localVersion}) async {
+    if (!_isBeta(localVersion)) return SettingsStorage.getLastUpdateCheck();
+    return DateTime.tryParse(await SettingsStorage.getVar(_betaCheckKey, ''));
+  }
+
+  /// A dismissed beta tag is independent from stable/store notifications.
+  Future<bool> isDismissed(String tag) async {
+    final beta =
+        InstallSourceResolver.current == InstallSource.github &&
+        isGitHubOtaBetaTag(tag);
+    final dismissed = beta
+        ? await SettingsStorage.getVar(_betaDismissKey, '')
+        : await SettingsStorage.getDismissedUpdateVersion();
+    return tag == dismissed;
+  }
 
   Future<void> hydrate({required String localVersion}) async {
     if (isDevBuild(localVersion)) return;
     final fork = InstallSourceResolver.current == InstallSource.github;
-    final cached = await SettingsStorage.getLastKnownVersion();
+    final beta = _isBeta(localVersion);
+    // Do not surface a previously loaded feed when entering the RC track,
+    // nor retain its RC metadata when hydrating the stable feed.
+    if (beta || (fork && isGitHubOtaBetaTag(latest.value?.tag ?? ''))) {
+      latest.value = null;
+    }
+    final cached = beta
+        ? await SettingsStorage.getVar(_betaCacheKey, '')
+        : await SettingsStorage.getLastKnownVersion();
+    final prefix = beta ? _betaCachePrefix : _forkCachePrefix;
     final tag = fork
-        ? (cached.startsWith(_forkCachePrefix)
-              ? cached.substring(_forkCachePrefix.length)
-              : '')
+        ? (cached.startsWith(prefix) ? cached.substring(prefix.length) : '')
         : (cached.startsWith(_forkCachePrefix) ? '' : cached);
     if (tag.isEmpty) return;
-    final dismissed = await SettingsStorage.getDismissedUpdateVersion();
-    if (tag == dismissed) return;
+    if (await isDismissed(tag)) return;
     if (!_newer(tag, localVersion, fork)) return;
     latest.value = UpdateInfo(
       tag: tag,
@@ -88,7 +124,7 @@ class UpdateChecker {
     if (isDevBuild(localVersion)) return;
     final enabled = await SettingsStorage.getAutoCheckUpdates();
     if (!enabled) return;
-    final last = await SettingsStorage.getLastUpdateCheck();
+    final last = await lastCheckFor(localVersion: localVersion);
     if (last != null &&
         DateTime.now().toUtc().difference(last) < _minCheckInterval) {
       return;
@@ -112,11 +148,15 @@ class UpdateChecker {
     if (_inFlight) return UpdateCheckResult.skipped('check already in flight');
     _inFlight = true;
     final fork = InstallSourceResolver.current == InstallSource.github;
+    final beta = _isBeta(localVersion);
     try {
-      // 1. Primary — api.github.com (canonical, full meta).
-      var info = await _fetchPrimary(source, fork);
-      // 2. Fallback — raw манифест (избегает 403 при shared VPN exit IP).
-      info ??= await _fetchFallback(source, fork);
+      if (beta) _keepBetaStatusOnly(localVersion);
+      // RC builds must never fall back to the stable endpoint or manifest.
+      // Other install channels keep their existing primary/fallback behavior.
+      var info = beta
+          ? await _fetchBeta(source)
+          : await _fetchPrimary(source, fork);
+      if (!beta) info ??= await _fetchFallback(source, fork);
       if (info == null) {
         // Friendly message — оба источника недоступны. Конкретный HTTP/network
         // error логирован в подметодах.
@@ -126,12 +166,7 @@ class UpdateChecker {
       }
 
       // Persist throttle / cache regardless of newer-or-not.
-      await SettingsStorage.setLastUpdateCheck(DateTime.now().toUtc());
-      if (info.tag.isNotEmpty) {
-        await SettingsStorage.setLastKnownVersion(
-          fork ? '$_forkCachePrefix${info.tag}' : info.tag,
-        );
-      }
+      await _recordCheck(info.tag, fork: fork, beta: beta);
 
       AppLog.I.info(
         'UpdateChecker[$source]: latest=${info.tag} local=$localVersion',
@@ -142,26 +177,132 @@ class UpdateChecker {
         return UpdateCheckResult.upToDate(localVersion);
       }
 
-      final dismissed = await SettingsStorage.getDismissedUpdateVersion();
+      final dismissed = await isDismissed(info.tag);
       latest.value = info;
       // §047 — outgoing lifecycle event (gated, default OFF).
       AutomationEventEmitter.I.emitUpdateAvailable(info.tag, info.htmlUrl);
-      return UpdateCheckResult.newer(info, dismissed: dismissed == info.tag);
+      return UpdateCheckResult.newer(info, dismissed: dismissed);
     } on _NoGitHubRelease {
-      await SettingsStorage.setLastUpdateCheck(DateTime.now().toUtc());
-      await SettingsStorage.setLastKnownVersion('');
+      await _recordCheck('', fork: fork, beta: beta);
       latest.value = null;
-      return UpdateCheckResult.noRelease();
+      return UpdateCheckResult.noRelease(beta: beta);
     } finally {
       _inFlight = false;
     }
   }
 
-  static bool _newer(String tag, String local, bool fork) =>
-      fork ? isNewerGitHubOtaTag(tag, local) : isNewer(tag, local);
+  /// A failed/incomplete refresh cannot authorize a download from old JSON.
+  /// Preserve cached status for a real newer RC, but require a complete,
+  /// freshly validated scan before exposing its downloadable asset again.
+  void _keepBetaStatusOnly(String localVersion) {
+    final previous = latest.value;
+    if (previous == null) return;
+    if (!isNewerGitHubOtaBetaTag(previous.tag, localVersion) ||
+        previous.htmlUrl != githubOtaReleasePage(previous.tag)) {
+      latest.value = null;
+    } else if (previous.ota != null) {
+      latest.value = UpdateInfo(
+        tag: previous.tag,
+        name: previous.name,
+        htmlUrl: previous.htmlUrl,
+      );
+    }
+  }
+
+  Future<void> _recordCheck(
+    String tag, {
+    required bool fork,
+    required bool beta,
+  }) async {
+    final checkedAt = DateTime.now().toUtc();
+    if (beta) {
+      await SettingsStorage.setVar(
+        _betaCheckKey,
+        checkedAt.toIso8601String(),
+        flush: false,
+      );
+      await SettingsStorage.setVar(
+        _betaCacheKey,
+        tag.isEmpty ? '' : '$_betaCachePrefix$tag',
+      );
+      return;
+    }
+    await SettingsStorage.setLastUpdateCheck(checkedAt);
+    await SettingsStorage.setLastKnownVersion(
+      fork && tag.isNotEmpty ? '$_forkCachePrefix$tag' : tag,
+    );
+  }
+
+  static bool _newer(String tag, String local, bool fork) {
+    if (!fork) return isNewer(tag, local);
+    return isGitHubOtaBetaVersion(local)
+        ? isNewerGitHubOtaBetaTag(tag, local)
+        : isNewerGitHubOtaTag(tag, local);
+  }
 
   static String _releasePage(String tag, bool fork) =>
       fork ? githubOtaReleasePage(tag) : '$_upstreamRelease/$tag';
+
+  /// GitHub's release list is publication-ordered, not version-ordered.
+  /// Walk canonical list pages and choose the numerically greatest eligible
+  /// RC. A failed/malformed/incomplete scan is a failure, never an update
+  /// from an unrelated stable feed.
+  Future<UpdateInfo?> _fetchBeta(String source) async {
+    try {
+      UpdateInfo? best;
+      for (var page = 1; page <= _maxBetaPages; page++) {
+        final uri = Uri.parse(githubOtaBetaApi).replace(
+          queryParameters: {'per_page': '$_betaPageSize', 'page': '$page'},
+        );
+        final resp = await http
+            .get(
+              uri,
+              headers: {
+                'User-Agent': resolveAppUserAgent(),
+                'Accept': 'application/vnd.github+json',
+              },
+            )
+            .timeout(_httpTimeout);
+        if (resp.statusCode != 200) {
+          AppLog.I.warning(
+            'UpdateChecker[$source]: beta GitHub HTTP ${resp.statusCode}',
+          );
+          return null;
+        }
+        final body = jsonDecode(resp.body);
+        if (body is! List || body.length > _betaPageSize) return null;
+        for (final raw in body) {
+          if (raw is! Map<String, dynamic>) continue;
+          final ota = GitHubOtaRelease.parse(raw, beta: true);
+          if (ota == null) continue;
+          if (best != null && !isNewerGitHubOtaBetaTag(ota.tag, best.tag)) {
+            continue;
+          }
+          final name = raw['name'];
+          best = UpdateInfo(
+            tag: ota.tag,
+            name: name is String && name.isNotEmpty ? name : ota.tag,
+            htmlUrl: githubOtaReleasePage(ota.tag),
+            publishedAt: DateTime.tryParse(raw['published_at'] as String),
+            ota: ota,
+          );
+        }
+        // Never follow an arbitrary Link URI. Construct the next canonical
+        // page ourselves, including the exact-full-page terminal case.
+        if (body.length < _betaPageSize) {
+          if (best == null) throw const _NoGitHubRelease();
+          return best;
+        }
+      }
+      AppLog.I.warning('UpdateChecker[$source]: beta page limit reached');
+      return null;
+    } on _NoGitHubRelease {
+      rethrow;
+    } catch (e) {
+      AppLog.I.warning('UpdateChecker[$source]: beta Github ${e.runtimeType}');
+      return null;
+    }
+  }
 
   /// Primary source: api.github.com. Возвращает [UpdateInfo] на 200,
   /// `null` на любую ошибку — caller тогда пробует fallback.
@@ -267,10 +408,20 @@ class UpdateChecker {
   /// (getDismissedUpdateVersion в update-snackbar) + writer wired: вызывается
   /// из «Later»-action диалога обновления (home_dialogs.dart, §092).
   Future<void> dismissCurrent() async {
-    final cur = latest.value;
-    if (cur == null) return;
-    await SettingsStorage.setDismissedUpdateVersion(cur.tag);
-    latest.value = null;
+    final tag = latest.value?.tag;
+    if (tag != null) await dismissTag(tag);
+  }
+
+  /// Ignore the tag actually displayed to the user. An automatic check may
+  /// have found a different release while the notification was on screen.
+  Future<void> dismissTag(String tag) async {
+    if (InstallSourceResolver.current == InstallSource.github &&
+        isGitHubOtaBetaTag(tag)) {
+      await SettingsStorage.setVar(_betaDismissKey, tag);
+    } else {
+      await SettingsStorage.setDismissedUpdateVersion(tag);
+    }
+    if (latest.value?.tag == tag) latest.value = null;
   }
 }
 
@@ -302,6 +453,7 @@ class UpdateCheckResult {
     this.localVersion,
     this.message,
     this.dismissed = false,
+    this.beta = false,
   });
 
   factory UpdateCheckResult.newer(UpdateInfo info, {required bool dismissed}) =>
@@ -314,8 +466,8 @@ class UpdateCheckResult {
   factory UpdateCheckResult.upToDate(String local) =>
       UpdateCheckResult._(kind: UpdateCheckKind.upToDate, localVersion: local);
 
-  factory UpdateCheckResult.noRelease() =>
-      const UpdateCheckResult._(kind: UpdateCheckKind.noRelease);
+  factory UpdateCheckResult.noRelease({bool beta = false}) =>
+      UpdateCheckResult._(kind: UpdateCheckKind.noRelease, beta: beta);
 
   factory UpdateCheckResult.failed(String msg) =>
       UpdateCheckResult._(kind: UpdateCheckKind.failed, message: msg);
@@ -328,6 +480,7 @@ class UpdateCheckResult {
   final String? localVersion;
   final String? message;
   final bool dismissed;
+  final bool beta;
 }
 
 enum UpdateCheckKind { newer, upToDate, noRelease, failed, skipped }

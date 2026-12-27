@@ -1,0 +1,372 @@
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lxbox/services/install_source.dart';
+import 'package:lxbox/services/ota/github_ota_release.dart';
+import 'package:lxbox/services/settings_storage.dart';
+import 'package:lxbox/services/update_checker.dart';
+
+const _installed = '2.28.0-rc.3';
+const _repoPath = '/repos/quiitar/MonetBox/releases';
+const _betaCheckKey = 'ota_beta_last_check_at';
+const _betaCacheKey = 'ota_beta_last_known_version';
+const _betaDismissKey = 'ota_beta_dismissed_version';
+
+Map<String, dynamic> _release(
+  String tag, {
+  bool draft = false,
+  bool prerelease = true,
+  String? url,
+  String? published = '2026-12-27T06:00:00Z',
+  bool verified = true,
+}) {
+  final name = 'LxBox-$tag-arm64-v8a.apk';
+  return {
+    'tag_name': tag,
+    'name': tag,
+    'html_url': url ?? githubOtaReleasePage(tag),
+    'draft': draft,
+    'prerelease': prerelease,
+    'published_at': published,
+    'assets': [
+      {
+        'name': name,
+        'size': 2048,
+        'state': 'uploaded',
+        'browser_download_url': '$githubOtaReleases/download/$tag/$name',
+        if (verified) 'digest': 'sha256:${'a' * 64}',
+      },
+    ],
+  };
+}
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tmp;
+  const channel = MethodChannel('plugins.flutter.io/path_provider');
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+  late List<Uri> log;
+
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('monetbox_beta_ota_');
+    messenger.setMockMethodCallHandler(channel, (_) async => tmp.path);
+    SettingsStorage.resetCacheForTesting();
+    InstallSourceResolver.setForTest(InstallSource.github);
+    UpdateChecker.I.latest.value = null;
+    log = [];
+  });
+
+  tearDown(() async {
+    await SettingsStorage.settleSavesForTesting();
+    UpdateChecker.I.latest.value = null;
+    InstallSourceResolver.resetForTest();
+    SettingsStorage.resetCacheForTesting();
+    messenger.setMockMethodCallHandler(channel, null);
+    await tmp.delete(recursive: true);
+  });
+
+  Future<T> withNet<T>(
+    Future<T> Function() body,
+    Object Function(Uri) response, {
+    int status = 200,
+  }) => http.runWithClient(
+    body,
+    () => MockClient((req) async {
+      log.add(req.url);
+      return http.Response(jsonEncode(response(req.url)), status);
+    }),
+  );
+
+  test(
+    'RC feed chooses the highest numeric published, verified beta tag',
+    () async {
+      final result = await withNet(
+        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        (_) => [
+          _release('v2.28.0-rc.9', published: '2026-12-27T08:00:00Z'),
+          _release('v2.28.0-rc.10', published: '2026-12-26T08:00:00Z'),
+          _release('v2.28.0-rc.2'),
+          _release('v9.0.0', prerelease: false),
+          _release('v9.0.0-dev.1'),
+          _release('v9.0.0-rc.50'),
+          _release('v9.0.0-rc.0'),
+          _release('v9.0.0-rc.01'),
+          _release('v9.0.0-rc.11', draft: true),
+          _release('v9.0.0-rc.12', prerelease: false),
+          _release('v9.0.0-rc.13', published: null),
+          _release(
+            'v9.0.0-rc.14',
+            url: 'https://github.com/other/project/releases/tag/v9.0.0-rc.14',
+          ),
+          _release('v9.0.0-rc.15', verified: false),
+        ],
+      );
+      expect(log.single.host, 'api.github.com');
+      expect(log.single.path, _repoPath);
+      expect(log.single.queryParameters, {'per_page': '100', 'page': '1'});
+      expect(result.kind, UpdateCheckKind.newer);
+      expect(result.info?.tag, 'v2.28.0-rc.10');
+      expect(
+        result.info?.ota?.selectAsset(['arm64-v8a'])?.name,
+        'LxBox-v2.28.0-rc.10-arm64-v8a.apk',
+      );
+    },
+  );
+
+  test(
+    'RC feed follows canonical pages rather than trusting publication order',
+    () async {
+      final first = [
+        _release('v2.28.0-rc.11'),
+        ...List.generate(99, (_) => _release('v2.28.0', prerelease: false)),
+      ];
+      final result = await withNet(
+        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        (uri) => uri.queryParameters['page'] == '1'
+            ? first
+            : [_release('v2.29.0-rc.1')],
+      );
+      expect(log.map((uri) => uri.path), [_repoPath, _repoPath]);
+      expect(log.map((uri) => uri.queryParameters['page']), ['1', '2']);
+      expect(result.kind, UpdateCheckKind.newer);
+      expect(result.info?.tag, 'v2.29.0-rc.1');
+    },
+  );
+
+  test('RC grammar follows versionCode bounds and excludes dev/stable', () {
+    for (final tag in ['v0.0.0-rc.1', 'v2.28.0-rc.9', 'v213.99.99-rc.49']) {
+      expect(isGitHubOtaBetaTag(tag), isTrue, reason: tag);
+      expect(isGitHubOtaBetaVersion(tag.substring(1)), isTrue);
+    }
+    for (final tag in [
+      'v2.28.0-rc.0',
+      'v2.28.0-rc.50',
+      'v2.28.0-rc.01',
+      'v214.0.0-rc.1',
+      'v2.100.0-rc.1',
+      'v2.0.100-rc.1',
+      'v02.28.0-rc.1',
+      'v2.28.0-rc.1-dev.3',
+      'v2.28.0',
+      'v2.28.0-rc.1\n',
+      '2.28.0-rc.1',
+      'v2.28.0-hotfix1',
+    ]) {
+      expect(isGitHubOtaBetaTag(tag), isFalse, reason: tag);
+    }
+    expect(isNewerGitHubOtaBetaTag('v2.28.0-rc.10', '2.28.0-rc.9'), isTrue);
+    expect(isNewerGitHubOtaBetaTag('v2.28.0-rc.9', '2.28.0-rc.10'), isFalse);
+    expect(isNewerGitHubOtaBetaTag('v2.28.0-rc.2', '2.28.0'), isFalse);
+  });
+
+  test(
+    'beta APK parser is opt-in and rejects forged or unverifiable assets',
+    () {
+      const tag = 'v2.28.0-rc.4';
+      final good = _release(tag);
+      expect(GitHubOtaRelease.parse(good), isNull);
+      expect(
+        GitHubOtaRelease.parse(good, beta: true)?.versionName,
+        '2.28.0-rc.4',
+      );
+      final goodAsset = (good['assets'] as List).single as Map;
+      for (final invalid in [
+        {...goodAsset, 'browser_download_url': 'https://other.invalid/app.apk'},
+        {...goodAsset, 'digest': 'sha256:wrong'},
+        {...goodAsset, 'name': 'LxBox-v2.28.0-rc.5-arm64-v8a.apk'},
+        {...goodAsset, 'size': 0},
+      ]) {
+        expect(
+          GitHubOtaRelease.parse({
+            ...good,
+            'assets': [invalid],
+          }, beta: true),
+          isNull,
+        );
+      }
+      expect(
+        GitHubOtaRelease.parse({
+          ...good,
+          'assets': [goodAsset, goodAsset],
+        }, beta: true),
+        isNull,
+      );
+    },
+  );
+
+  test('RC feed never downgrades or offers equal RCs', () async {
+    for (final tag in ['v2.28.0-rc.3', 'v2.28.0-rc.2', 'v2.27.9-rc.49']) {
+      final result = await withNet(
+        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        (_) => [_release(tag)],
+      );
+      expect(result.kind, UpdateCheckKind.upToDate, reason: tag);
+      expect(UpdateChecker.I.latest.value, isNull);
+    }
+  });
+
+  test(
+    'no verified beta is a successful empty check, not stable fallback',
+    () async {
+      final stableDate = DateTime.utc(2026, 12, 26);
+      await SettingsStorage.setLastUpdateCheck(stableDate);
+      await SettingsStorage.setLastKnownVersion('$githubOtaRepository:v9.0.0');
+      final result = await withNet(
+        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        (_) => [
+          _release('v9.0.0', prerelease: false),
+          _release('v2.28.0-rc.4', verified: false),
+        ],
+      );
+      expect(log.single.path, _repoPath);
+      expect(result.kind, UpdateCheckKind.noRelease);
+      expect(result.beta, isTrue);
+      expect(UpdateChecker.I.latest.value, isNull);
+      expect(await SettingsStorage.getLastUpdateCheck(), stableDate);
+      expect(
+        await SettingsStorage.getLastKnownVersion(),
+        '$githubOtaRepository:v9.0.0',
+      );
+      expect(
+        DateTime.tryParse(await SettingsStorage.getVar(_betaCheckKey, '')),
+        isNotNull,
+      );
+      expect(await SettingsStorage.getVar(_betaCacheKey, ''), '');
+    },
+  );
+
+  test(
+    'beta cache, dismissal and hydration stay separate from stable',
+    () async {
+      const stableTag = 'v9.0.0';
+      await SettingsStorage.setLastKnownVersion(
+        '$githubOtaRepository:$stableTag',
+      );
+      await SettingsStorage.setDismissedUpdateVersion('v9.1.0');
+      await UpdateChecker.I.hydrate(localVersion: _installed);
+      expect(UpdateChecker.I.latest.value, isNull);
+      await withNet(
+        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        (_) => [_release('v2.28.0-rc.4')],
+      );
+      expect(
+        await SettingsStorage.getLastKnownVersion(),
+        '$githubOtaRepository:$stableTag',
+      );
+      UpdateChecker.I.latest.value = null;
+      await UpdateChecker.I.hydrate(localVersion: _installed);
+      expect(UpdateChecker.I.latest.value?.tag, 'v2.28.0-rc.4');
+      expect(
+        UpdateChecker.I.latest.value?.ota,
+        isNull,
+        reason: 'cache cannot authorize APKs',
+      );
+      await UpdateChecker.I.dismissCurrent();
+      expect(await SettingsStorage.getVar(_betaDismissKey, ''), 'v2.28.0-rc.4');
+      expect(await UpdateChecker.I.isDismissed('v2.28.0-rc.4'), isTrue);
+      expect(await SettingsStorage.getDismissedUpdateVersion(), 'v9.1.0');
+      await UpdateChecker.I.hydrate(localVersion: _installed);
+      expect(UpdateChecker.I.latest.value, isNull);
+      await UpdateChecker.I.hydrate(localVersion: '2.28.0');
+      expect(UpdateChecker.I.latest.value?.tag, stableTag);
+    },
+  );
+
+  test('beta auto check honors opt in and independent throttle', () async {
+    await SettingsStorage.setLastUpdateCheck(DateTime.now().toUtc());
+    await withNet(
+      () => UpdateChecker.I.maybeCheck(localVersion: _installed),
+      (_) => [_release('v2.28.0-rc.4')],
+    );
+    expect(log, isEmpty);
+    await SettingsStorage.setAutoCheckUpdates(true);
+    await withNet(
+      () => UpdateChecker.I.maybeCheck(localVersion: _installed),
+      (_) => [_release('v2.28.0-rc.4')],
+    );
+    expect(log.single.path, _repoPath);
+    final checked = await SettingsStorage.getVar(_betaCheckKey, '');
+    expect(DateTime.tryParse(checked), isNotNull);
+    await withNet(
+      () => UpdateChecker.I.maybeCheck(localVersion: _installed),
+      (_) => [_release('v2.28.0-rc.5')],
+    );
+    expect(log, hasLength(1));
+    expect(await SettingsStorage.getVar(_betaCheckKey, ''), checked);
+  });
+
+  test(
+    'failed beta API checks do not fall back or write a success timestamp',
+    () async {
+      for (final status in [403, 404, 503]) {
+        final result = await withNet(
+          () => UpdateChecker.I.forceCheck(localVersion: _installed),
+          (_) => [],
+          status: status,
+        );
+        expect(result.kind, UpdateCheckKind.failed);
+        expect(log.last.path, _repoPath);
+        expect(await SettingsStorage.getVar(_betaCheckKey, ''), '');
+      }
+      expect(log, hasLength(3));
+    },
+  );
+
+  test(
+    'failed beta refresh retains status but revokes stale APK metadata',
+    () async {
+      await withNet(
+        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        (_) => [_release('v2.28.0-rc.4')],
+      );
+      expect(UpdateChecker.I.latest.value?.ota?.canDownload, isTrue);
+      final previous = await SettingsStorage.getVar(_betaCheckKey, '');
+      final failed = await withNet(
+        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        (_) => [],
+        status: 503,
+      );
+      expect(failed.kind, UpdateCheckKind.failed);
+      expect(UpdateChecker.I.latest.value?.tag, 'v2.28.0-rc.4');
+      expect(UpdateChecker.I.latest.value?.ota, isNull);
+      expect(await SettingsStorage.getVar(_betaCheckKey, ''), previous);
+    },
+  );
+
+  test('ignoring the displayed RC never dismisses a newer unseen RC', () async {
+    await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: _installed),
+      (_) => [_release('v2.28.0-rc.4')],
+    );
+    final displayed = UpdateChecker.I.latest.value!;
+    await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: _installed),
+      (_) => [_release('v2.28.0-rc.5')],
+    );
+    await UpdateChecker.I.dismissTag(displayed.tag);
+    expect(await UpdateChecker.I.isDismissed('v2.28.0-rc.4'), isTrue);
+    expect(await UpdateChecker.I.isDismissed('v2.28.0-rc.5'), isFalse);
+    expect(UpdateChecker.I.latest.value?.tag, 'v2.28.0-rc.5');
+  });
+
+  test('dev and store RC version names never query beta feed', () async {
+    final devResult = await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: '2.28.0-rc.3-dev.1'),
+      (_) => _release('v2.29.0', prerelease: false),
+    );
+    expect(log.single.path, '$_repoPath/latest');
+    expect(devResult.kind, UpdateCheckKind.upToDate);
+    log.clear();
+    InstallSourceResolver.setForTest(InstallSource.play);
+    await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: _installed),
+      (_) => _release('v2.29.0', prerelease: false),
+    );
+    expect(log.single.path, '/repos/Leadaxe/LxBox/releases/latest');
+  });
+}

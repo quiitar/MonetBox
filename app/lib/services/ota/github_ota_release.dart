@@ -4,6 +4,8 @@ const githubOtaRepository = 'quiitar/MonetBox';
 const githubOtaReleases = 'https://github.com/$githubOtaRepository/releases';
 const githubOtaLatestApi =
     'https://api.github.com/repos/$githubOtaRepository/releases/latest';
+const githubOtaBetaApi =
+    'https://api.github.com/repos/$githubOtaRepository/releases';
 const githubOtaFallbackManifest =
     'https://raw.githubusercontent.com/$githubOtaRepository/main/docs/latest.json';
 
@@ -17,7 +19,52 @@ String githubOtaReleasePage(String tag) => '$githubOtaReleases/tag/$tag';
 
 bool isGitHubOtaStableTag(String tag) => _stableTag.hasMatch(tag);
 
-/// Stable and hotfix tags are offered to GitHub installs, never RCs. The
+// Match the RC stage and Android component bounds in scripts/version-code.sh.
+// Canonical release tags have no leading-zero aliases or extra suffixes.
+final _betaVersion = RegExp(
+  r'^v?(0|[1-9]\d*)\.(0|[1-9]\d?)\.(0|[1-9]\d?)-rc\.([1-9]\d?)$',
+);
+
+List<int>? _betaParts(String raw) {
+  final match = _betaVersion.firstMatch(raw);
+  if (match == null || match.end != raw.length) return null;
+  final major = int.tryParse(match.group(1)!);
+  final minor = int.tryParse(match.group(2)!);
+  final patch = int.tryParse(match.group(3)!);
+  final rc = int.tryParse(match.group(4)!);
+  if (major == null ||
+      minor == null ||
+      patch == null ||
+      rc == null ||
+      major > 213 ||
+      minor > 99 ||
+      patch > 99 ||
+      rc < 1 ||
+      rc > 49) {
+    return null;
+  }
+  return [major, minor, patch, rc];
+}
+
+/// Installed GitHub builds on the RC track, not dev or stable builds.
+bool isGitHubOtaBetaVersion(String version) => _betaParts(version) != null;
+
+bool isGitHubOtaBetaTag(String tag) =>
+    tag.startsWith('v') && isGitHubOtaBetaVersion(tag);
+
+/// Compare RC sequence numerically, not lexically or by publishing time.
+bool isNewerGitHubOtaBetaTag(String remote, String local) {
+  if (!isGitHubOtaBetaTag(remote)) return false;
+  final offered = _betaParts(remote)!;
+  final installed = _betaParts(local);
+  if (installed == null) return false;
+  for (var i = 0; i < offered.length; i++) {
+    if (offered[i] != installed[i]) return offered[i] > installed[i];
+  }
+  return false;
+}
+
+/// Stable and hotfix tags are offered on the stable feed, never RCs. The
 /// native installer independently checks the APK's actual Android versionCode.
 bool isNewerGitHubOtaTag(String remote, String local) {
   if (!isGitHubOtaStableTag(remote)) return false;
@@ -79,14 +126,23 @@ class GitHubOtaRelease {
 
   /// Latest published release payload from the canonical fork's GitHub API.
   /// Incoming metadata can name only the exact CI artefact for this tag.
-  static GitHubOtaRelease? parse(Map<String, dynamic> json) {
+  static GitHubOtaRelease? parse(
+    Map<String, dynamic> json, {
+    bool beta = false,
+  }) {
     final tag = json['tag_name'];
     if (tag is! String ||
-        !isGitHubOtaStableTag(tag) ||
+        !(beta ? isGitHubOtaBetaTag(tag) : isGitHubOtaStableTag(tag)) ||
         json['draft'] != false ||
-        json['prerelease'] != false ||
+        json['prerelease'] != beta ||
         json['html_url'] != githubOtaReleasePage(tag)) {
       return null;
+    }
+    if (beta) {
+      final published = json['published_at'];
+      if (published is! String || DateTime.tryParse(published) == null) {
+        return null;
+      }
     }
     final prefix = '$githubOtaReleases/download/$tag';
     final assets = <String, GitHubOtaAsset>{};
@@ -133,7 +189,13 @@ class GitHubOtaRelease {
         );
       }
     }
-    return GitHubOtaRelease._(tag, checksums, Map.unmodifiable(assets));
+    final release = GitHubOtaRelease._(
+      tag,
+      checksums,
+      Map.unmodifiable(assets),
+    );
+    // A beta notification should lead to a usable APK, not just an empty tag.
+    return beta && !release.canDownload ? null : release;
   }
 
   bool owns(GitHubOtaAsset asset) => identical(_assets[asset.abi], asset);

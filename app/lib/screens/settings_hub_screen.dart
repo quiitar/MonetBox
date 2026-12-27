@@ -23,7 +23,7 @@ import '../widgets/expressive/expressive_widgets.dart';
 import 'about_screen.dart';
 import 'ai_chat/ai_chats_screen.dart';
 import 'app_settings_screen.dart';
-import 'app_settings_screen/widgets/update_status_row.dart';
+import 'app_settings_screen/widgets/update_status_sheet.dart';
 import 'config_screen.dart';
 import 'debug_screen.dart';
 import 'diagnostics/diagnostics_screen.dart';
@@ -151,24 +151,7 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
 
   void _openUpdates(BuildContext context) {
     HapticService.I.onSelection();
-    unawaited(
-      showExpressiveBottomSheet<void>(
-        context: context,
-        builder: (context) => SingleChildScrollView(
-          padding: const EdgeInsets.only(
-            bottom: 12,
-          ), // bottom-inset: handled — the shared modal supplies SafeArea.
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              BlockTitle(getLocalText.s('Updates')),
-              const UpdateStatusRow(),
-            ],
-          ),
-        ),
-      ),
-    );
+    unawaited(showUpdateStatusSheet(context));
   }
 
   @override

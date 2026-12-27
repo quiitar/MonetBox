@@ -3439,8 +3439,8 @@
   "MonetBox %1$s available (you have v%2$s)": {
     "value": "有 MonetBox %1$s 可用（当前 v%2$s）"
   },
-  "MonetBox can ping github.com once a day to see whether a new version is out. Nothing installs by itself — you get a link to the release page.\n\nIf you installed from an app store, its client already handles updates and you can skip this.": {
-    "value": "MonetBox 每天可访问一次 github.com，检查是否发布了新版本。不会自动安装——只给你一个发布页链接。\n\n如果你是从应用商店安装的，商店客户端本身就会处理更新，可以跳过此项。"
+  "MonetBox can check GitHub for a new version once a day. You choose when to download and install an update.\n\nIf you installed from an app store, its client already handles updates and you can skip this.": {
+    "value": "MonetBox 每天可在 GitHub 上检查一次新版本。由你决定何时下载和安装更新。\n\n如果你是从应用商店安装的，商店客户端本身就会处理更新，可以跳过此项。"
   },
   "MonetBox runs as a foreground service while VPN is active. A persistent notification is required by Android — it lets you see at a glance that VPN is on, and prevents the system from killing the tunnel in the background.\n\nNo promotional or alert notifications will be sent.": {
     "value": "VPN 开启期间 MonetBox 以前台服务运行。Android 要求显示常驻通知——它能让你一眼看到 VPN 已开启，也能避免系统在后台杀掉隧道。\n\n不会发送任何推广或提示通知。"
@@ -4199,8 +4199,8 @@
   "Ping target": {
     "value": "测速目标"
   },
-  "Pings github.com once a day for new releases. Tap the message to open the update page — the GitHub release or the app's store page. Later hides it until the next launch, Ignore skips this version.": {
-    "value": "每天访问一次 github.com 检查新版本。点按消息会打开更新页面——GitHub 发布页或应用商店页面。「稍后」隐藏至下次启动，「不再提醒」跳过此版本。"
+  "Checks GitHub once a day. Tap the message to open the in-app updater or your app store. Later hides it until the next launch, Ignore skips this version.": {
+    "value": "每天在 GitHub 上检查一次新版本。点按消息可打开应用内更新或应用商店。「稍后」隐藏至下次启动，「不再提醒」跳过此版本。"
   },
   "Pinned. UI actions skip config rebuild — useful when testing PUT /config overrides.": {
     "value": "已固定。界面操作会跳过配置重建——在测试 PUT /config 覆盖时很有用。"
@@ -10364,6 +10364,9 @@
   },
   "No stable GitHub release has been published": {
     "value": "GitHub 尚未发布稳定版本"
+  },
+  "No verified beta APK has been published on GitHub": {
+    "value": "GitHub 尚未发布经过验证的测试版 APK"
   },
   "Downloading update…": {
     "value": "正在下载更新…"

@@ -8,7 +8,7 @@
 # 1) Tag push (v*):            checks → build → GitHub Release + Google Play (§436) → publish-manifest
 # 2) push develop / main:      checks (+ kotlin, если дифф трогает app/android/**)
 # 3) PR → develop / main:      то же, что push
-# 4) workflow_dispatch:        checks | build | release (ручной)
+# 4) workflow_dispatch:        checks | build | build-fast | release | beta-release (ручной)
 
 name: CI
 
@@ -22,11 +22,16 @@ on:
   workflow_dispatch:
     inputs:
       run_mode:
-        description: "checks | build | build-fast (one APK, see abi; no checks/AAB) | release"
+        description: "checks | build | build-fast (one APK, no checks/AAB) | release | beta-release (signed GitHub RC)"
         required: true
         default: "checks"
         type: choice
-        options: [checks, build, build-fast, release]
+        options: [checks, build, build-fast, release, beta-release]
+      beta_tag:
+        description: "beta-release only: explicit new vX.Y.Z-rc.N tag; branch beta, full checks, persistent release keystore"
+        required: false
+        default: ""
+        type: string
       abi:
         description: "build-fast only: which APK to build"
         required: false
@@ -55,8 +60,9 @@ permissions:
 concurrency:
   # build-fast — своя группа: сборку можно запускать прямо на develop, она не
   # отменяет push-проверки той же ветки и не отменяется ими.
-  group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.event.inputs.run_mode == 'build-fast' && '-fast' || '' }}
-  cancel-in-progress: true
+  # Beta publications are serialized and never canceled mid-upload by a new dispatch.
+  group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.event.inputs.run_mode == 'build-fast' && '-fast' || github.event.inputs.run_mode == 'beta-release' && '-beta-release' || '' }}
+  cancel-in-progress: ${{ github.event.inputs.run_mode != 'beta-release' }}
 
 jobs:
   meta:
@@ -77,13 +83,28 @@ jobs:
       - name: Compute version
         id: meta
         shell: bash
+        env:
+          RUN_MODE: ${{ github.event.inputs.run_mode }}
+          BETA_TAG: ${{ github.event.inputs.beta_tag }}
+          TEST_PATH: ${{ github.event.inputs.test_path }}
+          TEST_NAME: ${{ github.event.inputs.test_name }}
+          CORE_RUN: ${{ github.event.inputs.core_run }}
         run: |
-          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+          set -euo pipefail
+          if [[ "${RUN_MODE:-}" == beta-release ]]; then
+            # Explicit, fresh RC on beta only. No filtered checks or alternate core.
+            # Tags from all branches are fetched by checkout, not just HEAD ancestry.
+            git tag --list 'v*' | bash scripts/validate-beta-release.sh "$BETA_TAG"
+            VERSION="$BETA_TAG"
+            echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
+            echo "is_release=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/}"
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
             echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
             echo "is_release=true" >> "$GITHUB_OUTPUT"
-          elif [[ "${{ github.event.inputs.run_mode }}" == "release" ]]; then
+          elif [[ "${RUN_MODE:-}" == "release" ]]; then
             # §219 — release-режим требует HEAD ровно на теге, иначе
             # git describe даёт 'vX.Y.Z-N-gSHA' → вводящая в заблуждение
             # pre-release версия. Падаем явно, а не собираем мусорный тег.
@@ -140,7 +161,11 @@ jobs:
   checks:
     # build-fast — APK как можно быстрее: проверки пропускаются (их делает
     # push-прогон той же головы), android стартует сразу после meta.
-    if: github.event.inputs.run_mode != 'build-fast'
+    if: >-
+      github.event.inputs.run_mode != 'build-fast' &&
+      (github.event.inputs.run_mode != 'beta-release' ||
+       (github.ref == 'refs/heads/beta' && github.event.inputs.test_path == '' &&
+        github.event.inputs.test_name == '' && github.event.inputs.core_run == ''))
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -148,6 +173,10 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v7
+
+      - name: Beta release policy tests (offline)
+        working-directory: .
+        run: bash scripts/test-beta-release.sh
 
       - name: Flutter version pin
         id: flutter_pin
@@ -272,9 +301,10 @@ jobs:
         run: dart run tool/check_contract_lock.dart
 
       - name: Test
+        env:
+          TEST_PATH: ${{ github.event.inputs.test_path }}
+          TEST_NAME: ${{ github.event.inputs.test_name }}
         run: |
-          TEST_PATH="${{ github.event.inputs.test_path }}"
-          TEST_NAME="${{ github.event.inputs.test_name }}"
           if [ -n "$TEST_PATH" ]; then
             # Точечный прогон: -r expanded печатает каждый тест по ходу (живой
             # прогресс в логе), --name <substr> сужает до конкретной группы/теста.
@@ -524,10 +554,11 @@ jobs:
         # своим `+<code>`. `--split-per-abi` убран — он домножал бы ABI×1000
         # поверх нашего числа (FlutterPlugin.kt:623).
         shell: bash
+        env:
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
-          VERSION="${{ needs.meta.outputs.version }}"
-          VERSION="${VERSION#v}"
+          VERSION="${RELEASE_VERSION#v}"
           # run_mode=build обычно даёт `X.Y.Z-dev.N` (job meta пинит к
           # последнему тегу) — форма semver, дальше её обрабатывает ветка else,
           # а суффикс -dev.N срезает сама формула version-code.sh: код выходит
@@ -617,6 +648,9 @@ jobs:
         # Каждый прогон пишет `app-release.apk` — сразу переименовываем, иначе
         # следующий таргет перетрёт.
         shell: bash
+        env:
+          RUN_MODE: ${{ github.event.inputs.run_mode }}
+          ABI: ${{ github.event.inputs.abi }}
         run: |
           set -euo pipefail
           OUT=build/app/outputs/flutter-apk
@@ -647,9 +681,9 @@ jobs:
             mv "$OUT/app-release.apk" "$OUT/app-${VARIANT}-release.apk"
             echo "::endgroup::"
           }
-          if [ "${{ github.event.inputs.run_mode }}" = "build-fast" ]; then
+          if [ "${RUN_MODE:-}" = "build-fast" ]; then
             # build-fast — один таргет из входа `abi` (по умолчанию arm64-v8a).
-            case "${{ github.event.inputs.abi }}" in
+            case "${ABI:-}" in
               universal)   build_one universal   "android-arm,android-arm64,android-x64" "" ;;
               armeabi-v7a) build_one armeabi-v7a android-arm                             armeabi-v7a ;;
               x86_64)      build_one x86_64      android-x64                             x86_64 ;;
@@ -663,6 +697,51 @@ jobs:
           fi
           ls -la "$OUT"/app-*-release.apk
 
+      - name: Verify beta APK signing and version
+        if: github.event.inputs.run_mode == 'beta-release'
+        env:
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          set -euo pipefail
+          # Actual APK signatures must match the configured persistent keystore.
+          # The earlier release gate already requires all signing secrets.
+          cert="$(mktemp)"
+          trap 'rm -f -- "$cert"' EXIT
+          keytool -exportcert -alias "$ANDROID_KEY_ALIAS" \
+            -keystore android/upload-keystore.jks \
+            -storepass:env ANDROID_KEYSTORE_PASSWORD > "$cert"
+          subject="$(openssl x509 -inform DER -in "$cert" -noout -subject -nameopt RFC2253)"
+          if [[ "$subject" == *"CN=Android Debug"* ]]; then
+            echo "::error::Debug signing certificate cannot publish a beta release."
+            exit 1
+          fi
+          expected="$(sha256sum "$cert" | cut -d' ' -f1)"
+          apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
+          test -x "$apksigner"
+          aapt="$(dirname "$apksigner")/aapt"
+          test -x "$aapt"
+          for variant in arm64-v8a armeabi-v7a x86_64 universal; do
+            apk="build/app/outputs/flutter-apk/app-$variant-release.apk"
+            # Inspect the packaged manifest, not just the Flutter build arguments.
+            expected_code="$(../scripts/version-code.sh "$CODE_VERSION" "$variant")"
+            badging="$("$aapt" dump badging "$apk")"
+            package_line="$(printf '%s\n' "$badging" | sed -n '/^package: /p')"
+            if [[ "$package_line" != *"name='com.leadaxe.lxbox'"* ||
+                  "$package_line" != *"versionCode='$expected_code'"* ||
+                  "$package_line" != *"versionName='$VERSION_NAME'"* ]]; then
+              echo "::error::Packaged identity/version mismatch for $variant; beta publication blocked."
+              exit 1
+            fi
+            report="$("$apksigner" verify --print-certs "$apk")"
+            actual="$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
+            signers="$(printf '%s\n' "$report" | grep -c '^Signer #[0-9][0-9]* certificate SHA-256 digest: ' || true)"
+            if [ "$signers" != 1 ] || [ "$actual" != "$expected" ]; then
+              echo "::error::APK signer mismatch for $variant; beta publication blocked."
+              exit 1
+            fi
+          done
+
       - name: Upload APKs (release)
         # Все 4 таргета: universal + 3 per-ABI.
         uses: actions/upload-artifact@v7
@@ -673,7 +752,7 @@ jobs:
           retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 1 || 30 }}
 
       - name: Build AAB (Google Play)
-        if: github.event.inputs.run_mode != 'build-fast'
+        if: github.event.inputs.run_mode != 'build-fast' && github.event.inputs.run_mode != 'beta-release'
         # Play принимает только AAB. Отдельный формат, отдельный канал:
         # в GitHub Releases по-прежнему уходят APK (шаги выше), сюда не
         # попадают — бандл забирает job google-play (§436) и отдаёт в Play API;
@@ -706,7 +785,7 @@ jobs:
           ls -la build/app/outputs/bundle/release/app-release.aab
 
       - name: Upload AAB (release)
-        if: github.event.inputs.run_mode != 'build-fast'
+        if: github.event.inputs.run_mode != 'build-fast' && github.event.inputs.run_mode != 'beta-release'
         uses: actions/upload-artifact@v7
         with:
           name: android-aab-release
@@ -720,7 +799,7 @@ jobs:
     runs-on: ubuntu-latest
     # §619 — релиз-кандидаты (-rc.N) тоже идут в Play, но на свой трек
     # (открытое тестирование), см. шаг target.
-    if: needs.meta.outputs.is_release == 'true'
+    if: needs.meta.outputs.is_release == 'true' && github.event.inputs.run_mode != 'beta-release'
     # §436 — AAB из job android уезжает в Play Console через Google Play
     # Developer API от имени сервисного аккаунта (секрет
     # PLAY_SERVICE_ACCOUNT_JSON = JSON-ключ целиком; права в Play Console —
@@ -869,7 +948,13 @@ jobs:
       - name: Checkout (for release notes)
         uses: actions/checkout@v7
         with:
-          sparse-checkout: RELEASE_NOTES.md
+          ref: ${{ github.sha }}
+          fetch-depth: 0
+          sparse-checkout: |
+            RELEASE_NOTES.md
+            scripts/validate-beta-release.sh
+            scripts/version-code.sh
+            scripts/publish-beta-release.sh
           sparse-checkout-cone-mode: false
 
       - name: Download APKs
@@ -881,9 +966,11 @@ jobs:
       - name: Prepare APKs
         # Renames per-ABI / universal files to LxBox-vX.Y.Z-<variant>.apk
         # для консистентности с прошлыми релизами (UpdateChecker парсит имя).
+        env:
+          RELEASE_VERSION: ${{ needs.meta.outputs.version }}
         run: |
           set -euo pipefail
-          VERSION="${{ needs.meta.outputs.version }}"
+          VERSION="$RELEASE_VERSION"
           for VARIANT in arm64-v8a armeabi-v7a x86_64 universal; do
             SRC=$(find release-artifacts/ -name "app-${VARIANT}-release.apk" -type f | head -1)
             if [ -z "$SRC" ]; then
@@ -899,7 +986,19 @@ jobs:
           sha256sum LxBox-*.apk > checksums.txt
           cat checksums.txt
 
+      - name: Create GitHub Beta Release (new tag, immutable)
+        if: github.event.inputs.run_mode == 'beta-release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_MODE: ${{ github.event.inputs.run_mode }}
+          BETA_TAG: ${{ needs.meta.outputs.tag }}
+          TEST_PATH: ${{ github.event.inputs.test_path }}
+          TEST_NAME: ${{ github.event.inputs.test_name }}
+          CORE_RUN: ${{ github.event.inputs.core_run }}
+        run: bash scripts/publish-beta-release.sh "$BETA_TAG"
+
       - name: Create GitHub Release
+        if: github.event.inputs.run_mode != 'beta-release'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
@@ -924,7 +1023,7 @@ jobs:
       contents: write
     # §436 — rc не трогает latest.json: это фоллбэк UpdateChecker'а, и кандидат
     # в нём предложился бы всем GitHub-пользователям.
-    if: needs.meta.outputs.is_release == 'true' && needs.meta.outputs.is_prerelease != 'true'
+    if: needs.meta.outputs.is_release == 'true' && needs.meta.outputs.is_prerelease != 'true' && github.event.inputs.run_mode != 'beta-release'
     steps:
       - name: Checkout main
         uses: actions/checkout@v7

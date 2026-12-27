@@ -1,6 +1,6 @@
 # GitHub updates for Android sideloads
 
-**User flow:** Settings → Updates or About → **Check now** → **Download APK** →
+**User flow:** Settings → Updates (also reachable from an update notification) or About → **Check now** → **Download APK** →
 **Install update**. On Android 8+, Android may require the user to allow this
 source in **Android settings** first. Then tap **Install update** again and
 confirm in Android's installer. A download never installs automatically. The
@@ -11,20 +11,26 @@ installations keep opening their respective store pages.
 
 The update feed is the public `quiitar/MonetBox` repository. A fork's inherited git
 tags and `docs/latest.json` are not releases of the fork. The in-app check
-reports that no stable release exists until a stable GitHub Release is
-published. The updater does not use releases or APKs from `Leadaxe/LxBox` for
+reports that no release exists for the selected channel until a compatible GitHub Release is
+published. Stable installs use the stable feed; signed release candidates
+(`vX.Y.Z-rc.N`, RC 1–49) use the beta feed. Dev Actions artifacts are not OTA
+releases. The updater never uses releases or APKs from `Leadaxe/LxBox` for
 GitHub installs of this fork.
 
 1. Configure the repository's existing `ANDROID_KEYSTORE_*` secrets with the
    release signing key used for the APK already on the device. CI requires a
    stable keystore for published releases; debug-signed development APKs and
-   store-signed APKs generally cannot be updated in place by this feed.
+   store-signed APKs generally cannot be updated in place by this feed. Back up
+   settings before moving to the first consistently signed beta APK if the
+   installed debug APK has a different signing certificate.
 2. Follow [the release protocol](RELEASE_PROCESS.md) when authorized to publish.
-   The existing workflow uploads `LxBox-vX.Y.Z-<abi>.apk` for `arm64-v8a`,
+   For beta, use the explicit `beta-release` workflow mode on `beta` with an
+   unused, newer RC tag. This creates a GitHub prerelease only, not a Play
+   release or stable-feed manifest. The workflow uploads `LxBox-<tag>-<abi>.apk` for `arm64-v8a`,
    `armeabi-v7a`, `x86_64` and `universal`, with `checksums.txt`. The artifact
    must have the tag's Android `versionName`, a greater `versionCode`, and the
-   same current signing certificates as the installed app. Drafts and release
-   candidates are not served by the stable feed.
+   same current signing certificates as the installed app. Drafts are never
+   offered; beta releases are isolated from the stable feed.
 3. Test an upgrade on an Android device. Install the previous signed APK,
    check for updates, interrupt a download and retry, then confirm the next
    APK in Android's installer. Also verify the release page still opens when

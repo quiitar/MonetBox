@@ -4,7 +4,6 @@ import 'package:flutter/material.dart';
 
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/relative_time.dart';
-import '../../../services/settings_storage.dart';
 import '../../../services/update_checker.dart';
 import '../../../services/version_info.dart';
 import '../../../widgets/updates/release_update_actions.dart';
@@ -16,10 +15,15 @@ class UpdateStatusRow extends StatefulWidget {
     super.key,
     this.showInstalledVersion = true,
     this.showHeading = false,
+    this.checkOnOpen = false,
   });
 
   final bool showInstalledVersion;
   final bool showHeading;
+
+  /// Only the explicit update notification action requests a fresh check.
+  /// Opening ordinary Settings or About never starts a network request.
+  final bool checkOnOpen;
 
   @override
   State<UpdateStatusRow> createState() => _UpdateStatusRowState();
@@ -33,11 +37,17 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
   @override
   void initState() {
     super.initState();
-    unawaited(_loadLastCheck());
+    if (widget.checkOnOpen) {
+      unawaited(_checkNow());
+    } else {
+      unawaited(_loadLastCheck());
+    }
   }
 
   Future<void> _loadLastCheck() async {
-    final dt = await SettingsStorage.getLastUpdateCheck();
+    final dt = await UpdateChecker.I.lastCheckFor(
+      localVersion: VersionInfo.I.version,
+    );
     if (mounted && !_checking) setState(() => _lastCheck = dt);
   }
 
@@ -53,7 +63,9 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
       result = await UpdateChecker.I.forceCheck(
         localVersion: VersionInfo.I.version,
       );
-      dt = await SettingsStorage.getLastUpdateCheck();
+      dt = await UpdateChecker.I.lastCheckFor(
+        localVersion: VersionInfo.I.version,
+      );
     } catch (_) {
       result = UpdateCheckResult.failed(getLocalText.s("unknown error"));
     }
@@ -75,7 +87,11 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
       case UpdateCheckKind.upToDate:
         return getLocalText.s("You're up to date");
       case UpdateCheckKind.noRelease:
-        return getLocalText.s("No stable GitHub release has been published");
+        return _result!.beta
+            ? getLocalText.s(
+                "No verified beta APK has been published on GitHub",
+              )
+            : getLocalText.s("No stable GitHub release has been published");
       case UpdateCheckKind.newer:
       case UpdateCheckKind.failed:
       case UpdateCheckKind.skipped:

@@ -3700,8 +3700,8 @@
   "MonetBox %1$s available (you have v%2$s)": {
     "value": "Доступна MonetBox %1$s (у вас v%2$s)"
   },
-  "MonetBox can ping github.com once a day to see whether a new version is out. Nothing installs by itself — you get a link to the release page.\n\nIf you installed from an app store, its client already handles updates and you can skip this.": {
-    "value": "MonetBox может раз в сутки обращаться к github.com и смотреть, не вышла ли новая версия. Само ничего не устанавливается — вы получите ссылку на страницу релиза.\n\nЕсли приложение установлено из магазина, его клиент уже следит за обновлениями, и этот пункт можно пропустить."
+  "MonetBox can check GitHub for a new version once a day. You choose when to download and install an update.\n\nIf you installed from an app store, its client already handles updates and you can skip this.": {
+    "value": "MonetBox может раз в сутки проверять новые версии на GitHub. Вы сами решаете, когда скачать и установить обновление.\n\nЕсли приложение установлено из магазина, его клиент уже следит за обновлениями, и этот пункт можно пропустить."
   },
   "MonetBox runs as a foreground service while VPN is active. A persistent notification is required by Android — it lets you see at a glance that VPN is on, and prevents the system from killing the tunnel in the background.\n\nNo promotional or alert notifications will be sent.": {
     "value": "Пока VPN активен, MonetBox работает как foreground-сервис. Android требует для него постоянное уведомление — по нему видно, что VPN включён, и система не закрывает туннель в фоне.\n\nРекламных и прочих оповещений не будет."
@@ -4472,8 +4472,8 @@
   "Ping target": {
     "value": "Цель пинга"
   },
-  "Pings github.com once a day for new releases. Tap the message to open the update page — the GitHub release or the app's store page. Later hides it until the next launch, Ignore skips this version.": {
-    "value": "Раз в день обращается к github.com за новыми релизами. Тап по сообщению открывает страницу обновления — релиз на GitHub или страницу приложения в сторе. «Позже» скрывает его до следующего запуска, «Не напоминать» пропускает эту версию."
+  "Checks GitHub once a day. Tap the message to open the in-app updater or your app store. Later hides it until the next launch, Ignore skips this version.": {
+    "value": "Раз в день проверяет новые версии на GitHub. Нажатие на сообщение открывает обновления внутри приложения или ваш магазин приложений. «Позже» скрывает сообщение до следующего запуска, «Не напоминать» пропускает эту версию."
   },
   "Pinned. UI actions skip config rebuild — useful when testing PUT /config overrides.": {
     "value": "Закреплён. Действия в UI не пересобирают конфиг — удобно при тестировании override через PUT /config."
@@ -10733,6 +10733,9 @@
   },
   "No stable GitHub release has been published": {
     "value": "Стабильный релиз на GitHub ещё не опубликован"
+  },
+  "No verified beta APK has been published on GitHub": {
+    "value": "На GitHub ещё нет проверенного APK бета-версии"
   },
   "Downloading update…": {
     "value": "Скачиваю обновление…"

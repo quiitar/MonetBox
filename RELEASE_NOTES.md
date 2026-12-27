@@ -1,72 +1,23 @@
-# L×Box v2.27.2
+# MonetBox — beta с OTA / beta with OTA
 
-**The AI chat can now change what only a screen could: Handshake detour of WARP, auto groups, a folder as one group, condition groups in a rule. Ask it to open WARP through a server or a group.**
+## 🇷🇺 Что нового
 
-**AI-чат теперь меняет то, что раньше менялось только на экране: Detour рукопожатия (Handshake detour) у WARP, группы автовыбора, папку одной группой, группы условий в правиле. Попросите его открыть WARP через сервер или группу.**
+- **Обновления из приложения.** Официальные beta-сборки проверяют новые RC в GitHub Releases MonetBox, загружают APK для архитектуры устройства и проверяют его перед системным установщиком. Стабильный канал и магазины приложений остаются отдельными.
+- **Новый интерфейс.** Material 3 Expressive, три основных вкладки, анимированная кнопка VPN и докбар, более компактные серверы и настройки.
+- **Первый запуск и темы.** Настройка оформления с предпросмотром, импорт подписки и подсказка для Happ-совместимых подписок; шесть палитр, Monet и AMOLED.
+- **Безопасность обновления.** Android проверяет пакет, версию и подпись; установка только после вашего подтверждения.
 
-<details open>
-<summary><h2>🇬🇧 English</h2></summary>
+### Установка
 
-## ✨ Added
+Если у вас предыдущая отладочная APK из GitHub Actions, её подпись может отличаться. Перед удалением сохраните резервную копию настроек и подписок вне приложения. Установите первую официально подписанную beta и восстановите копию при необходимости. Последующие beta APK должны использовать тот же ключ подписи. Проверка новых версий: **Настройки → Обновления**.
 
-- **AI chat opens WARP through a server or a group.** Ask, for example, "open WARP through my European servers": it sets **Handshake detour**. If it cannot work, the chat says why.
-- **AI chat reaches more settings:**
-  - auto groups: create, choose servers, mode and check settings, delete;
-  - a folder or a subscription shown as one group;
-  - the switches of a WireGuard or Tailscale server, such as access to the home network;
-  - condition groups and "not" in a rule, how often its rule sets are updated;
-  - moving a hop chain into a folder;
-  - start on boot, the memory limit, the buttons of the VPN notification and the theme.
+## 🇬🇧 What's new
 
-  Changes go through the same cards and **Undo all** as before.
-- **The choice of a server in a manual group** works through the AI chat with the VPN off too.
+- **In-app updates.** Official beta builds check MonetBox GitHub Releases for newer RCs, download the compatible APK and verify it before Android installation. Stable and store channels remain separate.
+- **New interface.** Material 3 Expressive, three primary tabs, animated VPN control and dock, streamlined servers and settings.
+- **First launch and themes.** Appearance previews, subscription import and Happ-compatible subscription guidance; six palettes, Monet and AMOLED.
+- **Safer updates.** Android checks the package, version and signer; installation requires your confirmation.
 
-## 🔧 Changed
+### Installation
 
-- **App settings changed by the AI chat work at once:** screen rotation, system colors, two columns, haptic feedback, the headers sent to subscriptions, the record of Wi-Fi networks and automation. Before, they waited for a restart.
-- **AI chat about a new key:** it says that a WireGuard key or a UUID it made stays in the conversation until you delete it.
-- **Debug API:** everything above is there too, see the API reference.
-
-</details>
-
-<details open>
-<summary><h2>🇷🇺 Русский</h2></summary>
-
-## ✨ Добавлено
-
-- **AI-чат открывает WARP через сервер или группу.** Попросите, например, «открой WARP через мои европейские серверы»: он поставит **Detour рукопожатия**. Если так работать не будет, чат скажет почему.
-- **AI-чату доступно больше настроек:**
-  - группы автовыбора: создать, выбрать серверы, режим и параметры проверки, удалить;
-  - папка или подписка одной группой;
-  - переключатели сервера WireGuard и Tailscale, например доступ к домашней сети;
-  - группы условий и «не» в правиле, как часто обновлять его наборы;
-  - перенос цепочки в папку;
-  - автозапуск, лимит памяти, кнопки уведомления VPN и тема.
-
-  Изменения, как и раньше, идут через карточки, и **«Откатить всё»** их возвращает.
-- **Выбор сервера в ручной группе** через AI-чат работает и при выключенном VPN.
-
-## 🔧 Изменено
-
-- **Настройки приложения, изменённые AI-чатом, действуют сразу:** поворот экрана, системные цвета, две колонки, виброотклик, заголовки для подписок, запись сетей Wi-Fi и автоматизация. Раньше они ждали перезапуска.
-- **AI-чат о новом ключе:** говорит, что созданный им ключ WireGuard или UUID остаётся в разговоре, пока вы его не удалите.
-- **Debug API:** всё перечисленное есть и там, см. справочник API.
-
-</details>
-
----
-
-## Install / Установка
-
-```bash
-adb install -r LxBox-v2.27.2-arm64-v8a.apk
-```
-
-Без uninstall! Поверх существующей установки. Настройки и подписки сохранятся.
-
-No uninstall needed — install over the existing one. Settings and subscriptions
-are preserved.
-
----
-
-Previous release / Предыдущий релиз: [v2.27.1](docs/releases/v2.27.1.md).
+An earlier GitHub Actions debug APK may have a different signer. Export a backup of your settings and subscriptions outside the app before any uninstall. Install the first consistently signed official beta and restore the backup if needed. Subsequent beta APKs must use the same signing key. Check for new versions in **Settings → Updates**.

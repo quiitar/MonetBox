@@ -35,8 +35,6 @@ class OtaInstallerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCal
     private companion object {
         const val CHANNEL = "com.leadaxe.lxbox/ota"
         const val REQUEST_INSTALL = 7126
-        val APK_NAME = Regex("LxBox-v[0-9]+\\.[0-9]+\\.[0-9]+(?:-hotfix[1-9][0-9]*)?-(?:arm64-v8a|armeabi-v7a|x86_64|universal)\\.apk")
-        val RELEASE = Regex("[0-9]+\\.[0-9]+\\.[0-9]+(?:-hotfix[1-9][0-9]*)?")
         val STORE_INSTALLERS = setOf("com.android.vending", "org.fdroid.fdroid", "org.fdroid.basic", "com.looker.droidify")
     }
 
@@ -94,7 +92,7 @@ class OtaInstallerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCal
                 }
                 val expected = call.argument<String>("versionName")
                 val path = call.argument<String>("path")
-                if (path == null || expected == null || !RELEASE.matches(expected)) {
+                if (path == null || expected == null || !otaReleaseVersionAllowed(expected)) {
                     result.error("FILE", null, null)
                     return
                 }
@@ -125,7 +123,7 @@ class OtaInstallerPlugin : FlutterPlugin, ActivityAware, MethodChannel.MethodCal
         val otaRoot = File(context.cacheDir, "ota").canonicalFile
         val staging = file.parentFile ?: throw Rejected("FILE")
         if (!file.isFile || staging.parentFile != otaRoot ||
-            !staging.name.startsWith("release-") || !APK_NAME.matches(file.name)
+            !staging.name.startsWith("release-") || !otaApkNameMatchesRelease(file.name, expected)
         ) throw Rejected("FILE")
 
         val pm = context.packageManager

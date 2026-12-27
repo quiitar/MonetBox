@@ -51,7 +51,7 @@ See the [protocol documentation](docs/PROTOCOLS.md) and [advanced user guide](do
 
 When a fork APK is published, download it from [this repository's GitHub Releases](https://github.com/quiitar/MonetBox/releases). Until then, this beta is available as source; follow the [build guide](docs/BUILD.md) to try it.
 
-The in-app GitHub updater is configured to check this fork for compatible stable releases. It verifies the APK's SHA-256 digest and Android package, version and signing identity before handing off to the system installer. Installation still requires your confirmation. A differently signed APK cannot update an existing installation in place.
+The in-app GitHub updater checks this fork for compatible releases: stable installations stay on stable, and official RC/beta installations check published beta releases. It verifies the APK's SHA-256 digest and Android package, version and signing identity before handing off to the system installer. Installation still requires your confirmation. A differently signed APK cannot update an existing installation in place.
 
 [How GitHub updates work](https://github.com/quiitar/MonetBox/blob/beta/docs/GITHUB_OTA.md)
 

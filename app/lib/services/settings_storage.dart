@@ -368,6 +368,10 @@ class SettingsStorage {
     'last_update_check_at',
     'last_known_version',
     'dismissed_update_version',
+    // GitHub prerelease feed has a separate cache, dismissal and throttle.
+    'ota_beta_last_check_at',
+    'ota_beta_last_known_version',
+    'ota_beta_dismissed_version',
     // Задача 724 — последнее выбранное Направление главного экрана
     'home_direction',
     // Краш-репорты ядра (§316)

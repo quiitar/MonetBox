@@ -13,6 +13,7 @@ import '../../services/version_info.dart';
 import '../../vpn/box_vpn_client.dart';
 import '../../widgets/wifi_permission_dialog.dart';
 import '../../services/l10n/locale_controller.dart';
+import '../app_settings_screen/widgets/update_status_sheet.dart';
 
 /// Подтверждение остановки VPN: если активных соединений > 3 — показываем
 /// диалог (их закрытие оборвёт сессии), иначе останавливаем сразу через
@@ -167,8 +168,7 @@ Future<void> maybeShowUpdateSnackbar(
   UpdateInfo info, {
   required VoidCallback onShown,
 }) async {
-  final dismissed = await SettingsStorage.getDismissedUpdateVersion();
-  if (dismissed == info.tag) return;
+  if (await UpdateChecker.I.isDismissed(info.tag)) return;
   if (!context.mounted) return;
   onShown();
   final source = InstallSourceResolver.current;
@@ -180,15 +180,21 @@ Future<void> maybeShowUpdateSnackbar(
       behavior: SnackBarBehavior.floating,
       content: _UpdateSnackContent(
         info: info,
-        // Тап по телу = «Later» + переход в свой стор. Персиста нет
-        // сознательно: юзер пошёл обновляться, но мог и передумать —
-        // напомним при следующем запуске.
+        // GitHub sideloads open the verified in-app updater. Store installs
+        // keep their own update destination. Tapping never dismisses a tag.
         onTapBody: () {
           messenger.hideCurrentSnackBar();
-          unawaited(ul.UrlLauncher.open(
-            source.updateUrl(info.tag),
-            fallbackUrl: source.updateUrlFallback,
-          ));
+          if (source == InstallSource.github) {
+            if (!context.mounted) return;
+            unawaited(showUpdateStatusSheet(context, checkOnOpen: true));
+          } else {
+            unawaited(
+              ul.UrlLauncher.open(
+                source.updateUrl(info.tag),
+                fallbackUrl: source.updateUrlFallback,
+              ),
+            );
+          }
         },
         onLater: () => messenger.hideCurrentSnackBar(),
         // §090 G1 — «Ignore» persist'ит dismissed-версию → этот релиз больше
@@ -196,7 +202,7 @@ Future<void> maybeShowUpdateSnackbar(
         // следующий (бОльший tag) всё равно покажется через isNewer.
         onIgnore: () {
           messenger.hideCurrentSnackBar();
-          unawaited(UpdateChecker.I.dismissCurrent());
+          unawaited(UpdateChecker.I.dismissTag(info.tag));
         },
       ),
     ),
@@ -431,7 +437,7 @@ Future<void> maybeShowUpdateCheckPrompt(BuildContext context) async {
     barrierDismissible: false,
     builder: (ctx) => AlertDialog.adaptive(
       title: Text(getLocalText.s("Check for updates?")),
-      content: Text(getLocalText.s("MonetBox can ping github.com once a day to see whether a new version is out. Nothing installs by itself — you get a link to the release page.\n\nIf you installed from an app store, its client already handles updates and you can skip this.")),
+      content: Text(getLocalText.s("MonetBox can check GitHub for a new version once a day. You choose when to download and install an update.\n\nIf you installed from an app store, its client already handles updates and you can skip this.")),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),

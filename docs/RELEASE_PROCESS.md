@@ -27,6 +27,7 @@ CI (`.github/workflows/ci.yml`) triggers on:
 | `workflow_dispatch` + `run_mode=build` | `checks` + `android` (APK in artifacts, no release) |
 | `workflow_dispatch` + `run_mode=build-fast` | `android` only: one APK (input `abi`, default arm64-v8a), no checks, no AAB, no release |
 | `workflow_dispatch` + `run_mode=release` | a full release (CI does not create the tag — used for emergency re-issues) |
+| `workflow_dispatch` on `beta` + `run_mode=beta-release` + explicit `beta_tag=vX.Y.Z-rc.N` | full checks + all signed APKs + new GitHub prerelease only; no AAB, Play upload or stable manifest |
 
 CI takes the release body from `RELEASE_NOTES.md` (sparse checkout, the
 `Create GitHub Release` step, `body_path: RELEASE_NOTES.md`). Before tagging,
@@ -44,6 +45,72 @@ Open testing (track `beta`, §619), not to production: it passes Google's review
 and is then offered only to those who joined the open test. The APKs are on the
 release page for testers. A hotfix `vX.Y.Z-hotfixN` is a
 full release.
+
+### MonetBox beta — signed GitHub prerelease only
+
+`build-fast` is a development artifact, **not an OTA release**. It uses a
+`-dev.N` version anchored to the last tag, skips full checks, and can be
+debug-signed when no persistent key is configured. Do not distribute that
+artifact as an upgrade to a signed beta.
+
+For an explicitly authorized GitHub beta publication, commit the intended
+bilingual `RELEASE_NOTES.md` and workflow to the `beta` branch. Choose a new
+canonical RC tag with `N` from 1 through 49 and an Android versionCode
+strictly greater than **all** existing valid release tags, including stable
+and hotfix tags. The workflow reuses `scripts/version-code.sh`; an RC of an
+already released stable version is too old. For example, after `v2.27.2`
+and a dev build based on it, `v2.27.3-rc.1` is a valid candidate if no
+newer tag or release exists. The arm64 codes are respectively 22702502 and
+22703012. Check the actual repository tags before choosing the tag.
+
+Configure the **same persistent Android release key** for every upgrade:
+`ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`,
+`ANDROID_KEY_PASSWORD`, `ANDROID_KEY_ALIAS`. Keep the private key in
+GitHub Actions secrets and a secure owner-controlled backup, never in the
+repository or workflow logs. Verify the certificate fingerprint against
+the prior signed beta when one exists. A debug-signed APK from an earlier
+CI build is not upgrade-compatible with a different release key; plan
+a one-time migration with a user-controlled backup if necessary rather
+than claiming that OTA will bypass Android signature checks.
+
+With the operator's approval, select the beta branch and the beta-release
+mode in Actions, enter the new tag, leave all test filters and alternate
+core inputs empty. Alternatively:
+
+```bash
+gh workflow run ci.yml --repo quiitar/MonetBox --ref beta \
+  -f run_mode=beta-release -f beta_tag=v2.27.3-rc.1
+```
+
+The existing workflow must be registered on the repository's default
+branch, and the selected beta ref must contain this mode. If the Actions
+UI shows the older default-branch input schema, use the explicit
+`--ref beta` invocation and confirm the dispatched commit from the run.
+Do **not** substitute a manual tag push or the ordinary `release` mode:
+those follow the existing release/Play policy.
+
+The beta mode refuses non-beta refs, test filtering, alternate core,
+nonmonotonic versions, existing tags and existing releases (including
+drafts). It runs full Flutter checks and Kotlin unit tests, uses the
+pinned core, requires the persistent keystore and verifies all four APK
+signers, packaged application ID, versionName and per-ABI versionCode. Only after these checks does it create a new tag
+pointing to the exact dispatch commit, then a new draft and its four
+`LxBox-vX.Y.Z-rc.N-<variant>.apk` assets plus `checksums.txt`. Legacy asset
+filenames remain intentional for updater compatibility. It publishes only
+after each upload receipt and the complete asset list are verified, as a GitHub **prerelease**
+with `make_latest=false`. No AAB, Google Play operation or
+`docs/latest.json` update occurs. Stable-only update checks continue
+to see the stable release.
+
+If publication fails after tag creation, the run deliberately leaves the
+new tag and any draft for inspection. A retry or dispatch with that tag
+is refused; never delete, rewrite or force-push it to bypass the guard.
+An authorized release operator may inspect the original commit, tag,
+draft and signed CI artifacts, then finish the exact draft manually after
+verifying the matching fingerprints and checksums, or run a **new higher
+RC tag**. Never reuse a tag for different APK bytes. A green build verifies
+the CI artifacts, not installation: test OTA from a compatible prior
+signed beta on a real Android device.
 
 ---
 
