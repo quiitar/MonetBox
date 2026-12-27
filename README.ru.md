@@ -10,13 +10,13 @@
   <a href="docs/BUILD.md"><img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android 7.0+"></a>
   <img src="https://img.shields.io/badge/Material_3-Expressive-FFBDA5?style=flat-square&amp;labelColor=301A13&amp;color=FFBDA5" alt="Material 3 Expressive">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8A4B31?style=flat-square" alt="GPL-3.0"></a>
-  <a href="https://github.com/quiitar/LxBox/tree/beta"><img src="https://img.shields.io/badge/Channel-beta_source-8A4B31?style=flat-square" alt="Beta source"></a>
+  <a href="https://github.com/quiitar/MonetBox/tree/beta"><img src="https://img.shields.io/badge/Channel-beta_source-8A4B31?style=flat-square" alt="Beta source"></a>
 </p>
 
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="README.zh-CN.md">简体中文</a></p>
-<p align="center"><a href="https://github.com/quiitar/LxBox/tree/beta">Бета-ветка</a> · <a href="https://github.com/quiitar/LxBox/releases">Релизы</a> · <a href="docs/USER_GUIDE.ru.md">Руководство</a></p>
+<p align="center"><a href="https://github.com/quiitar/MonetBox/tree/beta">Бета-ветка</a> · <a href="https://github.com/quiitar/MonetBox/releases">Релизы</a> · <a href="docs/USER_GUIDE.ru.md">Руководство</a></p>
 
-> **Бета-версия в исходном коде.** MonetBox (прежнее название L×Box) — независимый форк оригинального проекта [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox). Репозиторий по-прежнему расположен по адресу [quiitar/LxBox](https://github.com/quiitar/LxBox). APK этого форка пока не опубликован. Релизы и версии в магазинах приложений оригинального проекта распространяются отдельно. Новая версия находится в [ветке beta](https://github.com/quiitar/LxBox/tree/beta); сама главная ветка не является новым бинарным релизом.
+> **Бета-версия в исходном коде.** MonetBox (прежнее название L×Box) — независимый форк оригинального проекта [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox). Новый адрес репозитория: [quiitar/MonetBox](https://github.com/quiitar/MonetBox). APK этого форка пока не опубликован. Релизы и версии в магазинах приложений оригинального проекта распространяются отдельно. Новая версия находится в [ветке beta](https://github.com/quiitar/MonetBox/tree/beta); сама главная ветка не является новым бинарным релизом.
 
 <p align="center">
   <img src="docs/screenshots/beta/home.png" width="245" alt="Главная: состояние VPN, трафик и текущий маршрут">
@@ -49,11 +49,11 @@
 
 ## Установка и обновления
 
-Когда APK форка будет опубликован, скачать его можно будет в [GitHub Releases этого репозитория](https://github.com/quiitar/LxBox/releases). Сейчас бета доступна в исходном коде. Для самостоятельной сборки используйте [инструкцию](docs/BUILD.md).
+Когда APK форка будет опубликован, скачать его можно будет в [GitHub Releases этого репозитория](https://github.com/quiitar/MonetBox/releases). Сейчас бета доступна в исходном коде. Для самостоятельной сборки используйте [инструкцию](docs/BUILD.md).
 
 Встроенная проверка обновлений GitHub настроена на совместимые стабильные релизы форка. Перед передачей APK системному установщику клиент проверяет контрольную сумму SHA-256, пакет Android, версию и подпись. Установка требует подтверждения пользователя. APK, подписанный другим ключом, нельзя установить поверх существующей версии.
 
-[Как работают обновления через GitHub](https://github.com/quiitar/LxBox/blob/beta/docs/GITHUB_OTA.md)
+[Как работают обновления через GitHub](https://github.com/quiitar/MonetBox/blob/beta/docs/GITHUB_OTA.md)
 
 ## Документация
 
@@ -63,18 +63,18 @@
 | [Для продвинутых пользователей](docs/ADVANCED_USER_GUIDE.ru.md) | [Руководство по разработке](docs/DEVELOPMENT_GUIDE.md) |
 | [Диагностика сети](docs/DIAGNOSTICS.md) | [Архитектура](docs/ARCHITECTURE.md) |
 | [Протоколы](docs/PROTOCOLS.md) | [Модель безопасности](docs/SECURITY.ru.md) |
-| [Иконка и айдентика](https://github.com/quiitar/LxBox/blob/beta/docs/branding/README.md) | [Участие в проекте](CONTRIBUTING.md) |
+| [Иконка и айдентика](https://github.com/quiitar/MonetBox/blob/beta/docs/branding/README.md) | [Участие в проекте](CONTRIBUTING.md) |
 
-[Исходный проект](https://github.com/Leadaxe/LxBox) поддерживает оригинальный клиент и подробную инженерную документацию. [Предыдущий подробный README](https://github.com/quiitar/LxBox/blob/04e56e5128663e58bb2d1d1ceb51c95a303e147a/README.ru.md) сохранён в истории форка. Его скриншоты интерфейса и ссылки на скачивание относятся к оригинальному проекту, а не к текущей бета-версии.
+[Исходный проект](https://github.com/Leadaxe/LxBox) поддерживает оригинальный клиент и подробную инженерную документацию. [Предыдущий подробный README](https://github.com/quiitar/MonetBox/blob/04e56e5128663e58bb2d1d1ceb51c95a303e147a/README.ru.md) сохранён в истории форка. Его скриншоты интерфейса и ссылки на скачивание относятся к оригинальному проекту, а не к текущей бета-версии.
 
 ## Проверки бета-версии
 
 Финальный код MonetBox прошёл `flutter analyze` без замечаний, 209 целевых тестов (3 пропущены) и финальную отдельную проверку 71/71. Полный набор Flutter-тестов: 11 671 пройден, 62 пропущены, 1 ранее существовавшая ошибка в отладочном API полей записи, связанная с `payload_id`. Ошибка воспроизводится без наших изменений.
 
-Вёрстка и анимации проверены на ширине 400 dp и 320 dp с масштабом шрифта 1,7×, включая режим уменьшенного движения. Для этой версии ещё не проводилась установка нового APK и замеры производительности на физическом Android-устройстве. [Подробности проверки](https://github.com/quiitar/LxBox/blob/beta/docs/spec/tasks/827-motion-dock-refinement.md).
+Вёрстка и анимации проверены на ширине 400 dp и 320 dp с масштабом шрифта 1,7×, включая режим уменьшенного движения. Для этой версии ещё не проводилась установка нового APK и замеры производительности на физическом Android-устройстве. [Подробности проверки](https://github.com/quiitar/MonetBox/blob/beta/docs/spec/tasks/827-motion-dock-refinement.md).
 
 ## Авторы и лицензия
 
 Проект основан на [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox) и ядре [sing-box-lx](https://github.com/Leadaxe/sing-box-lx). Спасибо авторам и участникам оригинальных проектов.
 
-MonetBox распространяется под лицензией [GNU GPL v3.0](LICENSE). Лицензии сторонних компонентов и сведения об авторах приведены в [LICENSING.md](https://github.com/quiitar/LxBox/blob/beta/LICENSING.md).
+MonetBox распространяется под лицензией [GNU GPL v3.0](LICENSE). Лицензии сторонних компонентов и сведения об авторах приведены в [LICENSING.md](https://github.com/quiitar/MonetBox/blob/beta/LICENSING.md).

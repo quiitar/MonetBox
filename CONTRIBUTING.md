@@ -6,7 +6,7 @@ MonetBox is a fork of [L×Box](https://github.com/Leadaxe/LxBox). Contributions 
 
 ## Report an issue
 
-- Use this repository's [Issues](https://github.com/quiitar/LxBox/issues), if available, for reproducible bugs and feature requests. Search for existing reports first.
+- Use this repository's [Issues](https://github.com/quiitar/MonetBox/issues), if available, for reproducible bugs and feature requests. Search for existing reports first.
 - Include the exact app version or commit, Android version, installation source, steps to reproduce, and expected versus actual behavior. Use sanitized screenshots or a minimal example with dummy data.
 - Never post real subscription links, proxy credentials, access tokens, private keys, HWID values, IP addresses, or unredacted logs. For a security vulnerability, follow the [security policy](SECURITY.md) instead of opening a public issue.
 
@@ -27,7 +27,7 @@ MonetBox — форк [L×Box](https://github.com/Leadaxe/LxBox). Обсужда
 
 ## Сообщить о проблеме
 
-- Используйте [Issues этого репозитория](https://github.com/quiitar/LxBox/issues), если раздел доступен, для воспроизводимых ошибок и предложений. Сначала проверьте, нет ли похожего обращения.
+- Используйте [Issues этого репозитория](https://github.com/quiitar/MonetBox/issues), если раздел доступен, для воспроизводимых ошибок и предложений. Сначала проверьте, нет ли похожего обращения.
 - Укажите точную версию приложения или коммит, версию Android, источник установки, шаги воспроизведения, ожидаемое и фактическое поведение. Прикладывайте только обезличенные скриншоты или примеры с вымышленными данными.
 - Не публикуйте настоящие ссылки на подписки, данные доступа к прокси, токены, приватные ключи, значения HWID, IP-адреса и логи без предварительной очистки. Уязвимости сообщайте приватно по [политике безопасности](SECURITY.md).
 

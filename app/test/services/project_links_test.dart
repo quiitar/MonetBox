@@ -6,7 +6,7 @@ void main() {
   test(
     'fork source code is distinct from upstream attribution and legacy links',
     () {
-      expect(ProjectLinks.forkRepo, 'https://github.com/quiitar/LxBox');
+      expect(ProjectLinks.forkRepo, 'https://github.com/quiitar/MonetBox');
       expect(ProjectLinks.repo, 'https://github.com/Leadaxe/LxBox');
       expect(ProjectLinks.forkRepo, isNot(ProjectLinks.repo));
       expect(ProjectLinks.latestRelease, '${ProjectLinks.forkRepo}/releases');
@@ -61,7 +61,7 @@ void main() {
   test('releaseTag строит адрес релиза по тегу', () {
     expect(
       ProjectLinks.releaseTag('v2.19.4'),
-      'https://github.com/quiitar/LxBox/releases/tag/v2.19.4',
+      'https://github.com/quiitar/MonetBox/releases/tag/v2.19.4',
     );
   });
 }

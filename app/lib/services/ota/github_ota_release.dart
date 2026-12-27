@@ -1,6 +1,6 @@
 /// The trusted GitHub distribution for builds of this fork. Store installs
 /// keep their store channel; inherited upstream manifests are not OTA sources.
-const githubOtaRepository = 'quiitar/LxBox';
+const githubOtaRepository = 'quiitar/MonetBox';
 const githubOtaReleases = 'https://github.com/$githubOtaRepository/releases';
 const githubOtaLatestApi =
     'https://api.github.com/repos/$githubOtaRepository/releases/latest';

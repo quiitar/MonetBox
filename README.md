@@ -10,13 +10,13 @@
   <a href="docs/BUILD.md"><img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android 7.0+"></a>
   <img src="https://img.shields.io/badge/Material_3-Expressive-FFBDA5?style=flat-square&amp;labelColor=301A13&amp;color=FFBDA5" alt="Material 3 Expressive">
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8A4B31?style=flat-square" alt="GPL-3.0"></a>
-  <a href="https://github.com/quiitar/LxBox/tree/beta"><img src="https://img.shields.io/badge/Channel-beta_source-8A4B31?style=flat-square" alt="Beta source"></a>
+  <a href="https://github.com/quiitar/MonetBox/tree/beta"><img src="https://img.shields.io/badge/Channel-beta_source-8A4B31?style=flat-square" alt="Beta source"></a>
 </p>
 
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="README.zh-CN.md">简体中文</a></p>
-<p align="center"><a href="https://github.com/quiitar/LxBox/tree/beta">Beta source</a> · <a href="https://github.com/quiitar/LxBox/releases">Releases</a> · <a href="docs/USER_GUIDE.md">User guide</a></p>
+<p align="center"><a href="https://github.com/quiitar/MonetBox/tree/beta">Beta source</a> · <a href="https://github.com/quiitar/MonetBox/releases">Releases</a> · <a href="docs/USER_GUIDE.md">User guide</a></p>
 
-> **Beta source.** MonetBox, formerly L×Box, is an independent fork of [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox). The repository remains [quiitar/LxBox](https://github.com/quiitar/LxBox). No APK release has been published by this fork yet. Upstream releases and store listings are separate. The new implementation is on the [beta branch](https://github.com/quiitar/LxBox/tree/beta); the default branch is not a new binary release.
+> **Beta source.** MonetBox, formerly L×Box, is an independent fork of [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox). The repository is now [quiitar/MonetBox](https://github.com/quiitar/MonetBox). No APK release has been published by this fork yet. Upstream releases and store listings are separate. The new implementation is on the [beta branch](https://github.com/quiitar/MonetBox/tree/beta); the default branch is not a new binary release.
 
 <p align="center">
   <img src="docs/screenshots/beta/home.png" width="245" alt="Home: VPN connection status, traffic and current route">
@@ -49,11 +49,11 @@ See the [protocol documentation](docs/PROTOCOLS.md) and [advanced user guide](do
 
 ## Installation and updates
 
-When a fork APK is published, download it from [this repository's GitHub Releases](https://github.com/quiitar/LxBox/releases). Until then, this beta is available as source; follow the [build guide](docs/BUILD.md) to try it.
+When a fork APK is published, download it from [this repository's GitHub Releases](https://github.com/quiitar/MonetBox/releases). Until then, this beta is available as source; follow the [build guide](docs/BUILD.md) to try it.
 
 The in-app GitHub updater is configured to check this fork for compatible stable releases. It verifies the APK's SHA-256 digest and Android package, version and signing identity before handing off to the system installer. Installation still requires your confirmation. A differently signed APK cannot update an existing installation in place.
 
-[How GitHub updates work](https://github.com/quiitar/LxBox/blob/beta/docs/GITHUB_OTA.md)
+[How GitHub updates work](https://github.com/quiitar/MonetBox/blob/beta/docs/GITHUB_OTA.md)
 
 ## Documentation
 
@@ -63,18 +63,18 @@ The in-app GitHub updater is configured to check this fork for compatible stable
 | [Advanced user guide](docs/ADVANCED_USER_GUIDE.md) | [Development guide](docs/DEVELOPMENT_GUIDE.md) |
 | [Network diagnostics](docs/DIAGNOSTICS.md) | [Architecture](docs/ARCHITECTURE.md) |
 | [Protocols](docs/PROTOCOLS.md) | [Security model](docs/SECURITY.md) |
-| [Icon & visual identity](https://github.com/quiitar/LxBox/blob/beta/docs/branding/README.md) | [Contributing](CONTRIBUTING.md) |
+| [Icon & visual identity](https://github.com/quiitar/MonetBox/blob/beta/docs/branding/README.md) | [Contributing](CONTRIBUTING.md) |
 
-The [upstream project](https://github.com/Leadaxe/LxBox) maintains the original client and broader engineering documentation. The [previous detailed README](https://github.com/quiitar/LxBox/blob/04e56e5128663e58bb2d1d1ceb51c95a303e147a/README.md) is preserved in the fork's history; its interface screenshots and distribution links describe the upstream project, not the current beta.
+The [upstream project](https://github.com/Leadaxe/LxBox) maintains the original client and broader engineering documentation. The [previous detailed README](https://github.com/quiitar/MonetBox/blob/04e56e5128663e58bb2d1d1ceb51c95a303e147a/README.md) is preserved in the fork's history; its interface screenshots and distribution links describe the upstream project, not the current beta.
 
 ## Beta validation
 
 The final MonetBox source passed `flutter analyze`, the targeted regression run (209 passed, 3 skipped) and a final 71/71 focused run. The full Flutter suite recorded 11,671 passed, 62 skipped and one pre-existing failure concerning the debug record-fields API and `payload_id`, reproduced on the unchanged base.
 
-Layouts and motion were checked at 400 dp and at 320 dp with 1.7× text scaling, including reduced motion. A fresh Android APK has not been installed or performance-tested on a physical device for this checkpoint. See the [verification record](https://github.com/quiitar/LxBox/blob/beta/docs/spec/tasks/827-motion-dock-refinement.md).
+Layouts and motion were checked at 400 dp and at 320 dp with 1.7× text scaling, including reduced motion. A fresh Android APK has not been installed or performance-tested on a physical device for this checkpoint. See the [verification record](https://github.com/quiitar/MonetBox/blob/beta/docs/spec/tasks/827-motion-dock-refinement.md).
 
 ## Credits and license
 
 Based on [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox) and the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) core, with thanks to the upstream authors and contributors.
 
-MonetBox is distributed under the [GNU General Public License v3.0](LICENSE). Third-party licenses and attribution are documented in [LICENSING.md](https://github.com/quiitar/LxBox/blob/beta/LICENSING.md).
+MonetBox is distributed under the [GNU General Public License v3.0](LICENSE). Third-party licenses and attribution are documented in [LICENSING.md](https://github.com/quiitar/MonetBox/blob/beta/LICENSING.md).

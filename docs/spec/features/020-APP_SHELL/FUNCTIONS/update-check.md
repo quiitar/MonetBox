@@ -29,7 +29,7 @@ Fixed: the first auto-attempt — 5 s after home opens; at most once per 24 h
 since the last successful check; request timeout 10 s; the popup stays for
 6 s.
 
-Source for GitHub installations: the latest stable release of `quiitar/LxBox`. The fork manifest can supply checked release information, but never substitutes an upstream APK for OTA. Store channels retain their upstream version check and store links. OTA requires a compatible APK with verified SHA-256 metadata. Requests use the existing generic client name.
+Source for GitHub installations: the latest stable release of `quiitar/MonetBox`. The fork manifest can supply checked release information, but never substitutes an upstream APK for OTA. Store channels retain their upstream version check and store links. OTA requires a compatible APK with verified SHA-256 metadata. Requests use the existing generic client name.
 
 ## Inputs / Outputs
 

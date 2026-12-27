@@ -2,7 +2,7 @@
 
 ## Context
 
-The fork now has a revised Material 3 Expressive shell and a separate GitHub OTA feed. Its old READMEs describe the upstream interface and distribution. The operator requested a concise, modern GitHub presentation and chose the name MonetBox. The repository path remains quiitar/LxBox. The operator subsequently requested a new launcher identity and the MonetBox public name.
+The fork now has a revised Material 3 Expressive shell and a separate GitHub OTA feed. Its old READMEs describe the upstream interface and distribution. The operator requested a concise, modern GitHub presentation and chose the name MonetBox. The repository has subsequently been renamed to quiitar/MonetBox. The operator subsequently requested a new launcher identity and the MonetBox public name.
 
 ## Scope
 

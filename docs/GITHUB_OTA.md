@@ -9,7 +9,7 @@ installations keep opening their respective store pages.
 
 ## Publishing the first compatible release
 
-The update feed is the public `quiitar/LxBox` repository. A fork's inherited git
+The update feed is the public `quiitar/MonetBox` repository. A fork's inherited git
 tags and `docs/latest.json` are not releases of the fork. The in-app check
 reports that no stable release exists until a stable GitHub Release is
 published. The updater does not use releases or APKs from `Leadaxe/LxBox` for

@@ -6,7 +6,7 @@
 
 Please **do not** disclose a suspected vulnerability or any secrets in a public issue, pull request, discussion, comment, or attachment.
 
-For MonetBox (the [quiitar/LxBox fork](https://github.com/quiitar/LxBox)), use GitHub's [private vulnerability reporting form](https://github.com/quiitar/LxBox/security/advisories/new) if it is enabled. If it is unavailable, ask the fork maintainer for a private reporting channel through a verified private contact you already have; do not post the details publicly to request contact. This policy does not guarantee that private reporting is enabled.
+For MonetBox (the [quiitar/MonetBox fork](https://github.com/quiitar/MonetBox)), use GitHub's [private vulnerability reporting form](https://github.com/quiitar/MonetBox/security/advisories/new) if it is enabled. If it is unavailable, ask the fork maintainer for a private reporting channel through a verified private contact you already have; do not post the details publicly to request contact. This policy does not guarantee that private reporting is enabled.
 
 A useful private report includes:
 
@@ -26,7 +26,7 @@ Please coordinate disclosure privately where possible. There is no guaranteed re
 
 If you cannot distinguish an app integration issue from an upstream or core defect, describe the affected component in a private report without disclosing secrets. The inherited [security model](docs/SECURITY.md) documents the original architecture and protections; it is not an independent security audit of the fork.
 
-Consult this fork's [releases](https://github.com/quiitar/LxBox/releases) and [security advisories](https://github.com/quiitar/LxBox/security/advisories) for published builds and disclosed fixes. Beta builds are under development; no long-term maintenance or security-fix coverage is guaranteed. Upstream releases, store builds and release schedules are separate from MonetBox.
+Consult this fork's [releases](https://github.com/quiitar/MonetBox/releases) and [security advisories](https://github.com/quiitar/MonetBox/security/advisories) for published builds and disclosed fixes. Beta builds are under development; no long-term maintenance or security-fix coverage is guaranteed. Upstream releases, store builds and release schedules are separate from MonetBox.
 
 ---
 
@@ -36,7 +36,7 @@ Consult this fork's [releases](https://github.com/quiitar/LxBox/releases) and [s
 
 **Не раскрывайте** возможную уязвимость и секреты в публичных issues, pull requests, обсуждениях, комментариях или вложениях.
 
-Для MonetBox ([форк quiitar/LxBox](https://github.com/quiitar/LxBox)) используйте [приватную форму GitHub для сообщения об уязвимости](https://github.com/quiitar/LxBox/security/advisories/new), если она включена. Если форма недоступна, запросите у сопровождающего форк приватный канал через уже известный вам проверенный приватный контакт. Не публикуйте детали уязвимости ради поиска контакта. Эта политика не гарантирует, что приватная форма включена.
+Для MonetBox ([форк quiitar/MonetBox](https://github.com/quiitar/MonetBox)) используйте [приватную форму GitHub для сообщения об уязвимости](https://github.com/quiitar/MonetBox/security/advisories/new), если она включена. Если форма недоступна, запросите у сопровождающего форк приватный канал через уже известный вам проверенный приватный контакт. Не публикуйте детали уязвимости ради поиска контакта. Эта политика не гарантирует, что приватная форма включена.
 
 В приватном отчёте полезно указать:
 
@@ -56,4 +56,4 @@ Consult this fork's [releases](https://github.com/quiitar/LxBox/releases) and [s
 
 Если неясно, находится ли проблема в интеграции приложения, upstream или ядре, опишите затронутый компонент в приватном отчёте без секретов. Унаследованная [модель безопасности](docs/SECURITY.ru.md) описывает исходную архитектуру и реализованные защиты, но не является независимым аудитом форка.
 
-Информация об опубликованных сборках и раскрытых исправлениях находится в [релизах](https://github.com/quiitar/LxBox/releases) и [рекомендациях по безопасности](https://github.com/quiitar/LxBox/security/advisories) этого форка. Бета-сборки находятся в разработке; долгосрочная поддержка и регулярное исправление уязвимостей не гарантируются. Релизы, сборки в магазинах и график обновлений upstream не относятся к MonetBox.
+Информация об опубликованных сборках и раскрытых исправлениях находится в [релизах](https://github.com/quiitar/MonetBox/releases) и [рекомендациях по безопасности](https://github.com/quiitar/MonetBox/security/advisories) этого форка. Бета-сборки находятся в разработке; долгосрочная поддержка и регулярное исправление уязвимостей не гарантируются. Релизы, сборки в магазинах и график обновлений upstream не относятся к MonetBox.

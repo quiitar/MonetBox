@@ -3,7 +3,7 @@ import 'package:lxbox/services/ota/github_ota_release.dart';
 
 void main() {
   const tag = 'v2.28.0';
-  const base = 'https://github.com/quiitar/LxBox/releases';
+  const base = 'https://github.com/quiitar/MonetBox/releases';
   final sha = List.filled(64, 'a').join();
   Map<String, Object?> asset(String name, {String? url, Object? digest}) => {
     'name': name,

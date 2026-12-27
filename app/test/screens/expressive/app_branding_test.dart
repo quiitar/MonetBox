@@ -10,7 +10,7 @@ void main() {
   test('MonetBox display name does not change app or OTA identities', () {
     expect(kAppName, 'MonetBox');
     expect(PlatformChannels.packageName, 'com.leadaxe.lxbox');
-    expect(githubOtaRepository, 'quiitar/LxBox');
+    expect(githubOtaRepository, 'quiitar/MonetBox');
     expect(
       HomeController.notificationLines(
         routeFinal: null,
