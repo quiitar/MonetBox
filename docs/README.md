@@ -11,6 +11,8 @@
 The technical references below include inherited L×Box documentation. Some
 internal names and settings use the upstream spelling.
 
+**MonetBox quick start:** [English](QUICK_START.md) · [Русский](QUICK_START.ru.md) · [简体中文](QUICK_START.zh-CN.md).
+
 ## Automation and control
 
 Beyond the UI itself, L×Box can be driven in **two** ways. Which one you want
@@ -68,15 +70,15 @@ hand”. Both describe the same operations from opposite sides.
 | [PUBLIC_SOURCES.md](PUBLIC_SOURCES.md) · [RU](PUBLIC_SOURCES.ru.md) | Public servers registry for testing the client: third-party subscriptions that parsed on the check date, with node counts and update frequency |
 | [DONATE.md](DONATE.md) · [RU](DONATE.ru.md) | Supporting the project (§362): crypto, and how to help without money. The in-app popup is sourced from `app/assets/donate.json` |
 
-> **RU/EN pairing (§360).** Ten documents are kept as pairs: README, USER_GUIDE,
+> **Documentation parity (§360).** The public README and quick-start guide are maintained in English, Russian and Simplified Chinese. Existing technical manuals remain EN/RU pairs: USER_GUIDE,
 > ADVANCED_USER_GUIDE, AI_ASSISTANT, MIGRATION, MIXINS, DONATE, PRIVACY_POLICY, AI_POLICY, SECURITY and AUTOMATION. The translation is named
-> `X.ru.md`. On every push and PR, CI compares the pair's skeleton — the number
+> `X.ru.md` or `X.zh-CN.md`. On every push and PR, CI compares the pair's skeleton — the number
 > and levels of sections, and the code blocks: a section added in one language
 > only fails the “Docs parity” step. Locally: `dart run
 > tool/docs/parity_check.dart --strict` from `app/`. Details in
 > [app/tool/docs/README.md](../app/tool/docs/README.md).
 >
-> Everything else is English-only. Development documentation changes together
+> Other developer documents are primarily English. Development documentation changes together
 > with the code in almost every task, and a second language there would mean
 > doing the work twice — with the lagging side failing silently.
 

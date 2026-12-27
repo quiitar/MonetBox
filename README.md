@@ -2,7 +2,7 @@
 
 <p align="center"><strong>A customizable Android client for VPN connections, proxy servers, and subscriptions.</strong></p>
 <p align="center"><strong>English</strong> · <a href="README.ru.md">Русский</a> · <a href="README.zh-CN.md">简体中文</a></p>
-<p align="center"><strong><a href="https://github.com/quiitar/MonetBox/releases/latest">Download stable APK</a></strong> · <a href="https://github.com/quiitar/MonetBox/releases">All releases</a> · <a href="docs/USER_GUIDE.md">User guide</a> · <a href="https://github.com/quiitar/community-payloads">Adapter catalog</a></p>
+<p align="center"><strong><a href="https://github.com/quiitar/MonetBox/releases/latest">Download stable APK</a></strong> · <a href="https://github.com/quiitar/MonetBox/releases">All releases</a> · <a href="docs/QUICK_START.md">Quick start</a> · <a href="https://github.com/quiitar/community-payloads">Adapter catalog</a> · <a href="https://github.com/quiitar/community-themes">Community themes (format preview)</a></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-7.0%2B-44785D?style=flat-square" alt="Android 7.0+">

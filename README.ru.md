@@ -2,7 +2,7 @@
 
 <p align="center"><strong>Настраиваемый клиент для VPN, прокси и подписок на Android.</strong></p>
 <p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="README.zh-CN.md">简体中文</a></p>
-<p align="center"><strong><a href="https://github.com/quiitar/MonetBox/releases/latest">Скачать стабильный APK</a></strong> · <a href="https://github.com/quiitar/MonetBox/releases">Все релизы</a> · <a href="docs/USER_GUIDE.ru.md">Руководство</a> · <a href="https://github.com/quiitar/community-payloads">Каталог адаптеров</a></p>
+<p align="center"><strong><a href="https://github.com/quiitar/MonetBox/releases/latest">Скачать стабильный APK</a></strong> · <a href="https://github.com/quiitar/MonetBox/releases">Все релизы</a> · <a href="docs/QUICK_START.ru.md">Быстрый старт</a> · <a href="https://github.com/quiitar/community-payloads">Каталог адаптеров</a> · <a href="https://github.com/quiitar/community-themes">Темы сообщества (предварительный формат)</a></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-7.0%2B-44785D?style=flat-square" alt="Android 7.0+">
@@ -57,7 +57,7 @@
 | --- | --- |
 | [Руководство пользователя](docs/USER_GUIDE.ru.md) | [Инструкция по сборке](docs/BUILD.md) |
 | [Расширенные настройки](docs/ADVANCED_USER_GUIDE.ru.md) | [Архитектура](docs/ARCHITECTURE.md) |
-| [Диагностика сети](docs/DIAGNOSTICS.md) | [Как участвовать](CONTRIBUTING.md) |
+| [Диагностика сети](docs/DIAGNOSTICS.md) | [Как участвовать](CONTRIBUTING.md#как-участвовать) |
 | [Политика конфиденциальности](docs/PRIVACY_POLICY.ru.md) | [Результаты сборок и тестов](https://github.com/quiitar/MonetBox/actions) |
 | [Модель безопасности](docs/SECURITY.ru.md) | [Сообщить об уязвимости](SECURITY.md) |
 

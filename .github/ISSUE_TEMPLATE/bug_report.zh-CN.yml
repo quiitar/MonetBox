@@ -1,0 +1,70 @@
+name: 报告问题（简体中文）
+description: 报告 MonetBox 中可复现的问题。
+title: '[Bug] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        此报告将公开显示。安全漏洞请遵循[安全政策](https://github.com/quiitar/MonetBox/security/policy)私下报告。
+        请从所有字段和附件中移除真实订阅链接、服务器地址、密钥、令牌、HWID、二维码和个人数据。
+  - type: input
+    id: version
+    attributes:
+      label: 应用版本或提交编号
+      description: 填写设置 → 关于中的准确版本，或源码构建的提交哈希。
+    validations:
+      required: true
+  - type: dropdown
+    id: install_source
+    attributes:
+      label: 安装来源
+      options:
+        - MonetBox 源码构建或 CI 产物
+        - MonetBox GitHub 发布版本
+        - 上游 L×Box 构建或发布版本
+        - 其他或未知
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Android 版本和设备型号
+      description: 请勿填写 IMEI、序列号、HWID 或其他唯一标识。
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      description: 描述最简复现步骤；如有需要，使用虚构的服务器和订阅信息。
+      placeholder: |
+        1. 打开……
+        2. 点击……
+        3. 观察……
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: 预期行为
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际行为
+      description: 请提供错误提示（如有）以及出现频率。
+    validations:
+      required: true
+  - type: textarea
+    id: evidence
+    attributes:
+      label: 补充材料（可选）
+      description: 仅上传脱敏截图或最少量的脱敏日志。请勿上传完整诊断、备份、真实链接或凭据。
+  - type: checkboxes
+    id: safety
+    attributes:
+      label: 隐私与范围
+      options:
+        - label: 此报告不涉及安全漏洞。我已移除真实凭据、标识符、私密链接和个人信息。
+          required: true

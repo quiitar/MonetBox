@@ -2,7 +2,7 @@
 
 <p align="center"><strong>可自定义的 Android VPN、代理与订阅客户端。</strong></p>
 <p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <strong>简体中文</strong></p>
-<p align="center"><strong><a href="https://github.com/quiitar/MonetBox/releases/latest">下载稳定版 APK</a></strong> · <a href="https://github.com/quiitar/MonetBox/releases">所有发布版本</a> · <a href="docs/USER_GUIDE.md">用户指南</a> · <a href="https://github.com/quiitar/community-payloads">适配器目录</a></p>
+<p align="center"><strong><a href="https://github.com/quiitar/MonetBox/releases/latest">下载稳定版 APK</a></strong> · <a href="https://github.com/quiitar/MonetBox/releases">所有发布版本</a> · <a href="docs/QUICK_START.zh-CN.md">快速入门</a> · <a href="https://github.com/quiitar/community-payloads">适配器目录</a> · <a href="https://github.com/quiitar/community-themes">社区主题（格式预览）</a></p>
 
 <p align="center">
   <img src="https://img.shields.io/badge/Android-7.0%2B-44785D?style=flat-square" alt="Android 7.0+">
@@ -37,7 +37,7 @@
 2. 在**服务器**页面添加订阅网址或受支持的服务器链接。如果服务商要求特定的客户端配置，请选择[社区适配器](https://github.com/quiitar/community-payloads)。
 3. 返回主页并启动连接，然后确认 Android 的 VPN 权限请求。可以手动选择服务器，也可以让应用测试并自动选择。
 
-[更新与签名验证](docs/GITHUB_OTA.md) · [迁移与备份](docs/MIGRATION.md)
+[更新与签名验证（英文）](docs/GITHUB_OTA.md) · [迁移与备份（英文）](docs/MIGRATION.md)
 
 ## 主要功能
 
@@ -47,7 +47,7 @@
 | 订阅管理 | 刷新服务器列表，查看流量和到期时间，为兼容的适配器迁移设备配置。 |
 | Material 3 Expressive | 支持 Android 动态配色、六种强调色方案，以及浅色、深色和 AMOLED 纯黑主题。应用尊重 Android 的减少动画设置。 |
 | 网络控制 | 设置应用分流、路由和 DNS，并使用多跳链路、负载均衡和诊断。 |
-| 协议支持 | 支持 VLESS（REALITY 或 XHTTP）、WireGuard、AmneziaWG、Tailscale、Cloudflare WARP、Shadowsocks 和[更多协议](docs/PROTOCOLS.md)。 |
+| 协议支持 | 支持 VLESS（REALITY 或 XHTTP）、WireGuard、AmneziaWG、Tailscale、Cloudflare WARP、Shadowsocks 和[更多协议（英文）](docs/PROTOCOLS.md)。 |
 
 界面支持简体中文、英语和俄语。
 
@@ -55,13 +55,13 @@
 
 | 使用 MonetBox | 开发 MonetBox |
 | --- | --- |
-| [用户指南](docs/USER_GUIDE.md) | [构建说明](docs/BUILD.md) |
-| [高级设置](docs/ADVANCED_USER_GUIDE.md) | [架构](docs/ARCHITECTURE.md) |
-| [网络诊断](docs/DIAGNOSTICS.md) | [贡献指南](CONTRIBUTING.md) |
-| [隐私政策](docs/PRIVACY_POLICY.md) | [构建与测试结果](https://github.com/quiitar/MonetBox/actions) |
-| [安全模型](docs/SECURITY.md) | [报告安全漏洞](SECURITY.md) |
+| [简体中文快速入门](docs/QUICK_START.zh-CN.md) | [构建说明（英文）](docs/BUILD.md) |
+| [高级设置（英文）](docs/ADVANCED_USER_GUIDE.md) | [架构（英文）](docs/ARCHITECTURE.md) |
+| [网络诊断（英文）](docs/DIAGNOSTICS.md) | [贡献指南](CONTRIBUTING.md#如何参与) |
+| [隐私政策（英文）](docs/PRIVACY_POLICY.md) | [构建与测试结果](https://github.com/quiitar/MonetBox/actions) |
+| [安全模型（英文）](docs/SECURITY.md) | [报告安全漏洞（英文）](SECURITY.md) |
 
-[完整文档目录](docs/README.md) · [beta 预览开发分支](https://github.com/quiitar/MonetBox/tree/beta)
+[完整文档目录（英文）](docs/README.md) · [beta 预览开发分支](https://github.com/quiitar/MonetBox/tree/beta)
 
 ## 致谢与许可证
 

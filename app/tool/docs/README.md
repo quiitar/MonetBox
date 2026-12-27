@@ -1,4 +1,4 @@
-# tool/docs — парность двуязычной документации (§360)
+# tool/docs — парность локализованной документации (§360)
 
 Запускается из `app/`. CI гоняет в job `checks`
 (`.github/workflows/ci.yml`, шаг «Docs parity») — **с `--strict` на каждом
@@ -10,12 +10,13 @@ dart run tool/docs/parity_check.dart [--strict]
 
 ## Зачем
 
-Документация ведётся парами RU/EN:
+README и быстрый старт поддерживаются на EN/RU/ZH; остальные перечисленные руководства ведутся парами RU/EN:
 
-| EN | RU |
-|---|---|
-| `README.md` | `README.ru.md` |
-| `docs/USER_GUIDE.md` | `docs/USER_GUIDE.ru.md` |
+| EN | RU | ZH |
+|---|---|---|
+| `README.md` | `README.ru.md` | `README.zh-CN.md` |
+| `docs/QUICK_START.md` | `docs/QUICK_START.ru.md` | `docs/QUICK_START.zh-CN.md` |
+| `docs/USER_GUIDE.md` | `docs/USER_GUIDE.ru.md` | — |
 
 Рабочий порядок — «правим русский, потом переводим», поэтому типовое
 расхождение выглядит так: раздел дописали в один язык и забыли во второй. Глазами
