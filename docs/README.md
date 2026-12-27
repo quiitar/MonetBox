@@ -13,6 +13,8 @@ internal names and settings use the upstream spelling.
 
 **MonetBox quick start:** [English](QUICK_START.md) · [Русский](QUICK_START.ru.md) · [简体中文](QUICK_START.zh-CN.md).
 
+**Theme Studio (development preview):** [English](THEME_STUDIO.md) · [Русский](THEME_STUDIO.ru.md) · [简体中文](THEME_STUDIO.zh-CN.md).
+
 ## Automation and control
 
 Beyond the UI itself, L×Box can be driven in **two** ways. Which one you want
@@ -110,5 +112,4 @@ hand”. Both describe the same operations from opposite sides.
 | Directory | Contents |
 |---|---|
 | [releases/](releases/) | Per-version release notes (EN + RU) |
-| [research/](research/) | Research (code audit, audience, 4pda feedback) |
 | [DEVELOPMENT_REPORT.md](DEVELOPMENT_REPORT.md) | A historical chronicle of development (up to v1.9.0) — no longer maintained |

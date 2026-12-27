@@ -51,6 +51,12 @@
 
 The app is available in English, Russian, and Simplified Chinese.
 
+## Theme Studio (development preview)
+
+The next appearance editor is designed for personal light, dark and AMOLED themes, from colors and shapes to ordinary button labels, navigation and animations. Customize sound and vibration for supported actions, including short local audio clips, or keep the standard feedback. Preview changes before applying them; sound and vibration require separate local approval.
+
+**Not part of the current stable APK.** Read the [Theme Studio development guide](docs/THEME_STUDIO.md) for the planned workflow, supported controls and safety limits. The [community theme gallery](https://github.com/quiitar/community-themes) currently publishes format v1 examples, not ready-to-install themes for the stable release.
+
 ## Documentation and contributing
 
 | Use MonetBox | Work on MonetBox |
