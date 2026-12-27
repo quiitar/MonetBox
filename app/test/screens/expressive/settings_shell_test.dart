@@ -8,6 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
+import 'package:lxbox/screens/app_settings_screen/widgets/appearance_tab.dart';
 import 'package:lxbox/screens/app_settings_screen/widgets/update_status_row.dart';
 import 'package:lxbox/screens/payloads/device_identity_screen.dart';
 import 'package:lxbox/screens/payloads/payload_catalog_screen.dart';
@@ -18,6 +19,9 @@ import 'package:lxbox/services/payloads/device_profile.dart';
 import 'package:lxbox/services/subscription/auto_updater.dart';
 import 'package:lxbox/services/subscription/subscription_identity.dart';
 import 'package:lxbox/widgets/expressive/expressive_theme.dart';
+import 'package:lxbox/widgets/expressive/accent_palette_picker.dart';
+import 'package:lxbox/widgets/app_theme_seed.dart';
+import 'package:lxbox/main.dart' show themeNotifier;
 
 Widget _app(Widget child, {bool reducedMotion = true}) => MaterialApp(
   theme: expressiveTheme(brightness: Brightness.light),
@@ -79,11 +83,14 @@ void main() {
 
       await tester.pumpWidget(footer('2.27.2'));
       expect(find.text('v2.27.2'), findsOneWidget);
+      // The visible installed build belongs to the update destination. Users
+      // should be able to tap it, not just a small trailing label.
       expect(
-        tester.getRect(updates).top,
-        greaterThanOrEqualTo(tester.getRect(version).bottom),
+        tester.getRect(updates).contains(tester.getCenter(version)),
+        isTrue,
       );
-      await tester.tap(updates);
+      expect(tester.getSize(updates).height, greaterThanOrEqualTo(48));
+      await tester.tap(version);
       await tester.pumpAndSettle();
       expect(updatesOpened, 1);
 
@@ -127,7 +134,7 @@ void main() {
 
     final device = find.byKey(const ValueKey('settings-device'));
     expect(
-      find.descendant(of: device, matching: find.text('Enabled')),
+      find.descendant(of: device, matching: find.text('Send HWID: On')),
       findsOneWidget,
     );
     expect(find.text(testId), findsNothing);
@@ -153,6 +160,204 @@ void main() {
     expect(find.text('Diagnostics'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('Appearance keeps the four modes readable at large type', (
+    tester,
+  ) async {
+    _smallPhone(tester);
+    await tester.runAsync(() => LocaleController.I.bootstrap('ru'));
+    addTearDown(LocaleController.I.resetForTesting);
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: AppearanceTab(
+            loaded: true,
+            allowRotation: false,
+            nodeListTwoColumns: false,
+            padding: const EdgeInsets.all(12),
+            onAllowRotationChanged: (_) {},
+            onNodeListTwoColumnsChanged: (_) {},
+          ),
+        ),
+      ),
+    );
+    final selectedMode = find.text('Система');
+    final amoled = find.text('Чёрный AMOLED');
+    for (final title in [selectedMode, amoled]) {
+      final tile = find.ancestor(
+        of: title,
+        matching: find.byType(RadioListTile<ExpressiveAppearance>),
+      );
+      final control = find.descendant(
+        of: tile,
+        matching: find.byType(Radio<ExpressiveAppearance>),
+      );
+      // Consistent with Settings' other choice controls: labels read first,
+      // and the selection state aligns to the right edge, even at 1.7×.
+      expect(title.hitTestable(), findsOneWidget);
+      expect(
+        tester.getCenter(control).dx,
+        greaterThan(tester.getCenter(title).dx),
+      );
+      expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Appearance exposes every named palette even without Monet', (
+    tester,
+  ) async {
+    _smallPhone(tester);
+    final before = (themeNotifier.dynamicColor, themeNotifier.accentPreset);
+    await tester.pumpWidget(_app(Scaffold(
+      body: AppearanceTab(
+        loaded: true,
+        allowRotation: false,
+        nodeListTwoColumns: false,
+        padding: const EdgeInsets.all(12),
+        onAllowRotationChanged: (_) {},
+        onNodeListTwoColumnsChanged: (_) {},
+      ),
+    )));
+    for (final preset in AccentPreset.values) {
+      final tile = find.byKey(ValueKey('accent-palette-${preset.name}'));
+      await _reveal(tester, tile);
+      expect(tester.getSize(tile).height, greaterThanOrEqualTo(48));
+    }
+    final picker = tester.widget<AccentPalettePicker>(
+      find.byType(AccentPalettePicker),
+    );
+    expect(picker.selectedPreset, before.$2);
+    expect(picker.dynamicColor, before.$1);
+    expect(picker.dynamicColorAvailable, themeNotifier.dynamicColorAvailable);
+    expect(find.byKey(const ValueKey('accent-palette-system')),
+      themeNotifier.dynamicColorAvailable ? findsOneWidget : findsNothing);
+    expect((themeNotifier.dynamicColor, themeNotifier.accentPreset), before,
+      reason: 'Opening/scrolling Settings does not persist a palette');
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets(
+    'pending clipboard import reads once and can be canceled without saving',
+    (tester) async {
+      _smallPhone(tester);
+      const old = SubscriptionIdentityOverride(hwid: 'old-private-id');
+      const incoming = SubscriptionIdentityOverride(
+        hwid: 'different-private-id',
+        sendHwid: true,
+      );
+      final pending = Completer<Map<String, Object>>();
+      var reads = 0;
+      final writes = <SubscriptionIdentityOverride>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method != 'Clipboard.getData') return null;
+        reads++;
+        return pending.future;
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.pumpWidget(
+        _app(
+          DeviceIdentityScreen(
+            initialProfile: old,
+            onSave: (value) async => writes.add(value),
+            loadHeaders: () async => <String, String>{},
+          ),
+        ),
+      );
+
+      final trigger = find.byKey(const ValueKey('device-import'));
+      await tester.tap(trigger);
+      await tester.pump();
+      await tester.tap(trigger);
+      expect(reads, 1);
+      expect(writes, isEmpty);
+      pending.complete({'text': exportDeviceProfile(incoming)});
+      await tester.pumpAndSettle();
+
+      final dialog = find.byType(AlertDialog);
+      expect(dialog, findsOneWidget);
+      expect(find.textContaining(incoming.hwid), findsNothing);
+      expect(writes, isEmpty);
+      await tester.tap(find.widgetWithText(TextButton, 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(dialog, findsNothing);
+      expect(writes, isEmpty);
+      final identifier = tester.widget<SelectableText>(
+        find.byKey(const ValueKey('device-current-hwid')),
+      );
+      expect(identifier.data, old.hwid);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'approval imports the whole profile and confirms only after save',
+    (tester) async {
+      _smallPhone(tester);
+      const incoming = SubscriptionIdentityOverride(
+        hwid: 'new-private-id',
+        deviceModel: 'Demo device',
+        deviceOs: 'Android',
+        verOs: '15',
+        userAgent: 'Demo/1.0',
+        sendHwid: true,
+      );
+      final save = Completer<void>();
+      final writes = <SubscriptionIdentityOverride>[];
+      final messenger = tester.binding.defaultBinaryMessenger;
+      messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+        if (call.method != 'Clipboard.getData') return null;
+        return {'text': exportDeviceProfile(incoming)};
+      });
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+      );
+      await tester.pumpWidget(
+        _app(
+          DeviceIdentityScreen(
+            initialProfile: const SubscriptionIdentityOverride(hwid: 'old-id'),
+            onSave: (value) {
+              writes.add(value);
+              return save.future;
+            },
+            loadHeaders: () async => <String, String>{},
+          ),
+        ),
+      );
+      final trigger = find.byKey(const ValueKey('device-import'));
+      final initialSize = tester.getSize(trigger);
+      await tester.tap(trigger);
+      await tester.pumpAndSettle();
+      expect(writes, isEmpty);
+      final dialog = find.byType(AlertDialog);
+      expect(
+        find.descendant(of: dialog, matching: find.textContaining('Send HWID')),
+        findsOneWidget,
+      );
+      await tester.tap(
+        find.descendant(of: dialog, matching: find.byType(FilledButton)),
+      );
+      await tester.pumpAndSettle();
+      expect(writes, [incoming]);
+      expect(find.text('Imported'), findsNothing);
+      expect(tester.getSize(trigger), initialSize);
+      save.complete();
+      await tester.pumpAndSettle();
+      expect(find.text('Imported'), findsOneWidget);
+      expect(tester.getSize(trigger), initialSize);
+      final identifier = tester.widget<SelectableText>(
+        find.byKey(const ValueKey('device-current-hwid')),
+      );
+      expect(identifier.data, incoming.hwid);
+      await tester.pump(const Duration(milliseconds: 1500));
+      await tester.pumpAndSettle();
+      expect(find.text('Imported'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets(
     'HWID copy confirms in place and keeps the transferable profile',

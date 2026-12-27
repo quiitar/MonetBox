@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
 import '../vpn/platform_channels.dart';
+import 'android_tonal_palettes.dart';
 
 /// Opens a URL using the platform's default handler.
 /// Falls back to copying to clipboard if the platform channel is unavailable.
@@ -194,21 +195,21 @@ class UrlLauncher {
   /// вместе с обоями.
   static Future<Color?> systemAccentColor() async {
     try {
-      final v = await _channel.invokeMethod<int>('systemAccentColor');
-      return v == null ? null : Color(v & 0xFFFFFFFF);
+      final result = await _channel.invokeMethod<Object?>('systemAccentColor');
+      final argb = normalizeOpaqueArgb(result);
+      return argb == null ? null : Color(argb);
     } catch (_) {
       return null;
     }
   }
 
-  static Future<Map<String, Map<String, int>>?> systemTonalPalettes() async {
+  static Future<AndroidTonalPalettes?> systemTonalPalettes() async {
     try {
-      final result = await _channel.invokeMapMethod<String, Object?>(
-        'systemTonalPalettes',
-      );
-      return result?.map((key, value) =>
-          MapEntry(key, Map<String, int>.from(value as Map)));
-    } on Exception {
+      final result = await _channel.invokeMethod<Object?>('systemTonalPalettes');
+      return normalizeAndroidTonalPalettes(result);
+    } catch (_) {
+      // Some OEMs or older transports return a different shape. The optional
+      // appearance feature must never prevent startup.
       return null;
     }
   }

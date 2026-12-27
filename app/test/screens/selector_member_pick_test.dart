@@ -209,6 +209,9 @@ void main() {
     await tester.runAsync(() async {
       await tester.tap(find.byKey(const ValueKey('member-select-a')));
       await Future<void>.delayed(const Duration(milliseconds: 300));
+      // A slow disk may still be saving the selection. Finish that actual
+      // I/O before the fixture deletes its directory.
+      await SettingsStorage.settleSavesForTesting();
     });
     await tester.pumpAndSettle();
     expect((sub.entries.single.list as SubscriptionServers).groupDefaults,

@@ -91,6 +91,21 @@ class _TrafficBarState extends State<TrafficBar> {
 
     if (!widget.showDetails) {
       final traffic = state.traffic;
+      final download = _showSpeed
+          ? traffic.downloadSpeedFormatted
+          : formatBytes(traffic.downloadTotal, spaced: true);
+      final upload = _showSpeed
+          ? traffic.uploadSpeedFormatted
+          : formatBytes(traffic.uploadTotal, spaced: true);
+      final mode = _showSpeed
+          ? getLocalText.s('Transfer rate')
+          : getLocalText.s('Session total');
+      final nextMode = _showSpeed
+          ? getLocalText.s('Show session total')
+          : getLocalText.s('Show transfer rate');
+      final downloadLabel = getLocalText.s('Download');
+      final uploadLabel = getLocalText.s('Upload');
+      final theme = Theme.of(context);
       return AnimatedBuilder(
         animation: TrafficProfiler.I,
         builder: (context, _) => Center(
@@ -103,41 +118,99 @@ class _TrafficBarState extends State<TrafficBar> {
               child: Row(
                 children: [
                   Expanded(
-                    child: InkWell(
-                      key: const ValueKey('traffic-bar-mode-zone'),
-                      onTap: _toggleMode,
-                      onLongPress: openStats,
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 8,
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: _compactMetric(
-                                context,
-                                Icons.arrow_downward,
-                                _showSpeed
-                                    ? traffic.downloadSpeedFormatted
-                                    : traffic.downloadFormatted,
-                                getLocalText.s('Download'),
-                              ),
+                    child: Semantics(
+                      button: true,
+                      label: mode,
+                      value:
+                          '$downloadLabel: $download · $uploadLabel: $upload',
+                      hint: nextMode,
+                      child: InkWell(
+                        key: const ValueKey('traffic-bar-mode-zone'),
+                        onTap: _toggleMode,
+                        onLongPress: openStats,
+                        child: ExcludeSemantics(
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
                             ),
-                            Expanded(
-                              child: _compactMetric(
-                                context,
-                                Icons.arrow_upward,
-                                _showSpeed
-                                    ? traffic.uploadSpeedFormatted
-                                    : traffic.uploadFormatted,
-                                getLocalText.s('Upload'),
-                              ),
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Flexible(
+                                      child: Text(
+                                        mode,
+                                        style: theme.textTheme.labelMedium
+                                            ?.copyWith(
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                      ),
+                                    ),
+                                    const SizedBox(width: 4),
+                                    Icon(
+                                      Icons.swap_vert_rounded,
+                                      size: 15,
+                                      color: cs.onSurfaceVariant,
+                                    ),
+                                  ],
+                                ),
+                                LayoutBuilder(
+                                  builder: (context, limits) {
+                                    final scaledSize =
+                                        MediaQuery.textScalerOf(context).scale(
+                                          theme
+                                                  .textTheme
+                                                  .titleMedium
+                                                  ?.fontSize ??
+                                              16,
+                                        );
+                                    final stacked =
+                                        limits.maxWidth < 170 ||
+                                        scaledSize > 22;
+                                    final down = _compactMetric(
+                                      context,
+                                      Icons.arrow_downward,
+                                      download,
+                                      stacked: stacked,
+                                    );
+                                    final up = _compactMetric(
+                                      context,
+                                      Icons.arrow_upward,
+                                      upload,
+                                      stacked: stacked,
+                                    );
+                                    return stacked
+                                        ? Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              down,
+                                              const SizedBox(height: 2),
+                                              up,
+                                            ],
+                                          )
+                                        : Row(
+                                            children: [
+                                              Expanded(child: down),
+                                              const SizedBox(width: 8),
+                                              Expanded(child: up),
+                                            ],
+                                          );
+                                  },
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
+                  ),
+                  SizedBox(
+                    width: 1,
+                    height: 28,
+                    child: ColoredBox(color: cs.outlineVariant),
                   ),
                   IconButton(
                     key: const ValueKey('traffic-bar-stats-zone'),
@@ -153,6 +226,7 @@ class _TrafficBarState extends State<TrafficBar> {
                           : cs.onSurfaceVariant,
                     ),
                   ),
+                  const SizedBox(width: 4),
                 ],
               ),
             ),
@@ -273,42 +347,51 @@ class _TrafficBarState extends State<TrafficBar> {
   static Widget _compactMetric(
     BuildContext context,
     IconData direction,
-    String value,
-    String semanticLabel,
-  ) {
+    String value, {
+    bool stacked = false,
+  }) {
     final theme = Theme.of(context);
-    return Semantics(
-      label: semanticLabel,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 40),
-        child: Center(
-          child: Wrap(
-            spacing: 5,
-            runSpacing: 4,
-            alignment: WrapAlignment.center,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Icon(
-                direction,
-                size: 16,
-                color: theme.colorScheme.onSurfaceVariant,
-              ),
-              FittedBox(
-                fit: BoxFit.scaleDown,
-                child: Text(
-                  value,
-                  maxLines: 1,
-                  style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
-                    color: theme.colorScheme.onSurface,
-                    fontWeight: FontWeight.w500,
-                  ),
-                  textAlign: TextAlign.center,
-                ),
-              ),
-            ],
-          ),
+    final icon = Icon(
+      direction,
+      size: 16,
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final number = FittedBox(
+      fit: BoxFit.scaleDown,
+      child: Text(
+        value,
+        maxLines: 1,
+        style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
+          color: theme.colorScheme.onSurface,
+          fontWeight: FontWeight.w500,
         ),
+        textAlign: stacked ? TextAlign.end : TextAlign.center,
       ),
+    );
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 34),
+      child: stacked
+          ? Row(
+              children: [
+                icon,
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    child: number,
+                  ),
+                ),
+              ],
+            )
+          : Center(
+              child: Wrap(
+                spacing: 5,
+                runSpacing: 4,
+                alignment: WrapAlignment.center,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [icon, number],
+              ),
+            ),
     );
   }
 

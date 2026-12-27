@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../../vpn/platform_channels.dart';
 import '../install_source.dart';
 import 'github_ota_download.dart';
 import 'github_ota_release.dart';
@@ -44,7 +45,7 @@ abstract interface class OtaPlatform {
 class AndroidOtaPlatform implements OtaPlatform {
   const AndroidOtaPlatform();
 
-  static const channel = MethodChannel('com.leadaxe.lxbox/ota');
+  static const channel = MethodChannel(PlatformChannels.otaInstaller);
 
   @override
   Future<List<String>> supportedAbis() async =>

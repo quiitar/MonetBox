@@ -29,9 +29,12 @@ class SubscriptionsEmptyState extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              getLocalText.s('Getting started'),
-              style: theme.textTheme.titleLarge,
+            Semantics(
+              header: true,
+              child: Text(
+                getLocalText.s('Getting started'),
+                style: theme.textTheme.titleLarge,
+              ),
             ),
             const SizedBox(height: 6),
             Text(
@@ -42,10 +45,19 @@ class SubscriptionsEmptyState extends StatelessWidget {
                 color: theme.colorScheme.onSurfaceVariant,
               ),
             ),
-            const SizedBox(height: 10),
-            FilledButton(
-              onPressed: busy ? null : onAdd,
-              child: Text(getLocalText.s('Add')),
+            const SizedBox(height: 16),
+            SizedBox(
+              width: double.infinity,
+              child: FilledButton.icon(
+                key: const ValueKey('servers-empty-add'),
+                onPressed: busy ? null : onAdd,
+                style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
+                icon: const Icon(Icons.add_rounded),
+                label: Text(
+                  getLocalText.s('Add servers'),
+                  textAlign: TextAlign.center,
+                ),
+              ),
             ),
             if (onPickPublicTestServer != null || onGetWarp != null)
               Wrap(
@@ -55,11 +67,21 @@ class SubscriptionsEmptyState extends StatelessWidget {
                   if (onPickPublicTestServer != null)
                     TextButton(
                       onPressed: busy ? null : onPickPublicTestServer,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        minimumSize: const Size(48, 48),
+                        alignment: AlignmentDirectional.centerStart,
+                      ),
                       child: Text(getLocalText.s('Get Public Test Servers')),
                     ),
                   if (onGetWarp != null)
                     TextButton(
                       onPressed: busy ? null : onGetWarp,
+                      style: TextButton.styleFrom(
+                        padding: const EdgeInsets.symmetric(vertical: 8),
+                        minimumSize: const Size(48, 48),
+                        alignment: AlignmentDirectional.centerStart,
+                      ),
                       child: Text(getLocalText.s('Get free WARP servers')),
                     ),
                 ],

@@ -22,34 +22,35 @@ class StartupWizard {
   final BuildContext context;
   final BoxVpnClient vpn;
 
-  Future<void> run() async {
+  Future<bool> run({bool Function()? canContinue}) async {
     // 0. Задача 782 — разовое уведомление о миграции «все узлы» (что удалено
     //    и что переведено на vpn-1). Payload нет — шаг молчит.
-    if (!context.mounted) return;
+    if (!context.mounted || !(canContinue?.call() ?? true)) return false;
     await maybeShowFolderAutoNodesNotice(context);
 
     // 1. Notification permission (Android 13+ runtime perm) — сам гейтит
     //    по persist-флагу и наличию разрешения.
-    if (!context.mounted) return;
+    if (!context.mounted || !(canContinue?.call() ?? true)) return false;
     await maybeShowNotificationPermissionDialog(context);
 
     // 2. Battery optimization — сам гейтит по whitelist + persist-флагу.
-    if (!context.mounted) return;
+    if (!context.mounted || !(canContinue?.call() ?? true)) return false;
     await maybeShowBatteryOptimizationDialog(context, vpn);
 
     // 3. Add QS tile — на API 33+ системный промпт, на старых тихо no-op.
-    if (!context.mounted) return;
+    if (!context.mounted || !(canContinue?.call() ?? true)) return false;
     await maybeShowAddTilePrompt(context, vpn);
 
     // 4. §395 — автопроверка обновлений: спрашиваем явно, потому что фоновый
     //    запрос к github.com без согласия — anti-feature Tracking у F-Droid.
     //    Последним: работе не мешает, в отличие от шагов выше.
-    if (!context.mounted) return;
+    if (!context.mounted || !(canContinue?.call() ?? true)) return false;
     await maybeShowUpdateCheckPrompt(context);
 
     // 5. Статистика использования — разовый вопрос, после вопроса об
     //    обновлениях.
-    if (!context.mounted) return;
+    if (!context.mounted || !(canContinue?.call() ?? true)) return false;
     await maybeShowUsageStatsPrompt(context);
+    return true;
   }
 }

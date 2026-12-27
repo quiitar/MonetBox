@@ -23,6 +23,7 @@ gesture and the app icon.
 | Setting | Values | Default | When it takes effect |
 |---------|--------|---------|----------------------|
 | Theme | System / Light / Dark / AMOLED | System | immediately |
+| Color palette | Wallpaper when supported / Copper / Ocean / Forest / Iris / Rose / Slate | Copper | immediately |
 | Allow rotation | on/off | off | immediately |
 | Two columns on wide screens | on/off | on | immediately |
 
@@ -38,10 +39,11 @@ columns; refreshed list data.
 
 ## Rules and invariants
 
-- Material 3 Expressive uses semantic ColorScheme roles, Android dynamic colors when available, a fallback seed and true black AMOLED background.
+- Material 3 Expressive uses semantic ColorScheme roles, Android dynamic colors when available, curated fallback accent seeds with neutral surfaces, and true black AMOLED background. The independent palette control is shared by Appearance and first-run preview.
 - System follows the device theme and changes with it on the fly.
-- The theme choice survives a restart; it is not part of the backup or of
-  settings sets — it is a device property.
+- The appearance survives a restart. Mode is stored in native preferences;
+  the AMOLED, wallpaper and accent choices are local app settings in raw settings
+  and workspace snapshots. The palette preference is not a portable LX Backup var.
 - Allow rotation off — portrait only; on — the system decides the orientation,
   including its rotation lock.
 - On a TV the orientation is never locked, whatever Allow rotation says; the
@@ -84,3 +86,4 @@ columns; refreshed list data.
 | 7 | [541](../../../tasks/541-appearance-tab-two-columns-toggle.md) | Done | Appearance tab, two-column toggle |
 | 8 | [679](../../../tasks/679-tv-no-portrait-lock.md) | Implemented | No orientation lock on a TV, Allow rotation hidden there |
 | 9 | [825](../../../tasks/825-expressive-shell-and-ota.md) | Implemented | Expressive shell and fork OTA |
+| 10 | [836](../../../tasks/836-personalized-color-palettes.md) | In implementation | Personalized palette, neutral surfaces and accessible live preview |

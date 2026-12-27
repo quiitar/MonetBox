@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
+import '../../../widgets/banner_palette.dart';
 
 import '../../../controllers/subscription_controller.dart';
 import '../../../models/node_warning.dart';
@@ -128,18 +129,27 @@ Widget? buildSubscriptionEntrySubtitle(
       cut.kept,
     );
   }
-  if (statusText.isNotEmpty) {
-    // §615 — узлы не загружены (тела в кэше нет): число — с прошлого
-    // обновления, показываем его серым как устаревшее.
-    parts.add(
-      entry.nodesNotLoaded
-          ? Text(
-              statusText,
-              key: const ValueKey('entry-node-count-stale'),
-              style: textStyle.copyWith(color: scheme.outline),
-            )
-          : Text(statusText, style: textStyle),
+  if (entry.nodesNotLoaded) {
+    // §615 — the body is absent; the stored count is historical. Keep an
+    // actual live fetch, failure or redirect state separate from that count.
+    final previous = (entry.list as SubscriptionServers).lastNodeCount;
+    final previousLabel = countLabel(
+      previous,
+      getLocalText.plural("%d nodes", previous),
+      getLocalText.s("1 node"),
     );
+    parts.add(Text(
+      getLocalText.s('Last known: %s', previousLabel),
+      key: const ValueKey('entry-node-count-stale'),
+      style: textStyle,
+    ));
+    final liveStatus = entry.blockedRedirectOrigin != null ||
+        (entry.status != null && entry.status is! SubStatusNodes);
+    if (liveStatus && statusText.isNotEmpty) {
+      parts.add(Text(statusText, style: textStyle));
+    }
+  } else if (statusText.isNotEmpty) {
+    parts.add(Text(statusText, style: textStyle));
   }
   // §734 — файловая подписка без текста на устройстве: просим выбрать файл.
   if (entry.fileNeedsRepick) {
@@ -220,7 +230,9 @@ Widget? buildSubscriptionEntrySubtitle(
             child: Icon(
               Icons.warning_amber_rounded,
               size: 12,
-              color: entry.enabled ? scheme.error : muted,
+              color: entry.enabled
+                  ? bannerIconColor(context, nodeBudgetSeverity(cut.kept))
+                  : muted,
             ),
           ),
         ),

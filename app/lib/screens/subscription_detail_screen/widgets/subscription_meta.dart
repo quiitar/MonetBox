@@ -133,6 +133,7 @@ class SubscriptionMeta extends StatelessWidget {
               if (entry.budgetCut case final cut?) ...[
                 const SizedBox(height: 4),
                 NodeBudgetCutRow(
+                  severity: nodeBudgetSeverity(cut.kept),
                   text: nodeBudgetCutText(
                     cut,
                     budget: SettingsStorage.nodeBudget.value,

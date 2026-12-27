@@ -31,6 +31,7 @@ import 'services/debug/bootstrap.dart' as debug_bootstrap;
 import 'widgets/home_return_observer.dart';
 import 'services/nudges/nudge_nav.dart' show kAiChatRouteName;
 import 'services/settings_storage.dart';
+import 'services/first_run_welcome.dart';
 import 'services/taildrop_tags_sync.dart' show migrateLegacyTaildropPrefs;
 import 'services/template_loader.dart';
 import 'services/url_launcher.dart';
@@ -44,6 +45,7 @@ import 'services/workspaces/workspace_store.dart';
 import 'services/startup_timing.dart';
 import 'services/wifi_history_listener.dart';
 import 'ui/app_brand.dart';
+import 'ui/motion/expressive_motion.dart';
 import 'widgets/mouse_drag_scroll_behavior.dart';
 import 'widgets/dpad_text_field_exit.dart';
 
@@ -88,6 +90,7 @@ void main() async {
   // запуск целиком. Логируем и продолжаем best-effort — UI поднимется и
   // покажет диагностику (лучше частично-инициализированного app, чем чёрный
   // экран). Порядок сохранён (зависимости: Identity ← VersionInfo).
+  var showWelcome = false;
   try {
     // 027F — до первого чтения хранилища: идущий проход обновления без окна
     // останавливается, окно ждёт его конца; его итог — плашкой.
@@ -140,6 +143,11 @@ void main() async {
     if (workspaceRecovered || (snapshotDirty ?? false)) {
       SettingsStorage.markConfigDirty();
     }
+    // Classify before the first normal settings read or write, after recovery.
+    // The device-local pending marker survives interrupted bootstrap.
+    showWelcome = await FirstRunWelcomeStore.prepare(
+      recoveredExisting: workspaceRecovered || snapshotDirty != null,
+    );
     // §118 — идентичность фетча подписок (UA override + HWID + device-meta).
     // После VersionInfo (UA дефолт зависит от версии) и recover (читает
     // SettingsStorage), до runApp — `_fetch` читает значения синхронно.
@@ -239,6 +247,7 @@ void main() async {
     // ignore: unused_local_variable
     final _ = debug_bootstrap.appStartedAt;
   } catch (e, st) {
+    showWelcome = false;
     AppLog.I.error('Startup init failed (continuing best-effort): $e\n$st');
   }
 
@@ -269,7 +278,7 @@ void main() async {
     } catch (_) {}
   }());
   StartupTiming.I.mark('runApp');
-  runApp(const LxBoxApp());
+  runApp(LxBoxApp(showWelcome: showWelcome));
   unawaited(SnapshotService.I.finishPending().catchError((Object e) {
     AppLog.I.error('snapshot: unfinished restore: $e');
   }));
@@ -351,64 +360,102 @@ class _FallbackErrorWidget extends StatelessWidget {
   }
 }
 
-/// Global theme notifier — allows changing theme from anywhere.
-///
-/// §707 итер. 9 — тема хранится ключом `native_prefs.app_theme_mode`
-/// (`lxbox_settings.json`, едет в бэкапе; в зеркало `boxvpn_boot` не идёт).
-/// [load] зовётся на старте после загрузки хранилища; дальше тема
-/// перечитывается по [SettingsStorage.nativePrefsGeneration] — после импорта
-/// бэкапа и смены Workspaces, без перезапуска.
-///
-/// System colors uses the Android 12+ wallpaper palettes. Re-read them when
-/// the app returns to the foreground so wallpaper changes appear immediately.
-class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
-  ThemeMode _mode = ThemeMode.system;
-  ThemeMode get mode => _mode;
-  bool _hooked = false;
+typedef _ThemePreferences = ({
+  ThemeMode mode,
+  bool amoled,
+  bool dynamicColor,
+  AccentPreset preset,
+});
 
-  bool _dynamicColor = false;
+/// Global theme notifier — allows changing theme from anywhere.
+/// Appearance preferences are scoped to the current workspace. Settings taps
+/// publish immediately; onboarding publishes only after its single save.
+class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
+  _ThemePreferences _preferences = (
+    mode: ThemeMode.system,
+    amoled: false,
+    dynamicColor: false,
+    preset: AccentPreset.copper,
+  );
+
+  _ThemePreferences _storedPreferences = (
+    mode: ThemeMode.system,
+    amoled: false,
+    dynamicColor: false,
+    preset: AccentPreset.copper,
+  );
+
+  ThemeMode get mode => _preferences.mode;
+  bool get amoled => _preferences.amoled;
+  bool get dynamicColor => _preferences.dynamicColor;
+  AccentPreset get accentPreset => _preferences.preset;
+
+  bool _hooked = false;
+  bool _disposed = false;
+  int _accentRequest = 0;
   Color? _systemAccent;
   AndroidTonalPalettes? _palettes;
-  bool _amoled = false;
+  Future<void> _appearanceWrites = Future<void>.value();
 
-  bool get amoled => _amoled;
-
-  ExpressiveAppearance get appearanceMode => switch (_mode) {
+  ExpressiveAppearance get appearanceMode => switch (mode) {
     ThemeMode.system => ExpressiveAppearance.system,
     ThemeMode.light => ExpressiveAppearance.light,
     ThemeMode.dark =>
-      _amoled ? ExpressiveAppearance.amoled : ExpressiveAppearance.dark,
+      amoled ? ExpressiveAppearance.amoled : ExpressiveAppearance.dark,
   };
-  AndroidTonalPalettes? get palettes => _dynamicColor ? _palettes : null;
 
-  /// Опция «System colors» включена пользователем.
-  bool get dynamicColor => _dynamicColor;
+  AndroidTonalPalettes? get palettes => dynamicColor ? _palettes : null;
 
-  /// Устройство отдаёт системную палитру — переключатель показывается.
+  /// A saved wallpaper preference is independent of platform availability.
   bool get dynamicColorAvailable => _systemAccent != null || _palettes != null;
 
-  /// Seed светлой и тёмной схемы.
-  Color get seed =>
-      appThemeSeed(dynamicColor: _dynamicColor, systemAccent: _systemAccent);
+  Color get seed => appThemeSeed(
+    dynamicColor: dynamicColor,
+    systemAccent: _systemAccent,
+    preset: accentPreset,
+  );
 
-  /// Ключ прежнего места — `FlutterSharedPreferences` (до итерации 9).
   static const _legacyKey = 'app_theme_mode';
 
   static ThemeMode _fromWire(String v) => switch (v) {
-        AppThemeModeSetting.light => ThemeMode.light,
-        AppThemeModeSetting.dark => ThemeMode.dark,
-        _ => ThemeMode.system,
+    AppThemeModeSetting.light => ThemeMode.light,
+    AppThemeModeSetting.dark => ThemeMode.dark,
+    _ => ThemeMode.system,
+  };
+
+  static String _toWire(ThemeMode mode) => switch (mode) {
+    ThemeMode.light => AppThemeModeSetting.light,
+    ThemeMode.dark => AppThemeModeSetting.dark,
+    ThemeMode.system => AppThemeModeSetting.system,
+  };
+
+  static ThemeMode _modeForAppearance(ExpressiveAppearance appearance) =>
+      switch (appearance) {
+        ExpressiveAppearance.system => ThemeMode.system,
+        ExpressiveAppearance.light => ThemeMode.light,
+        ExpressiveAppearance.dark || ExpressiveAppearance.amoled =>
+          ThemeMode.dark,
       };
 
-  static String _toWire(ThemeMode m) => switch (m) {
-        ThemeMode.light => AppThemeModeSetting.light,
-        ThemeMode.dark => AppThemeModeSetting.dark,
-        ThemeMode.system => AppThemeModeSetting.system,
-      };
+  Future<_ThemePreferences> _readPreferences() async => (
+    mode: _fromWire(await SettingsStorage.getNativeThemeMode()),
+    amoled: await SettingsStorage.getVar('amoled_dark', 'false') == 'true',
+    dynamicColor: await SettingsStorage.getDynamicColor(),
+    preset: AccentPreset.fromWire(
+      await SettingsStorage.getVar('theme_accent_preset', ''),
+    ),
+  );
 
-  /// Перенос один раз: ключа в хранилище нет, а в SharedPreferences есть —
-  /// значение переезжает, ключ из prefs удаляется. Затем чтение хранилища.
+  void _publish(_ThemePreferences preferences, {bool force = false}) {
+    if (_disposed || (!force && preferences == _preferences)) return;
+    _preferences = preferences;
+    notifyListeners();
+  }
+
+  /// Legacy SharedPreferences migration, then read the current workspace
+  /// without rewriting unknown palette IDs or older mode/AMOLED combinations.
   Future<void> load() async {
+    if (_disposed) return;
     if (!_hooked) {
       _hooked = true;
       SettingsStorage.nativePrefsGeneration.addListener(_reload);
@@ -423,99 +470,252 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
           await prefs.remove(_legacyKey);
         }
       } catch (_) {
-        // prefs недоступны — остаётся значение по умолчанию.
+        // Preferences unavailable; keep the defaults.
       }
     }
-    _systemAccent = await UrlLauncher.systemAccentColor();
-    _palettes = await UrlLauncher.systemTonalPalettes();
+    await _refreshAccent(notify: false);
     await _reload(force: true);
   }
 
-  /// Перечитать тему из хранилища (поколение `native_prefs` выросло:
-  /// импорт бэкапа, смена Workspaces).
+  /// Older reads must not replace a new tap or a switched workspace.
   Future<void> _reload({bool force = false}) async {
     final generation = SettingsStorage.nativePrefsGeneration.value;
     final writes = _appearanceWrites;
     await writes;
-    final mode = _fromWire(await SettingsStorage.getNativeThemeMode());
-    final dyn = await SettingsStorage.getDynamicColor();
-    final amoled = await SettingsStorage.getVar('amoled_dark', 'false') == 'true';
-    // An older read must not undo the latest tap or a newer workspace import.
+    if (_disposed ||
+        generation != SettingsStorage.nativePrefsGeneration.value) {
+      return;
+    }
+    final preferences = await _readPreferences();
     if (writes != _appearanceWrites ||
         generation != SettingsStorage.nativePrefsGeneration.value) {
       return;
     }
-    if (!force && mode == _mode && dyn == _dynamicColor && amoled == _amoled) return;
-    _mode = mode;
-    _dynamicColor = dyn;
-    _amoled = amoled;
-    notifyListeners();
+    _storedPreferences = preferences;
+    _publish(preferences, force: force);
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed && _dynamicColor) {
+    if (state == AppLifecycleState.resumed) {
       unawaited(_refreshAccent());
     }
   }
 
-  Future<void> _refreshAccent() async {
-    final accent = await UrlLauncher.systemAccentColor();
-    final palettes = await UrlLauncher.systemTonalPalettes();
-    if (accent == _systemAccent &&
-        const DeepCollectionEquality().equals(palettes, _palettes)) {
-      return;
+  @override
+  void didChangeAccessibilityFeatures() {
+    if (!_disposed) notifyListeners();
+  }
+
+  /// Raw platform colors are cached independently of the selected source.
+  /// A delayed response from an earlier resume cannot replace newer colors.
+  Future<void> _refreshAccent({bool notify = true}) async {
+    final request = ++_accentRequest;
+    try {
+      final accent = await UrlLauncher.systemAccentColor();
+      final palettes = acceptedAndroidTonalPalettes(
+        await UrlLauncher.systemTonalPalettes(),
+      );
+      if (_disposed || request != _accentRequest) return;
+      if (accent == _systemAccent &&
+          const DeepCollectionEquality().equals(palettes, _palettes)) {
+        return;
+      }
+      _systemAccent = accent;
+      _palettes = palettes;
+      if (notify) notifyListeners();
+    } on Exception catch (error) {
+      AppLog.I.warning('Could not refresh system palette: $error');
     }
-    _palettes = palettes;
-    _systemAccent = accent;
-    notifyListeners();
   }
 
-  Future<void> _appearanceWrites = Future<void>.value();
-
-  /// Four mutually exclusive choices, stored using the existing theme fields
-  /// so old settings backups remain compatible. Commit queued changes in user
-  /// order while immediately reflecting the latest choice in the shell.
-  Future<void> setAppearanceMode(ExpressiveAppearance appearance) {
-    final mode = switch (appearance) {
-      ExpressiveAppearance.system => ThemeMode.system,
-      ExpressiveAppearance.light => ThemeMode.light,
-      ExpressiveAppearance.dark || ExpressiveAppearance.amoled => ThemeMode.dark,
-    };
-    return _setAppearance(mode, appearance == ExpressiveAppearance.amoled);
-  }
-
-  Future<void> _setAppearance(ThemeMode mode, bool amoled) {
-    if (_mode == mode && _amoled == amoled) return _appearanceWrites;
-    _mode = mode;
-    _amoled = amoled;
+  /// Queue *changes*, not copies of optimistic state: the next change builds
+  /// on the actual stored result of the previous operation, even if a draft
+  /// was not published yet or an earlier write failed. The latest settings
+  /// selection remains visible while earlier writes complete.
+  Future<void> _changeAppearance(
+    _ThemePreferences Function(_ThemePreferences) change, {
+    bool optimistic = true,
+  }) {
     final generation = SettingsStorage.nativePrefsGeneration.value;
+    bool sameWorkspace() =>
+        generation == SettingsStorage.nativePrefsGeneration.value;
+    late final Future<void> queueTail;
+    Future<void>? refresh;
     final write = _appearanceWrites.then((_) async {
-      // Do not write a stale selection to a newly imported or switched slot.
-      if (generation != SettingsStorage.nativePrefsGeneration.value) return;
-      // The native setter flushes both existing fields in one disk snapshot.
-      await SettingsStorage.setVar('amoled_dark', amoled.toString(), flush: false);
-      if (generation != SettingsStorage.nativePrefsGeneration.value) return;
-      await SettingsStorage.setNativeThemeMode(_toWire(mode));
+      if (!sameWorkspace()) {
+        if (optimistic) return;
+        throw StateError('Appearance draft belongs to a different workspace');
+      }
+
+      final _ThemePreferences previous;
+      try {
+        previous = await _readPreferences();
+      } catch (error, stack) {
+        if (!sameWorkspace() && optimistic) return;
+        if (sameWorkspace() && identical(_appearanceWrites, queueTail)) {
+          _publish(_storedPreferences);
+        }
+        Error.throwWithStackTrace(error, stack);
+      }
+      if (!sameWorkspace()) {
+        if (optimistic) return;
+        throw StateError('Appearance draft belongs to a different workspace');
+      }
+
+      _storedPreferences = previous;
+      final next = change(previous);
+      final changedMode =
+          previous.mode != next.mode || previous.amoled != next.amoled;
+      final changedPalette = previous.dynamicColor != next.dynamicColor ||
+          previous.preset != next.preset;
+
+      if (changedMode || changedPalette) {
+        try {
+          await SettingsStorage.saveThemePreferences(
+            generation: generation,
+            mode: changedMode ? _toWire(next.mode) : null,
+            amoled: changedMode ? next.amoled : null,
+            dynamicColor: changedPalette ? next.dynamicColor : null,
+            accentPreset: changedPalette ? next.preset.name : null,
+          );
+        } catch (error, stack) {
+          if (!sameWorkspace() && optimistic) return;
+          if (sameWorkspace() && identical(_appearanceWrites, queueTail)) {
+            _publish(previous);
+          }
+          Error.throwWithStackTrace(error, stack);
+        }
+      }
+
+      if (sameWorkspace()) _storedPreferences = next;
+      if (sameWorkspace() && identical(_appearanceWrites, queueTail)) {
+        _publish(next);
+        if (next.dynamicColor && changedPalette) {
+          refresh = _refreshAccent();
+        }
+      } else if (!sameWorkspace() && !optimistic) {
+        throw StateError('Appearance draft belongs to a different workspace');
+      }
     });
-    _appearanceWrites = write.then<void>(
+
+    queueTail = write.then<void>(
       (_) {},
       onError: (Object _, StackTrace _) {},
     );
-    notifyListeners();
-    return write;
+    _appearanceWrites = queueTail;
+    if (optimistic) _publish(change(_preferences));
+    // The calling UI may wait for a fresh wallpaper result, but the
+    // persistence queue is free to handle a newer selection immediately.
+    return write.then((_) async {
+      final pendingRefresh = refresh;
+      if (pendingRefresh != null) await pendingRefresh;
+    });
   }
 
-  Future<void> setMode(ThemeMode mode) => _setAppearance(mode, _amoled);
+  Future<void> setAppearanceMode(ExpressiveAppearance appearance) =>
+      _changeAppearance((previous) => (
+        mode: _modeForAppearance(appearance),
+        amoled: appearance == ExpressiveAppearance.amoled,
+        dynamicColor: previous.dynamicColor,
+        preset: previous.preset,
+      ));
 
-  Future<void> setDynamicColor(bool enabled) async {
-    _dynamicColor = enabled;
-    notifyListeners();
-    await SettingsStorage.setDynamicColor(enabled);
-    if (enabled) await _refreshAccent();
+  Future<void> setMode(ThemeMode mode) => _changeAppearance((previous) => (
+    mode: mode,
+    amoled: previous.amoled,
+    dynamicColor: previous.dynamicColor,
+    preset: previous.preset,
+  ));
+
+  Future<void> setAmoled(bool enabled) => _changeAppearance((previous) => (
+    mode: previous.mode,
+    amoled: enabled,
+    dynamicColor: previous.dynamicColor,
+    preset: previous.preset,
+  ));
+
+  /// Wallpaper retains a manual fallback; selecting a manual palette passes
+  /// dynamicColor:false. Both fields share a single ordered snapshot.
+  Future<void> setAccentPalette({
+    required bool dynamicColor,
+    required AccentPreset preset,
+  }) => _changeAppearance((previous) => (
+    mode: previous.mode,
+    amoled: previous.amoled,
+    dynamicColor: dynamicColor,
+    preset: preset,
+  ));
+
+  Future<void> setDynamicColor(bool enabled) => _changeAppearance((previous) => (
+    mode: previous.mode,
+    amoled: previous.amoled,
+    dynamicColor: enabled,
+    preset: previous.preset,
+  ));
+
+  /// Build a local onboarding preview, even for an unsaved wallpaper
+  /// selection. The fallback is the same remembered seed used in the shell.
+  ThemeData previewTheme({
+    required ExpressiveAppearance appearance,
+    required bool dynamicColor,
+    required Brightness platformBrightness,
+    AccentPreset? accentPreset,
+  }) => expressiveTheme(
+    brightness: switch (appearance) {
+      ExpressiveAppearance.system => platformBrightness,
+      ExpressiveAppearance.light => Brightness.light,
+      ExpressiveAppearance.dark || ExpressiveAppearance.amoled =>
+        Brightness.dark,
+    },
+    amoled: appearance == ExpressiveAppearance.amoled,
+    seed: appThemeSeed(
+      dynamicColor: dynamicColor,
+      systemAccent: _systemAccent,
+      preset: accentPreset ?? this.accentPreset,
+    ),
+    palettes: dynamicColor ? _palettes : null,
+  );
+
+  /// Apply a confirmed onboarding draft in one snapshot. Older callers
+  /// without an accent selection retain a latent unavailable wallpaper
+  /// preference; the new picker can explicitly replace it with a manual one.
+  Future<void> applyAppearanceDraft({
+    required ExpressiveAppearance appearance,
+    required bool dynamicColor,
+    AccentPreset? accentPreset,
+  }) => _changeAppearance(
+    (previous) => (
+      mode: _modeForAppearance(appearance),
+      amoled: appearance == ExpressiveAppearance.amoled,
+      dynamicColor: accentPreset != null || dynamicColorAvailable
+          ? dynamicColor
+          : previous.dynamicColor,
+      preset: accentPreset ?? previous.preset,
+    ),
+    optimistic: false,
+  );
+
+  void _detachObservers() {
+    _accentRequest++;
+    if (_hooked) {
+      SettingsStorage.nativePrefsGeneration.removeListener(_reload);
+      WidgetsBinding.instance.removeObserver(this);
+      _hooked = false;
+    }
   }
 
-  Future<void> setAmoled(bool enabled) => _setAppearance(_mode, enabled);
+  /// A test using the real singleton must not attach observers to later
+  /// unrelated fixture workspaces. A subsequent load may attach them again.
+  @visibleForTesting
+  void detachForTesting() => _detachObservers();
+
+  @override
+  void dispose() {
+    _disposed = true;
+    _detachObservers();
+    super.dispose();
+  }
 }
 
 final themeNotifier = ThemeNotifier();
@@ -525,7 +725,9 @@ final themeNotifier = ThemeNotifier();
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
 
 class LxBoxApp extends StatelessWidget {
-  const LxBoxApp({super.key});
+  const LxBoxApp({super.key, this.showWelcome = false});
+
+  final bool showWelcome;
 
   @override
   Widget build(BuildContext context) {
@@ -554,6 +756,13 @@ class LxBoxApp extends StatelessWidget {
             amoled: themeNotifier.amoled,
           ),
           themeMode: themeNotifier.mode,
+          themeAnimationDuration:
+              ExpressiveMotion.reduce(context) ||
+                  WidgetsBinding.instance.platformDispatcher
+                      .accessibilityFeatures.disableAnimations
+              ? Duration.zero
+              : ExpressiveMotion.effects,
+          themeAnimationCurve: ExpressiveMotion.effectsCurve,
           // §736 — списки тянутся и указателем-«мышью» (пульт TV, issue #220).
           scrollBehavior: const MouseDragScrollBehavior(),
           // §746 — пульт TV уходит из любого текстового поля стрелками, когда
@@ -583,7 +792,10 @@ class LxBoxApp extends StatelessWidget {
           // §417 — смена generation после загрузки workspace пересоздаёт
           // HomeScreen со всеми контроллерами, которыми он владеет: это и
           // есть «перечитать всё» без перезапуска процесса.
-          home: HomeScreen(key: ValueKey(WorkspaceController.I.generation)),
+          home: HomeScreen(
+            key: ValueKey(WorkspaceController.I.generation),
+            showWelcome: showWelcome,
+          ),
         );
       },
     );

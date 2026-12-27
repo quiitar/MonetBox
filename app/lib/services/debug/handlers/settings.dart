@@ -358,7 +358,7 @@ final _varDeleteHooks = <String, Future<void> Function()>{
 Future<void> _applyVar(String key) async {
   switch (key) {
     // Тему и поворот экрана перечитывает `main.dart`.
-    case 'dynamic_color' || 'allow_rotation':
+    case 'dynamic_color' || 'theme_accent_preset' || 'amoled_dark' || 'allow_rotation':
       SettingsStorage.nativePrefsGeneration.value++;
     case 'node_list_two_columns':
       await SettingsStorage.getNodeListTwoColumns();

@@ -14,7 +14,9 @@ import 'package:lxbox/models/node_link.dart';
 import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/models/source_chain.dart';
 import 'package:lxbox/models/source_entry.dart';
+import 'package:lxbox/models/ui_msg.dart';
 import 'package:lxbox/screens/subscriptions_screen.dart';
+import 'package:lxbox/screens/subscriptions_screen/widgets/subscriptions_empty_state.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/parser/uri_parsers.dart';
 import 'package:lxbox/services/settings_storage.dart';
@@ -55,6 +57,20 @@ class _FakePathProvider extends PathProviderPlatform
 /// жест вместо двух.
 class _CountingSubController extends SubscriptionController {
   final orderCalls = <List<String>>[];
+  bool loading = false;
+  UiMsg? error;
+
+  void finishImportWith(UiMsg status) {
+    loading = false;
+    error = status;
+    notifyListeners();
+  }
+
+  @override
+  bool get busy => loading;
+
+  @override
+  UiMsg? get lastError => error;
 
   /// Список, который отдаётся экрану вместо чтения с диска.
   List<SourceEntry> scene = const [];
@@ -71,8 +87,11 @@ class _CountingSubController extends SubscriptionController {
     // Применяем в памяти, как это сделала бы запись на диск.
     final rank = {for (var i = 0; i < keys.length; i++) keys[i]: i};
     scene = [...scene]
-      ..sort((a, b) => (rank[a.sourceKey] ?? rank.length)
-          .compareTo(rank[b.sourceKey] ?? rank.length));
+      ..sort(
+        (a, b) => (rank[a.sourceKey] ?? rank.length).compareTo(
+          rank[b.sourceKey] ?? rank.length,
+        ),
+      );
     notifyListeners();
     return true;
   }
@@ -102,19 +121,21 @@ Future<void> _pumpServersScreen(
   required SubscriptionController controller,
   required HomeController home,
 }) async {
-  await tester.pumpWidget(MaterialApp(
-    localizationsDelegates: const [
-      GlobalMaterialLocalizations.delegate,
-      GlobalWidgetsLocalizations.delegate,
-      GlobalCupertinoLocalizations.delegate,
-    ],
-    supportedLocales: LocaleController.supportedLocales,
-    home: SubscriptionsScreen(
-      subController: controller,
-      homeController: home,
-      autoUpdater: AutoUpdater(controller),
+  await tester.pumpWidget(
+    MaterialApp(
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: LocaleController.supportedLocales,
+      home: SubscriptionsScreen(
+        subController: controller,
+        homeController: home,
+        autoUpdater: AutoUpdater(controller),
+      ),
     ),
-  ));
+  );
   await tester.pump();
   await tester.pump(const Duration(milliseconds: 200));
 }
@@ -175,25 +196,114 @@ void main() {
     }
   });
 
-  testWidgets('строки одного списка: цепочка между серверами, в порядке диска',
-      (tester) async {
+  testWidgets('empty Servers reports pending import and exposes its error', (
+    tester,
+  ) async {
+    final home = HomeController();
+    addTearDown(home.dispose);
+    controller.debugSetEntries([]);
+    controller.scene = [];
+    controller.loading = true;
+    await _pumpServersScreen(tester, controller: controller, home: home);
+    expect(find.text('Loading…'), findsOneWidget);
+    expect(find.text('Getting started'), findsNothing);
+
+    controller.finishImportWith(const RawMsg('Invalid subscription URL'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Invalid subscription URL'), findsWidgets);
+    expect(find.text('Getting started'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('first-run server action fits narrow large text and works', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    var taps = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.7),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: SingleChildScrollView(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: SubscriptionsEmptyState(
+                busy: false,
+                onAdd: () => taps++,
+                onGetWarp: () {},
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final button = find.byKey(const ValueKey('servers-empty-add'));
+    await tester.ensureVisible(button);
+    await tester.pumpAndSettle();
+    expect(button.hitTestable(), findsOneWidget);
+    expect(tester.getSize(button).width, greaterThanOrEqualTo(240));
+    expect(tester.getSize(button).height, greaterThanOrEqualTo(48));
+    expect(
+      tester
+          .getRect(button)
+          .contains(tester.getCenter(find.text('Add servers'))),
+      isTrue,
+    );
+    await tester.tap(button);
+    expect(taps, 1);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('manual routes do not show subscription refresh', (tester) async {
     final home = HomeController();
     addTearDown(home.dispose);
     await _pumpServersScreen(tester, controller: controller, home: home);
-
-    // Контроллер держит только контейнеры; экран рисует ВСЕ записи.
-    expect(controller.entries.map((e) => e.id), ['u1', 'u2']);
-    expect(find.text('First'), findsOneWidget);
-    expect(find.text('c1'), findsOneWidget);
-    expect(find.text('Second'), findsOneWidget);
-
-    // Порядок на экране — порядок `sources[]`, а не «сначала контейнеры».
-    final yFirst = tester.getCenter(find.text('First')).dy;
-    final yVia = tester.getCenter(find.text('c1')).dy;
-    final ySecond = tester.getCenter(find.text('Second')).dy;
-    expect(yFirst, lessThan(yVia));
-    expect(yVia, lessThan(ySecond));
+    expect(find.byTooltip('Refresh all subscriptions'), findsNothing);
+    final viewport = find.byType(CustomScrollView);
+    final scroll = find.descendant(
+      of: viewport,
+      matching: find.byType(Scrollable),
+    );
+    final refresh = tester.widget<RefreshIndicator>(
+      find.byType(RefreshIndicator),
+    );
+    final notification = ScrollStartNotification(
+      metrics: tester.state<ScrollableState>(scroll).position,
+      context: tester.element(viewport),
+    );
+    expect(refresh.notificationPredicate(notification), isFalse);
+    expect(find.byTooltip('Add servers'), findsOneWidget);
   });
+
+  testWidgets(
+    'строки одного списка: цепочка между серверами, в порядке диска',
+    (tester) async {
+      final home = HomeController();
+      addTearDown(home.dispose);
+      await _pumpServersScreen(tester, controller: controller, home: home);
+
+      // Контроллер держит только контейнеры; экран рисует ВСЕ записи.
+      expect(controller.entries.map((e) => e.id), ['u1', 'u2']);
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('c1'), findsOneWidget);
+      expect(find.text('Second'), findsOneWidget);
+
+      // Порядок на экране — порядок `sources[]`, а не «сначала контейнеры».
+      final yFirst = tester.getCenter(find.text('First')).dy;
+      final yVia = tester.getCenter(find.text('c1')).dy;
+      final ySecond = tester.getCenter(find.text('Second')).dy;
+      expect(yFirst, lessThan(yVia));
+      expect(yVia, lessThan(ySecond));
+    },
+  );
 
   testWidgets('перестановка — ОДНА запись на жест', (tester) async {
     final home = HomeController();
@@ -202,18 +312,25 @@ void main() {
 
     expect(controller.orderCalls, isEmpty);
     final state = tester.state<State<SubscriptionsScreen>>(
-        find.byType(SubscriptionsScreen));
+      find.byType(SubscriptionsScreen),
+    );
     // Жест: первая строка (сервер u1) уезжает в конец списка.
     await (state as dynamic).debugReorderRows(0, 2);
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
 
-    expect(controller.orderCalls, hasLength(1),
-        reason: 'до §524 жест писал дважды, каждая запись падала независимо');
+    expect(
+      controller.orderCalls,
+      hasLength(1),
+      reason: 'до §524 жест писал дважды, каждая запись падала независимо',
+    );
     // Ключи ОБОИХ родов в одном списке — цепочка адресуется наравне.
     expect(controller.orderCalls.single, ['chain:c1', 'id:u2', 'id:u1']);
-    expect(controller.scene.map((e) => e.sourceKey),
-        ['chain:c1', 'id:u2', 'id:u1']);
+    expect(controller.scene.map((e) => e.sourceKey), [
+      'chain:c1',
+      'id:u2',
+      'id:u1',
+    ]);
   });
 
   testWidgets('удаление записи из середины соседей не двигает', (tester) async {
@@ -228,7 +345,8 @@ void main() {
         if (e.sourceKey != 'chain:c1') e,
     ];
     final state = tester.state<State<SubscriptionsScreen>>(
-        find.byType(SubscriptionsScreen));
+      find.byType(SubscriptionsScreen),
+    );
     await (state as dynamic).debugReloadSources();
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200));
@@ -236,7 +354,9 @@ void main() {
     expect(find.text('c1'), findsNothing);
     expect(find.text('First'), findsOneWidget);
     expect(find.text('Second'), findsOneWidget);
-    expect(tester.getCenter(find.text('First')).dy,
-        lessThan(tester.getCenter(find.text('Second')).dy));
+    expect(
+      tester.getCenter(find.text('First')).dy,
+      lessThan(tester.getCenter(find.text('Second')).dy),
+    );
   });
 }

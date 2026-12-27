@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert' show jsonDecode;
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -232,6 +233,34 @@ void main() {
       'enabled': false,
     });
     expect(await SettingsStorage.getEditorMagnifier(), isFalse);
+
+    // The menu callback persists asynchronously. pumpAndSettle alone only
+    // establishes the visual/cache result; the disk future can still belong
+    // to this widget test's fake zone. Finish it here, before resetting the
+    // cache, tearing down the channel or deleting its temporary directory.
+    for (
+      var attempt = 0;
+      SettingsStorage.hasPendingIoForTesting && attempt < 200;
+      attempt++
+    ) {
+      await tester.runAsync(() async {
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      });
+      await tester.pump();
+    }
+    expect(
+      SettingsStorage.hasPendingIoForTesting,
+      isFalse,
+      reason: 'Magnifier settings save must finish in this test scope',
+    );
+    final root = tmp.path;
+    final raw = await tester.runAsync(
+      () => File('$root/lxbox_settings.json').readAsString(),
+    );
+    expect(
+      (jsonDecode(raw!) as Map<String, dynamic>)['editor_magnifier'],
+      isFalse,
+    );
     await openMenu(tester);
     expect(checked(), isFalse);
   });

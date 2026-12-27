@@ -92,6 +92,91 @@ void main() {
     expectNoLayoutException(tester);
   });
 
+  testWidgets('status semantics advance at the first connected frame', (
+    tester,
+  ) async {
+    Widget app(TunnelStatus status) => MaterialApp(
+      theme: expressiveTheme(brightness: Brightness.light),
+      home: Scaffold(
+        body: VpnDashboardView(
+          state: HomeState(tunnel: status),
+          onToggle: status.isUp ? () {} : null,
+          headerAction: const SizedBox.shrink(),
+          route: const SizedBox.shrink(),
+        ),
+      ),
+    );
+    await tester.pumpWidget(app(TunnelStatus.connecting));
+    await tester.pump(const Duration(milliseconds: 350));
+    final prior = TunnelStatus.connecting.label();
+    final next = TunnelStatus.connected.label();
+    expect(find.bySemanticsLabel(prior), findsOneWidget);
+    await tester.pumpWidget(app(TunnelStatus.connected));
+    expect(find.bySemanticsLabel(prior), findsNothing);
+    final current = tester.getSemantics(find.bySemanticsLabel(next));
+    expect(current.getSemanticsData().flagsCollection.isLiveRegion, isTrue);
+    await tester.pumpAndSettle();
+    expect(tester.binding.hasScheduledFrame, isFalse);
+  });
+
+  for (final direction in TextDirection.values) {
+    testWidgets('active route reflows latency for a long name ($direction)', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      const name = 'Helsinki';
+      int selected = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: expressiveTheme(brightness: Brightness.dark),
+          builder: (context, child) => Directionality(
+            textDirection: direction,
+            child: MediaQuery(
+              data: MediaQuery.of(context).copyWith(
+                textScaler: const TextScaler.linear(1.7),
+                disableAnimations: true,
+              ),
+              child: child!,
+            ),
+          ),
+          home: Scaffold(
+            body: Align(
+              alignment: Alignment.topCenter,
+              child: ActiveRouteCard(
+                nodeName: '🇫🇮 $name',
+                subscriptionName: 'Forward VPN',
+                latency: 27,
+                approximate: true,
+                onSelect: () => selected++,
+              ),
+            ),
+          ),
+        ),
+      );
+
+      final label = find.text(name);
+      final delay = find.text('~27 ms');
+      expect(label, findsOneWidget);
+      expect(delay, findsOneWidget);
+      expect(
+        tester.getTopLeft(delay).dy,
+        greaterThan(tester.getBottomLeft(label).dy),
+      );
+      // Production text must not be squeezed to the leftover upper row width.
+      final fitted = find.ancestor(of: label, matching: find.byType(FittedBox));
+      expect(fitted, findsNothing);
+      final icon = tester.widget<Icon>(find.byIcon(Icons.chevron_right));
+      expect(icon.textDirection, direction);
+      await tester.tap(label);
+      expect(selected, 1);
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   const layouts = [
     (size: Size(320, 620), scale: 1.7, locale: 'ru', reduced: false),
     (size: Size(320, 620), scale: 1.7, locale: 'ru', reduced: true),
@@ -116,63 +201,83 @@ void main() {
 
         int setupOpens = 0;
         int routeOpens = 0;
-        Widget app({required bool connected}) => MaterialApp(
-          theme: expressiveTheme(
-            brightness: layout.locale == 'ru'
-                ? Brightness.dark
-                : Brightness.light,
-            amoled: layout.locale == 'ru',
-          ),
-          builder: (context, child) => MediaQuery(
-            data: MediaQuery.of(context).copyWith(
-              textScaler: TextScaler.linear(layout.scale),
-              disableAnimations: layout.reduced,
-            ),
-            child: child!,
-          ),
-          home: Scaffold(
-            body: VpnDashboardView(
-              state: HomeState(
-                tunnel: connected
-                    ? TunnelStatus.connected
-                    : TunnelStatus.disconnected,
-                connectedSince: connected ? DateTime.now() : null,
-                activeInGroup: connected ? 'Tallinn' : null,
+        Widget app({required bool connected, bool configured = false}) =>
+            MaterialApp(
+              theme: expressiveTheme(
+                brightness: layout.locale == 'ru'
+                    ? Brightness.dark
+                    : Brightness.light,
+                amoled: layout.locale == 'ru',
               ),
-              needsServer: !connected,
-              onToggle: () => setupOpens++,
-              headerAction: ExpressiveIconButton(
-                icon: Icon(connected ? Icons.speed : Icons.alt_route),
-                onPressed: () {},
+              builder: (context, child) => MediaQuery(
+                data: MediaQuery.of(context).copyWith(
+                  textScaler: TextScaler.linear(layout.scale),
+                  disableAnimations: layout.reduced,
+                ),
+                child: child!,
               ),
-              route: connected
-                  ? ActiveRouteCard(
-                      nodeName:
-                          '🇪🇪 Tallinn · uninterrupted low-latency tunnel',
-                      subscriptionName: 'Forward VPN',
-                      latency: 27,
-                      automatic: true,
-                      onSelect: () => routeOpens++,
-                    )
-                  : ActiveRouteCard(
-                      nodeName: getLocalText.s('No server selected'),
-                    ),
-              traffic: !connected
-                  ? null
-                  : Wrap(
-                      alignment: WrapAlignment.center,
-                      spacing: 12,
-                      children: const [Text('↓ 104.5 MB'), Text('↑ 16.3 MB')],
-                    ),
-            ),
-          ),
-        );
+              home: Scaffold(
+                body: VpnDashboardView(
+                  state: HomeState(
+                    tunnel: connected
+                        ? TunnelStatus.connected
+                        : TunnelStatus.disconnected,
+                    connectedSince: connected ? DateTime.now() : null,
+                    activeInGroup: connected ? 'Tallinn' : null,
+                  ),
+                  needsServer: !connected && !configured,
+                  onToggle: () => setupOpens++,
+                  headerAction: ExpressiveIconButton(
+                    icon: Icon(connected ? Icons.speed : Icons.alt_route),
+                    onPressed: () {},
+                  ),
+                  route: connected
+                      ? ActiveRouteCard(
+                          nodeName:
+                              '🇪🇪 Tallinn · uninterrupted low-latency tunnel',
+                          subscriptionName: 'Forward VPN',
+                          latency: 27,
+                          automatic: true,
+                          onSelect: () => routeOpens++,
+                        )
+                      : ActiveRouteCard(
+                          nodeName: configured
+                              ? getLocalText.s('No active route')
+                              : getLocalText.s('No server selected'),
+                        ),
+                  traffic: !connected
+                      ? null
+                      : Wrap(
+                          alignment: WrapAlignment.center,
+                          spacing: 12,
+                          children: const [
+                            Text('↓ 104.5 MB'),
+                            Text('↑ 16.3 MB'),
+                          ],
+                        ),
+                ),
+              ),
+            );
 
         final hero = find.byKey(const ValueKey('expressive-vpn-button'));
         await tester.pumpWidget(app(connected: false));
         await tester.pumpAndSettle();
         expect(hero.hitTestable(), findsOneWidget);
         expect(find.text('MonetBox'), findsOneWidget);
+        final setupGuide = find.byKey(const ValueKey('vpn-setup-guide'));
+        expect(setupGuide, findsOneWidget);
+        expect(find.byKey(const ValueKey('active-route-card')), findsNothing);
+        expect(
+          tester.getTopLeft(setupGuide).dy - tester.getBottomRight(hero).dy,
+          lessThan(150),
+          reason: 'Setup instruction must belong to the primary instrument.',
+        );
+        await tester.tap(hero);
+        expect(setupOpens, 1);
+        expectNoLayoutException(tester);
+        await tester.pumpWidget(app(connected: false, configured: true));
+        await tester.pumpAndSettle();
+        expect(setupGuide, findsNothing);
         final idleHeroTop = tester.getTopLeft(hero).dy;
         if (layout.size.width >= 400) {
           expect(
@@ -183,8 +288,6 @@ void main() {
             reason: 'Route card should occupy the lower thumb zone.',
           );
         }
-        await tester.tap(hero);
-        expect(setupOpens, 1);
         expectNoLayoutException(tester);
 
         await tester.pumpWidget(app(connected: true));

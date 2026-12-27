@@ -111,6 +111,108 @@ void main() {
     expect(DashboardRoutes(_tunnel(busy: true)).canSwitch, isFalse);
   });
 
+  test('automatic route labels the source of the displayed delay', () {
+    final routes = DashboardRoutes(
+      _tunnel().copyWith(
+        delayByDirection: const {
+          'other-direction': {'vpn-1-auto': 91},
+        },
+      ),
+    );
+    final row =
+        routes.row(
+              tag: 'vpn-1-auto',
+              radius: BorderRadius.circular(24),
+              onTap: null,
+            )
+            as Padding;
+    final route = row.child! as ExpressiveRouteRow;
+    expect(route.latency, 91);
+    expect(route.approximate, isTrue);
+  });
+
+  testWidgets('node search is optional and can recover from no matches', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    final state = ValueNotifier(_tunnel());
+    addTearDown(state.dispose);
+    final selected = <String>[];
+    var pingTaps = 0;
+    var testing = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.7),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: CustomScrollView(
+            slivers: [
+              DashboardRouteSlivers(
+                listenable: state,
+                stateOf: () => state.value,
+                onSelect: selected.add,
+                onDetails: (_) {},
+                onManage: () {},
+                onLatency: () {
+                  pingTaps++;
+                  testing = !testing;
+                  state.value = state.value.copyWith(
+                    pingBusy: testing ? const {'🇪🇪 Tallinn': '…'} : const {},
+                  );
+                },
+                isLatencyRunning: () => testing,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+    expect(find.byType(TextField), findsNothing);
+    final ping = find.byTooltip('Test latency');
+    expect(tester.getSize(ping), const Size(48, 48));
+    await tester.tap(ping);
+    await tester.pumpAndSettle();
+    expect(find.text('Testing…'), findsWidgets);
+    await tester.tap(find.byTooltip('Cancel latency test'));
+    await tester.pumpAndSettle();
+    expect(pingTaps, 2);
+    expect(find.text('Testing…'), findsNothing);
+
+    await tester.tap(find.byTooltip('Search'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField), 'unmatched');
+    await tester.pumpAndSettle();
+    expect(find.text('No matches'), findsOneWidget);
+    expect(find.text('Amsterdam'), findsNothing);
+    await tester.tap(find.byTooltip('Clear'));
+    await tester.pumpAndSettle();
+    expect(find.text('No matches'), findsNothing);
+    await tester.enterText(find.byType(TextField), 'tallinn');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Auto-select (fastest)'),
+      findsOneWidget,
+      reason: 'Auto search includes the displayed winner name',
+    );
+    expect(find.text('Amsterdam'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('🇪🇪 Tallinn')));
+    expect(selected, ['🇪🇪 Tallinn']);
+    await tester.tap(find.byTooltip('Close search'));
+    await tester.pumpAndSettle();
+    expect(find.byType(TextField), findsNothing);
+    expect(find.text('Amsterdam'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
   test('balanced pools have no single winner; hold is not fastest', () {
     final balanced = DashboardRoutes(_tunnel(balanced: true));
     expect(balanced.winnerOf('vpn-1-auto'), isNull);

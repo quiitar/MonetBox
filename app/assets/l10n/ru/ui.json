@@ -2179,6 +2179,48 @@
   "Continue": {
     "value": "Продолжить"
   },
+  "Step %1$d of %2$d": {
+    "value": "Шаг %1$d из %2$d"
+  },
+  "Welcome to %s": {
+    "value": "Добро пожаловать в %s"
+  },
+  "Choose how your app looks, add your own servers, and connect when you are ready.": {
+    "value": "Выберите оформление, добавьте свои серверы и подключитесь, когда будете готовы."
+  },
+  "Make it yours": {
+    "value": "Сделайте приложение своим"
+  },
+  "Your appearance is saved when you finish. You can change it later.": {
+    "value": "Оформление сохранится после завершения настройки. Его всегда можно изменить."
+  },
+  "Bring your own servers": {
+    "value": "Добавьте свои серверы"
+  },
+  "Source added": {
+    "value": "Источник сохранён"
+  },
+  "Saved in Servers. Connection has not been tested.": {
+    "value": "Источник сохранён в разделе «Серверы». Подключение ещё не проверено."
+  },
+  "Review Send HWID and request headers before adding a subscription.": {
+    "value": "Проверьте настройку отправки HWID и заголовки запросов перед добавлением подписки."
+  },
+  "You will review the import before saving. QR, files and community adapters are also available.": {
+    "value": "Перед сохранением можно проверить импорт. Также доступны QR-коды, файлы и адаптеры сообщества."
+  },
+  "Other import methods": {
+    "value": "Другие способы импорта"
+  },
+  "Something went wrong. Please try again.": {
+    "value": "Не удалось выполнить действие. Попробуйте ещё раз."
+  },
+  "Review subscription": {
+    "value": "Проверить перед импортом"
+  },
+  "Finish setup": {
+    "value": "Завершить настройку"
+  },
   "Control MonetBox from Tasker / Macrodroid / Llama and other automation apps via Android broadcast intents.": {
     "value": "Управляйте MonetBox из Tasker / MacroDroid / Llama и других приложений автоматизации через broadcast-интенты Android."
   },
@@ -10476,6 +10518,18 @@
   "Community adapter": {
     "value": "Адаптер сообщества"
   },
+  "Saved, not loaded": {
+    "value": "Сохранена, но не загружена"
+  },
+  "Provider reports Happ-only support.": {
+    "value": "Провайдер сообщает, что поддерживает только Happ."
+  },
+  "Review Happ adapter": {
+    "value": "Выбрать адаптер Happ"
+  },
+  "Adapter saved. Refresh the subscription to try again.": {
+    "value": "Адаптер сохранён. Обновите подписку, чтобы повторить попытку."
+  },
   "Community adapters": {
     "value": "Адаптеры сообщества"
   },
@@ -10589,6 +10643,21 @@
   },
   "Use this adapter": {
     "value": "Использовать адаптер"
+  },
+  "Session total": {
+    "value": "За сеанс"
+  },
+  "Transfer rate": {
+    "value": "Скорость"
+  },
+  "Show session total": {
+    "value": "Показать объём за сеанс"
+  },
+  "Show transfer rate": {
+    "value": "Показать скорость"
+  },
+  "Browse servers": {
+    "value": "Посмотреть серверы"
   },
   "Traffic": {
     "value": "Трафик"
@@ -10784,5 +10853,65 @@
   },
   "Upstream project": {
     "value": "Исходный проект"
+  },
+  "Send HWID: On": {
+    "value": "Отправка HWID включена"
+  },
+  "Send HWID: Off": {
+    "value": "Отправка HWID выключена"
+  },
+  "Import links from more providers": {
+    "value": "Импорт ссылок разных провайдеров"
+  },
+  "DNS, diagnostics and logs": {
+    "value": "DNS, диагностика и журналы"
+  },
+  "Copper": {
+    "value": "Медь"
+  },
+  "Ocean": {
+    "value": "Океан"
+  },
+  "Forest": {
+    "value": "Лес"
+  },
+  "Iris": {
+    "value": "Ирис"
+  },
+  "Rose": {
+    "value": "Роза"
+  },
+  "Slate": {
+    "value": "Графит"
+  },
+  "Wallpaper colors unavailable. Using your saved palette.": {
+    "value": "Цвета обоев недоступны. Используется сохранённая палитра."
+  },
+  "Last known: %s": {
+    "value": "Последние данные: %s"
+  },
+  "Could not save color palette. Try again.": {
+    "value": "Не удалось сохранить палитру. Попробуйте ещё раз."
+  },
+  "Color palette": {
+    "value": "Цветовая палитра"
+  },
+  "Device profile imported": {
+    "value": "Профиль устройства импортирован"
+  },
+  "Import this device profile?": {
+    "value": "Импортировать профиль устройства?"
+  },
+  "This replaces the current profile and turns on Send HWID.": {
+    "value": "Текущий профиль будет заменён, а отправка HWID включится."
+  },
+  "Generate": {
+    "value": "Создать"
+  },
+  "Generate HWID": {
+    "value": "Создать HWID"
+  },
+  "With subscription requests": {
+    "value": "При запросах подписки"
   }
 }

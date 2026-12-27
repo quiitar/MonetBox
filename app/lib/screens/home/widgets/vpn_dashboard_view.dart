@@ -42,6 +42,16 @@ class VpnDashboardView extends StatelessWidget {
     final connecting =
         state.tunnel == TunnelStatus.connecting || checking || preparing;
     final stopping = state.tunnel == TunnelStatus.stopping;
+    // Without a configured server, the route card would be a second inert
+    // surface explaining the same setup action. Keep pending/error states
+    // in the regular dashboard; they still have their real diagnostics.
+    final setup =
+        needsServer &&
+        !connecting &&
+        !state.busy &&
+        state.lastError == null &&
+        !state.configLoadError &&
+        state.tunnel == TunnelStatus.disconnected;
     final label = checking
         ? getLocalText.s('Cancel')
         : state.tunnelUp
@@ -84,9 +94,11 @@ class VpnDashboardView extends StatelessWidget {
                     limits.maxWidth < 360 ||
                     MediaQuery.textScalerOf(context).scale(16) > 22 ||
                     limits.maxHeight < 520;
-                final heroTop = compact
+                final heroTop = setup
+                    ? 0.0
+                    : compact
                     ? (limits.maxHeight * .055).clamp(16.0, 28.0)
-                    : (limits.maxHeight * .155).clamp(20.0, 100.0);
+                    : (limits.maxHeight * .128).clamp(24.0, 88.0);
                 return SingleChildScrollView(
                   key: const PageStorageKey('vpn-dashboard-scroll'),
                   child: ConstrainedBox(
@@ -107,7 +119,9 @@ class VpnDashboardView extends StatelessWidget {
                           ),
                           child: Column(
                             mainAxisSize: MainAxisSize.min,
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            mainAxisAlignment: setup
+                                ? MainAxisAlignment.center
+                                : MainAxisAlignment.spaceBetween,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Padding(
@@ -127,7 +141,7 @@ class VpnDashboardView extends StatelessWidget {
                                             ? Icons.stop_circle_outlined
                                             : state.tunnelUp
                                             ? Icons.verified_user_outlined
-                                            : needsServer
+                                            : needsServer && !connecting
                                             ? Icons.add_rounded
                                             : Icons.power_settings_new_rounded,
                                         active: state.tunnelUp,
@@ -136,7 +150,7 @@ class VpnDashboardView extends StatelessWidget {
                                         onPressed: onToggle,
                                       ),
                                     ),
-                                    const SizedBox(height: 18),
+                                    const SizedBox(height: 14),
                                     Semantics(
                                       liveRegion: true,
                                       child: _StatusSwitch(
@@ -177,6 +191,29 @@ class VpnDashboardView extends StatelessWidget {
                                               key: ValueKey('vpn-no-uptime'),
                                             ),
                                     ),
+                                    if (setup) ...[
+                                      const SizedBox(height: 12),
+                                      Center(
+                                        child: ConstrainedBox(
+                                          constraints: const BoxConstraints(
+                                            maxWidth: 300,
+                                          ),
+                                          child: Text(
+                                            getLocalText.s(
+                                              'Connect a subscription or add a node manually to get started.',
+                                            ),
+                                            key: const ValueKey(
+                                              'vpn-setup-guide',
+                                            ),
+                                            textAlign: TextAlign.center,
+                                            style: theme.textTheme.bodyMedium
+                                                ?.copyWith(
+                                                  color: cs.onSurfaceVariant,
+                                                ),
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                     if (ExpressiveMotion.reduce(context))
                                       trafficPane
                                     else
@@ -189,30 +226,34 @@ class VpnDashboardView extends StatelessWidget {
                                   ],
                                 ),
                               ),
-                              Column(
-                                mainAxisSize: MainAxisSize.min,
-                                crossAxisAlignment: CrossAxisAlignment.stretch,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsetsDirectional.only(
-                                      start: 4,
-                                      bottom: 8,
+                              if (setup)
+                                notices ?? const SizedBox.shrink()
+                              else
+                                Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Padding(
+                                      padding: const EdgeInsetsDirectional.only(
+                                        start: 4,
+                                        bottom: 8,
+                                      ),
+                                      child: Text(
+                                        state.tunnelUp &&
+                                                state.activeInGroup != null
+                                            ? getLocalText.s('Current route')
+                                            : getLocalText.s('Route'),
+                                        style: theme.textTheme.labelLarge
+                                            ?.copyWith(
+                                              color: cs.onSurfaceVariant,
+                                            ),
+                                      ),
                                     ),
-                                    child: Text(
-                                      state.tunnelUp &&
-                                              state.activeInGroup != null
-                                          ? getLocalText.s('Current route')
-                                          : getLocalText.s('Route'),
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            color: cs.onSurfaceVariant,
-                                          ),
-                                    ),
-                                  ),
-                                  route,
-                                  ?notices,
-                                ],
-                              ),
+                                    route,
+                                    ?notices,
+                                  ],
+                                ),
                             ],
                           ),
                         ),
@@ -270,6 +311,9 @@ class _StatusSwitch extends StatelessWidget {
       ),
       transitionBuilder: (child, animation) => FadeTransition(
         opacity: animation,
+        // Announce the current state from the first frame; outgoing frames
+        // are excluded from semantics in the layout builder above.
+        alwaysIncludeSemantics: true,
         child: SlideTransition(
           position: Tween(
             begin: const Offset(0, .22),

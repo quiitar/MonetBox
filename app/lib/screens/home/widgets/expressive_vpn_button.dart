@@ -10,7 +10,24 @@ import '../../../ui/motion/expressive_motion.dart';
 abstract final class _VpnMotion {
   static const pressedScale = .94;
   static const lobes = 8;
+  static const waypointAt = .55;
 }
+
+enum _HeroStage { idle, starting, connected, stopping }
+
+typedef _ShapeMix = ({double triangle, double flower, double square});
+
+_ShapeMix _poseFor(_HeroStage stage) => (
+  triangle: stage == _HeroStage.starting ? 1.0 : 0.0,
+  flower: stage == _HeroStage.connected ? 1.0 : 0.0,
+  square: stage == _HeroStage.stopping ? 1.0 : 0.0,
+);
+
+_ShapeMix _mixPoses(_ShapeMix a, _ShapeMix b, double t) => (
+  triangle: a.triangle + (b.triangle - a.triangle) * t,
+  flower: a.flower + (b.flower - a.flower) * t,
+  square: a.square + (b.square - a.square) * t,
+);
 
 class ExpressiveVpnButton extends StatefulWidget {
   const ExpressiveVpnButton({
@@ -36,9 +53,13 @@ class ExpressiveVpnButton extends StatefulWidget {
 
 class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     with TickerProviderStateMixin {
-  late final AnimationController _shape = AnimationController.unbounded(
+  late _HeroStage _targetStage = _stageFor(widget);
+  late _ShapeMix _from = _poseFor(_targetStage);
+  _ShapeMix? _waypoint;
+  late final AnimationController _shape = AnimationController(
     vsync: this,
-    value: _scalloped ? 1 : 0,
+    value: 1,
+    duration: ExpressiveMotion.quickSpatial,
   );
   late final AnimationController _press = AnimationController.unbounded(
     vsync: this,
@@ -63,8 +84,57 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
   int? _pointer;
   Offset? _pointerOrigin;
 
-  bool get _scalloped => widget.active || widget.transitioning;
-  bool get _connecting => widget.transitioning && !widget.disconnecting;
+  _HeroStage _stageFor(ExpressiveVpnButton button) {
+    if (button.transitioning && button.disconnecting) {
+      return _HeroStage.stopping;
+    }
+    if (button.active) return _HeroStage.connected;
+    return button.transitioning ? _HeroStage.starting : _HeroStage.idle;
+  }
+
+  bool get _connecting => _stageFor(widget) == _HeroStage.starting;
+
+  _ShapeMix get _currentMix {
+    final target = _poseFor(_targetStage);
+    final t = _shape.value;
+    if (t >= 1) return target;
+    final via = _waypoint;
+    final curve = ExpressiveMotion.spatialCurve;
+    if (via == null) return _mixPoses(_from, target, curve.transform(t));
+    const split = _VpnMotion.waypointAt;
+    if (t <= split) {
+      return _mixPoses(_from, via, curve.transform(t / split));
+    }
+    return _mixPoses(via, target, curve.transform((t - split) / (1 - split)));
+  }
+
+  void _retarget(_HeroStage next, {required bool reduced}) {
+    // Sample the painted contour before changing the destination. A native
+    // status can interrupt either leg, including before its first frame.
+    final current = _currentMix;
+    final previous = _targetStage;
+    _targetStage = next;
+    _from = current;
+    _waypoint = null;
+    if (reduced) {
+      _shape.value = 1;
+      return;
+    }
+    if (next == _HeroStage.connected &&
+        (previous == _HeroStage.idle || previous == _HeroStage.starting) &&
+        current.triangle < .97 &&
+        current.flower < .5) {
+      _waypoint = _poseFor(_HeroStage.starting);
+    } else if (next == _HeroStage.idle &&
+        (previous == _HeroStage.connected || previous == _HeroStage.stopping) &&
+        current.square < .97) {
+      _waypoint = _poseFor(_HeroStage.stopping);
+    }
+    _shape.duration = _waypoint == null
+        ? ExpressiveMotion.quickSpatial
+        : ExpressiveMotion.spatial;
+    _shape.forward(from: 0);
+  }
 
   @override
   void didChangeDependencies() {
@@ -73,7 +143,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     if (_reduced == reduce) return;
     _reduced = reduce;
     if (reduce) {
-      _shape.value = _scalloped ? 1 : 0;
+      _retarget(_stageFor(widget), reduced: true);
       _press.value = 1;
       _confirmation.value = 1;
       _activity.reset();
@@ -86,22 +156,21 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
   void didUpdateWidget(ExpressiveVpnButton oldWidget) {
     super.didUpdateWidget(oldWidget);
     final reduced = _reduced ?? false;
-    final wasConnecting = oldWidget.transitioning && !oldWidget.disconnecting;
-    if ((oldWidget.active || oldWidget.transitioning) != _scalloped) {
-      ExpressiveMotion.move(_shape, _scalloped ? 1 : 0, reduceMotion: reduced);
-    }
+    final wasConnecting = _stageFor(oldWidget) == _HeroStage.starting;
+    final next = _stageFor(widget);
+    if (_targetStage != next) _retarget(next, reduced: reduced);
     if (_connecting && !wasConnecting && !reduced) {
       _activity.repeat();
     } else if (!_connecting && wasConnecting && !reduced) {
-      // A full cycle is exactly one lobe, so both endpoints are the same
-      // outline. Settle to the closer one without a phase or scale jump.
+      // Both endpoints are the same breath. Finish without a phase jump;
+      // the connected and stopped outlines themselves never rotate.
       _activity.animateTo(
         _activity.value < .5 ? 0 : 1,
         duration: ExpressiveMotion.spatial,
         curve: ExpressiveMotion.effectsCurve,
       );
     }
-    if (widget.active && !oldWidget.active && !reduced) {
+    if (next == _HeroStage.connected && !oldWidget.active && !reduced) {
       // Deliver a small confirmation impulse into the existing physical
       // position rather than assigning a visible overshoot on one frame.
       ExpressiveMotion.move(
@@ -180,14 +249,15 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
-    final targetBackground = widget.active
+    final connected = _stageFor(widget) == _HeroStage.connected;
+    final targetBackground = connected
         ? colors.primary
         : _connecting
         ? colors.primaryContainer
         : widget.onPressed != null || widget.transitioning
         ? colors.secondaryContainer
         : colors.surfaceContainerHigh;
-    final targetForeground = widget.active
+    final targetForeground = connected
         ? colors.onPrimary
         : _connecting
         ? colors.onPrimaryContainer
@@ -249,12 +319,15 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
                 animation: _motion,
                 child: content,
                 builder: (context, content) {
-                  final phase = _activity.value;
-                  final breath = 1 + .024 * math.sin(phase * 2 * math.pi);
-                  final geometry = _HeroOutline(
-                    morph: _shape.value,
-                    angle: phase * 2 * math.pi / _VpnMotion.lobes,
-                  );
+                  final mix = _currentMix;
+                  // Low-amplitude anticipation is tied to the pending shape,
+                  // not a fake connected or progress animation.
+                  final breath =
+                      1 +
+                      .016 *
+                          mix.triangle *
+                          math.sin(_activity.value * 2 * math.pi);
+                  final geometry = _HeroOutline(mix: mix);
                   return Transform.scale(
                     key: const ValueKey('vpn-hero-motion-transform'),
                     scale: _press.value * breath * _confirmation.value,
@@ -270,7 +343,12 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
                             enableFeedback: false,
                             child: Center(
                               child: Padding(
-                                padding: const EdgeInsets.all(24),
+                                // Keep content inside the triangle's straight
+                                // sides at the largest normal system scales.
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 32,
+                                  vertical: 24,
+                                ),
                                 child: ExcludeSemantics(child: content),
                               ),
                             ),
@@ -322,48 +400,104 @@ class _HeroLabel extends StatelessWidget {
   );
 }
 
-/// Sample the squircle and radial cookie at the same angles, then interpolate
-/// the radii. Linear interpolation of unrelated paths pops at shape switches.
-class _HeroOutline {
-  _HeroOutline({required this.morph, required this.angle});
+/// All four original geometric silhouettes share the same polar sampling and
+/// derivatives. This makes path interpolation continuous (even if native
+/// statuses interrupt it) and keeps each contour smooth instead of faceted.
+typedef _Polar = ({double radius, double derivative});
 
-  final double morph;
-  final double angle;
+class _HeroOutline {
+  _HeroOutline({required this.mix});
+
+  final _ShapeMix mix;
   Size? _lastSize;
   Path? _lastPath;
-  static const _sampleCount = 64;
+  static const _sampleCount = 96;
   static const _step = 2 * math.pi / _sampleCount;
-  static const _squirclePower = 3.4;
+  static const _circle = .98;
+
+  /// A convex equilateral triangle rounded by a circular offset: three true
+  /// straight sides joining smooth circular corners. Unlike a three-lobe sine
+  /// wave the sides never pinch inward. Compute the outermost intersection of
+  /// a radial ray with a corner disk or offset side and its derivative.
+  static _Polar _triangle(double theta) {
+    const vertex = .46;
+    const rounding = .52;
+    var outer = 0.0;
+    var derivative = 0.0;
+    for (var i = 0; i < 3; i++) {
+      final angle = theta - i * 2 * math.pi / 3;
+      final along = vertex * math.cos(angle);
+      final root = math.sqrt(
+        rounding * rounding - vertex * vertex + along * along,
+      );
+      final candidate = along + root;
+      if (candidate > outer) {
+        outer = candidate;
+        derivative = -vertex * math.sin(angle) * (1 + along / root);
+      }
+
+      // Outward side normal halfway between neighboring vertex directions.
+      final normalAngle = angle - math.pi / 3;
+      final normal = math.cos(normalAngle);
+      if (normal <= 0) continue;
+      final side = (vertex / 2 + rounding) / normal;
+      final projection = side * math.sin(normalAngle);
+      if (projection.abs() <= vertex * math.sqrt(3) / 2 && side > outer) {
+        outer = side;
+        derivative = side * math.tan(normalAngle);
+      }
+    }
+    return (radius: outer, derivative: derivative);
+  }
+
+  /// A soft, nearly square superellipse with broad, flat sides for release.
+  static _Polar _square(double x, double y) {
+    const power = 4.2;
+    const extent = .91;
+    final sum = math.pow(x.abs(), power) + math.pow(y.abs(), power);
+    final radius = math.pow(sum, -1 / power).toDouble() * extent;
+    final derivative =
+        (-math.pow(sum, -1 / power - 1) *
+                (-y * x.sign * math.pow(x.abs(), power - 1) +
+                    x * y.sign * math.pow(y.abs(), power - 1)))
+            .toDouble() *
+        extent;
+    return (radius: radius, derivative: derivative);
+  }
+
   static final _points = List.generate(_sampleCount, (i) {
     final theta = i * _step;
     final x = math.cos(theta);
     final y = math.sin(theta);
-    final sum =
-        math.pow(x.abs(), _squirclePower) + math.pow(y.abs(), _squirclePower);
-    final radius = math.pow(sum, -1 / _squirclePower).toDouble();
-    // d/dtheta of the polar superellipse. The endpoints' derivatives are
-    // continuous, including at the four axes, so the outline is never faceted.
-    final derivative =
-        (-math.pow(sum, -1 / _squirclePower - 1) *
-                (-y * x.sign * math.pow(x.abs(), _squirclePower - 1) +
-                    x * y.sign * math.pow(y.abs(), _squirclePower - 1)))
-            .toDouble();
-    return (theta: theta, x: x, y: y, radius: radius, derivative: derivative);
+    final phase = _VpnMotion.lobes * theta;
+    return (
+      x: x,
+      y: y,
+      triangle: _triangle(theta),
+      flower: (
+        radius: .926 + .055 * math.cos(phase),
+        derivative: -.055 * _VpnMotion.lobes * math.sin(phase),
+      ),
+      square: _square(x, y),
+    );
   }, growable: false);
 
   Path path(Size size) {
     if (_lastSize == size && _lastPath != null) return _lastPath!;
     final center = size.center(Offset.zero);
     final radius = size.shortestSide / 2;
-    final mix = morph.clamp(0.0, 1.0);
     final curve = [
       for (final p in _points)
         () {
-          final phase = _VpnMotion.lobes * (p.theta - angle);
-          final cookie = .926 + .055 * math.cos(phase);
-          final cookieDerivative = -.055 * _VpnMotion.lobes * math.sin(phase);
-          final r = p.radius + (cookie - p.radius) * mix;
-          final dr = p.derivative + (cookieDerivative - p.derivative) * mix;
+          final r =
+              _circle +
+              mix.triangle * (p.triangle.radius - _circle) +
+              mix.flower * (p.flower.radius - _circle) +
+              mix.square * (p.square.radius - _circle);
+          final dr =
+              mix.triangle * p.triangle.derivative +
+              mix.flower * p.flower.derivative +
+              mix.square * p.square.derivative;
           return (
             point: center + Offset(r * p.x, r * p.y) * radius,
             tangent:
@@ -391,8 +525,7 @@ class _HeroOutline {
     return _lastPath = path..close();
   }
 
-  bool differsFrom(_HeroOutline old) =>
-      morph != old.morph || angle != old.angle;
+  bool differsFrom(_HeroOutline old) => mix != old.mix;
 }
 
 class _VpnShapePainter extends CustomPainter {

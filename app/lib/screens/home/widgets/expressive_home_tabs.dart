@@ -237,10 +237,70 @@ class _ExpressiveBottomDockState extends State<_ExpressiveBottomDock>
     super.dispose();
   }
 
+  static const _targetMinWidth = 48.0;
+  static const _iconMarkHeight = 32.0;
+  static const _iconMarkWidth = 54.0;
+
+  // Stick to an even rhythm whenever labels fit. At narrow, large-text
+  // widths, give a long translation the room it needs without shrinking the
+  // letters or stealing the minimum hit area from its neighbors.
+  List<double> _cellWidths(
+    BuildContext context,
+    double width,
+    List<String> labels,
+    TextStyle style,
+    double labelInset,
+  ) {
+    final equal = width / labels.length;
+    final preferred = [
+      for (final label in labels)
+        _labelWidth(context, label, style) + labelInset * 2,
+    ];
+    if (equal <= _targetMinWidth || preferred.every((w) => w <= equal)) {
+      return List.filled(labels.length, equal);
+    }
+
+    final minimums = [
+      for (final item in preferred) math.max(_targetMinWidth, item),
+    ];
+    final desired = minimums.reduce((a, b) => a + b);
+    if (desired <= width) {
+      final extra = (width - desired) / labels.length;
+      return [for (final item in minimums) item + extra];
+    }
+    // Extremely large system text can wrap. Keep the 48dp target, and use
+    // proportional space rather than clipping or capping the text scaler.
+    final widthAboveTargets = width - _targetMinWidth * labels.length;
+    final desiredAboveTargets = desired - _targetMinWidth * labels.length;
+    return [
+      for (final item in minimums)
+        _targetMinWidth +
+            (item - _targetMinWidth) * widthAboveTargets / desiredAboveTargets,
+    ];
+  }
+
+  double _labelWidth(BuildContext context, String label, TextStyle style) {
+    final painter = TextPainter(
+      text: TextSpan(text: label, style: style),
+      locale: Localizations.maybeLocaleOf(context),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      maxLines: 1,
+    )..layout();
+    // Round up to leave enough room for shaping at fractional pixel ratios.
+    final width = painter.width.ceilToDouble();
+    painter.dispose();
+    return width;
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
+    final labelStyle =
+        (theme.textTheme.labelMedium ?? const TextStyle(fontSize: 12)).copyWith(
+          fontWeight: FontWeight.w600,
+        );
     final tabs = [
       (getLocalText.s('Home'), Icons.home_outlined, Icons.home_rounded),
       (getLocalText.s('Servers'), Icons.dns_outlined, Icons.dns_rounded),
@@ -254,6 +314,7 @@ class _ExpressiveBottomDockState extends State<_ExpressiveBottomDock>
         MediaQuery.sizeOf(context).width < 360 &&
         MediaQuery.textScalerOf(context).scale(12) > 16;
     final inset = compact ? 6.0 : 16.0;
+    final labelInset = compact ? 3.0 : 6.0;
     return ColoredBox(
       color: cs.surface,
       child: SafeArea(
@@ -266,77 +327,102 @@ class _ExpressiveBottomDockState extends State<_ExpressiveBottomDock>
               constraints: const BoxConstraints(maxWidth: 520),
               child: Material(
                 key: const ValueKey('home-floating-dock'),
-                color: cs.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(32),
+                color: cs.surfaceContainer,
+                borderRadius: BorderRadius.circular(28),
                 clipBehavior: Clip.antiAlias,
                 child: Padding(
                   padding: const EdgeInsets.all(4),
-                  child: AnimatedBuilder(
-                    animation: _position,
-                    builder: (context, _) => Stack(
-                      children: [
-                        Positioned.fill(
-                          child: IgnorePointer(
-                            child: LayoutBuilder(
-                              builder: (context, limits) {
-                                final cell = limits.maxWidth / 3;
-                                final position = _position.value.clamp(
-                                  0.0,
-                                  2.0,
-                                );
-                                final stretch = (_position.velocity.abs() * 1.2)
-                                    .clamp(0.0, 10.0);
-                                final width = math.min(
-                                  limits.maxWidth,
-                                  cell - 4 + stretch,
-                                );
-                                final start =
-                                    (cell * (position + .5) - width / 2).clamp(
-                                      0.0,
-                                      limits.maxWidth - width,
-                                    );
-                                return Stack(
-                                  children: [
-                                    PositionedDirectional(
-                                      start: start,
-                                      top: 0,
-                                      bottom: 0,
-                                      width: width,
-                                      child: DecoratedBox(
-                                        key: const ValueKey(
-                                          'home-dock-active-pill',
-                                        ),
-                                        decoration: BoxDecoration(
-                                          color: cs.primaryContainer,
-                                          borderRadius: BorderRadius.circular(
-                                            28,
-                                          ),
-                                        ),
+                  child: LayoutBuilder(
+                    builder: (context, limits) {
+                      final widths = _cellWidths(
+                        context,
+                        limits.maxWidth,
+                        [for (final tab in tabs) tab.$1],
+                        labelStyle,
+                        labelInset,
+                      );
+                      var left = 0.0;
+                      final centers = <double>[];
+                      for (final width in widths) {
+                        centers.add(left + width / 2);
+                        left += width;
+                      }
+                      return Stack(
+                        children: [
+                          Positioned.fill(
+                            child: IgnorePointer(
+                              child: AnimatedBuilder(
+                                animation: _position,
+                                child: DecoratedBox(
+                                  key: const ValueKey('home-dock-active-pill'),
+                                  decoration: BoxDecoration(
+                                    color: cs.primaryContainer,
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                ),
+                                builder: (context, child) {
+                                  final last = centers.length - 1;
+                                  final position = _position.value
+                                      .clamp(0.0, last.toDouble())
+                                      .toDouble();
+                                  final from = position.floor();
+                                  final center = lerpDouble(
+                                    centers[from],
+                                    centers[math.min(from + 1, last)],
+                                    position - from,
+                                  )!;
+                                  final stretch =
+                                      (_position.velocity.abs() * .55).clamp(
+                                        0.0,
+                                        6.0,
+                                      );
+                                  final width = math.min(
+                                    limits.maxWidth,
+                                    _iconMarkWidth + stretch,
+                                  );
+                                  return Stack(
+                                    children: [
+                                      PositionedDirectional(
+                                        top: 0,
+                                        start: (center - width / 2)
+                                            .clamp(0.0, limits.maxWidth - width)
+                                            .toDouble(),
+                                        width: width,
+                                        height: _iconMarkHeight,
+                                        child: child!,
                                       ),
-                                    ),
-                                  ],
-                                );
-                              },
+                                    ],
+                                  );
+                                },
+                              ),
                             ),
                           ),
-                        ),
-                        Row(
-                          children: [
-                            for (var i = 0; i < tabs.length; i++)
-                              Expanded(
-                                child: _destination(
-                                  context,
-                                  i,
-                                  tabs[i].$1,
-                                  tabs[i].$2,
-                                  tabs[i].$3,
-                                  compact: compact,
-                                ),
-                              ),
-                          ],
-                        ),
-                      ],
-                    ),
+                          // The indicator alone rebuilds on spring ticks. All
+                          // destinations retain fixed hit areas, keyboard focus
+                          // and their unread/semantic state as it moves.
+                          IntrinsicHeight(
+                            child: Row(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              children: [
+                                for (var i = 0; i < tabs.length; i++)
+                                  SizedBox(
+                                    width: widths[i],
+                                    child: _destination(
+                                      context,
+                                      i,
+                                      tabs[i].$1,
+                                      tabs[i].$2,
+                                      tabs[i].$3,
+                                      labelInset: labelInset,
+                                      labelStyle: labelStyle,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -353,16 +439,15 @@ class _ExpressiveBottomDockState extends State<_ExpressiveBottomDock>
     String label,
     IconData inactive,
     IconData active, {
-    required bool compact,
+    required double labelInset,
+    required TextStyle labelStyle,
   }) {
-    final theme = Theme.of(context);
-    final cs = theme.colorScheme;
+    final cs = Theme.of(context).colorScheme;
     final selected = widget.index == destination;
-    final amount = (1 - (_position.value - destination).abs()).clamp(0.0, 1.0);
-    final tone = Color.lerp(cs.onSurfaceVariant, cs.onPrimaryContainer, amount);
-    final icon = Transform.scale(
-      scale: .94 + .06 * amount,
-      child: Icon(selected ? active : inactive, color: tone, size: 24),
+    final icon = Icon(
+      selected ? active : inactive,
+      color: selected ? cs.onPrimaryContainer : cs.onSurfaceVariant,
+      size: 22,
     );
     return Semantics(
       button: true,
@@ -372,44 +457,30 @@ class _ExpressiveBottomDockState extends State<_ExpressiveBottomDock>
         key: ValueKey('home-tab-$destination'),
         onTap: () => widget.onSelect(destination),
         enableFeedback: false, // HomeScreen already supplies selection haptics.
-        // The entire active capsule and physical press response are the dock's
-        // feedback; multiple expanding ink splashes obscure rapid selection.
         splashFactory: NoSplash.splashFactory,
-        borderRadius: BorderRadius.circular(28),
+        borderRadius: BorderRadius.circular(24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 60),
+          constraints: const BoxConstraints(minHeight: 56),
           child: Padding(
-            padding: EdgeInsets.symmetric(
-              horizontal: compact ? 4 : 7,
-              vertical: 6,
-            ),
+            padding: EdgeInsets.fromLTRB(labelInset, 0, labelInset, 5),
             child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  height: 24,
+                  height: _iconMarkHeight,
                   child: Center(
                     child: destination == 2
                         ? UnreadChatBadge(chat: widget.chat, child: icon)
                         : icon,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 3),
                 ExcludeSemantics(
-                  child: FittedBox(
-                    fit: BoxFit.scaleDown,
-                    child: Text(
-                      label,
-                      maxLines: 1,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.lerp(
-                          FontWeight.w500,
-                          FontWeight.w600,
-                          amount,
-                        ),
-                        color: tone,
-                      ),
+                  child: Text(
+                    label,
+                    textAlign: TextAlign.center,
+                    style: labelStyle.copyWith(
+                      color: selected ? cs.onSurface : cs.onSurfaceVariant,
                     ),
                   ),
                 ),

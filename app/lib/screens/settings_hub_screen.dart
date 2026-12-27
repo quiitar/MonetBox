@@ -91,12 +91,14 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
     ExpressiveAppearance.amoled => getLocalText.s('AMOLED black'),
   };
 
-  String? _identitySummary() {
+  String _identitySummary() {
     final id = SubscriptionIdentity.hwid;
-    if (id.trim().isEmpty || !isIdentityHeaderValue(id)) return null;
+    if (id.trim().isEmpty || !isIdentityHeaderValue(id)) {
+      return getLocalText.s('No identifier');
+    }
     return SubscriptionIdentity.sendHwid
-        ? getLocalText.s('Enabled')
-        : getLocalText.s('Disabled');
+        ? getLocalText.s('Send HWID: On')
+        : getLocalText.s('Send HWID: Off');
   }
 
   String _modeSummary(String? mode) => switch (mode) {
@@ -212,6 +214,7 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
                 key: const ValueKey('settings-adapters'),
                 icon: Icons.extension_outlined,
                 title: getLocalText.s('Community adapters'),
+                subtitle: getLocalText.s('Import links from more providers'),
                 onTap: () => _openAdapters(context),
               ),
             ],
@@ -258,6 +261,7 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
                 key: const ValueKey('settings-advanced'),
                 icon: Icons.construction_outlined,
                 title: getLocalText.s('Advanced tools'),
+                subtitle: getLocalText.s('DNS, diagnostics and logs'),
                 onTap: () => _openDailyRoute(
                   (_) => _AdvancedSettingsScreen(
                     controller: widget.controller,
@@ -294,66 +298,27 @@ class SettingsReleaseFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = theme.colorScheme;
     final installed = version.trim();
     final known = installed.isNotEmpty && installed != '0.0.0';
-    final versionLabel = known
-        ? Text(
-            installed.startsWith('v')
-                ? installed
-                : 'v$installed', // l10n-exempt: installed version
-            key: const ValueKey('settings-release-version'),
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: colors.onSurfaceVariant,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          )
-        : null;
-    final updates = TextButton.icon(
-      key: const ValueKey('settings-updates'),
-      onPressed: onUpdates,
-      iconAlignment: IconAlignment.end,
-      icon: const Icon(Icons.chevron_right_rounded, size: 20),
-      label: Text(getLocalText.s('Updates')),
-      style: TextButton.styleFrom(
-        minimumSize: const Size(48, 48),
-        foregroundColor: colors.onSurfaceVariant,
-      ),
-    );
     return Padding(
-      padding: const EdgeInsets.fromLTRB(20, 16, 16, 0),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          if (versionLabel == null) {
-            return Align(
-              alignment: AlignmentDirectional.centerEnd,
-              child: updates,
-            );
-          }
-          final stacked =
-              constraints.maxWidth < 340 &&
-              MediaQuery.textScalerOf(context).scale(14) > 18;
-          if (stacked) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                versionLabel,
-                Align(
-                  alignment: AlignmentDirectional.centerEnd,
-                  child: updates,
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      child: BlockRow(
+        key: const ValueKey('settings-updates'),
+        title: getLocalText.s('Updates'),
+        details: known
+            ? Text(
+                installed.startsWith('v')
+                    ? installed
+                    : 'v$installed', // l10n-exempt: installed version
+                key: const ValueKey('settings-release-version'),
+                style: const TextStyle(
+                  fontFeatures: [FontFeature.tabularFigures()],
                 ),
-              ],
-            );
-          }
-          return Row(
-            children: [
-              Expanded(child: versionLabel),
-              const SizedBox(width: 8),
-              updates,
-            ],
-          );
-        },
+              )
+            : null,
+        leading: const Icon(Icons.system_update_alt_rounded),
+        trailing: const Icon(Icons.chevron_right_rounded),
+        onTap: onUpdates,
       ),
     );
   }

@@ -1945,6 +1945,48 @@
   "Continue": {
     "value": "继续"
   },
+  "Step %1$d of %2$d": {
+    "value": "第 %1$d 步，共 %2$d 步"
+  },
+  "Welcome to %s": {
+    "value": "欢迎使用 %s"
+  },
+  "Choose how your app looks, add your own servers, and connect when you are ready.": {
+    "value": "选择应用外观，添加自己的服务器，准备好后再连接。"
+  },
+  "Make it yours": {
+    "value": "打造你的专属外观"
+  },
+  "Your appearance is saved when you finish. You can change it later.": {
+    "value": "完成设置时保存外观，你之后仍可更改。"
+  },
+  "Bring your own servers": {
+    "value": "添加自己的服务器"
+  },
+  "Source added": {
+    "value": "来源已保存"
+  },
+  "Saved in Servers. Connection has not been tested.": {
+    "value": "已保存至服务器列表。尚未测试连接。"
+  },
+  "Review Send HWID and request headers before adding a subscription.": {
+    "value": "添加订阅前请检查发送 HWID 的设置及请求头。"
+  },
+  "You will review the import before saving. QR, files and community adapters are also available.": {
+    "value": "保存前可检查导入内容，也支持二维码、文件和社区适配器。"
+  },
+  "Other import methods": {
+    "value": "其他导入方式"
+  },
+  "Something went wrong. Please try again.": {
+    "value": "操作未完成，请重试。"
+  },
+  "Review subscription": {
+    "value": "检查订阅"
+  },
+  "Finish setup": {
+    "value": "完成设置"
+  },
   "Control MonetBox from Tasker / Macrodroid / Llama and other automation apps via Android broadcast intents.": {
     "value": "通过 Android 广播 intent，用 Tasker / MacroDroid / Llama 等自动化应用控制 MonetBox。"
   },
@@ -10107,6 +10149,18 @@
   "Community adapter": {
     "value": "社区适配器"
   },
+  "Saved, not loaded": {
+    "value": "已保存，尚未加载"
+  },
+  "Provider reports Happ-only support.": {
+    "value": "服务商提示仅支持 Happ。"
+  },
+  "Review Happ adapter": {
+    "value": "查看 Happ 适配器"
+  },
+  "Adapter saved. Refresh the subscription to try again.": {
+    "value": "已保存适配器。请刷新订阅后重试。"
+  },
   "Community adapters": {
     "value": "社区适配器"
   },
@@ -10220,6 +10274,21 @@
   },
   "Use this adapter": {
     "value": "使用此适配器"
+  },
+  "Session total": {
+    "value": "本次会话流量"
+  },
+  "Transfer rate": {
+    "value": "传输速率"
+  },
+  "Show session total": {
+    "value": "显示本次会话流量"
+  },
+  "Show transfer rate": {
+    "value": "显示传输速率"
+  },
+  "Browse servers": {
+    "value": "查看服务器"
   },
   "Traffic": {
     "value": "流量"
@@ -10415,5 +10484,65 @@
   },
   "Upstream project": {
     "value": "上游项目"
+  },
+  "Send HWID: On": {
+    "value": "发送 HWID：开启"
+  },
+  "Send HWID: Off": {
+    "value": "发送 HWID：关闭"
+  },
+  "Import links from more providers": {
+    "value": "导入更多服务商的订阅链接"
+  },
+  "DNS, diagnostics and logs": {
+    "value": "DNS、诊断和日志"
+  },
+  "Copper": {
+    "value": "铜色"
+  },
+  "Ocean": {
+    "value": "海洋蓝"
+  },
+  "Forest": {
+    "value": "森林绿"
+  },
+  "Iris": {
+    "value": "鸢尾紫"
+  },
+  "Rose": {
+    "value": "玫瑰红"
+  },
+  "Slate": {
+    "value": "石板灰"
+  },
+  "Wallpaper colors unavailable. Using your saved palette.": {
+    "value": "壁纸配色不可用，正在使用已保存的配色。"
+  },
+  "Last known: %s": {
+    "value": "上次已知：%s"
+  },
+  "Could not save color palette. Try again.": {
+    "value": "无法保存配色。请重试。"
+  },
+  "Color palette": {
+    "value": "配色方案"
+  },
+  "Device profile imported": {
+    "value": "设备配置已导入"
+  },
+  "Import this device profile?": {
+    "value": "导入此设备配置？"
+  },
+  "This replaces the current profile and turns on Send HWID.": {
+    "value": "这将替换当前设备配置，并开启发送 HWID。"
+  },
+  "Generate": {
+    "value": "生成"
+  },
+  "Generate HWID": {
+    "value": "生成 HWID"
+  },
+  "With subscription requests": {
+    "value": "随订阅请求发送"
   }
 }

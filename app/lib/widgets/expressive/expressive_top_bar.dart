@@ -164,7 +164,12 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
                       _tonalAction(context, back),
                       SizedBox(width: backGap),
                     ],
-                    Expanded(child: _titlePill(context, titleHeight)),
+                    Expanded(
+                      child: Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: _titlePill(context, titleHeight),
+                      ),
+                    ),
                     if (actions.isNotEmpty && !stack) ...[
                       const SizedBox(width: _actionGap),
                       ConstrainedBox(
@@ -201,8 +206,8 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
     final theme = Theme.of(context);
     final style = (theme.textTheme.titleLarge ?? const TextStyle(fontSize: 22))
         .copyWith(color: theme.colorScheme.onSurface);
-    // Expanded above supplies the full available slot. The surface spans it,
-    // so the title never looks like an isolated chip next to detached actions.
+    // The slot reserves the action positions. Let short titles sit on their
+    // own surface instead of filling that slot with a long empty lozenge.
     return Semantics(
       header: true,
       child: Material(
@@ -215,6 +220,7 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
             padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
+              widthFactor: 1,
               heightFactor: 1,
               child: DefaultTextStyle(
                 style: style,

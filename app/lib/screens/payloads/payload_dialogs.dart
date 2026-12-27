@@ -39,10 +39,14 @@ Future<bool> confirmPayloadRedirect(BuildContext context, Uri origin) async {
       false;
 }
 
-Future<bool> confirmNewDeviceHwid(BuildContext context) async =>
+Future<bool> confirmNewDeviceHwid(
+  BuildContext context, {
+  bool initial = false,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(getLocalText.s('Generate a new HWID?')),
         content: Text(
           getLocalText.s(
@@ -56,7 +60,11 @@ Future<bool> confirmNewDeviceHwid(BuildContext context) async =>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(getLocalText.s('Regenerate')),
+            child: Text(
+              initial
+                  ? getLocalText.s('Generate')
+                  : getLocalText.s('Regenerate'),
+            ),
           ),
         ],
       ),

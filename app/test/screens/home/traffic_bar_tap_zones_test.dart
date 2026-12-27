@@ -3,6 +3,7 @@
 library;
 
 import 'dart:io';
+import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -157,14 +158,27 @@ void main() {
     addTearDown(home.dispose);
     final observer = await pumpBar(tester, home, compact: true);
 
-    expect(find.text('2.0KB'), findsOneWidget);
+    final down = find.byIcon(Icons.arrow_downward);
+    final up = find.byIcon(Icons.arrow_upward);
+    expect(
+      tester.getRect(down).bottom,
+      lessThan(tester.getRect(up).top),
+      reason: 'Accessible metric readings must not be squeezed side by side.',
+    );
+    expect(find.text('2.0 KB'), findsOneWidget);
+    final mode = tester.getSemantics(find.bySemanticsLabel('Session total'));
+    expect(mode.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(mode.value, contains('Upload: 2.0 KB'));
     expect(tester.takeException(), isNull);
     await tester.tap(find.byIcon(Icons.arrow_downward));
     await tester.pump();
     expect(find.text('512 B/s'), findsOneWidget);
+    final speed = tester.getSemantics(find.bySemanticsLabel('Transfer rate'));
+    expect(speed.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+    expect(speed.value, contains('Upload: 512 B/s'));
     await tester.tap(find.byIcon(Icons.arrow_upward));
     await tester.pump();
-    expect(find.text('2.0KB'), findsOneWidget);
+    expect(find.text('2.0 KB'), findsOneWidget);
     expect(observer.pushes, 0);
     expect(tester.takeException(), isNull);
 

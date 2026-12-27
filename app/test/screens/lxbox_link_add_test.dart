@@ -109,7 +109,11 @@ void main() {
     if (tempDir.existsSync()) await tempDir.delete(recursive: true);
   });
 
-  Future<void> open(WidgetTester tester, {String? link}) async {
+  Future<void> open(WidgetTester tester, {
+    String? link,
+    String? initialInput,
+    int addRequest = 0,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -131,6 +135,8 @@ void main() {
           homeController: home,
           autoUpdater: AutoUpdater(controller),
           link: link,
+          initialInput: initialInput,
+          addRequest: addRequest,
         ),
       ),
     ));
@@ -151,7 +157,7 @@ void main() {
   testWidgets('подписка снаружи: адрес целиком; Cancel — ничего не добавлено',
       (tester) async {
     await open(tester, link: 'lxbox://sub/${_b64('$_url#My VPN')}');
-    expect(find.text('Add servers'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Add servers')), findsOneWidget);
     expect(find.text('My VPN\n$_url'), findsOneWidget);
     expect(controller.added, isEmpty);
     await tester.tap(find.text('Cancel'));
@@ -211,6 +217,29 @@ void main() {
     expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
         'lxbox://sub/$_url');
     expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+  });
+
+  testWidgets('onboarding draft opens the link form without a request',
+      (tester) async {
+    await open(tester, initialInput: _url, addRequest: 1);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('servers-import-sheet')), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        _url);
+    expect(controller.added, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('servers-import-sheet')), findsNothing);
+    expect(controller.added, isEmpty);
+  });
+
+  testWidgets('onboarding draft submits the exact URL once after confirmation',
+      (tester) async {
+    await open(tester, initialInput: _url, addRequest: 1);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('servers-submit-link')));
+    await tester.pumpAndSettle();
+    expect(controller.added.map((entry) => entry.input), [_url]);
   });
 
   testWidgets('битая ссылка — причина, без окна', (tester) async {

@@ -1,73 +1,117 @@
 [English](first-run.md) · [Русский](first-run.ru.md)
 
-# First launch — permission and consent prompts one at a time
+# First launch — personal setup and permission prompts
 
-On the first opening of the home screen LxBox asks, one question at a time, for
-notification permission, background activity, the Quick Settings tile and
-consent to the update check.
+On a fresh installation MonetBox offers an optional welcome, appearance
+preview and first subscription setup. The user can reach the home screen
+without importing a subscription, changing appearance or connecting the VPN.
+Existing installations go straight to their familiar interface.
 
 | Field | Value |
 |-------|-------|
 | Feature | [020-APP_SHELL](../FEATURE.md) |
-| Promises | P11, P12 |
-| State | ✅ written from code, 2026-09-28 |
+| Promises | P1, P11, P12 |
+| State | ✍ Revision 835 — in implementation |
 
 ## What it does
 
-When the home screen opens for the first time, the app asks, one by one, the
-questions without which the tunnel works poorly in the background or without
-which the app has no right to go to the network: notification permission,
-background activity, the Quick Settings tile, consent to the update check.
+The welcome introduces the client and offers a short, skippable setup. The
+appearance mode and independent accent palette are previewed before the user confirms them. Subscription setup reuses
+the ordinary import workflow, including provider-specific adapters and
+device-profile controls. Platform permission and consent questions remain
+separate and appear one at a time, never on top of the welcome or import flow.
 
 ## Parameters
 
-No settings of its own. Steps (from "needed to work" to "nice to have"):
-
-| # | Step | When shown | What it offers |
-|---|------|------------|----------------|
-| 1 | Allow notifications | no notification permission and not asked yet | an explanation, then the system request; Skip / Allow |
-| 2 | Allow background activity | the app is not exempt from battery optimization and not asked yet | Later / Allow → system settings → advice on vendor restrictors (Open Settings) |
-| 3 | Quick Settings tile | not asked yet | the system add-tile dialog (Android 13+); on older versions — silently skipped |
-| 4 | Check for updates? | not asked yet, not a dev build | Skip / Enable update auto-check |
+| Step | When shown | What it offers |
+|------|------------|----------------|
+| Welcome | first launch of a fresh installation, or interrupted setup | Begin / Skip |
+| Appearance | optional setup | System / Light / Dark / AMOLED; system colors where supported; live draft preview; confirm or skip |
+| First subscription | optional setup | Enter a link or open the ordinary import sheet for its supported methods; review device identity; import explicitly or skip |
+| Provider adapter | response metadata explicitly identifies Happ-only support | review and apply the corresponding adapter; retry the existing subscription explicitly |
+| Notifications | permission absent and not asked yet | explanation, then system request; Skip / Allow |
+| Background activity | battery optimization exemption absent and not asked yet | Later / Allow → system settings → vendor-specific advice if applicable |
+| Quick Settings tile | not asked yet | system add-tile dialog (Android 13+); silently skipped on older versions |
+| Update check | not asked yet, not a dev build | Skip / Enable update auto-check |
+| Usage statistics | when the ordinary consent prompt is eligible | review and choose; independent of setup |
 
 ## Inputs / Outputs
 
-**Inputs:** the home screen opening; the state of permissions and battery
-optimization; the install channel.
-**Outputs:** system requests; the "Check for updates on launch" value;
-"already asked" flags.
+**Inputs:** local installation state; saved settings and their recovery state;
+supported appearance options; explicitly supplied subscription input and provider
+response; device-profile choices; queued native links; system permission and
+battery state; install channel.
+
+**Outputs:** saved appearance only after confirmation; any subscription
+explicitly imported through the ordinary workflow; a device-local setup
+completion marker; independent permission requests, choices and prompt flags.
 
 ## Rules and invariants
 
-- The next step comes only after the previous one is closed; dialogs do not
-  overlap.
-- Each step is shown once: the flag is set before showing, so an app killed in
-  the middle of a question will not ask again.
-- Steps 1 and 4 are not dismissed by a tap outside the window; step 2 is.
-- Step 4: Enable — auto-check on, Skip — off; closing with the system "back" —
-  by channel: installed from a store — off, otherwise on.
-- Until step 4 is answered the app requests neither releases nor the support
-  feed (the auto-check default is off).
-- The "already asked" flags are a device property: a full settings
-  replacement from a backup that lacks them keeps the current ones — the
-  questions do not pop up again after a restore.
-- The same can be done manually in App Settings: Diagnostics → System setup
-  (notifications, battery optimization — straight to system settings, without
-  an explanation) and General → Quick connect → Add (tile, with the add
-  result).
-- New version notices and the nudges feed are not part of onboarding.
+- Existing settings, backups or legacy-install evidence suppress the new
+  welcome, including installations with zero subscriptions. Uncertain
+  detection must not treat a returning user as new. Interrupted fresh setup can
+  resume without repeating an already completed setup.
+- The versioned setup marker stays local to the installation and contains no
+  URLs, credentials or device identifiers. A restored backup or switch of
+  settings set does not cause the welcome to reappear.
+- Appearance changes are local draft previews until confirmed; Back retains
+  the draft within the session. Skip discards an unconfirmed draft rather
+  than overwriting a saved theme. Finalization must not mark setup complete
+  before any selected appearance persistence succeeds.
+- Typing a subscription link or previewing a theme does not fetch it. Clipboard
+  or QR actions occur only when explicitly selected. The ordinary parser,
+  import, redirect review and subscription controller remain authoritative.
+- Before a subscription request, the user can review whether HWID and device
+  profile metadata will be sent and use the existing controls. The setup does
+  not silently change a saved device identity or bypass redirect approval.
+- The Happ adapter is suggested only when the actual provider response
+  explicitly identifies Happ-only support, not on generic network, HTTP or
+  parsing failures. The user reviews and applies it explicitly; no automatic
+  adapter retry. Any retry uses the already saved subscription record rather
+  than adding a duplicate. An unreachable, but saved, subscription is not
+  described as connected or ready.
+- Native links received while setup is active remain queued for the normal
+  link flow when it can be shown, preserving the existing latest-link-wins
+  behavior. Setup neither silently imports them nor stores another copy of
+  their contents.
+- Each eligible permission or consent question runs only after the previous
+  question and its system interaction are closed. Existing "already asked"
+  flags are set before showing and survive a settings replacement from backup.
+  Denying or canceling an optional request does not block the home screen.
+- Update-check consent and usage-statistics consent stay independent; skipping
+  personal setup is not consent. The pre-existing update-check question has
+  its own choices: Enable — on, Skip — off; dismissal with system Back is
+  handled by install channel (store — off, otherwise on). Until the update
+  check is enabled, no background release or support-feed check is made.
+- Notification permission, battery optimization and the tile remain available
+  manually in settings, including when a prompt was skipped or permission was
+  later revoked. New version notices and nudges are not part of personal setup.
+- Neither importing, applying an adapter, nor finishing/skipping setup starts
+  the tunnel. VPN permission is requested for an actual connection, not to
+  complete the welcome. Existing connection and user-configured auto-start
+  behavior outside this flow is unchanged.
 
 ## Boundaries
 
-- There is no wizard for network setup, preset choice or adding the first
-  server here: the empty home screen with a prompt to add a server — 007 / 008.
-- The VPN permission is requested on the first connection — 010.
-- The notification question is asked once; a permission revoked later is
-  not asked again (the flag "already asked" wins). Kept as is (audit 591,
-  2026-10-13).
-- Depends on OS capabilities: the notification request (Android 13+), battery
-  optimization exemption, third-party vendor restrictors (OnePlus / OPPO /
-  Realme, MIUI, MagicOS), the system tile dialog (Android 13+).
+- The welcome is not a new network configuration system or account signup.
+  Subscription and device-identity behavior belong to
+  [001-SUBSCRIPTIONS](../../001-SUBSCRIPTIONS/FEATURE.md) and
+  [035-COMMUNITY-PAYLOADS](../../035-COMMUNITY-PAYLOADS/FEATURE.md);
+  adding nodes remains [008-NODE_EDITOR](../../008-NODE_EDITOR/FEATURE.md).
+  The ordinary empty-home Add server action remains available.
+- It is not a guarantee of VPN connectivity or a claim that the entire app
+  makes no network requests. Existing core, payload, protocol, subscription,
+  permission, backup and updater contracts remain unchanged.
+- Availability of dynamic colors, notification permission, battery exemption,
+  OEM restrictions and Quick Settings tile depends on the system.
+- Release acceptance covers clean/returning/interrupted installations and
+  restoration, draft confirm/skip and persistence errors, localizations and
+  320 dp / 1.7× text without clipped actions, reduced motion, explicit import
+  and HWID/redirect controls, offline and Happ-only versus generic failures,
+  queued links, denial/cancellation, no accidental connection and no overlap
+  of dialogs. Verify by widget/integration tests and physical Android
+  first-launch and upgrade checks before declaring device behavior verified.
 
 ## Revisions
 
@@ -77,3 +121,4 @@ optimization; the install channel.
 | 2 | [395](../../../tasks/395-update-check-consent.md) | — | The update check question; off by default; "back" — by channel |
 | 3 | [422](../../../tasks/422-support-feed-gated-by-update-consent.md) | implemented | The same consent opens the network to the nudges feed |
 | 4 | [605](../../../tasks/605-service-live-automation-workspaces-bugs.md) | Implemented | The question uses the update checker's dev-build rule |
+| 5 | [835](../../../tasks/835-personalized-first-launch.md) | In implementation | Optional welcome, appearance and subscription setup before the existing sequential permission flow |

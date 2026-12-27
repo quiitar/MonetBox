@@ -3,9 +3,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/models/subscription_meta.dart';
+import 'package:lxbox/models/ui_msg.dart';
 import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_entry_tile.dart';
 import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_meters.dart';
 import 'package:lxbox/widgets/expressive/expressive_widgets.dart';
+import 'package:lxbox/widgets/expressive/expressive_theme.dart';
+import 'package:lxbox/widgets/banner_palette.dart';
+import 'package:lxbox/screens/subscription_detail_screen/widgets/node_budget_cut_row.dart';
 
 import '../parser/engine_test_setup.dart';
 
@@ -202,6 +206,41 @@ void main() {
     }
   });
 
+  testWidgets(
+    'failed update retains readable status and 48dp retry at 320 dp',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+
+      var retries = 0;
+      await pumpTile(
+        tester,
+        const SubscriptionMeta(
+          downloadBytes: 2 * gb,
+          totalBytes: 10 * gb,
+          supportUrl: 'https://example.com/help',
+        ),
+        status: UpdateStatus.failed,
+        lastUpdated: DateTime.now().subtract(const Duration(hours: 2)),
+        reduceMotion: true,
+        onRefresh: () => retries++,
+      );
+
+      final retry = find.byTooltip('Try again');
+      expect(retry, findsOneWidget);
+      expect(tester.getSize(retry), const Size(48, 48));
+      expect(
+        tester.getCenter(find.text('Failed')).dy,
+        lessThan(tester.getCenter(retry).dy),
+      );
+      await tester.tap(retry);
+      expect(retries, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('a parked confirmation does not keep a feed refresh ticking', (
     tester,
   ) async {
@@ -396,6 +435,114 @@ void main() {
     expect(find.byKey(const ValueKey('entry-traffic-quota')), findsNothing);
     expect(find.text('Expired'), findsOneWidget);
     expect(find.byKey(const ValueKey('expiry-meter')), findsNothing);
+  });
+
+  testWidgets('stale node count remains readable in light, dark and OLED', (
+    tester,
+  ) async {
+    final entry = SubscriptionEntry(
+      list: SubscriptionServers(
+        id: 'stale',
+        name: 'Previous subscription',
+        enabled: true,
+        tagPrefix: '',
+        detourPolicy: DetourPolicy.defaults,
+        url: 'https://example.invalid/sub',
+        lastNodeCount: 42,
+      ),
+    )..debugMarkBodyCacheMissing();
+    final controller = SubscriptionController()..debugSetEntries([entry]);
+    addTearDown(controller.dispose);
+    final stale = find.byKey(const ValueKey('entry-node-count-stale'));
+    for (final (brightness, oled, fetching) in [
+      (Brightness.light, false, false),
+      (Brightness.light, false, true),
+      (Brightness.dark, false, false),
+      (Brightness.dark, true, false),
+    ]) {
+      entry.status = fetching ? const SubStatusFetching() : null;
+      final theme = expressiveTheme(brightness: brightness, amoled: oled);
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(body: SubscriptionEntryTile(
+          entry: entry,
+          subController: controller,
+          onToggle: () {},
+          onLaunchUrl: (_) {},
+          onLongPress: (_) {},
+          onTap: (_) {},
+        )),
+      ));
+      await tester.pumpAndSettle();
+      final text = tester.widget<Text>(stale);
+      expect(text.data, 'Last known: 42 nodes');
+      expect(find.text('Fetching...'), fetching ? findsOneWidget : findsNothing);
+      expect(find.text('Last known: Fetching...'), findsNothing);
+      final scheme = theme.colorScheme;
+      expect(text.style!.color, scheme.onSurfaceVariant);
+      final a = scheme.onSurfaceVariant.computeLuminance();
+      final b = scheme.surfaceContainerLow.computeLuminance();
+      final contrast = a >= b ? (a+.05)/(b+.05) : (b+.05)/(a+.05);
+      expect(contrast, greaterThanOrEqualTo(4.5));
+    }
+  });
+
+  testWidgets('deadline warning and exhaustion use semantic theme roles', (tester) async {
+    final now = DateTime(2026, 12, 12);
+    final theme = expressiveTheme(brightness: Brightness.light);
+    final scheme = theme.colorScheme;
+    Future<void> pump(DateTime expiry, int used) async {
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(body: SubscriptionMeters(
+          uploadBytes: 0,
+          downloadBytes: used,
+          totalBytes: 10,
+          expiry: expiry,
+          now: now,
+        )),
+      ));
+      await tester.pumpAndSettle();
+    }
+    await pump(now.add(const Duration(days: 15)), 6);
+    final expiryMeter = find.byKey(const ValueKey('expiry-meter'));
+    final traffic = find.byKey(const ValueKey('traffic-meter'));
+    final label = find.text('15 days left');
+    expect(tester.widget<LinearProgressIndicator>(expiryMeter).color, scheme.tertiary);
+    expect(tester.widget<Text>(label).style!.color, scheme.tertiary);
+    expect(tester.widget<LinearProgressIndicator>(traffic).color, scheme.primary);
+    await pump(now.subtract(const Duration(days: 1)), 10);
+    expect(expiryMeter, findsNothing);
+    expect(tester.widget<Text>(find.text('Expired')).style!.color, scheme.error);
+    expect(tester.widget<LinearProgressIndicator>(traffic).color, scheme.error);
+  });
+
+  testWidgets('partial budget cut warns, total cut reports an error', (tester) async {
+    final theme = expressiveTheme(brightness: Brightness.dark);
+    final scheme = theme.colorScheme;
+    for (final (kept, severity, background, foreground) in [
+      (42, BannerSeverity.warning, scheme.tertiaryContainer, scheme.onTertiaryContainer),
+      (0, BannerSeverity.error, scheme.errorContainer, scheme.onErrorContainer),
+    ]) {
+      var taps = 0;
+      expect(nodeBudgetSeverity(kept), severity);
+      await tester.pumpWidget(MaterialApp(
+        theme: theme,
+        home: Scaffold(body: NodeBudgetBanner(
+          message: 'Shared node budget',
+          severity: nodeBudgetSeverity(kept),
+          onIncrease: () => taps++,
+        )),
+      ));
+      await tester.pumpAndSettle();
+      final banner = find.byKey(const ValueKey('node-budget-banner'));
+      final material = tester.widget<Material>(banner);
+      expect(material.color, background);
+      expect(tester.widget<Text>(find.text('Shared node budget')).style!.color, foreground);
+      expect(taps, 0);
+      await tester.tap(find.text('Increase limit'));
+      expect(taps, 1);
+    }
   });
 
   testWidgets('провайдер ничего не прислал — строки нет', (tester) async {

@@ -30,6 +30,12 @@ class PlatformChannels {
   /// Утилитарный канал (url_launcher, showToast и пр.).
   static const utils = '$_ns/utils';
 
+  /// MainActivity's wake-up signal for the native pending-link queue.
+  static const uiLaunch = '$_ns/ui_launch';
+
+  /// Android archive validation and system installer via OtaInstallerPlugin.
+  static const otaInstaller = '$_ns/ota';
+
   /// §725 — проба Path MTU мимо туннеля (`PathMtuProbe.kt`).
   static const pathMtu = '$_ns/path_mtu';
 
@@ -54,16 +60,22 @@ class PlatformChannels {
   static const ccDns = 'lxbox/cc/dns'; // §180 — DNS-журнал из ядра (SPEC 018)
   /// §579 — состояние узлов Tailscale (`SubscribeTailscaleStatus`).
   static const ccTailscale = 'lxbox/cc/tailscale';
+
   /// §581 — ответы проверки устройства Tailscale (`StartTailscalePing`).
   static const ccTailscalePing = 'lxbox/cc/tailscale_ping';
+
   /// §687 — события теста соединения (`StartConnectionTest`), батчами.
   static const ccConnectionTest = 'lxbox/cc/connection_test';
+
   /// §774 — фазы STUN-проверки (`StartSTUNTest`), батчами.
   static const ccStunTest = 'lxbox/cc/stun_test';
+
   /// §778 — ход теста качества сети (`StartNetworkQualityTest`).
   static const ccNetworkQuality = 'lxbox/cc/network_quality';
+
   /// §654 C — состояние endpoint'ов openconnect (`SubscribeOpenConnectStatus`).
   static const ccOpenConnect = 'lxbox/cc/openconnect';
+
   /// §707 — входящие Taildrop узла (`SubscribeTaildropInbox`).
   static const ccTaildropInbox = 'lxbox/cc/taildrop_inbox';
 

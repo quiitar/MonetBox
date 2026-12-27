@@ -1,6 +1,12 @@
 import 'package:flutter/material.dart';
 
 import '../../../services/l10n/locale_controller.dart';
+import '../../../widgets/banner_palette.dart';
+
+/// Partial exclusion is actionable, but not a failed subscription.
+/// A zero allocation blocks every node in this source.
+BannerSeverity nodeBudgetSeverity(int kept) =>
+    kept == 0 ? BannerSeverity.error : BannerSeverity.warning;
 
 /// Бюджет узлов — пояснение обрезки подписки: одно и то же в строке сводки
 /// экрана подписки и в подсказке значка в списке подписок.
@@ -25,15 +31,21 @@ String nodeBudgetCutText(
 /// Строка сводки на экране подписки — как «N entries dropped»: значок,
 /// текст, шеврон; тап — [onTap] (переход к бюджету в настройках приложения).
 class NodeBudgetCutRow extends StatelessWidget {
-  const NodeBudgetCutRow({super.key, required this.text, this.onTap});
+  const NodeBudgetCutRow({
+    super.key,
+    required this.text,
+    this.onTap,
+    this.severity = BannerSeverity.warning,
+  });
 
   final String text;
   final VoidCallback? onTap;
+  final BannerSeverity severity;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final color = theme.colorScheme.error;
+    final color = bannerIconColor(context, severity);
     return InkWell(
       key: const ValueKey('subscription-node-budget-cut'),
       borderRadius: BorderRadius.circular(4),

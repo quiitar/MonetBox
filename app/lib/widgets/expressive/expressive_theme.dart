@@ -1,12 +1,13 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
+import '../../services/android_tonal_palettes.dart';
 import '../../ui/motion/expressive_motion.dart';
 import '../app_theme_seed.dart';
 
-enum ExpressiveAppearance { system, light, dark, amoled }
+export '../../services/android_tonal_palettes.dart' show AndroidTonalPalettes;
 
-typedef AndroidTonalPalettes = Map<String, Map<String, int>>;
+enum ExpressiveAppearance { system, light, dark, amoled }
 
 const expressiveCardShape = RoundedRectangleBorder(
   borderRadius: BorderRadius.all(Radius.circular(28)),
@@ -69,34 +70,67 @@ TextTheme _instrumentType(TextTheme base) {
   );
 }
 
-ThemeData expressiveTheme({
-  required Brightness brightness,
-  AndroidTonalPalettes? palettes,
-  Color seed = kAppSeedColor,
-  bool amoled = false,
-}) {
-  final dark = brightness == Brightness.dark;
-  final base = ColorScheme.fromSeed(
-    seedColor: seed,
-    brightness: brightness,
-    // The fallback accents share one muted brand hue. The Expressive
-    // appearance comes from shape, type and motion, not clashing accent hues.
-    dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
+/// Quiet, low-chroma fallback neutrals shared by all manual accent presets.
+/// Wallpaper palettes instead use their actual Android neutral roles.
+ColorScheme _neutralFallback(ColorScheme base, {required bool amoled}) {
+  if (base.brightness == Brightness.light) {
+    return base.copyWith(
+      surface: const Color(0xFFFBFAF9),
+      surfaceDim: const Color(0xFFDEDCD8),
+      surfaceBright: Colors.white,
+      surfaceContainerLowest: Colors.white,
+      surfaceContainerLow: const Color(0xFFF5F4F2),
+      surfaceContainer: const Color(0xFFEFEDEA),
+      surfaceContainerHigh: const Color(0xFFE9E7E4),
+      surfaceContainerHighest: const Color(0xFFE1DFDC),
+      onSurface: const Color(0xFF1D1D1D),
+      onSurfaceVariant: const Color(0xFF454745),
+      outline: const Color(0xFF757773),
+      outlineVariant: const Color(0xFFC8C8C3),
+      inverseSurface: const Color(0xFF292B2B),
+      onInverseSurface: const Color(0xFFF5F4F2),
+    );
+  }
+  final surface = amoled ? Colors.black : const Color(0xFF131414);
+  return base.copyWith(
+    surface: surface,
+    surfaceDim: surface,
+    surfaceBright: const Color(0xFF363838),
+    surfaceContainerLowest: amoled ? Colors.black : const Color(0xFF0D0E0E),
+    surfaceContainerLow: amoled
+        ? const Color(0xFF111212)
+        : const Color(0xFF1B1C1C),
+    surfaceContainer: amoled
+        ? const Color(0xFF181919)
+        : const Color(0xFF212323),
+    surfaceContainerHigh: amoled
+        ? const Color(0xFF222424)
+        : const Color(0xFF292B2B),
+    surfaceContainerHighest: amoled
+        ? const Color(0xFF2B2D2D)
+        : const Color(0xFF343636),
+    onSurface: const Color(0xFFE8E8E4),
+    onSurfaceVariant: const Color(0xFFC5C6C1),
+    outline: const Color(0xFF939691),
+    outlineVariant: const Color(0xFF474A47),
+    inverseSurface: const Color(0xFFE8E8E4),
+    onInverseSurface: const Color(0xFF292B2B),
   );
-  Color? tone(String palette, int value) {
-    final argb = palettes?[palette]?['$value'];
-    return argb == null ? null : Color(argb & 0xFFFFFFFF);
-  }
+}
 
-  Color? mixed(String palette, int a, int b, double fraction) {
-    final first = tone(palette, a);
-    final second = tone(palette, b);
-    return first == null || second == null
-        ? null
-        : Color.lerp(first, second, fraction);
-  }
+/// The shared service has already checked that every required tone exists
+/// and is opaque. Never take individual roles from an incomplete palette.
+ColorScheme _monetScheme(
+  ColorScheme base,
+  AndroidTonalPalettes palettes, {
+  required bool amoled,
+}) {
+  final dark = base.brightness == Brightness.dark;
+  Color tone(String palette, int value) => Color(palettes[palette]!['$value']!);
+  Color mixed(String palette, int a, int b, double fraction) =>
+      Color.lerp(tone(palette, a), tone(palette, b), fraction)!;
 
-  final scheme = base.copyWith(
+  return base.copyWith(
     primary: tone('accent1', dark ? 80 : 40),
     onPrimary: tone('accent1', dark ? 20 : 100),
     primaryContainer: tone('accent1', dark ? 30 : 90),
@@ -128,6 +162,14 @@ ThemeData expressiveTheme({
         : dark
         ? mixed('neutral1', 0, 10, .6)
         : mixed('neutral1', 95, 99, .75),
+    surfaceDim: dark
+        ? amoled
+              ? Colors.black
+              : mixed('neutral1', 0, 10, .6)
+        : mixed('neutral1', 80, 90, .7),
+    surfaceBright: dark
+        ? mixed('neutral1', 20, 30, .4)
+        : mixed('neutral1', 95, 99, .75),
     onSurface: tone('neutral1', dark ? 90 : 10),
     surfaceContainerLowest: dark && amoled
         ? Colors.black
@@ -152,6 +194,100 @@ ThemeData expressiveTheme({
     inverseSurface: tone('neutral1', dark ? 90 : 20),
     onInverseSurface: tone('neutral1', dark ? 20 : 95),
   );
+}
+
+/// Structure and opacity alone don't guarantee an accessible wallpaper
+/// palette on every Android derivative. Validate the pairings in both modes
+/// before accepting it: preserving all its native tones or none, not a hybrid
+/// that could combine one palette's ink with another palette's surface.
+bool _readableMonet(ColorScheme c) {
+  bool readable(Color a, Color b, double minimum) {
+    final first = a.computeLuminance();
+    final second = b.computeLuminance();
+    final ratio = first >= second
+        ? (first + .05) / (second + .05)
+        : (second + .05) / (first + .05);
+    return ratio >= minimum;
+  }
+
+  for (final (background, foreground) in [
+    (c.primary, c.onPrimary),
+    (c.primaryContainer, c.onPrimaryContainer),
+    (c.secondary, c.onSecondary),
+    (c.secondaryContainer, c.onSecondaryContainer),
+    (c.tertiary, c.onTertiary),
+    (c.tertiaryContainer, c.onTertiaryContainer),
+    (c.primaryFixed, c.onPrimaryFixed),
+    (c.primaryFixedDim, c.onPrimaryFixed),
+    (c.primaryFixed, c.onPrimaryFixedVariant),
+    (c.primaryFixedDim, c.onPrimaryFixedVariant),
+    (c.secondaryFixed, c.onSecondaryFixed),
+    (c.secondaryFixedDim, c.onSecondaryFixed),
+    (c.secondaryFixed, c.onSecondaryFixedVariant),
+    (c.secondaryFixedDim, c.onSecondaryFixedVariant),
+    (c.tertiaryFixed, c.onTertiaryFixed),
+    (c.tertiaryFixedDim, c.onTertiaryFixed),
+    (c.tertiaryFixed, c.onTertiaryFixedVariant),
+    (c.tertiaryFixedDim, c.onTertiaryFixedVariant),
+    (c.inverseSurface, c.onInverseSurface),
+    (c.inverseSurface, c.inversePrimary),
+  ]) {
+    if (!readable(background, foreground, 4.5)) return false;
+  }
+  for (final surface in [
+    c.surface,
+    c.surfaceDim,
+    c.surfaceBright,
+    c.surfaceContainerLowest,
+    c.surfaceContainerLow,
+    c.surfaceContainer,
+    c.surfaceContainerHigh,
+    c.surfaceContainerHighest,
+  ]) {
+    if (!readable(surface, c.onSurface, 4.5) ||
+        !readable(surface, c.onSurfaceVariant, 4.5) ||
+        !readable(surface, c.primary, 3) ||
+        !readable(surface, c.outline, 3)) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/// A native palette is offered only when all its semantic pairs are
+/// usable in light, dark and true-black modes. A valid independent system
+/// accent is still available when a complete palette fails this check.
+AndroidTonalPalettes? acceptedAndroidTonalPalettes(Object? payload) {
+  final palettes = normalizeAndroidTonalPalettes(payload);
+  if (palettes == null) return null;
+  const light = ColorScheme.light();
+  const dark = ColorScheme.dark();
+  if (!_readableMonet(_monetScheme(light, palettes, amoled: false)) ||
+      !_readableMonet(_monetScheme(dark, palettes, amoled: false)) ||
+      !_readableMonet(_monetScheme(dark, palettes, amoled: true))) {
+    return null;
+  }
+  return palettes;
+}
+
+ThemeData expressiveTheme({
+  required Brightness brightness,
+  AndroidTonalPalettes? palettes,
+  Color seed = kAppSeedColor,
+  bool amoled = false,
+}) {
+  final base = ColorScheme.fromSeed(
+    seedColor: seed,
+    brightness: brightness,
+    // The fallback accents share one muted hue. Expressive geometry and
+    // motion remain the personality, rather than a saturated screen.
+    dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
+  );
+  ColorScheme scheme = _neutralFallback(base, amoled: amoled);
+  final validPalettes = acceptedAndroidTonalPalettes(palettes);
+  if (validPalettes != null) {
+    scheme = _monetScheme(base, validPalettes, amoled: amoled);
+  }
   final theme = ThemeData(
     useMaterial3: true,
     fontFamily: 'Onest',

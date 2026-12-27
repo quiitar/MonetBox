@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
+import '../../../widgets/banner_palette.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import '../../subscription_detail_screen/subscription_detail_format.dart';
 import 'subscription_value_transition.dart';
@@ -71,7 +72,9 @@ class SubscriptionMeters extends StatelessWidget {
     // Keep distinct slots for traffic and deadline, independent of their
     // order/presence. Retargeting a quota preserves its running progress
     // animation; adding or losing provider metadata animates only that row.
+    final usedBytes = uploadBytes + downloadBytes;
     final hasTraffic = totalBytes > 0;
+    final exhausted = hasTraffic && usedBytes >= totalBytes;
     final hasExpiry = remaining != null;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -85,15 +88,16 @@ class SubscriptionMeters extends StatelessWidget {
                   child: _meter(
                     context,
                     labelKey: const ValueKey('entry-traffic-quota'),
-                    label: compactSubscriptionQuota(
-                      uploadBytes + downloadBytes,
-                      totalBytes,
-                    ),
+                    label: compactSubscriptionQuota(usedBytes, totalBytes),
+                    semanticTitle: getLocalText.s('Traffic'),
+                    labelColor: enabled && exhausted ? colors.error : null,
                     indicatorKey: const ValueKey('traffic-meter'),
-                    fraction: ((uploadBytes + downloadBytes) / totalBytes)
-                        .clamp(0, 1)
-                        .toDouble(),
-                    color: enabled ? colors.primary : colors.outline,
+                    fraction: (usedBytes / totalBytes).clamp(0, 1).toDouble(),
+                    color: !enabled
+                        ? colors.outline
+                        : exhausted
+                        ? colors.error
+                        : colors.primary,
                   ),
                 )
               : const SizedBox.shrink(),
@@ -113,6 +117,8 @@ class SubscriptionMeters extends StatelessWidget {
                     ),
                     labelColor: remaining <= 0
                         ? colors.error
+                        : showReminder && enabled
+                        ? colors.tertiary
                         : colors.onSurfaceVariant,
                     indicatorKey: const ValueKey('expiry-meter'),
                     fraction: showReminder
@@ -122,7 +128,7 @@ class SubscriptionMeters extends StatelessWidget {
                     hint: showReminder
                         ? getLocalText.s('Expiry reminder window: last 30 days')
                         : null,
-                    color: colors.outline,
+                    color: showReminder && enabled ? colors.tertiary : colors.outline,
                   ),
                 )
               : const SizedBox.shrink(),
@@ -140,16 +146,25 @@ class SubscriptionMeters extends StatelessWidget {
     required Color color,
     Color? labelColor,
     String? hint,
+    String? semanticTitle,
   }) {
     final theme = Theme.of(context);
+    final text = Text(
+      label,
+      style: metricStyle(
+        theme.textTheme.bodySmall,
+      )?.copyWith(color: labelColor),
+    );
     final value = SubscriptionValueTransition(
       key: labelKey,
       value: label,
-      child: Text(
-        label,
-        style: metricStyle(theme.textTheme.bodySmall)
-            ?.copyWith(color: labelColor),
-      ),
+      child: semanticTitle == null
+          ? text
+          : Semantics(
+              label: '$semanticTitle: $label',
+              excludeSemantics: true,
+              child: text,
+            ),
     );
     if (fraction == null) return value;
     // The real quantities are in the label; don't announce intermediate
@@ -194,17 +209,23 @@ class SubscriptionMeters extends StatelessWidget {
 }
 
 class NodeBudgetBanner extends StatelessWidget {
-  const NodeBudgetBanner({super.key, required this.message, this.onIncrease});
+  const NodeBudgetBanner({
+    super.key,
+    required this.message,
+    this.onIncrease,
+    this.severity = BannerSeverity.warning,
+  });
 
   final String message;
   final VoidCallback? onIncrease;
+  final BannerSeverity severity;
 
   @override
   Widget build(BuildContext context) {
-    final colors = Theme.of(context).colorScheme;
+    final palette = bannerColors(context, severity);
     return Material(
       key: const ValueKey('node-budget-banner'),
-      color: colors.errorContainer,
+      color: palette.background,
       borderRadius: BorderRadius.circular(18),
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 8),
@@ -217,13 +238,13 @@ class NodeBudgetBanner extends StatelessWidget {
                 Icon(
                   Icons.speed_outlined,
                   size: 20,
-                  color: colors.onErrorContainer,
+                  color: palette.foreground,
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
                     message,
-                    style: TextStyle(color: colors.onErrorContainer),
+                    style: TextStyle(color: palette.foreground),
                   ),
                 ),
               ],
@@ -231,7 +252,7 @@ class NodeBudgetBanner extends StatelessWidget {
             if (onIncrease != null)
               TextButton(
                 style: TextButton.styleFrom(
-                  foregroundColor: colors.onErrorContainer,
+                  foregroundColor: palette.action,
                 ),
                 onPressed: onIncrease,
                 child: Text(getLocalText.s('Increase limit')),

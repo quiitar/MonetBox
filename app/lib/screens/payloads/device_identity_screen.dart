@@ -54,49 +54,57 @@ class DeviceIdentityScreen extends StatefulWidget {
   State<DeviceIdentityScreen> createState() => _DeviceIdentityScreenState();
 }
 
+enum _ProfileTransfer { copy, importProfile }
+
 class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
   late var _profile = widget.initialProfile;
   Future<Map<String, String>>? _headers;
   bool _expanded = false;
   bool _saving = false;
-  bool _copyPending = false;
-  bool _copied = false;
+  bool _regenerationPending = false;
+  _ProfileTransfer? _pendingTransfer;
+  _ProfileTransfer? _completedTransfer;
   bool _highlighted = false;
-  Timer? _copyTimer;
+  Timer? _transferTimer;
   Timer? _highlightTimer;
+
+  bool get _busy => _saving || _pendingTransfer != null || _regenerationPending;
 
   @override
   void dispose() {
-    _copyTimer?.cancel();
+    _transferTimer?.cancel();
     _highlightTimer?.cancel();
     super.dispose();
   }
 
   void _report(String error) => showExpressiveSnack(context, error);
 
-  Future<void> _save(SubscriptionIdentityOverride next) async {
-    if (_saving || next == _profile) return;
+  Future<bool> _save(SubscriptionIdentityOverride next) async {
+    if (_saving) return false;
+    if (next == _profile) return true;
     setState(() => _saving = true);
     try {
       await widget.onSave(next);
-      if (!mounted) return;
+      if (!mounted) return false;
       HapticService.I.onSelection();
       final hwidChanged = _profile.hwid != next.hwid;
       setState(() {
         _profile = next;
-        _copied = false;
+        _completedTransfer = null;
         _headers = _expanded ? widget.loadHeaders() : null;
         if (hwidChanged) _highlighted = true;
       });
-      _copyTimer?.cancel();
+      _transferTimer?.cancel();
       if (hwidChanged) {
         _highlightTimer?.cancel();
         _highlightTimer = Timer(const Duration(milliseconds: 600), () {
           if (mounted) setState(() => _highlighted = false);
         });
       }
+      return true;
     } on Exception {
       if (mounted) _report(getLocalText.s('Could not save the device profile'));
+      return false;
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -164,41 +172,85 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
     if (result != null && mounted) await _save(update(result));
   }
 
-  Future<void> _copy() async {
-    if (_copyPending) return;
-    _copyPending = true;
+  Future<bool> _confirmImport() async =>
+      await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          scrollable: true,
+          title: Text(getLocalText.s('Import this device profile?')),
+          content: Text(
+            getLocalText.s(
+              'This replaces the current profile and turns on Send HWID.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: Text(getLocalText.s('Cancel')),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: Text(getLocalText.s('Import')),
+            ),
+          ],
+        ),
+      ) ??
+      false;
+
+  Future<void> _transfer(_ProfileTransfer transfer) async {
+    if (_busy) return;
+    _transferTimer?.cancel();
+    setState(() {
+      _pendingTransfer = transfer;
+      _completedTransfer = null;
+    });
     try {
-      final profile = await widget.loadTransferProfile?.call() ?? _profile;
-      if (!mounted) return;
-      await copyDeviceProfile(context, profile, showFeedback: false);
-      if (!mounted) return;
-      HapticService.I.onFetchSuccess();
-      _copyTimer?.cancel();
-      setState(() => _copied = true);
-      _copyTimer = Timer(const Duration(milliseconds: 1500), () {
-        if (mounted) setState(() => _copied = false);
+      if (transfer == _ProfileTransfer.copy) {
+        final profile = await widget.loadTransferProfile?.call() ?? _profile;
+        if (!mounted) return;
+        await copyDeviceProfile(context, profile, showFeedback: false);
+        if (!mounted) return;
+        HapticService.I.onFetchSuccess();
+      } else {
+        final profile = await pasteDeviceProfile(context);
+        if (!mounted || profile == null) return;
+        // Import retains the existing wire behavior: an imported profile
+        // sends HWID. Ask before changing it without exposing clipboard data.
+        if (profile != _profile && !await _confirmImport()) return;
+        if (!mounted) return;
+        final saved = await _save(profile);
+        if (!mounted || !saved) return;
+      }
+      setState(() => _completedTransfer = transfer);
+      _transferTimer = Timer(const Duration(milliseconds: 1500), () {
+        if (mounted) setState(() => _completedTransfer = null);
       });
     } on Exception {
-      if (mounted) _report(getLocalText.s('Could not copy the device profile'));
-    } finally {
-      _copyPending = false;
-    }
-  }
-
-  Future<void> _paste() async {
-    try {
-      final profile = await pasteDeviceProfile(context);
-      if (mounted && profile != null) await _save(profile);
-    } on Exception {
       if (mounted) {
-        _report(getLocalText.s('Could not import the device profile'));
+        _report(
+          transfer == _ProfileTransfer.copy
+              ? getLocalText.s('Could not copy the device profile')
+              : getLocalText.s('Could not import the device profile'),
+        );
       }
+    } finally {
+      if (mounted) setState(() => _pendingTransfer = null);
     }
   }
 
   Future<void> _regenerate() async {
-    if (await confirmNewDeviceHwid(context) && mounted) {
-      await _save(_profile.copyWith(hwid: generateDeviceHwid()));
+    if (_busy) return;
+    setState(() => _regenerationPending = true);
+    try {
+      final confirmed = await confirmNewDeviceHwid(
+        context,
+        initial: _profile.hwid.isEmpty,
+      );
+      if (confirmed && mounted) {
+        await _save(_profile.copyWith(hwid: generateDeviceHwid()));
+      }
+    } finally {
+      if (mounted) setState(() => _regenerationPending = false);
     }
   }
 
@@ -210,9 +262,9 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
   ) {
     return ExpressivePressable(
       borderRadius: BorderRadius.zero,
-      onTap: _saving ? null : () => _edit(label, value, defaultValue, update),
+      onTap: _busy ? null : () => _edit(label, value, defaultValue, update),
       child: ListTile(
-        enabled: !_saving,
+        enabled: !_busy,
         title: Text(label),
         // The exact ID is already presented in the panel above. The row
         // remains an edit affordance, without repeating a long key.
@@ -272,22 +324,29 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
                     ),
                   ),
                   const SizedBox(height: 2),
-                  // SelectableText with one line scrolls horizontally instead
-                  // of truncating or wrapping an identifier to the next line.
-                  SelectableText(
-                    _profile.hwid.isEmpty
-                        ? getLocalText.s('No identifier')
-                        : _profile.hwid,
-                    key: const ValueKey('device-current-hwid'),
-                    maxLines: 1,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                      fontWeight: FontWeight.w500,
-                      color: _highlighted
-                          ? colors.onPrimaryContainer
-                          : colors.onSurface,
+                  // Only the real identifier is selectable. The empty
+                  // message can reflow naturally with larger system text.
+                  if (_profile.hwid.isEmpty)
+                    Text(
+                      getLocalText.s('No identifier'),
+                      key: const ValueKey('device-current-hwid'),
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    )
+                  else
+                    SelectableText(
+                      _profile.hwid,
+                      key: const ValueKey('device-current-hwid'),
+                      maxLines: 1,
+                      style: theme.textTheme.bodyLarge?.copyWith(
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                        fontWeight: FontWeight.w500,
+                        color: _highlighted
+                            ? colors.onPrimaryContainer
+                            : colors.onSurface,
+                      ),
                     ),
-                  ),
                 ],
               ),
             ),
@@ -296,43 +355,77 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Expanded(
-                  child: _ProfileAction(
-                    key: const ValueKey('device-copy'),
-                    label: _copied
-                        ? getLocalText.s('Copied')
-                        : getLocalText.s('Copy'),
-                    tooltip: getLocalText.s('Copy device profile'),
-                    icon: _copied ? Icons.check_rounded : Icons.copy_outlined,
-                    onTap: _saving || _profile.hwid.isEmpty ? null : _copy,
-                    confirmed: _copied,
-                    primary: true,
-                  ),
+                  child: _profile.hwid.isEmpty
+                      ? _ProfileAction(
+                          key: const ValueKey('device-generate'),
+                          label: getLocalText.s('Generate'),
+                          tooltip: getLocalText.s('Generate HWID'),
+                          icon: Icons.add_rounded,
+                          onTap: _busy ? null : _regenerate,
+                          accented: true,
+                        )
+                      : _ProfileAction(
+                          key: const ValueKey('device-copy'),
+                          label: _pendingTransfer == _ProfileTransfer.copy
+                              ? getLocalText.s('Loading…')
+                              : _completedTransfer == _ProfileTransfer.copy
+                              ? getLocalText.s('Copied')
+                              : getLocalText.s('Copy'),
+                          tooltip: getLocalText.s('Copy device profile'),
+                          icon: _completedTransfer == _ProfileTransfer.copy
+                              ? Icons.check_rounded
+                              : Icons.copy_outlined,
+                          onTap: _busy
+                              ? null
+                              : () => _transfer(_ProfileTransfer.copy),
+                          pending: _pendingTransfer == _ProfileTransfer.copy,
+                          confirmation:
+                              _completedTransfer == _ProfileTransfer.copy
+                              ? getLocalText.s('Device profile copied')
+                              : null,
+                          primary: true,
+                        ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
                   child: _ProfileAction(
                     key: const ValueKey('device-import'),
-                    label: getLocalText.s(1, 'Import'),
+                    label: _pendingTransfer == _ProfileTransfer.importProfile
+                        ? getLocalText.s('Loading…')
+                        : _completedTransfer == _ProfileTransfer.importProfile
+                        ? getLocalText.s('Imported')
+                        : getLocalText.s(1, 'Import'),
                     tooltip: getLocalText.s('Import device profile'),
-                    icon: Icons.content_paste_outlined,
-                    onTap: _saving ? null : _paste,
+                    icon: _completedTransfer == _ProfileTransfer.importProfile
+                        ? Icons.check_rounded
+                        : Icons.content_paste_outlined,
+                    onTap: _busy
+                        ? null
+                        : () => _transfer(_ProfileTransfer.importProfile),
+                    pending: _pendingTransfer == _ProfileTransfer.importProfile,
+                    confirmation:
+                        _completedTransfer == _ProfileTransfer.importProfile
+                        ? getLocalText.s('Device profile imported')
+                        : null,
                   ),
                 ),
               ],
             ),
-            const SizedBox(height: 4),
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: TextButton.icon(
-                onPressed: _saving ? null : _regenerate,
-                label: Text(getLocalText.s('Regenerate')),
-                icon: const Icon(Icons.refresh_rounded, size: 20),
-                style: TextButton.styleFrom(
-                  minimumSize: const Size(48, 48),
-                  foregroundColor: colors.onSurfaceVariant,
+            if (_profile.hwid.isNotEmpty) ...[
+              const SizedBox(height: 4),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: TextButton.icon(
+                  onPressed: _busy ? null : _regenerate,
+                  label: Text(getLocalText.s('Regenerate')),
+                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                  style: TextButton.styleFrom(
+                    minimumSize: const Size(48, 48),
+                    foregroundColor: colors.onSurfaceVariant,
+                  ),
                 ),
               ),
-            ),
+            ],
           ],
         ),
       ),
@@ -443,6 +536,33 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 24).withSafeBottom(context),
       children: [
         _profileCard(context),
+        const SizedBox(height: 12),
+        Block(
+          margin: EdgeInsets.zero,
+          children: [
+            SwitchListTile(
+              key: const ValueKey('device-send-hwid'),
+              title: Text(getLocalText.s('Send HWID')),
+              subtitle: Text(getLocalText.s('With subscription requests')),
+              value: _profile.sendHwid,
+              onChanged: _busy
+                  ? null
+                  : (value) {
+                      HapticService.I.onSelection();
+                      unawaited(
+                        _save(
+                          _profile.copyWith(
+                            sendHwid: value,
+                            hwid: value && _profile.hwid.isEmpty
+                                ? generateDeviceHwid()
+                                : _profile.hwid,
+                          ),
+                        ),
+                      );
+                    },
+            ),
+          ],
+        ),
         BlockTitle(getLocalText.s('Profile fields')),
         Block(
           margin: EdgeInsets.zero,
@@ -479,31 +599,7 @@ class _DeviceIdentityScreenState extends State<DeviceIdentityScreen> {
             ),
           ],
         ),
-        const SizedBox(height: 12),
-        Block(
-          margin: EdgeInsets.zero,
-          children: [
-            SwitchListTile(
-              title: Text(getLocalText.s('Send HWID')),
-              value: _profile.sendHwid,
-              onChanged: _saving
-                  ? null
-                  : (value) {
-                      HapticService.I.onSelection();
-                      unawaited(
-                        _save(
-                          _profile.copyWith(
-                            sendHwid: value,
-                            hwid: value && _profile.hwid.isEmpty
-                                ? generateDeviceHwid()
-                                : _profile.hwid,
-                          ),
-                        ),
-                      );
-                    },
-            ),
-          ],
-        ),
+
         const SizedBox(height: 12),
         _requestHeaders(context),
       ],
@@ -520,16 +616,20 @@ class _ProfileAction extends StatelessWidget {
     required this.tooltip,
     required this.icon,
     required this.onTap,
-    this.confirmed = false,
+    this.pending = false,
+    this.confirmation,
     this.primary = false,
+    this.accented = false,
   });
 
   final String label;
   final String tooltip;
   final IconData icon;
   final VoidCallback? onTap;
-  final bool confirmed;
+  final bool pending;
+  final String? confirmation;
   final bool primary;
+  final bool accented;
 
   @override
   Widget build(BuildContext context) {
@@ -540,20 +640,21 @@ class _ProfileAction extends StatelessWidget {
       context,
       ExpressiveMotion.effects,
     );
+    final confirmed = confirmation != null;
     return Tooltip(
       message: tooltip,
       excludeFromSemantics: true,
       child: Semantics(
         button: true,
         enabled: onTap != null,
-        liveRegion: confirmed,
-        label: confirmed ? label : tooltip,
+        liveRegion: pending || confirmed,
+        label: confirmation ?? (pending ? label : tooltip),
         child: ExpressivePressable(
           onTap: onTap,
           borderRadius: BorderRadius.circular(999),
           color: onTap == null
               ? colors.surfaceContainerHighest
-              : confirmed
+              : confirmed || accented
               ? colors.primaryContainer
               : primary
               ? colors.secondaryContainer
@@ -568,9 +669,11 @@ class _ProfileAction extends StatelessWidget {
                   final compact =
                       constraints.maxWidth < 122 &&
                       MediaQuery.textScalerOf(context).scale(14) > 18;
-                  final foreground = onTap == null
+                  final foreground = pending
+                      ? colors.onSurfaceVariant
+                      : onTap == null
                       ? colors.onSurface.withValues(alpha: .38)
-                      : confirmed
+                      : confirmed || accented
                       ? colors.onPrimaryContainer
                       : primary
                       ? colors.onSecondaryContainer

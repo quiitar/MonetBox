@@ -7,6 +7,12 @@ import '../controllers/subscription_controller.dart';
 import '../models/home_state.dart';
 import '../models/server_list.dart';
 import '../models/validation.dart';
+import '../main.dart' show themeNotifier;
+import '../services/first_run_welcome.dart';
+import '../services/subscription/subscription_identity.dart';
+import 'onboarding/onboarding_appearance.dart';
+import 'onboarding/onboarding_screen.dart';
+import 'payloads/device_identity_screen.dart';
 import '../services/ai_chat/chat_controller.dart';
 import '../services/background_update/background_update_bridge.dart';
 import '../services/source_update_notice.dart';
@@ -84,7 +90,9 @@ import '../services/probe/probe_lifecycle.dart';
 import '../services/workspaces/workspace_controller.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.showWelcome = false});
+
+  final bool showWelcome;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -194,13 +202,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   bool _startingFromHero = false;
   final Set<int> _openedDestinations = {0};
 
+  // New-user UI is rooted in this scene, not a second controller tree.
+  late bool _welcomeVisible;
+  late final Future<void> _launchBootstrap;
+  late final OnboardingAppearanceDraft _welcomeInitialDraft;
+  bool _onboardingChildOpen = false;
+  bool _homeTimersStarted = false;
+  bool _subscriptionUpdatesStarted = false;
+  bool _startupUiRunning = false;
+  bool _startupUiFinished = false;
+  bool _startupUiScheduled = false;
+  bool _coldLinkRead = false;
+  bool _pendingLinkWake = false;
+  bool _pendingResumeWake = false;
+  bool _startupUiRerun = false;
+
   @override
   void initState() {
     super.initState();
     StartupTiming.I.mark('home');
     WidgetsBinding.instance.addObserver(this);
+    _welcomeVisible = widget.showWelcome &&
+        !FirstRunWelcomeStore.completedThisProcess &&
+        WorkspaceController.I.generation == 0;
+    if (_welcomeVisible) {
+      _welcomeInitialDraft = OnboardingAppearanceDraft.fromNotifier(themeNotifier);
+    }
     _pendingLinkSubscription = UiLaunchSignals.instance.links.listen((_) {
-      if (mounted) unawaited(_openLxboxLinkRequest());
+      if (!mounted) return;
+      if (_startupUiFinished) {
+        unawaited(_openLxboxLinkRequest());
+      } else {
+        // Native owns its latest URL until navigation is actually possible.
+        // Never consume a warm link under setup, import, or permission UI.
+        _pendingLinkWake = true;
+        if (!_welcomeVisible) _scheduleStartupUi();
+      }
     });
     // §622 — приём настроек с телефона в гайде пустого экрана только на TV.
     unawaited(UrlLauncher.isTelevision().then((tv) {
@@ -297,9 +334,10 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Задача 772 — сохранённый конфиг прочитан (главная знает узлы конфига).
     unawaited(_controllerInit.then((_) => StartupTiming.I.mark('config'),
         onError: (_) {}));
-    unawaited(_initSubsAndAutoUpdate());
-    // §366 — первая проверка TTL rule-set'ов через 30с после старта.
-    _ruleSetAutoUpdater.start();
+    _launchBootstrap = _initSubsAndAutoUpdate();
+    unawaited(_launchBootstrap);
+    // Automatic fetch schedulers stay quiet until explicit setup dismissal.
+    if (!_welcomeVisible) _startHomeTimers();
     unawaited(_loadHapticPref());
     // §417 — справочник workspaces для кнопки в AppBar.
     unawaited(WorkspaceController.I.refresh());
@@ -336,10 +374,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     homeReturnObserver.setHandler(_onReturnToHome);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // Единый стартовый визард: notification → battery → add-tile,
-      // последовательно (см. startup_wizard.dart). Раньше эти промпты шли
-      // параллельно через unawaited и наезжали друг на друга.
-      unawaited(StartupWizard(context, _vpn).run());
+      // Personalized setup, native launch requests and platform prompts
+      // share one initial presenter. The latter never cover welcome/import.
+      unawaited(_runStartupUi());
       // §105 — cold-start: на этот момент статус туннеля обычно ещё не
       // пришёл от native (connectedSince=null) → no-op; реальный показ
       // ловит _onControllerChange, когда придёт connected и сессия дорастёт.
@@ -348,25 +385,201 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // 802 — разговор с прошлого запуска: вопросу чата могло прийти время.
       unawaited(AiChatController.I.load());
       AiChatController.I.appShown(true);
-      // §654 C — холодный старт тапом по «Sign-in required».
-      unawaited(_controllerInit.then((_) {
-        if (mounted) unawaited(_openConnectAuth.handleOpenRequest(context));
-        if (mounted) unawaited(_openTaildropRequest()); // §707
-        if (mounted) unawaited(_openLxboxLinkRequest()); // задача 819
-      }));
     });
     // Update check (§036 + §390): снек показываем ТОЛЬКО из кеша, на старте.
     // Сетевой fetch (через 5 сек, throttled 24h) снек НЕ поднимает — его
     // результат ложится в `last_known_version` и всплывёт на следующем
     // запуске, где его подхватит hydrate(). Так уведомление никогда не
     // выскакивает поверх работающего приложения.
-    unawaited(_hydrateAndMaybeNotify());
+    if (!_welcomeVisible) unawaited(_hydrateAndMaybeNotify());
+  }
+
+  void _startHomeTimers() {
+    if (!mounted || _welcomeVisible || _homeTimersStarted) return;
+    _homeTimersStarted = true;
+    _ruleSetAutoUpdater.start();
     _updateCheckTimer = Timer(const Duration(seconds: 5), () {
       if (!mounted) return;
       unawaited(
         UpdateChecker.I.maybeCheck(localVersion: VersionInfo.I.version),
       );
     });
+  }
+
+  void _startSubscriptionUpdates() {
+    if (!mounted || _welcomeVisible || _subscriptionUpdatesStarted) return;
+    _subscriptionUpdatesStarted = true;
+    _autoUpdater.start(
+      forceFirstPass: !_subController.stale &&
+          WorkspaceController.I.takePendingSubscriptionRefresh(),
+    );
+  }
+
+  bool get _rootReadyForStartupUi =>
+      mounted &&
+      _lifecycle == AppLifecycleState.resumed &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _scheduleStartupUi() {
+    if (!mounted || _startupUiScheduled || _startupUiFinished) return;
+    if (_startupUiRunning) {
+      _startupUiRerun = true;
+      return;
+    }
+    _startupUiScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startupUiScheduled = false;
+      if (mounted) unawaited(_runStartupUi());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Startup UI is single-flight; do not take native pending slots while
+  /// behind a permission prompt or a user-directed import route. Rerun after
+  /// this root becomes visible or the process resumes. Legacy steps already
+  /// have individual persisted one-shot guards.
+  Future<void> _runStartupUi() async {
+    if (_startupUiFinished || _startupUiRunning || !_rootReadyForStartupUi) {
+      return;
+    }
+    _startupUiRunning = true;
+    try {
+      await _launchBootstrap;
+      if (!_rootReadyForStartupUi) return;
+      if (_welcomeVisible) {
+        // A cold-start URL can open its ordinary confirmation/import screen
+        // above setup. A later wake-up while editing is deliberately queued.
+        if (!_coldLinkRead && !_pendingLinkWake && !_onboardingChildOpen) {
+          _coldLinkRead = true;
+          await _openLxboxLinkRequest(waitUntilClosed: true);
+        }
+        return;
+      }
+
+      _pendingResumeWake = false;
+      if (!mounted) return;
+      await _openConnectAuth.handleOpenRequest(context);
+      if (!_rootReadyForStartupUi) return;
+      await _openTaildropRequest();
+      if (!_rootReadyForStartupUi) return;
+      _pendingLinkWake = false;
+      await _openLxboxLinkRequest(waitUntilClosed: true);
+      if (!_rootReadyForStartupUi) return;
+
+      if (!mounted) return;
+      _startupUiFinished = await StartupWizard(context, _vpn).run(
+        canContinue: () => _rootReadyForStartupUi && !_welcomeVisible,
+      );
+    } catch (e) {
+      // A broken platform/storage bootstrap must not lock somebody inside
+      // setup. Explicit Skip remains usable; a new process can retry.
+      AppLog.I.warning('Startup UI interrupted: ${e.runtimeType}');
+      if (!_welcomeVisible) _startupUiFinished = true;
+    } finally {
+      _startupUiRunning = false;
+      final rerun = _startupUiRerun;
+      _startupUiRerun = false;
+      if (mounted && _startupUiFinished) {
+        // Signals during an Android permission prompt are not discarded.
+        // Once the gate closes, normal foreground dispatch takes over.
+        if (_pendingResumeWake) {
+          _pendingResumeWake = false;
+          unawaited(_openConnectAuth.handleOpenRequest(context));
+          unawaited(_openTaildropRequest());
+        }
+        if (_pendingLinkWake) {
+          _pendingLinkWake = false;
+          unawaited(_openLxboxLinkRequest());
+        }
+        if (_lifecycle == AppLifecycleState.resumed) {
+          _openConnectAuth.onState(context, foreground: true);
+        }
+        if (_deferredLocationPrompt) _onControllerChange();
+        if (widget.showWelcome) unawaited(_hydrateAndMaybeNotify());
+      } else if (mounted && !_welcomeVisible && rerun && _rootReadyForStartupUi) {
+        _scheduleStartupUi();
+      }
+    }
+  }
+
+  Future<bool> _importFromWelcome(String link) async {
+    if (_onboardingChildOpen) return false;
+    _onboardingChildOpen = true;
+    try {
+      await _launchBootstrap;
+      if (!mounted || !_welcomeVisible || _subController.stale || _subController.busy || !_rootReadyForStartupUi) return false;
+      final before = (await SettingsStorage.getServerLists())
+          .map((source) => source.id)
+          .toSet();
+      if (!mounted || !_welcomeVisible || _subController.stale || _subController.busy || !_rootReadyForStartupUi) return false;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => SubscriptionsScreen(
+          subController: _subController,
+          homeController: _controller,
+          autoUpdater: _autoUpdater,
+          initialInput: link.trim(),
+          addRequest: 1,
+        ),
+      ));
+      if (!mounted || !_welcomeVisible || _subController.stale ||
+          _subController.busy) {
+        return false;
+      }
+      final after = await SettingsStorage.getServerLists();
+      if (!mounted || _subController.stale ||
+          !after.any((source) => !before.contains(source.id))) {
+        return false;
+      }
+      // A provider can fail to load while its source is already saved.
+      // Report a saved source (not a working connection), and make sure
+      // its existing settings have been written before clearing the draft.
+      await SettingsStorage.flushToDisk();
+      return mounted && !_subController.stale;
+    } finally {
+      _onboardingChildOpen = false;
+    }
+  }
+
+  Future<void> _openWelcomePrivacy() async {
+    if (_onboardingChildOpen || !mounted) return;
+    _onboardingChildOpen = true;
+    try {
+      await _launchBootstrap;
+      if (!mounted || !_welcomeVisible || _subController.stale || !_rootReadyForStartupUi) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => DeviceIdentityScreen.global(),
+      ));
+    } finally {
+      _onboardingChildOpen = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _completeWelcome(OnboardingAppearanceDraft? choice) async {
+    if (!_welcomeVisible) return;
+    // The preview has not mutated the global theme. Only Finish commits;
+    // Skip leaves all loaded settings untouched.
+    if (choice != null) {
+      await _launchBootstrap;
+      if (!mounted) return;
+      if (_subController.stale) throw StateError('Setup workspace changed');
+      await themeNotifier.applyAppearanceDraft(
+        appearance: choice.appearance,
+        dynamicColor: choice.dynamicColor,
+        accentPreset: choice.accentPreset,
+      );
+    }
+    if (!mounted) return;
+    if (_subController.stale) throw StateError('Setup workspace changed');
+    await FirstRunWelcomeStore.complete();
+    if (!mounted) return;
+    setState(() => _welcomeVisible = false);
+    _startHomeTimers();
+    // If Skip occurred before bootstrap settled, its normal finally block
+    // starts subscriptions. If setup outlived bootstrap, start them now.
+    unawaited(_launchBootstrap.then((_) => _startSubscriptionUpdates(),
+        onError: (Object _) {}));
+    _scheduleStartupUi();
   }
 
   /// §390 — единственная точка показа update-снека: кеш `last_known_version`
@@ -477,7 +690,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // §654 C — новый челлендж openconnect: диалог, если приложение на экране.
     if (mounted) {
       _openConnectAuth.onState(context,
-          foreground: _lifecycle == AppLifecycleState.resumed);
+          foreground: _lifecycle == AppLifecycleState.resumed &&
+              _startupUiFinished &&
+              !_welcomeVisible);
     }
     final state = _controller.state;
     final now = state.tunnel;
@@ -497,9 +712,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // string protocol parsed into typed StopReason at ingestion
     // (HomeController), no string surgery here.
     final nowReason = state.stopReason;
-    if (nowError != _prevError &&
+    if (nowReason is! StopPermissionLocation) _deferredLocationPrompt = false;
+    if (nowReason is StopPermissionLocation &&
+        (nowError != _prevError || _deferredLocationPrompt) &&
+        !_startupUiFinished) {
+      // Keep native permission errors queued while welcome/permissions own
+      // the initial presenter. Do not clear the state before showing it.
+      _deferredLocationPrompt = true;
+    }
+    if ((nowError != _prevError || _deferredLocationPrompt) &&
         nowReason is StopPermissionLocation &&
+        _startupUiFinished &&
         !_permissionDialogShowing) {
+      _deferredLocationPrompt = false;
       _permissionDialogShowing = true;
       final permName = nowReason.permissions;
       // Clear immediately so toast/snackbar для same error не показывается.
@@ -573,6 +798,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   bool _permissionDialogShowing = false;
+  bool _deferredLocationPrompt = false;
 
   /// init подписок + затем `start()` AutoUpdater'а (триггер #1 appStart
   /// и заведение periodic-таймера на 1 час). Порядок важен — AutoUpdater
@@ -725,11 +951,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       // 781 — после восстановления бэкапа первый проход принудительный.
       // Запрос забирает только живой владелец сцены: бутстрап прежнего
       // экрана, дошедший сюда после remount'а, его не съест.
-      if (mounted) {
-        _autoUpdater.start(
-            forceFirstPass: !_subController.stale &&
-                WorkspaceController.I.takePendingSubscriptionRefresh());
-      }
+      _startSubscriptionUpdates();
       // 027F — итог обновления при закрытом окне — плашкой. После бутстрапа:
       // первое «подключено» при открытии окна на работающем VPN гасит
       // плашку, а обновление этим подключением не применено.
@@ -803,18 +1025,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// Задача 819 — приложение открыли ссылкой `lxbox://`: правила — Routing →
   /// Rules и предпросмотр импорта, подписка и сервер — Servers и
   /// подтверждение добавления. Другие действия снаружи не исполняются.
-  Future<void> _openLxboxLinkRequest() async {
+  Future<void> _openLxboxLinkRequest({bool waitUntilClosed = false}) async {
     // Список источников прочитан: добавлять в недочитанный нельзя.
     await Future.wait([_controllerInit, _subController.rehydrationDone]);
+    if (!mounted || _subController.stale) return;
     final link = await CcChannel.instance.takeRulesLinkRequest();
     if (link == null || link.isEmpty || !mounted) return;
     if (isHappLink(link)) {
-      _showLinkScreen((_) => SubscriptionsScreen(
+      await _showLinkScreen((_) => SubscriptionsScreen(
             subController: _subController,
             homeController: _controller,
             autoUpdater: _autoUpdater,
             link: link,
-          ));
+          ), waitUntilClosed: waitUntilClosed);
       return;
     }
     if (!isRulesLink(link)) {
@@ -825,34 +1048,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
             SnackBar(content: Text(lxboxLinkErrorText(e.message))));
         return;
       }
-      _showLinkScreen((_) => SubscriptionsScreen(
+      await _showLinkScreen((_) => SubscriptionsScreen(
             subController: _subController,
             homeController: _controller,
             autoUpdater: _autoUpdater,
             link: link,
-          ));
+          ), waitUntilClosed: waitUntilClosed);
       return;
     }
-    _showLinkScreen((_) => RoutingScreen(
+    await _showLinkScreen((_) => RoutingScreen(
           subController: _subController,
           homeController: _controller,
           initialTab: RoutingTab.rules,
           rulesLink: link,
-        ));
+        ), waitUntilClosed: waitUntilClosed);
   }
 
   /// Экран, открытый прошлой ссылкой. Пока он сверху, новая ссылка его
   /// заменяет: иначе каждая добавляла бы ещё один шаг «назад».
   Route<void>? _linkRoute;
 
-  void _showLinkScreen(WidgetBuilder builder) {
+  Future<void> _showLinkScreen(
+    WidgetBuilder builder, {
+    bool waitUntilClosed = false,
+  }) async {
     final route = MaterialPageRoute<void>(builder: builder);
     final navigator = Navigator.of(context);
     final replace = _linkRoute?.isCurrent ?? false;
     _linkRoute = route;
-    unawaited(replace
+    final closed = replace
         ? navigator.pushReplacement<void, void>(route)
-        : navigator.push(route));
+        : navigator.push(route);
+    if (waitUntilClosed) {
+      await closed;
+    } else {
+      unawaited(closed);
+    }
   }
 
   @override
@@ -861,17 +1092,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) {
       _controller.onAppResumed();
       AiChatController.I.appShown(true); // вопросы по времени и новое в чатах
-      // §654 C — тап по «Sign-in required» или челлендж, пришедший в фоне.
-      unawaited(_openConnectAuth.handleOpenRequest(context));
-      unawaited(_openTaildropRequest()); // §707
-      unawaited(_openLxboxLinkRequest()); // задача 819
-      _openConnectAuth.onState(context, foreground: true);
+      // §654 C / §707 / 819 — foreground requests remain native until
+      // the startup presenter can route them without covering welcome.
+      if (_startupUiFinished) {
+        unawaited(_openConnectAuth.handleOpenRequest(context));
+        unawaited(_openTaildropRequest());
+        unawaited(_openLxboxLinkRequest());
+        _openConnectAuth.onState(context, foreground: true);
+      } else {
+        _pendingResumeWake = true;
+        _scheduleStartupUi();
+      }
       _ruleSetAutoUpdater.onAppResumed(); // §366
       // §291 — досмотреть подписки на возврате из фона: periodic-таймер спит
       // вместе с замороженным процессом (свёрнут + VPN off), так что вечером
       // «обновлено 14ч назад». Не блокирует resync; `_running`/min-retry сами
       // защищают от частых сворачиваний, тумблер/updateIntervalHours==0 чтит.
-      unawaited(_autoUpdater.maybeUpdateAll(UpdateTrigger.resumed));
+      if (!_welcomeVisible && _subscriptionUpdatesStarted) {
+        unawaited(_autoUpdater.maybeUpdateAll(UpdateTrigger.resumed));
+      }
       unawaited(_nudgeTick());
       _maybeShowResumeSnack(); // §216
     } else if (state == AppLifecycleState.paused ||
@@ -1014,6 +1253,21 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
 
   @override
   Widget build(BuildContext context) {
+    if (_welcomeVisible) {
+      return ListenableBuilder(
+        listenable: _subController,
+        builder: (context, _) => MonetBoxOnboardingScreen(
+          initialDraft: _welcomeInitialDraft,
+          hasSource: _subController.busy || _subController.stale || _subController.lastError != null
+              ? null
+              : _subController.entries.isNotEmpty,
+          sendHwid: SubscriptionIdentity.sendHwid,
+          onImport: _importFromWelcome,
+          onPrivacy: _openWelcomePrivacy,
+          onComplete: _completeWelcome,
+        ),
+      );
+    }
     return ExpressiveHomeTabs(
       selectedIndex: _destination,
       onSelect: _selectDestination,
@@ -1033,6 +1287,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                     onSelect: (tag) => unawaited(_selectLiveRoute(tag)),
                     onDetails: _openDashboardNodeDetails,
                     onManage: _openConnectionTools,
+                    onLatency: () => _quickPing(_controller.state),
+                    isLatencyRunning: () => _controller.massPingRunning,
                   ),
                 ],
               )
@@ -1205,10 +1461,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         nodeName: empty
             ? getLocalText.s('No server selected')
             : getLocalText.s('No active route'),
-        subscriptionName: empty || state.tunnelUp
+        subscriptionName: empty
+            ? getLocalText.s(
+                'Connect a subscription or add a node manually to get started.',
+              )
+            : state.tunnelUp
             ? null
-            : getLocalText.s('Connect to change servers'),
-        onSelect: empty ? null : () => _selectDestination(1),
+            : getLocalText.s('Browse servers'),
+        onSelect: empty || state.tunnelUp ? null : () => _selectDestination(1),
       );
     }
     final tag = routes.winnerOf(selection) ?? selection;
@@ -1226,6 +1486,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           : TagResolver.stripPrefix(name, subscription.list.tagPrefix),
       subscriptionName: subscription?.displayName,
       latency: routes.delayOf(selection),
+      approximate: routes.delayIsApproximate(selection),
       testing: routes.testing(selection),
       automatic: routes.isAutomatic(selection),
       onSelect: routes.canSwitch && routes.tags.isNotEmpty
@@ -1547,6 +1808,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// моменту уже содержит мутации экрана — гонки с dispose-flush'ем нет.
   void _onReturnToHome() {
     if (!mounted) return;
+    if (!_startupUiFinished && !_welcomeVisible) _scheduleStartupUi();
     if (!_subController.configDirty) return;
     if (_subController.busy) {
       // §107 (R3): сейчас не запустить (fetch/rebuild в полёте) — догнать,

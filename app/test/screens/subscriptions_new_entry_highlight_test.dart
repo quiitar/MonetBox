@@ -277,12 +277,12 @@ void main() {
 
       final entryRect = _entryTileRect(tester, 'BrandNew');
       final snackRect = tester.getRect(find.byType(SnackBar));
-      final scrollable = tester.getRect(find
-          .descendant(
-            of: find.byType(RefreshIndicator),
-            matching: find.byType(Scrollable),
-          )
-          .first);
+      final viewport = find.descendant(
+        of: find.byType(SubscriptionsScreen),
+        matching: find.byType(CustomScrollView),
+      );
+      expect(viewport, findsOneWidget);
+      final scrollable = tester.getRect(viewport);
       expect(entryRect.top, greaterThanOrEqualTo(scrollable.top));
       expect(entryRect.bottom, lessThanOrEqualTo(scrollable.bottom));
       expect(entryRect.bottom, lessThan(snackRect.top),

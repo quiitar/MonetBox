@@ -33,6 +33,7 @@ import 'subscriptions_screen/entry_context_menu.dart';
 import 'subscriptions_screen/update_result_snack.dart';
 import 'subscriptions_screen/folder_picker.dart';
 import 'subscriptions_screen/paste_dialogs.dart';
+import 'subscriptions_screen/provider_adapter_hint.dart';
 import 'subscriptions_screen/public_test_servers.dart';
 import '../models/link_group.dart';
 import '../models/source_chain.dart';
@@ -107,6 +108,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   bool _autoUpdateEnabled = true;
   bool _refreshingAll = false;
   bool _addSheetOpen = false;
+  bool _adapterReviewOpen = false;
   bool _arranging = false;
   Map<String, CommunityPayload> _payloads = const {};
 
@@ -945,6 +947,64 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     await _regenerateAndSave(entryBaseline: baseline);
   }
 
+  Future<void> _reviewHappAdapter(SubscriptionEntry entry) async {
+    final controller = widget.subController;
+    if (_adapterReviewOpen || controller.busy || controller.stale ||
+        !controller.entries.contains(entry) || !recommendHappAdapter(entry)) {
+      return;
+    }
+    _adapterReviewOpen = true;
+    final original = entry.list;
+    try {
+      // The provider text only suggests this built-in adapter. The choice,
+      // identity policy and any later request require the user's own action.
+      final selection = await showPayloadForm(
+        context,
+        selectedId: happAdapterId,
+        scheme: 'happ',
+        editAdapter: true,
+      );
+      if (!mounted || controller.busy || controller.stale || selection == null ||
+          !controller.entries.contains(entry) ||
+          !identical(entry.list, original) ||
+          !recommendHappAdapter(entry)) {
+        return;
+      }
+      final selectedId = selection.payloadId;
+      if (selectedId == null) return;
+      // The current catalog may have been updated while the sheet was open.
+      // Never persist an unavailable ID suggested from an old catalog.
+      final catalog = await PayloadCatalogStore.instance.load();
+      if (!mounted || controller.busy || controller.stale ||
+          !controller.entries.contains(entry) ||
+          !identical(entry.list, original) ||
+          !recommendHappAdapter(entry)) {
+        return;
+      }
+      if (!catalog.payloads.containsKey(selectedId)) {
+        showExpressiveSnack(context,
+          getLocalText.s('Could not open the community catalog'));
+        return;
+      }
+      await controller.setSubscriptionPayload(entry, selectedId);
+      if (!mounted || controller.stale || !controller.entries.contains(entry)) return;
+      final updated = entry.list;
+      if (updated is! SubscriptionServers || updated.payloadId != selectedId) return;
+      setState(() => _payloads = catalog.payloads);
+      // The source is already saved. Apply doesn't fetch, add or authorize
+      // any new request. The card's existing refresh action is the retry.
+      showExpressiveSnack(context, getLocalText.s(
+        'Adapter saved. Refresh the subscription to try again.',
+      ));
+    } on Exception {
+      if (mounted && !controller.stale) {
+        showExpressiveSnack(context, getLocalText.s('Failed'));
+      }
+    } finally {
+      _adapterReviewOpen = false;
+    }
+  }
+
   Future<void> _refreshEntry(SubscriptionEntry entry) async {
     final index = widget.subController.entries.indexOf(entry);
     if (index < 0) return;
@@ -1406,6 +1466,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       animation: widget.subController,
       builder: (context, _) {
         final ctrl = widget.subController;
+        // A direct server, chain or folder has no subscription to refresh.
+        // Eligibility of subscriptions remains the updater's responsibility.
+        final hasSubscriptions = ctrl.entries.any(
+          (entry) => entry.list is SubscriptionServers,
+        );
+        final list = _buildList(ctrl);
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _drainLinkNotices(),
         );
@@ -1430,21 +1496,28 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                       : () => unawaited(_openAddSheet()),
                   icon: const Icon(Icons.add_rounded),
                 ),
-                ExpressiveIconButton(
-                  tooltip: getLocalText.s('Refresh all subscriptions'),
-                  onPressed: ctrl.busy || _refreshingAll
-                      ? null
-                      : () => unawaited(_updateAll()),
-                  icon: ExpressiveRotatingIcon(
-                    active: _refreshingAll,
-                    child: const Icon(Icons.refresh_rounded),
+                if (hasSubscriptions || _refreshingAll)
+                  ExpressiveIconButton(
+                    tooltip: _refreshingAll
+                        ? getLocalText.s('Refreshing…')
+                        : getLocalText.s('Refresh all subscriptions'),
+                    onPressed: ctrl.busy || _refreshingAll
+                        ? null
+                        : () => unawaited(_updateAll()),
+                    icon: ExpressiveRotatingIcon(
+                      active: _refreshingAll,
+                      child: const Icon(Icons.refresh_rounded),
+                    ),
                   ),
-                ),
               ],
             ),
             body: RefreshIndicator(
+              // Keep the viewport mounted when the first subscription is
+              // added or removed; manual-only lists cannot arm the refresh.
+              notificationPredicate: (notification) =>
+                  (hasSubscriptions || _refreshingAll) && notification.depth == 0,
               onRefresh: _updateAll,
-              child: _buildList(ctrl),
+              child: list,
             ),
           ),
         );
@@ -1529,34 +1602,72 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   Widget _buildList(SubscriptionController ctrl) {
     final rows = _rows(ctrl);
     final colors = Theme.of(context).colorScheme;
+    final error = _addSheetOpen ? null : ctrl.lastError;
+    final loadingEmpty = rows.isEmpty && ctrl.busy && !_addSheetOpen;
+    final progress = _addSheetOpen
+        ? null
+        : ctrl.progressMessage?.render() ??
+              (loadingEmpty ? getLocalText.s('Loading…') : null);
     return CustomScrollView(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
+      keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
       slivers: [
-        if (!_addSheetOpen &&
-            (ctrl.lastError != null || ctrl.progressMessage != null))
+        if (error != null || progress != null)
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             sliver: SliverToBoxAdapter(
-              child: Material(
-                color: colors.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(20),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (ctrl.lastError case final error?)
-                        ParseInputErrorBanner(error),
-                      if (ctrl.progressMessage case final progress?)
-                        Text(progress.render()),
-                    ],
+              child: Semantics(
+                liveRegion: true,
+                child: Material(
+                  color: error == null
+                      ? colors.surfaceContainerHigh
+                      : colors.errorContainer,
+                  borderRadius: BorderRadius.circular(20),
+                  child: Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Icon(
+                          error == null
+                              ? Icons.hourglass_bottom_rounded
+                              : Icons.error_outline_rounded,
+                          size: 20,
+                          color: error == null
+                              ? colors.onSurfaceVariant
+                              : colors.onErrorContainer,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              if (error != null)
+                                ParseInputErrorBanner(
+                                  error,
+                                  foreground: colors.onErrorContainer,
+                                ),
+                              if (progress != null)
+                                Text(
+                                  progress,
+                                  style: TextStyle(
+                                    color: error == null
+                                        ? colors.onSurfaceVariant
+                                        : colors.onErrorContainer,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
               ),
             ),
           ),
-        if (rows.isEmpty)
+        if (rows.isEmpty && !loadingEmpty)
           SliverPadding(
             padding: const EdgeInsets.all(16),
             sliver: SliverToBoxAdapter(
@@ -1572,16 +1683,20 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               ),
             ),
           )
-        else ...[
+        else if (rows.isNotEmpty) ...[
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             sliver: SliverToBoxAdapter(
               child: Row(
                 children: [
                   Expanded(
-                    child: Text(
-                      getLocalText.s('Subscriptions'),
-                      style: Theme.of(context).textTheme.titleMedium,
+                    child: Semantics(
+                      header: true,
+                      child: Text(
+                        getLocalText.s('Subscriptions'),
+                        style: Theme.of(context).textTheme.titleSmall
+                            ?.copyWith(fontWeight: FontWeight.w600),
+                      ),
                     ),
                   ),
                   if (rows.length > 1 || _arranging)
@@ -1731,6 +1846,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   entry.lastUpdateStatus == UpdateStatus.inProgress
               ? null
               : () => unawaited(_refreshEntry(entry)),
+          onReviewHappAdapter: !widget.subController.busy &&
+                  recommendHappAdapter(entry)
+              ? () => unawaited(_reviewHappAdapter(entry))
+              : null,
           onIncreaseLimit: () => unawaited(_increaseNodeBudget()),
           onLongPress: (context) => _showContextMenu(context, at, entry),
           onTap: (context) {

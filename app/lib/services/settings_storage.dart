@@ -412,6 +412,7 @@ class SettingsStorage {
     'allow_rotation', // §220 — снятие портретной фиксации
     'node_list_two_columns', // §541 — две колонки списка узлов на широком окне
     'dynamic_color', // §735 — системные цвета (Material You)
+    'theme_accent_preset', // §836 — remembered manual appearance palette
     'amoled_dark',
     'app_language', // §279 — язык приложения (system|en|ru); НЕ config-var
     'region', // §425 — регион использования (auto|none|<cc>); НЕ config-var
@@ -493,6 +494,13 @@ class SettingsStorage {
       await Future.wait(_savesInFlight.toList());
     }
   }
+
+  /// A widget fixture can advance fake time while giving real disk IO a
+  /// chance to complete. Poll this condition instead of awaiting a future
+  /// belonging to a different fake-async zone.
+  @visibleForTesting
+  static bool get hasPendingIoForTesting =>
+      _loadInFlight != null || _savesInFlight.isNotEmpty;
 
   /// Test-only: drop in-memory cache so the next read goes back to disk.
   /// Used by unit tests that rotate `getApplicationDocumentsPath()` between
@@ -1696,6 +1704,94 @@ class SettingsStorage {
   static Future<void> setNativeThemeMode(String value) =>
       _setNativeThemeMode(value);
   static Future<bool> hasNativeThemeMode() => _hasNativeThemeMode();
+
+  /// Save a UI-only appearance change atomically with the existing JSON
+  /// writer. Null arguments leave those fields untouched, including unknown
+  /// future preset IDs. No native mirror or config-dirty flag is involved.
+  static Future<void> saveThemePreferences({
+    required int generation,
+    String? mode,
+    bool? amoled,
+    bool? dynamicColor,
+    String? accentPreset,
+  }) async {
+    void checkWorkspace() {
+      if (_writesHeld || generation != nativePrefsGeneration.value) {
+        throw StateError('Appearance belongs to a different workspace');
+      }
+    }
+
+    checkWorkspace();
+    final data = await _load();
+    checkWorkspace();
+
+    final varChanges = <String, String>{
+      if (amoled != null) 'amoled_dark': amoled.toString(),
+      if (dynamicColor != null) 'dynamic_color': dynamicColor.toString(),
+      'theme_accent_preset': ?accentPreset,
+    };
+    final nativeChanges = <String, Object>{
+      if (mode != null)
+        NativePrefsKeys.appThemeMode: AppThemeModeSetting.normalize(mode),
+    };
+    final changes = <String, Map<String, Object>>{
+      if (varChanges.isNotEmpty) 'vars': varChanges,
+      if (nativeChanges.isNotEmpty) 'native_prefs': nativeChanges,
+    };
+    if (changes.isEmpty) return;
+
+    final previous = <String, Object?>{};
+    for (final entry in changes.entries) {
+      final old = data[entry.key];
+      previous[entry.key] = old;
+      data[entry.key] = <String, dynamic>{
+        if (old is Map<String, dynamic>) ...old,
+        ...entry.value,
+      };
+    }
+    _cache = data;
+
+    try {
+      await _save();
+    } catch (error, stack) {
+      // Only restore the touched keys. Unrelated mutations must survive a
+      // rollback, and a replacement workspace must never get our old data.
+      if (!_writesHeld &&
+          generation == nativePrefsGeneration.value &&
+          identical(_cache, data)) {
+        for (final entry in changes.entries) {
+          final current = data[entry.key];
+          if (current is! Map<String, dynamic>) continue;
+          final restored = Map<String, dynamic>.from(current);
+          final old = previous[entry.key];
+          for (final change in entry.value.entries) {
+            if (restored[change.key] != change.value) continue;
+            if (old is Map<String, dynamic> && old.containsKey(change.key)) {
+              restored[change.key] = old[change.key];
+            } else {
+              restored.remove(change.key);
+            }
+          }
+          if (restored.isEmpty && old is! Map<String, dynamic>) {
+            if (old == null) {
+              data.remove(entry.key);
+            } else {
+              data[entry.key] = old;
+            }
+          } else {
+            data[entry.key] = restored;
+          }
+        }
+        try {
+          await _save();
+        } catch (_) {
+          AppLog.I.warning('Could not restore appearance after failed save');
+        }
+      }
+      Error.throwWithStackTrace(error, stack);
+    }
+    checkWorkspace();
+  }
 
   /// Старт: bootstrap (первый запуск §189 — seed native⇒JSON) или sync
   /// (JSON⇒native). Зовётся из app init до UI.

@@ -12,6 +12,7 @@ import '../../../widgets/new_entry_highlight.dart';
 import '../../subscription_detail_screen/subscription_detail_format.dart';
 import '../../subscription_detail_screen/widgets/node_budget_cut_row.dart';
 import '../entry_warnings.dart';
+import '../provider_adapter_hint.dart';
 import 'subscription_entry_subtitle.dart';
 import 'subscription_meters.dart';
 import 'subscription_value_transition.dart';
@@ -35,6 +36,7 @@ class SubscriptionEntryTile extends StatelessWidget {
     this.payloadName,
     this.onRefresh,
     this.onIncreaseLimit,
+    this.onReviewHappAdapter,
   });
 
   final SubscriptionEntry entry;
@@ -53,6 +55,7 @@ class SubscriptionEntryTile extends StatelessWidget {
   final String? payloadName;
   final VoidCallback? onRefresh;
   final VoidCallback? onIncreaseLimit;
+  final VoidCallback? onReviewHappAdapter;
 
   Widget? _warning(BuildContext context) {
     // The individual-server warning already lives in its subtitle.
@@ -205,7 +208,11 @@ class SubscriptionEntryTile extends StatelessWidget {
         ExpressiveIconButton(
           key: ValueKey('refresh-subscription-${entry.id}'),
           tonal: false,
-          tooltip: getLocalText.s('Refresh subscription'),
+          tooltip: refreshing
+              ? getLocalText.s('Refreshing…')
+              : entry.lastUpdateStatus == UpdateStatus.failed
+              ? getLocalText.s('Try again')
+              : getLocalText.s('Refresh subscription'),
           icon: ExpressiveRotatingIcon(
             active: refreshing,
             child: const Icon(Icons.refresh_rounded, size: 20),
@@ -260,9 +267,49 @@ class SubscriptionEntryTile extends StatelessWidget {
               enabled: entry.enabled,
             ),
           ),
+          if (recommendHappAdapter(entry)) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        getLocalText.s('Provider reports Happ-only support.'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSecondaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        key: ValueKey('review-happ-adapter-${entry.id}'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.secondary,
+                          foregroundColor: colors.onSecondary,
+                        ),
+                        onPressed: onReviewHappAdapter,
+                        child: Text(
+                          getLocalText.s('Review Happ adapter'),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
           if (cut != null && onIncreaseLimit != null) ...[
             const SizedBox(height: 8),
             NodeBudgetBanner(
+              severity: nodeBudgetSeverity(cut.kept),
               message: nodeBudgetCutText(
                 cut,
                 budget: SettingsStorage.nodeBudget.value,
@@ -271,15 +318,35 @@ class SubscriptionEntryTile extends StatelessWidget {
               onIncrease: onIncreaseLimit,
             ),
           ],
-          const SizedBox(height: 2),
-          Row(
-            children: [
-              Expanded(child: _updateStatus(context, list)),
-              for (final action in actions) ...[
-                const SizedBox(width: 8),
-                action,
-              ],
-            ],
+          const SizedBox(height: 4),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final status = _updateStatus(context, list);
+              final controls = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: actions,
+              );
+              final available = constraints.maxWidth - 48 * actions.length - 8;
+              if (available < MediaQuery.textScalerOf(context).scale(112)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    status,
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: controls,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: status),
+                  const SizedBox(width: 8),
+                  controls,
+                ],
+              );
+            },
           ),
         ],
       ),
@@ -297,7 +364,14 @@ class SubscriptionEntryTile extends StatelessWidget {
     final updated = last == null
         ? null
         : getLocalText.s('Updated %s', SubscriptionEntry.formatAgo(last));
-    final status = failed || refreshing
+    final firstLoadFailed =
+        failed &&
+        last == null &&
+        entry.nodeCount == 0 &&
+        list.consecutiveFails <= 1;
+    final status = firstLoadFailed
+        ? getLocalText.s('Saved, not loaded')
+        : failed || refreshing
         ? statusLabel(list)
         : updated ?? statusLabel(list);
     final previous = failed ? updated : null;
@@ -309,11 +383,29 @@ class SubscriptionEntryTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(
-            status,
-            style: failed
-                ? style?.copyWith(color: theme.colorScheme.error)
-                : style,
+          Semantics(
+            liveRegion: failed || refreshing,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (failed) ...[
+                  Icon(
+                    Icons.error_outline_rounded,
+                    color: theme.colorScheme.error,
+                    size: 15,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    status,
+                    style: failed
+                        ? style?.copyWith(color: theme.colorScheme.error)
+                        : style,
+                  ),
+                ),
+              ],
+            ),
           ),
           if (previous != null) Text(previous, style: style),
         ],
