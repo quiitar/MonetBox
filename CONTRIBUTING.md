@@ -4,6 +4,8 @@
 
 MonetBox is a fork of [L×Box](https://github.com/Leadaxe/LxBox). Contributions to this fork are welcome in English or Russian.
 
+For a subscription adapter, use the [Community Payloads contribution guide](https://github.com/quiitar/community-payloads/blob/main/CONTRIBUTING.md).
+
 ## Report an issue
 
 - Use this repository's [Issues](https://github.com/quiitar/MonetBox/issues), if available, for reproducible bugs and feature requests. Search for existing reports first.
@@ -24,6 +26,8 @@ The project is licensed under [GPL-3.0](LICENSE); see [third-party licenses](LIC
 # Как участвовать
 
 MonetBox — форк [L×Box](https://github.com/Leadaxe/LxBox). Обсуждать изменения можно на русском и английском языках.
+
+Адаптеры подписок принимаются в отдельном репозитории. См. [руководство Community Payloads](https://github.com/quiitar/community-payloads/blob/main/CONTRIBUTING.md#как-добавить-адаптер).
 
 ## Сообщить о проблеме
 

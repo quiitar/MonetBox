@@ -1,7 +1,15 @@
-# L×Box — documentation index
+# MonetBox documentation
 
-A table of contents for the whole project documentation. This is the entry point
-for navigation: start here rather than grepping through files.
+| I want to… | Start here |
+|---|---|
+| Download the app | [Latest stable release](https://github.com/quiitar/MonetBox/releases/latest) |
+| Connect or import a subscription | [Quick start](../README.md#get-started) · [Руководство пользователя](USER_GUIDE.ru.md) |
+| Use a subscription adapter | [Community Payloads catalog](https://github.com/quiitar/community-payloads) |
+| Move settings or check an update | [Migration](MIGRATION.md) · [GitHub updates](GITHUB_OTA.md) |
+| Build or contribute | [Build instructions](BUILD.md) · [Contributing](../CONTRIBUTING.md) |
+
+The technical references below include inherited L×Box documentation. Some
+internal names and settings use the upstream spelling.
 
 ## Automation and control
 

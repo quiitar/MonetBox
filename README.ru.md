@@ -1,70 +1,70 @@
+<h1 align="center"><img src="docs/branding/readme-cover.png" width="100%" alt="MonetBox"></h1>
+
+<p align="center"><strong>Настраиваемый клиент для VPN, прокси и подписок на Android.</strong></p>
+<p align="center"><a href="README.md">English</a> · <strong>Русский</strong> · <a href="README.zh-CN.md">简体中文</a></p>
+<p align="center"><strong><a href="https://github.com/quiitar/MonetBox/releases/latest">Скачать стабильный APK</a></strong> · <a href="https://github.com/quiitar/MonetBox/releases">Все релизы</a> · <a href="docs/USER_GUIDE.ru.md">Руководство</a> · <a href="https://github.com/quiitar/community-payloads">Каталог адаптеров</a></p>
+
 <p align="center">
-  <img src="docs/branding/monetbox-icon.png" width="104" height="104" alt="MonetBox">
+  <img src="https://img.shields.io/badge/Android-7.0%2B-44785D?style=flat-square" alt="Android 7.0+">
+  <img src="https://img.shields.io/badge/Material_3-Expressive-BE715C?style=flat-square" alt="Material 3 Expressive">
+  <a href="https://github.com/quiitar/MonetBox/releases/latest"><img src="https://img.shields.io/github/v/release/quiitar/MonetBox?style=flat-square&amp;color=925A47" alt="Latest release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-6A5147?style=flat-square" alt="GPL-3.0"></a>
 </p>
 
-<h1 align="center">MonetBox</h1>
-<p align="center"><strong>VPN- и прокси-клиент для Android</strong></p>
-<p align="center">Подключайтесь к VPN, управляйте подписками и настраивайте маршрутизацию. На базе sing-box-lx.</p>
+## Интерфейс
 
 <p align="center">
-  <a href="docs/BUILD.md"><img src="https://img.shields.io/badge/Android-7.0%2B-3DDC84?style=flat-square&amp;logo=android&amp;logoColor=white" alt="Android 7.0+"></a>
-  <img src="https://img.shields.io/badge/Material_3-Expressive-FFBDA5?style=flat-square&amp;labelColor=301A13&amp;color=FFBDA5" alt="Material 3 Expressive">
-  <a href="LICENSE"><img src="https://img.shields.io/badge/License-GPL--3.0-8A4B31?style=flat-square" alt="GPL-3.0"></a>
-</p>
-
-<p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="README.zh-CN.md">简体中文</a></p>
-<p align="center"><strong><a href="https://github.com/quiitar/MonetBox/releases">Релизы и APK</a></strong> · <a href="docs/USER_GUIDE.ru.md">Руководство</a> · <a href="https://github.com/quiitar/community-payloads">Пайлоады сообщества</a></p>
-
-<p align="center">
-  <img src="docs/screenshots/beta/home.png" width="30%" alt="Главный экран VPN">
-  <img src="docs/screenshots/beta/servers.png" width="30%" alt="Серверы и подписки">
-  <img src="docs/screenshots/beta/settings.png" width="30%" alt="Оформление и настройки">
-</p>
-
-## Возможности
-
-- **Подключение в одно касание.** Выбирайте сервер вручную или автоматически, отслеживайте статус, задержку и трафик прямо на главной.
-- **Управление подписками.** Импортируйте совместимые ссылки, обновляйте подписки и следите за лимитами и сроком действия.
-- **Настройка под себя.** Первый запуск с предпросмотром, Material 3 Expressive, динамические цвета Android, шесть акцентных палитр, светлая, тёмная и чёрная AMOLED-темы.
-- **Контроль подключения.** Раздельное туннелирование по приложениям, правила маршрутизации, DNS, цепочки соединений, балансировка и диагностика.
-- **Адаптеры сообщества.** Готовые адаптеры подписок (включая Forward VPN и Happ) и возможность предложить свои в [каталоге community-payloads](https://github.com/quiitar/community-payloads). В настройках доступен перенос профиля HWID.
-- **Поддержка протоколов.** VLESS (REALITY и XHTTP), WireGuard, AmneziaWG, Tailscale, Cloudflare WARP, Shadowsocks и [другие](docs/PROTOCOLS.md).
-
-Интерфейс доступен на русском, английском и упрощённом китайском языках и учитывает системный режим уменьшенного движения.
-
-## Интерфейс в движении
-
-<p align="center">
-  <img src="docs/screenshots/beta/dock.gif" width="46%" alt="Анимация нижней панели">
-  <img src="docs/screenshots/beta/connection.gif" width="46%" alt="Анимация подключения VPN">
+  <a href="docs/screenshots/beta/home.png"><img src="docs/screenshots/beta/home.png" width="30%" alt="Главная с состоянием VPN, трафиком и выбором сервера"></a>
+  <a href="docs/screenshots/beta/servers.png"><img src="docs/screenshots/beta/servers.png" width="30%" alt="Подписки и серверы с лимитами и сроком действия"></a>
+  <a href="docs/screenshots/beta/settings.png"><img src="docs/screenshots/beta/settings.png" width="30%" alt="Оформление и настройки приложения"></a>
 </p>
 
 *На скриншотах и анимациях используются демонстрационные данные.*
 
-## Установка и обновления
+<details>
+<summary>Посмотреть интерфейс в движении</summary>
 
-1. Откройте [GitHub Releases](https://github.com/quiitar/MonetBox/releases) и выберите доступный APK для своего устройства.
-2. Для повседневного использования выбирайте стабильный релиз, для тестирования новых функций — предварительную версию с пометкой prerelease.
-3. В разделе **Настройки → Обновления** проверяйте новые версии. В поддерживаемых GitHub-сборках можно включить или отключить получение бета-обновлений.
+<p align="center">
+  <img src="docs/screenshots/beta/dock.gif" width="44%" alt="Анимация нижней панели навигации">
+  <img src="docs/screenshots/beta/connection.gif" width="44%" alt="Анимация подключения VPN">
+</p>
 
-Перед передачей APK установщику Android клиент проверяет SHA-256, пакет, версию и подпись. Установка требует подтверждения. Если прежняя сборка подписана другим ключом, перед заменой сохраните настройки, подписки и при необходимости профиль HWID в файлах вне приложения.
+</details>
 
-[Руководство по обновлениям](docs/GITHUB_OTA.md)
+## Быстрый старт
 
-## Документация и участие в проекте
+1. Откройте [последний стабильный релиз](https://github.com/quiitar/MonetBox/releases/latest) и скачайте APK из раздела **Assets**. Для большинства современных телефонов подходит `arm64-v8a`. Если не знаете архитектуру устройства, выберите `universal`.
+2. В разделе **Серверы** добавьте URL подписки или совместимую ссылку на сервер. Если провайдер требует профиль определённого клиента, выберите [адаптер сообщества](https://github.com/quiitar/community-payloads).
+3. Вернитесь на главную, запустите подключение и подтвердите запрос Android на VPN. Сервер можно выбрать вручную или доверить выбор приложению.
+
+[Обновления и проверка подписи](docs/GITHUB_OTA.md) · [Перенос настроек и резервные копии](docs/MIGRATION.ru.md)
+
+## Возможности
+
+| Функция | Что можно делать |
+| --- | --- |
+| Главный экран | Выбирать сервер вручную или автоматически, видеть состояние подключения, задержку и трафик. |
+| Подписки | Обновлять списки серверов, следить за трафиком и сроком действия, переносить профили устройств для совместимых адаптеров. |
+| Material 3 Expressive | Использовать системные цвета Android, шесть акцентных палитр, светлую, тёмную или AMOLED-тему. Приложение учитывает системный режим уменьшенного движения. |
+| Управление сетью | Настраивать туннелирование по приложениям, маршрутизацию и DNS. Использовать цепочки соединений, балансировку и диагностику. |
+| Протоколы | Подключаться через VLESS с REALITY или XHTTP, WireGuard, AmneziaWG, Tailscale, Cloudflare WARP, Shadowsocks и [другие протоколы](docs/PROTOCOLS.md). |
+
+Интерфейс доступен на русском, английском и упрощённом китайском языках.
+
+## Документация и участие
 
 | Пользователям | Разработчикам |
 | --- | --- |
 | [Руководство пользователя](docs/USER_GUIDE.ru.md) | [Инструкция по сборке](docs/BUILD.md) |
-| [Расширенное руководство](docs/ADVANCED_USER_GUIDE.ru.md) | [Руководство разработчика](docs/DEVELOPMENT_GUIDE.md) |
-| [Диагностика сети](docs/DIAGNOSTICS.md) | [Архитектура](docs/ARCHITECTURE.md) |
-| [Модель безопасности](docs/SECURITY.ru.md) | [Участие в проекте](CONTRIBUTING.md) |
-| [Перенос настроек](docs/MIGRATION.ru.md) | [Результаты сборок и тестов](https://github.com/quiitar/MonetBox/actions) |
+| [Расширенные настройки](docs/ADVANCED_USER_GUIDE.ru.md) | [Архитектура](docs/ARCHITECTURE.md) |
+| [Диагностика сети](docs/DIAGNOSTICS.md) | [Как участвовать](CONTRIBUTING.md) |
+| [Политика конфиденциальности](docs/PRIVACY_POLICY.ru.md) | [Результаты сборок и тестов](https://github.com/quiitar/MonetBox/actions) |
+| [Модель безопасности](docs/SECURITY.ru.md) | [Сообщить об уязвимости](SECURITY.md) |
 
-Предварительные изменения доступны в [ветке beta](https://github.com/quiitar/MonetBox/tree/beta).
+[Оглавление документации](docs/README.md) · [Разработка в ветке beta](https://github.com/quiitar/MonetBox/tree/beta)
 
 ## Авторы и лицензия
 
-MonetBox основан на [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox) и ядре [sing-box-lx](https://github.com/Leadaxe/sing-box-lx). Спасибо авторам и участникам этих проектов.
+MonetBox — форк [L×Box](https://github.com/Leadaxe/LxBox) на базе ядра [sing-box-lx](https://github.com/Leadaxe/sing-box-lx). Спасибо авторам и участникам обоих проектов.
 
-Распространяется под лицензией [GNU GPL v3.0](LICENSE). Лицензии сторонних компонентов и сведения об авторах: [LICENSING.md](LICENSING.md).
+Распространяется под лицензией [GNU GPL v3.0](LICENSE). [Лицензии сторонних компонентов и сведения об авторах](LICENSING.md).
