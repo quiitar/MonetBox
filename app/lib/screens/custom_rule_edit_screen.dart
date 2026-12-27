@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../models/custom_rule.dart';
 import '../models/parser_config.dart';
@@ -444,7 +445,7 @@ class _CustomRuleEditScreenState extends State<CustomRuleEditScreen>
           unawaited(_handleBack());
         },
         child: Scaffold(
-          appBar: AppBar(
+          appBar: ExpressiveTopBar(
             title: Text(getLocalText.s("Edit rule")),
             leading: IconButton(
               icon: const Icon(Icons.arrow_back),

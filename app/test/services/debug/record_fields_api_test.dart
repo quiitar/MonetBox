@@ -444,8 +444,39 @@ void main() {
 
     test('подписка', () async {
       await call('POST', '/subs', {'input': 'http://127.0.0.1:9/none'});
-      final id = sub.entries.last.id;
-      await check('/subs/$id', kRecordSubscriptionKeys, const {});
+      final path = '/subs/${sub.entries.last.id}';
+      // The documented PATCH allowlist excludes adapter selection and fetch
+      // state. Origin trust belongs to the interactive redirect prompt, and
+      // the blocked origin is observed, not written by this API.
+      const adapterAndFetchFields = <String, Object>{
+        'payload_id': 'forward-vpn',
+        'trusted_redirect_origins': ['https://redirect.example'],
+        'blocked_redirect_origin': 'https://redirect.example',
+      };
+      expect(kRecordSubscriptionKeys, containsAll(adapterAndFetchFields.keys));
+      await check(
+        path,
+        kRecordSubscriptionKeys,
+        adapterAndFetchFields.keys.toSet(),
+      );
+
+      final originalName = sub.entries.last.name;
+      for (final field in adapterAndFetchFields.entries) {
+        final response = await refused('PATCH', path, {
+          'name': 'Must not be applied',
+          field.key: field.value,
+        });
+        expect(
+          response,
+          allOf(
+            startsWith('400 '),
+            contains(field.key),
+            anyOf(contains('unknown field'), contains('read-only')),
+          ),
+          reason: field.key,
+        );
+        expect(sub.entries.last.name, originalName, reason: field.key);
+      }
     }, timeout: const Timeout(Duration(seconds: 40)));
   });
 }

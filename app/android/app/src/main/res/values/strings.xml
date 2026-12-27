@@ -3,11 +3,11 @@
      literals). Wire values (broadcast actions, extras, channel IDs, pref
      names, FGS subtype) intentionally stay in Kotlin/manifest. -->
 <resources>
-    <string name="app_name" translatable="false">L×Box</string>
+    <string name="app_name" translatable="false">MonetBox</string>
 
     <!-- Quick Connect (tile / shortcuts consent flow) -->
-    <string name="qc_first_open">Opening L×Box for VPN permission (one-time)</string>
-    <string name="qc_consent_denied">VPN permission denied. Open L×Box to retry.</string>
+    <string name="qc_first_open">Opening MonetBox for VPN permission (one-time)</string>
+    <string name="qc_consent_denied">VPN permission denied. Open MonetBox to retry.</string>
     <string name="qc_connect_label">Connect</string>
     <string name="qc_disconnect_label">Disconnect</string>
 
@@ -26,7 +26,7 @@
     <string name="stop_alert_unknown_error">Unknown error</string>
     <string name="stop_alert_libbox_init_failed">Libbox init failed: %1$s</string>
     <string name="stop_alert_empty_config">Empty configuration</string>
-    <string name="stop_alert_config_from_other_version">L×Box was updated. Open the app once to finish the update — the VPN starts then.</string>
+    <string name="stop_alert_config_from_other_version">MonetBox was updated. Open the app once to finish the update — the VPN starts then.</string>
     <string name="stop_alert_settings_replaced">Settings were replaced. Open the app once — the VPN starts then</string>
     <string name="stop_alert_no_command_server">CommandServer not initialized</string>
     <string name="stop_alert_start_failed">Failed to start service: %1$s</string>
@@ -42,15 +42,15 @@
     <string name="tile_status_disconnected">Disconnected</string>
 
     <!-- §047 Locale/Tasker plugin surfaces -->
-    <string name="label_plugin_custom">L×Box: Custom…</string>
-    <string name="label_plugin_start">L×Box: Start VPN</string>
-    <string name="label_plugin_stop">L×Box: Stop VPN</string>
-    <string name="label_plugin_toggle">L×Box: Toggle VPN</string>
+    <string name="label_plugin_custom">MonetBox: Custom…</string>
+    <string name="label_plugin_start">MonetBox: Start VPN</string>
+    <string name="label_plugin_stop">MonetBox: Stop VPN</string>
+    <string name="label_plugin_toggle">MonetBox: Toggle VPN</string>
     <string name="automation_blurb_start">Start VPN</string>
     <string name="automation_blurb_stop">Stop VPN</string>
     <string name="automation_blurb_toggle">Toggle VPN</string>
-    <string name="automation_command_prompt">L×Box command:</string>
-    <string name="automation_condition_prompt">L×Box condition:</string>
+    <string name="automation_command_prompt">MonetBox command:</string>
+    <string name="automation_condition_prompt">MonetBox condition:</string>
     <string name="automation_cmd_switch_node">Switch node</string>
     <string name="automation_cmd_set_group">Set group</string>
     <string name="automation_cmd_urltest_group">URL-test group</string>
@@ -126,5 +126,5 @@
     <string name="appfunctions_display_description">Turn the VPN on or off, run network checks, read the routing setup and, with your permission, change it.</string>
     <!-- §750 мост шлюза ассистента: окно L×Box не открылось -->
     <string name="assistant_channel_name">Assistant requests</string>
-    <string name="assistant_open_app_title">Open L×Box to let the assistant continue</string>
+    <string name="assistant_open_app_title">Open MonetBox to let the assistant continue</string>
 </resources>

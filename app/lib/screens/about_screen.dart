@@ -1,16 +1,17 @@
 import 'package:flutter/material.dart';
+import '../ui/app_brand.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../services/donate_methods.dart';
 import '../services/install_source.dart';
 import '../services/project_links.dart';
-import '../services/relative_time.dart';
-import '../services/update_checker.dart';
 import '../services/url_launcher.dart' as ul;
 import '../services/version_info.dart';
 import '../vpn/box_vpn_client.dart';
 import '../services/l10n/locale_controller.dart';
 import '../widgets/safe_bottom.dart';
+import 'app_settings_screen/widgets/update_status_row.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key, this.openDonate = false});
@@ -23,7 +24,8 @@ class AboutScreen extends StatelessWidget {
   // §362 — адреса живут в общем слое `ProjectLinks` (единственный источник:
   // раньше копии лежали здесь, в automation_tab и update_checker). Локальные
   // алиасы оставлены для читаемости call-site'ов ниже.
-  static const _repoUrl = ProjectLinks.repo;
+  static const _repoUrl = ProjectLinks.forkRepo;
+  static const _upstreamRepoUrl = ProjectLinks.repo;
   static const _singboxUpstreamUrl = ProjectLinks.singboxUpstream;
   static const _singboxLauncherUrl = ProjectLinks.launcher;
 
@@ -59,7 +61,7 @@ class AboutScreen extends StatelessWidget {
       });
     }
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("About"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("About"))),
       body: ListView(
         padding: const EdgeInsets.all(16).withSafeBottom(context),
         children: [
@@ -77,7 +79,7 @@ class AboutScreen extends StatelessWidget {
                 const SizedBox(height: 8),
                 Text(
                   // l10n-exempt: app name
-                  'L×Box',
+                  kAppName,
                   style: Theme.of(context).textTheme.headlineSmall?.copyWith(
                         fontWeight: FontWeight.w700,
                       ),
@@ -104,7 +106,9 @@ class AboutScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          const _UpdateBlock(),
+          const Card(
+            child: UpdateStatusRow(showInstalledVersion: false, showHeading: true),
+          ),
           const SizedBox(height: 8),
           const _SourcesCard(),
           const SizedBox(height: 8),
@@ -166,6 +170,15 @@ class AboutScreen extends StatelessWidget {
           Card(
             child: Column(
               children: [
+                ListTile(
+                  leading: const Icon(Icons.code),
+                  // l10n-exempt: upstream project name, not the app brand
+                  title: const Text('L×Box'),
+                  subtitle: Text(getLocalText.s("Upstream project")),
+                  trailing: const Icon(Icons.open_in_new, size: 18),
+                  onTap: () => ul.UrlLauncher.open(_upstreamRepoUrl),
+                ),
+                const Divider(height: 1),
                 ListTile(
                   leading: const Icon(Icons.person_outline),
                   // l10n-exempt: project name
@@ -357,7 +370,7 @@ class _SourcesCard extends StatelessWidget {
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
             child: Text(
-              getLocalText.s("Where to get L×Box"),
+              getLocalText.s("Installation sources"),
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
           ),
@@ -365,9 +378,15 @@ class _SourcesCard extends StatelessWidget {
             ListTile(
               leading: Icon(_icon(source)),
               title: Text(source.label),
-              subtitle: source == current
-                  ? Text(getLocalText.s("Installed from here"))
-                  : null,
+              subtitle: source != InstallSource.github
+                  ? Text([
+                      getLocalText.s("Upstream project"),
+                      if (source == current) getLocalText.s("Installed from here"),
+                    ].join(' · '))
+                  : source == current
+                      ? Text(getLocalText.s("Installed from here"))
+                      : null,
+              isThreeLine: source != InstallSource.github && source == current,
               trailing: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -390,144 +409,11 @@ class _SourcesCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Text(
               getLocalText.s(
-                  "Each source signs the app with its own key, so builds from different sources do not install over each other. To switch: back up your settings, uninstall L×Box, install it from the new source and restore the backup."),
+                  "Google Play and F-Droid list the upstream L×Box project. Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources."),
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// "Latest available" block — pings GitHub Releases (24h cap), shows result
-/// inline + manual "Check now" button. Spec §036.
-class _UpdateBlock extends StatefulWidget {
-  const _UpdateBlock();
-
-  @override
-  State<_UpdateBlock> createState() => _UpdateBlockState();
-}
-
-class _UpdateBlockState extends State<_UpdateBlock> {
-  bool _checking = false;
-  String? _statusLine;
-
-  Future<void> _checkNow() async {
-    setState(() {
-      _checking = true;
-      _statusLine = null;
-    });
-    final result = await UpdateChecker.I.forceCheck(
-      localVersion: VersionInfo.I.version,
-    );
-    if (!mounted) return;
-    setState(() {
-      _checking = false;
-      switch (result.kind) {
-        case UpdateCheckKind.newer:
-          _statusLine = null; // banner-block ниже сам отрисует info
-        case UpdateCheckKind.upToDate:
-          _statusLine = getLocalText.s("You're up to date");
-        case UpdateCheckKind.failed:
-          _statusLine = getLocalText.s("Check failed: %s",
-              result.message ?? getLocalText.s("unknown error"));
-        case UpdateCheckKind.skipped:
-          _statusLine =
-              getLocalText.s("Check skipped: %s", result.message ?? '');
-      }
-    });
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return Card(
-      child: ValueListenableBuilder<UpdateInfo?>(
-        valueListenable: UpdateChecker.I.latest,
-        builder: (context, info, _) {
-          return Padding(
-            padding: const EdgeInsets.all(12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(
-                      info != null ? Icons.system_update_alt : Icons.check_circle_outline,
-                      size: 18,
-                      color: info != null ? cs.primary : cs.onSurfaceVariant,
-                    ),
-                    const SizedBox(width: 8),
-                    Expanded(
-                      child: Text(
-                        info != null
-                            ? getLocalText.s("%s available", info.tag)
-                            : getLocalText.s("No updates pending"),
-                        style: const TextStyle(fontWeight: FontWeight.w500),
-                      ),
-                    ),
-                    if (_checking)
-                      const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    else
-                      TextButton(
-                        onPressed: _checkNow,
-                        child: Text(getLocalText.s("Check now")),
-                      ),
-                  ],
-                ),
-                if (info != null) ...[
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 26),
-                    child: Text(
-                      info.publishedAt != null
-                          ? getLocalText.s("Released %s",
-                              relativeTime(DateTime.now(), info.publishedAt!))
-                          : getLocalText.s("(cached info)"),
-                      style: TextStyle(
-                          fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Align(
-                    alignment: Alignment.centerRight,
-                    child: Builder(builder: (context) {
-                      // §390 — ведём в СВОЙ канал: APK с GitHub не встанет
-                      // поверх Play/F-Droid-сборки (разные подписи).
-                      final source = InstallSourceResolver.current;
-                      return TextButton.icon(
-                        onPressed: () => ul.UrlLauncher.open(
-                          source.updateUrl(info.tag),
-                          fallbackUrl: source.updateUrlFallback,
-                        ),
-                        icon: const Icon(Icons.open_in_new, size: 16),
-                        label: Text(source == InstallSource.github
-                            ? getLocalText.s("View release")
-                            : getLocalText.s("Open in %s", source.label)),
-                      );
-                    }),
-                  ),
-                ],
-                if (_statusLine != null) ...[
-                  const SizedBox(height: 4),
-                  Padding(
-                    padding: const EdgeInsets.only(left: 26),
-                    child: Text(
-                      _statusLine!,
-                      style: TextStyle(
-                          fontSize: 12, color: cs.onSurfaceVariant),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          );
-        },
       ),
     );
   }

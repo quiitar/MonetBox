@@ -102,8 +102,8 @@ class _MasqueTunnelSectionState extends State<MasqueTunnelSection> {
   Widget _section(BuildContext context, MasqueTunnelView v) {
     final theme = Theme.of(context);
     final color = switch (v.dot) {
-      MasqueTunnelDot.green => Colors.green,
-      MasqueTunnelDot.orange => Colors.orange,
+      MasqueTunnelDot.green => theme.colorScheme.primary,
+      MasqueTunnelDot.orange => theme.colorScheme.tertiary,
       MasqueTunnelDot.grey => theme.disabledColor,
     };
     final row = [v.title, for (final l in v.lines) l.text].join(' · ');

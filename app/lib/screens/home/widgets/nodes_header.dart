@@ -10,11 +10,11 @@ import '../../../services/l10n/locale_controller.dart';
 /// Иконка режима сортировки (UI-слой; сама модель `NodeSortMode` без Flutter).
 extension NodeSortModeIcon on NodeSortMode {
   IconData get icon => switch (this) {
-        NodeSortMode.defaultOrder => Icons.swap_vert,
-        NodeSortMode.latencyAsc => Icons.signal_cellular_alt,
-        NodeSortMode.nameAsc => Icons.sort_by_alpha,
-        NodeSortMode.manual => Icons.drag_indicator,
-      };
+    NodeSortMode.defaultOrder => Icons.swap_vert,
+    NodeSortMode.latencyAsc => Icons.signal_cellular_alt,
+    NodeSortMode.nameAsc => Icons.sort_by_alpha,
+    NodeSortMode.manual => Icons.drag_indicator,
+  };
 }
 
 /// Заголовок секции нод на главном экране: «Nodes (N)», кнопка сортировки
@@ -53,6 +53,7 @@ class NodesHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final state = controller.state;
+    final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: GestureDetector(
@@ -69,11 +70,12 @@ class NodesHeader extends StatelessWidget {
         },
         child: Row(
           children: [
-            Text(
-              getLocalText.s("Nodes"),
-              style: Theme.of(
-                context,
-              ).textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+            Flexible(
+              child: Text(
+                getLocalText.s("Nodes"),
+                style: Theme.of(context).textTheme.titleSmall
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
             ),
             if (listCount(state) > 0) ...[
               const SizedBox(width: 4),
@@ -121,8 +123,8 @@ class NodesHeader extends StatelessWidget {
                           child: Container(
                             width: 8,
                             height: 8,
-                            decoration: const BoxDecoration(
-                              color: Colors.amber,
+                            decoration: BoxDecoration(
+                              color: colors.primary,
                               shape: BoxShape.circle,
                             ),
                           ),

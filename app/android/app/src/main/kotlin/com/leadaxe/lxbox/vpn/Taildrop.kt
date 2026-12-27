@@ -297,7 +297,7 @@ object Taildrop {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val b = NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_upload)
+                .setSmallIcon(R.drawable.ic_monetbox_notification)
                 .setContentTitle(L10n.str(ctx, R.string.taildrop_sending_title, peerName))
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
@@ -324,7 +324,7 @@ object Taildrop {
             lastAt = Long.MAX_VALUE
             ensureChannel(ctx)
             notify(NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_sys_upload_done)
+                .setSmallIcon(R.drawable.ic_monetbox_notification)
                 .setContentTitle(L10n.str(ctx, R.string.taildrop_sent_title, peerName))
                 .setAutoCancel(true))
         }
@@ -334,7 +334,7 @@ object Taildrop {
             lastAt = Long.MAX_VALUE
             ensureChannel(ctx)
             notify(NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.stat_notify_error)
+                .setSmallIcon(R.drawable.ic_monetbox_notification)
                 .setContentTitle(L10n.str(ctx, R.string.taildrop_failed_title, peerName))
                 .setContentText(reason)
                 .setStyle(NotificationCompat.BigTextStyle().bigText(reason))
@@ -462,10 +462,7 @@ object Taildrop {
         ensureChannel(ctx)
         val body = if (reason.isNullOrEmpty()) text.body else text.body + "\n" + reason
         val b = NotificationCompat.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(
-                if (note is CoreNote.Receiving) android.R.drawable.stat_sys_download
-                else android.R.drawable.stat_sys_download_done,
-            )
+            .setSmallIcon(R.drawable.ic_monetbox_notification)
             .setContentTitle(text.title)
             .setContentText(body)
             .setStyle(NotificationCompat.BigTextStyle().bigText(body))
@@ -624,7 +621,7 @@ object Taildrop {
     private fun showDone(ctx: Context, id: Int, title: String, text: String?, content: PendingIntent?) {
         ensureChannel(ctx)
         val b = NotificationCompat.Builder(ctx, CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setSmallIcon(R.drawable.ic_monetbox_notification)
             .setContentTitle(title)
             .setAutoCancel(true)
         if (!text.isNullOrEmpty()) b.setContentText(text)

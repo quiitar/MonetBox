@@ -110,7 +110,7 @@ void main() {
       expect(find.text('Path MTU 1500'), findsOneWidget);
       expect(
           find.text('Nothing is cut on the way. The limit is the interface '
-              'MTU (1500), it is set by the network, not by L×Box'),
+              'MTU (1500), it is set by the network, not by MonetBox'),
           findsOneWidget);
       expect(p.sent, [kPathMtuSmallProbe, 1500]);
     });

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../ui/app_brand.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -92,7 +94,7 @@ class _DebugScreenState extends State<DebugScreen> with SnackHelper {
       final name = path.split('/').last;
       await SharePlus.instance.share(ShareParams(
         files: [XFile(path, name: name, mimeType: 'application/json')],
-        text: 'LxBox diagnostic dump',
+        text: '$kAppName diagnostic dump',
         subject: name,
       ));
     } catch (e) {
@@ -104,10 +106,10 @@ class _DebugScreenState extends State<DebugScreen> with SnackHelper {
   }
 
   Color _levelColor(DebugLevel l) => switch (l) {
-        DebugLevel.debug => Colors.grey,
-        DebugLevel.info => Colors.blue,
-        DebugLevel.warning => Colors.orange,
-        DebugLevel.error => Colors.red,
+        DebugLevel.debug => Theme.of(context).colorScheme.onSurfaceVariant,
+        DebugLevel.info => Theme.of(context).colorScheme.secondary,
+        DebugLevel.warning => Theme.of(context).colorScheme.tertiary,
+        DebugLevel.error => Theme.of(context).colorScheme.error,
       };
 
   /// §316 — ПОСТОЯННЫЕ вкладки. Раньше вкладка stderr появлялась только
@@ -128,7 +130,7 @@ class _DebugScreenState extends State<DebugScreen> with SnackHelper {
         builder: (context, _) {
           final filtered = _filteredEntries();
           return Scaffold(
-            appBar: AppBar(
+            appBar: ExpressiveTopBar(
               title: Text(getLocalText.s("Debug")),
               actions: _buildAppBarActions(filtered),
               // §318/§158 — четыре вкладки: `isScrollable` вместо равных

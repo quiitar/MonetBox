@@ -87,6 +87,7 @@ class DiagnosticsTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final colors = Theme.of(context).colorScheme;
     final locationOk = backgroundLocationGranted && wifiLocationIssue == null;
     return ListView(
       padding: padding,
@@ -98,8 +99,8 @@ class DiagnosticsTab extends StatelessWidget {
               leading: Icon(
                 batteryWhitelisted ? Icons.battery_full : Icons.battery_alert,
                 color: batteryWhitelisted
-                    ? Colors.green
-                    : Theme.of(context).colorScheme.error,
+                    ? colors.primary
+                    : colors.error,
               ),
               title: Text(getLocalText.s("Battery optimization")),
               subtitle: Text(batteryWhitelisted
@@ -114,8 +115,8 @@ class DiagnosticsTab extends StatelessWidget {
                     ? Icons.notifications_active_outlined
                     : Icons.notifications_off_outlined,
                 color: notificationsEnabled
-                    ? Colors.green
-                    : Theme.of(context).colorScheme.error,
+                    ? colors.primary
+                    : colors.error,
               ),
               title: Text(getLocalText.s("Notifications")),
               subtitle: Text(notificationsEnabled
@@ -134,8 +135,8 @@ class DiagnosticsTab extends StatelessWidget {
                     ? Icons.location_on_outlined
                     : Icons.location_off_outlined,
                 color: locationOk
-                    ? Colors.green
-                    : Theme.of(context).colorScheme.error,
+                    ? colors.primary
+                    : colors.error,
               ),
               title: Text(getLocalText.s("Location (background)")),
               subtitle: Text(!backgroundLocationGranted
@@ -156,8 +157,8 @@ class DiagnosticsTab extends StatelessWidget {
                     ? Icons.wifi_outlined
                     : Icons.wifi_off_outlined,
                 color: nearbyWifiGranted
-                    ? Colors.green
-                    : Theme.of(context).colorScheme.error,
+                    ? colors.primary
+                    : colors.error,
               ),
               title: Text(getLocalText.s("Nearby Wi-Fi devices")),
               subtitle: Text(nearbyWifiGranted

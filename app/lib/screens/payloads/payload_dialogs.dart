@@ -6,6 +6,8 @@ import '../../services/l10n/locale_controller.dart';
 import '../../services/payloads/catalog.dart';
 import '../../services/payloads/device_profile.dart';
 import '../../services/payloads/request_redirects.dart';
+import '../../ui/motion/expressive_motion.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 
 Future<bool> confirmPayloadRedirect(BuildContext context, Uri origin) async {
   if (!context.mounted ||
@@ -37,10 +39,14 @@ Future<bool> confirmPayloadRedirect(BuildContext context, Uri origin) async {
       false;
 }
 
-Future<bool> confirmNewDeviceHwid(BuildContext context) async =>
+Future<bool> confirmNewDeviceHwid(
+  BuildContext context, {
+  bool initial = false,
+}) async =>
     await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
+        scrollable: true,
         title: Text(getLocalText.s('Generate a new HWID?')),
         content: Text(
           getLocalText.s(
@@ -54,7 +60,11 @@ Future<bool> confirmNewDeviceHwid(BuildContext context) async =>
           ),
           FilledButton(
             onPressed: () => Navigator.pop(context, true),
-            child: Text(getLocalText.s('Regenerate')),
+            child: Text(
+              initial
+                  ? getLocalText.s('Generate')
+                  : getLocalText.s('Regenerate'),
+            ),
           ),
         ],
       ),
@@ -63,13 +73,12 @@ Future<bool> confirmNewDeviceHwid(BuildContext context) async =>
 
 Future<void> copyDeviceProfile(
   BuildContext context,
-  SubscriptionIdentityOverride profile,
-) async {
+  SubscriptionIdentityOverride profile, {
+  bool showFeedback = true,
+}) async {
   await Clipboard.setData(ClipboardData(text: exportDeviceProfile(profile)));
-  if (context.mounted) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(getLocalText.s('Device profile copied'))),
-    );
+  if (context.mounted && showFeedback) {
+    showExpressiveSnack(context, getLocalText.s('Device profile copied'));
   }
 }
 
@@ -81,12 +90,9 @@ Future<SubscriptionIdentityOverride?> pasteDeviceProfile(
     return importDeviceProfile(text);
   } on FormatException {
     if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            getLocalText.s('Clipboard does not contain a valid device profile'),
-          ),
-        ),
+      showExpressiveSnack(
+        context,
+        getLocalText.s('Clipboard does not contain a valid device profile'),
       );
     }
     return null;
@@ -121,7 +127,7 @@ Future<PayloadFormResult?> showPayloadForm(
     return null;
   }
   if (!context.mounted) return null;
-  return showDialog<PayloadFormResult>(
+  return showExpressiveBottomSheet<PayloadFormResult>(
     context: context,
     builder: (_) => _PayloadForm(
       catalog: catalog,
@@ -235,14 +241,40 @@ class _PayloadFormState extends State<_PayloadForm> {
             ? -1
             : 1;
       });
-    return AlertDialog(
-      scrollable: true,
-      title: Text(getLocalText.s('Community adapters')),
-      content: Column(
+    final colors = Theme.of(context).colorScheme;
+    final active = _selected != null;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(
+        // bottom-inset: handled — the shared modal supplies SafeArea.
+        16,
+        0,
+        16,
+        16,
+      ),
+      child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          if (!widget.editAdapter)
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  getLocalText.s('Community adapters'),
+                  style: Theme.of(context).textTheme.titleLarge,
+                ),
+              ),
+              ExpressiveIconButton(
+                onPressed: _refreshing ? null : _refresh,
+                tooltip: getLocalText.s('Update catalog'),
+                icon: ExpressiveRotatingIcon(
+                  active: _refreshing,
+                  child: const Icon(Icons.refresh_rounded),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 12),
+          if (!widget.editAdapter) ...[
             TextField(
               controller: _url,
               keyboardType: TextInputType.url,
@@ -252,22 +284,71 @@ class _PayloadFormState extends State<_PayloadForm> {
                 errorText: _urlError,
               ),
             ),
-          DropdownButton<String>(
-            value: _selected ?? _noAdapter,
-            isExpanded: true,
-            onChanged: (id) =>
-                setState(() => _selected = id == _noAdapter ? null : id),
-            items: [
-              DropdownMenuItem(
-                value: _noAdapter,
-                child: Text(getLocalText.s('Default')),
+            const SizedBox(height: 12),
+          ],
+          AnimatedContainer(
+            duration: ExpressiveMotion.duration(
+              context,
+              ExpressiveMotion.spatial,
+            ),
+            curve: ExpressiveMotion.spatialCurve,
+            clipBehavior: Clip.antiAlias,
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(active ? 26 : 14),
+            ),
+            child: Material(
+              color: active
+                  ? colors.secondaryContainer
+                  : colors.surfaceContainerHigh,
+              animationDuration: ExpressiveMotion.duration(
+                context,
+                ExpressiveMotion.effects,
               ),
-              if (_selected != null &&
-                  !_catalog.payloads.containsKey(_selected))
-                DropdownMenuItem(value: _selected, child: Text(_selected!)),
-              for (final payload in choices)
-                DropdownMenuItem(value: payload.id, child: Text(payload.name)),
-            ],
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 14),
+                child: DropdownButtonHideUnderline(
+                  child: DropdownButton<String>(
+                    value: _selected ?? _noAdapter,
+                    isExpanded: true,
+                    icon: AnimatedSwitcher(
+                      duration: ExpressiveMotion.duration(
+                        context,
+                        ExpressiveMotion.effects,
+                      ),
+                      child: active
+                          ? const Icon(
+                              Icons.check_rounded,
+                              key: ValueKey('chosen'),
+                            )
+                          : const Icon(
+                              Icons.expand_more_rounded,
+                              key: ValueKey('not-chosen'),
+                            ),
+                    ),
+                    onChanged: (id) => setState(
+                      () => _selected = id == _noAdapter ? null : id,
+                    ),
+                    items: [
+                      DropdownMenuItem(
+                        value: _noAdapter,
+                        child: Text(getLocalText.s('Default')),
+                      ),
+                      if (_selected != null &&
+                          !_catalog.payloads.containsKey(_selected))
+                        DropdownMenuItem(
+                          value: _selected,
+                          child: Text(_selected!),
+                        ),
+                      for (final payload in choices)
+                        DropdownMenuItem(
+                          value: payload.id,
+                          child: Text(payload.name),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
           ),
           if (!widget.editAdapter)
             CheckboxListTile(
@@ -277,27 +358,31 @@ class _PayloadFormState extends State<_PayloadForm> {
               onChanged: (value) =>
                   setState(() => _createAutoGroup = value ?? false),
             ),
-          TextButton.icon(
-            onPressed: _refreshing ? null : _refresh,
-            icon: const Icon(Icons.refresh),
-            label: Text(getLocalText.s('Update catalog')),
+          if (_error != null)
+            Text(_error!, style: TextStyle(color: colors.error)),
+          const SizedBox(height: 8),
+          OverflowBar(
+            spacing: 8,
+            overflowSpacing: 4,
+            alignment: MainAxisAlignment.end,
+            overflowAlignment: OverflowBarAlignment.end,
+            children: [
+              TextButton(
+                onPressed: () => Navigator.pop(context),
+                child: Text(getLocalText.s('Cancel')),
+              ),
+              FilledButton(
+                onPressed: _save,
+                child: Text(
+                  widget.editAdapter
+                      ? getLocalText.s('Save')
+                      : getLocalText.s('Add'),
+                ),
+              ),
+            ],
           ),
-          if (_refreshing) const LinearProgressIndicator(),
-          if (_error != null) Text(_error!),
         ],
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context),
-          child: Text(getLocalText.s('Cancel')),
-        ),
-        FilledButton(
-          onPressed: _save,
-          child: Text(
-            widget.editAdapter ? getLocalText.s('Save') : getLocalText.s('Add'),
-          ),
-        ),
-      ],
     );
   }
 }

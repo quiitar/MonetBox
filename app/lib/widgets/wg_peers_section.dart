@@ -196,9 +196,9 @@ class _WgPeersSectionState extends State<WgPeersSection> {
   ) {
     final theme = Theme.of(context);
     final color = switch (v.kind) {
-      WgPeerVerdictKind.connected => Colors.green,
+      WgPeerVerdictKind.connected => theme.colorScheme.primary,
       WgPeerVerdictKind.noSession ||
-      WgPeerVerdictKind.noResponse => Colors.orange,
+      WgPeerVerdictKind.noResponse => theme.colorScheme.tertiary,
       _ => theme.disabledColor,
     };
     final endpoint = p.endpoint.isEmpty ? '—' : p.endpoint;

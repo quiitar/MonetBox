@@ -370,7 +370,7 @@ class OpenConnectStatusSummary extends StatelessWidget {
           }
           return switch (s.state) {
             CcOpenConnectState.connected =>
-              row(label, getLocalText.s("Connected"), Colors.green),
+              row(label, getLocalText.s("Connected"), cs.primary),
             CcOpenConnectState.connecting =>
               row(label, getLocalText.s("Connecting…"), null),
             _ => row(

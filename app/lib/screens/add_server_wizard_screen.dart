@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../controllers/subscription_controller.dart';
@@ -579,7 +580,7 @@ class _AddServerWizardScreenState extends State<AddServerWizardScreen>
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: ExpressiveTopBar(
         title: Text(getLocalText.s("Add server")),
         actions: [
           TextButton(

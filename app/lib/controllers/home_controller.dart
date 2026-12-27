@@ -4,6 +4,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import '../ui/app_brand.dart';
 import '../config/route_config.dart';
 import '../vpn/box_vpn_client.dart';
 import '../vpn/cc_channel.dart';
@@ -1206,8 +1207,8 @@ class HomeController extends ChangeNotifier
     required Map<String, String> directionLabels,
   }) {
     final title = (routeFinal == null || routeFinal.isEmpty)
-        ? 'L×Box'
-        : 'L×Box [final = ${directionLabels[routeFinal] ?? routeFinal}]';
+        ? kAppName
+        : '$kAppName [final = ${directionLabels[routeFinal] ?? routeFinal}]';
 
     // selectedGroup = активный селектор (vpn-1), activeInGroup = его выбранная
     // нода (`now`). Формат подтекста: «<селектор>: <нода>».

@@ -12,6 +12,7 @@
 // теги цели).
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../config/consts.dart';
 import '../controllers/subscription_controller.dart';
@@ -565,7 +566,7 @@ class _LinkGroupEditScreenState extends State<LinkGroupEditScreen>
         if (!didPop) _handleBack();
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text(getLocalText.s("Auto group · %s", _tagCtrl.text)),
           leading: IconButton(
             icon: const Icon(Icons.arrow_back),

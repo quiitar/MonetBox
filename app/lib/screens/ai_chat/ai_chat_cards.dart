@@ -108,7 +108,7 @@ class AiDataCard extends StatelessWidget {
         AiDataKind.device => (
             Icons.phone_android_outlined,
             getLocalText.s("Device"),
-            getLocalText.s("Model, Android version, L×Box version, battery optimization."),
+            getLocalText.s("Model, Android version, MonetBox version, battery optimization."),
           ),
         AiDataKind.network => (
             Icons.wifi_outlined,
@@ -226,7 +226,7 @@ class _AiServiceLineState extends State<AiServiceLine> {
                 color: widget.icon != null
                     ? cs.onSurfaceVariant
                     : widget.ok
-                        ? Colors.green
+                        ? cs.primary
                         : cs.error),
       ),
       const SizedBox(width: 8),
@@ -802,7 +802,7 @@ class _CallRowState extends State<_CallRow> {
                 : widget.undone && r.ok
                     ? Icon(Icons.undo, size: 20, color: cs.onSurfaceVariant)
                     : Icon(r.ok ? Icons.check : Icons.close,
-                        size: 20, color: r.ok ? Colors.green : cs.error)
+                        size: 20, color: r.ok ? cs.primary : cs.error)
           else if (widget.state == AiCardState.cancelled)
             Icon(Icons.remove, size: 20, color: cs.onSurfaceVariant)
           else if (widget.state == AiCardState.running)
@@ -1135,9 +1135,9 @@ class AiTeamCard extends StatelessWidget {
           Row(mainAxisSize: MainAxisSize.min, children: [
             Text(name ?? aiTeamName(), style: theme.textTheme.titleSmall),
             if (fresh)
-              const Padding(
-                padding: EdgeInsetsDirectional.only(start: 8),
-                child: Icon(Icons.circle, size: 10, color: Colors.orange),
+              Padding(
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: Icon(Icons.circle, size: 10, color: theme.colorScheme.tertiary),
               ),
           ]),
           Text(when,

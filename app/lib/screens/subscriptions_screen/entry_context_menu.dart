@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../ui/app_brand.dart';
 import '../payloads/payload_dialogs.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
@@ -15,7 +16,7 @@ import 'folder_picker.dart';
 import 'update_result_snack.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../../services/file_import.dart';
-import '../../widgets/app_bottom_sheet.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 import '../../widgets/dpad_radio_group.dart';
 import '../target_delete_confirm.dart';
 
@@ -37,9 +38,10 @@ void showEntryContextMenu(
     return;
   }
   final isServer = entry.list is UserServer;
-  showAppBottomSheet(
+  showExpressiveBottomSheet<void>(
     context: context,
-    builder: (ctx) => SafeArea(
+    builder: (ctx) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 12), // bottom-inset: handled — showExpressiveBottomSheet applies SafeArea.
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -71,7 +73,7 @@ void showEntryContextMenu(
               onTap: () async {
                 Navigator.pop(ctx);
                 await SharePlus.instance.share(ShareParams(
-                    text: entry.url, subject: 'LxBox subscription'));
+                    text: entry.url, subject: '$kAppName subscription'));
               },
             ),
           // §686 — «Update» и «Edit source…» — действия над источником
@@ -197,9 +199,10 @@ void _showFolderContextMenu(
   Future<void> Function(String entryId)? onCopyAdded,
 }) {
   final folder = entry.list as FolderServers;
-  showAppBottomSheet<void>(
+  showExpressiveBottomSheet<void>(
     context: context,
-    builder: (ctx) => SafeArea(
+    builder: (ctx) => SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(8, 0, 8, 12), // bottom-inset: handled — showExpressiveBottomSheet applies SafeArea.
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

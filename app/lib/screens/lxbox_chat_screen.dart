@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
@@ -170,7 +171,7 @@ class _LxboxChatScreenState extends State<LxboxChatScreen> {
     final cs = Theme.of(context).colorScheme;
     final lines = _lines(context);
     return Scaffold(
-      appBar: AppBar(title: const Text(kLxboxChatName)),
+      appBar: ExpressiveTopBar(title: const Text(kLxboxChatName)),
       body: Column(children: [
         Expanded(
           child: Align(
@@ -374,11 +375,11 @@ class _LxboxChatScreenState extends State<LxboxChatScreen> {
       Text.rich(
         TextSpan(text: c.title, children: [
           if (fresh)
-            const WidgetSpan(
+            WidgetSpan(
               alignment: PlaceholderAlignment.middle,
               child: Padding(
-                padding: EdgeInsetsDirectional.only(start: 8),
-                child: Icon(Icons.circle, size: 10, color: Colors.orange),
+                padding: const EdgeInsetsDirectional.only(start: 8),
+                child: Icon(Icons.circle, size: 10, color: theme.colorScheme.tertiary),
               ),
             ),
         ]),

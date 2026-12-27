@@ -7,6 +7,7 @@ library;
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../models/direction.dart';
 import '../models/server_list.dart';
@@ -235,7 +236,7 @@ class _SourceReplaceScreenState extends State<SourceReplaceScreen> {
         unawaited(_handleBack());
       },
       child: Scaffold(
-      appBar: AppBar(
+      appBar: ExpressiveTopBar(
         title: Text(getLocalText.s("Replace with a group")),
         actions: [
           IconButton(

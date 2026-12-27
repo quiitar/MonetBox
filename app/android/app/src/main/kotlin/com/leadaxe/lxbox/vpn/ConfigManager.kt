@@ -10,7 +10,7 @@ package com.leadaxe.lxbox.vpn
  */
 object ConfigManager {
     @Volatile
-    var notificationTitle: String = "L×Box"
+    var notificationTitle: String = "MonetBox"
         private set
 
     // §123 — подтекст уведомления (тег активной ноды / route.final). Пустая

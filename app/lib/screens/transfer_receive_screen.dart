@@ -10,6 +10,7 @@ import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter_zxing/flutter_zxing.dart';
 
 import '../services/app_log.dart';
@@ -156,7 +157,7 @@ class _TransferReceiveScreenState extends State<TransferReceiveScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("Receive settings"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("Receive settings"))),
       // Экран целиком помещается в окно без прокрутки (P8): на TV при
       // портретной фиксации окно — узкая колонка, и прокрутка уводила кнопки
       // за край, а поле QR — под AppBar. Поэтому сторона QR считается от того,
@@ -269,7 +270,7 @@ class _TransferReceiveScreenState extends State<TransferReceiveScreen> {
         lines.addAll([
           Text(
             getLocalText.s(
-                "On your phone, open Backup & restore in LxBox, choose Send to TV and scan this code."),
+                "On your phone, open Backup & restore in MonetBox, choose Send to TV and scan this code."),
             style: theme.textTheme.titleMedium,
           ),
           const SizedBox(height: 16),

@@ -5,7 +5,7 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/screens/ai_chat/ai_chats_screen.dart';
-import 'package:lxbox/screens/home/widgets/home_menu_button.dart';
+import 'package:lxbox/screens/home/widgets/unread_chat_badge.dart';
 import 'package:lxbox/screens/lxbox_chat_screen.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/lxbox_chat/lxbox_chat.dart';
@@ -156,9 +156,13 @@ void main() {
       await tester.pumpWidget(MaterialApp(
         home: Builder(
           builder: (context) => Scaffold(
-            appBar: AppBar(leading: HomeMenuButton(chat: b.chat)),
-            drawer: const Drawer(),
-            body: TextButton(
+            appBar: AppBar(
+              leading: Center(child: UnreadChatBadge(
+                chat: b.chat,
+                child: const Icon(Icons.settings_rounded),
+              )),
+            ),
+              body: TextButton(
               onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(
                       builder: (_) =>
@@ -181,7 +185,7 @@ void main() {
     }
 
     Finder dots() => find.byWidgetPredicate((w) =>
-        w is Icon && w.icon == Icons.circle && w.color == Colors.orange ||
+        w is Icon && w.icon == Icons.circle && w.size == 10 ||
         w is Badge && w.isLabelVisible);
 
     testWidgets('окна нет, есть точки; прочитано, когда было на экране; '
@@ -189,7 +193,7 @@ void main() {
       await start(tester, [_m('a'), _m('b')], read: ['a'], up: 3);
       expect(b.chat.active, isFalse);
       await sees(tester, find.text('T-b'), findsNothing, reason: 'окна не всплывают');
-      await sees(tester, dots(), findsOneWidget); // у ≡
+      await sees(tester, dots(), findsOneWidget); // в Настройках
       await tap(tester, find.text('CHATS'));
       await sees(tester, find.text('L×Box'), findsOneWidget);
       await sees(tester, find.text('T-b'), findsOneWidget); // последнее пришедшее

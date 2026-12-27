@@ -4,6 +4,9 @@ import 'dart:math' show max;
 import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 
+import '../ui/motion/expressive_motion.dart';
+import 'expressive/expressive_widgets.dart';
+
 import '../screens/home/special_node_display.dart';
 import '../screens/subscription_detail_screen/widgets/node_warning_row.dart';
 import 'node_view_item.dart';
@@ -132,9 +135,9 @@ class NodeRow extends StatelessWidget {
 
   Color _tailnetColor(ColorScheme cs) {
     final st = item.tailnetState;
-    if (_tailnetNoteShown) return Colors.orange;
-    if (st?.kind == TailnetStateKind.running) return Colors.green;
-    if (st != null && st.isWarning) return Colors.orange;
+    if (_tailnetNoteShown) return cs.tertiary;
+    if (st?.kind == TailnetStateKind.running) return cs.primary;
+    if (st != null && st.isWarning) return cs.tertiary;
     return cs.onSurfaceVariant;
   }
 
@@ -216,9 +219,9 @@ class NodeRow extends StatelessWidget {
     if (delay < 0) {
       base = Theme.of(context).colorScheme.error;
     } else if (delay < 200) {
-      base = Colors.green;
+      base = Theme.of(context).colorScheme.primary;
     } else if (delay < 500) {
-      base = Colors.orange;
+      base = Theme.of(context).colorScheme.tertiary;
     } else {
       base = Theme.of(context).colorScheme.error;
     }
@@ -264,15 +267,15 @@ class NodeRow extends StatelessWidget {
         ? Container(
             padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
             decoration: BoxDecoration(
-              color: Colors.green.withValues(alpha: 0.18),
-              borderRadius: BorderRadius.circular(3),
+              color: cs.primaryContainer,
+              borderRadius: BorderRadius.circular(999),
             ),
             child: Text(
               getLocalText.s("ACTIVE"),
               style: TextStyle(
                 fontSize: 9,
                 fontWeight: FontWeight.w700,
-                color: Colors.green.shade700,
+                color: cs.onPrimaryContainer,
                 letterSpacing: 0.5,
               ),
             ),
@@ -317,10 +320,10 @@ class NodeRow extends StatelessWidget {
     // ошибка ядра — цветом ошибки.
     final Color stateColor = _openConnectShown
         ? (item.openConnectKind == OpenConnectRowKind.waiting
-            ? Colors.orange
+            ? cs.tertiary
             : cs.error)
         : _isDisabled || _endpointNoteShown
-            ? Colors.orange
+            ? cs.tertiary
             : cs.onSurfaceVariant;
     final Widget? endpointStateText = stateLabel.isEmpty
         ? null
@@ -362,8 +365,9 @@ class NodeRow extends StatelessWidget {
 
     // Пустой Text, а не SizedBox.shrink: высота строки одна и та же, есть
     // замер или нет.
-    final right = Text(
-      dl,
+    final right = AnimatedDefaultTextStyle(
+      duration: ExpressiveMotion.duration(context, ExpressiveMotion.effects),
+      curve: ExpressiveMotion.effectsCurve,
       style: TextStyle(
         fontSize: 11,
         fontFeatures: const [FontFeature.tabularFigures()],
@@ -373,6 +377,7 @@ class NodeRow extends StatelessWidget {
             ? _tailnetColor(cs)
             : _delayColor(context) ?? cs.onSurfaceVariant,
       ),
+      child: Text(dl),
     );
 
     // Пинг (`right`) ВСЕГДА прижат к правому краю строки. Вся левая часть
@@ -655,101 +660,104 @@ class NodeRow extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final canActivate = item.tunnelUp && !item.busy && !item.active;
 
-    final content = Material(
-      color: item.active
-          ? colorScheme.primaryContainer.withValues(alpha: .5)
-          : item.highlighted
-              ? colorScheme.primaryContainer.withValues(alpha: .24)
-              : (_isSpecial ? colorScheme.surfaceContainerLow : null),
-      child: _RowInkWell(
-        onTap: onHighlight,
-        onSecondTap: (item.tunnelUp && !item.busy) ? onOpenDirection : null,
-        onLongPress: () => unawaited(_openLongPressMenu(context)),
-        child: SizedBox(
-          height: _height(context),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 200),
-                width: (item.active || item.highlighted) ? 3 : 0,
-                color: (item.active || item.highlighted)
-                    ? colorScheme.primary
-                    : Colors.transparent,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Builder(builder: (context) {
-                      // §125 — служебные ноды (direct/auto) показываем
-                      // подменённым label'ом + иконкой; тип берём ТОЧНО из
-                      // конфига (item.outboundType), не по маске имени.
-                      final special = _special;
-                      // Член-Направление — label вместо tag (tag в подзаголовке).
-                      final displayText =
-                          special?.label ?? item.displayLabel ?? item.tag;
-                      return Row(
-                        children: [
-                          if (special != null) ...[
-                            Icon(special.icon,
-                                size: 18, color: colorScheme.primary),
-                            const SizedBox(width: 6),
-                          ],
-                          Flexible(
-                            child: Text(
-                              displayText,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: Theme.of(context)
-                                  .textTheme
-                                  .bodyLarge
-                                  ?.copyWith(
-                                    fontWeight: item.active
-                                        ? FontWeight.w600
-                                        : FontWeight.w500,
-                                  ),
+    final content = AnimatedContainer(
+      duration: ExpressiveMotion.duration(context, ExpressiveMotion.spatial),
+      curve: ExpressiveMotion.spatialCurve,
+      decoration: BoxDecoration(
+        color: item.active
+            ? colorScheme.primaryContainer
+            : item.highlighted
+                ? colorScheme.secondaryContainer
+                : colorScheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(
+            item.active || item.highlighted ? 28 : 12),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        type: MaterialType.transparency,
+        child: _RowInkWell(
+          onTap: onHighlight,
+          onSecondTap: (item.tunnelUp && !item.busy) ? onOpenDirection : null,
+          onLongPress: () => unawaited(_openLongPressMenu(context)),
+          child: SizedBox(
+            height: _height(context),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Builder(builder: (context) {
+                        // §125 — служебные ноды (direct/auto) показываем
+                        // подменённым label'ом + иконкой; тип берём ТОЧНО из
+                        // конфига (item.outboundType), не по маске имени.
+                        final special = _special;
+                        // Член-Направление — label вместо tag (tag в подзаголовке).
+                        final displayText =
+                            special?.label ?? item.displayLabel ?? item.tag;
+                        return Row(
+                          children: [
+                            if (special != null) ...[
+                              Icon(special.icon,
+                                  size: 18, color: colorScheme.primary),
+                              const SizedBox(width: 6),
+                            ],
+                            Flexible(
+                              child: Text(
+                                displayText,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyLarge
+                                    ?.copyWith(
+                                      fontWeight: item.active
+                                          ? FontWeight.w600
+                                          : FontWeight.w500,
+                                    ),
+                              ),
                             ),
-                          ),
-                          // §355 — корень беды: мёртвая нода, от которой
-                          // зависят DNS/ноды. Тап → sheet со списком.
-                          if (item.isSickRoot) ...[
-                            const SizedBox(width: 6),
-                            GestureDetector(
-                              onTap: onSickTap,
-                              child: Icon(Icons.warning_amber_rounded,
-                                  size: 18, color: colorScheme.error),
-                            ),
+                            // §355 — корень беды: мёртвая нода, от которой
+                            // зависят DNS/ноды. Тап → sheet со списком.
+                            if (item.isSickRoot) ...[
+                              const SizedBox(width: 6),
+                              GestureDetector(
+                                onTap: onSickTap,
+                                child: Icon(Icons.warning_amber_rounded,
+                                    size: 18, color: colorScheme.error),
+                              ),
+                            ],
                           ],
-                        ],
-                      );
-                    }),
-                    _buildSubtitleRow(context, colorScheme),
-                  ],
+                        );
+                      }),
+                      _buildSubtitleRow(context, colorScheme),
+                    ],
+                  ),
                 ),
-              ),
-              // Задача 579 — строка NETWORKS: кнопки выбора узла нет.
-              if (!_isTailnet)
-              IconButton(
-                visualDensity: VisualDensity.compact,
-                padding: EdgeInsets.zero,
-                constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
-                tooltip: item.active
-                    ? getLocalText.s("Active")
-                    : getLocalText.s("Use node"),
-                onPressed: canActivate ? onActivate : null,
-                icon: Icon(
-                  item.active ? Icons.check_circle : Icons.play_circle_outline,
-                  size: 22,
-                  color: item.active
-                      ? colorScheme.primary
-                      : colorScheme.onSurfaceVariant,
+                // Задача 579 — строка NETWORKS: кнопки выбора узла нет.
+                if (!_isTailnet)
+                IconButton(
+                  visualDensity: VisualDensity.compact,
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 36, minHeight: 40),
+                  tooltip: item.active
+                      ? getLocalText.s("Active")
+                      : getLocalText.s("Use node"),
+                  onPressed: canActivate ? onActivate : null,
+                  icon: Icon(
+                    item.active ? Icons.check_circle : Icons.play_circle_outline,
+                    size: 22,
+                    color: item.active
+                        ? colorScheme.primary
+                        : colorScheme.onSurfaceVariant,
+                  ),
                 ),
-              ),
-              const SizedBox(width: 8),
-            ],
+                const SizedBox(width: 8),
+              ],
+            ),
           ),
         ),
       ),
@@ -807,7 +815,8 @@ class _RowInkWellState extends State<_RowInkWell> {
   }
 
   @override
-  Widget build(BuildContext context) => InkWell(
+  Widget build(BuildContext context) => ExpressivePressable(
+        borderRadius: BorderRadius.zero,
         onTap: _onTap,
         onLongPress: widget.onLongPress,
         child: widget.child,

@@ -14,6 +14,7 @@ void showUnknownFormatDialog(BuildContext context, String text,
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title ?? getLocalText.s("Add from clipboard")),
+      scrollable: true,
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -22,8 +23,12 @@ void showUnknownFormatDialog(BuildContext context, String text,
             children: [
               Icon(Icons.warning_amber, color: Theme.of(context).colorScheme.error),
               const SizedBox(width: 8),
-              Text(getLocalText.s("Unknown format"),
-                  style: const TextStyle(fontWeight: FontWeight.bold)),
+              Expanded(
+                child: Text(
+                  getLocalText.s("Unknown format"),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
             ],
           ),
           const SizedBox(height: 8),
@@ -53,7 +58,7 @@ Future<bool?> showConfirmAddDialog(
   return showDialog<bool>(
     context: context,
     builder: (ctx) => AlertDialog(
-      scrollable: title != null,
+      scrollable: true,
       title: Text(title ?? getLocalText.s("Add from clipboard")),
       content: Column(
         mainAxisSize: MainAxisSize.min,

@@ -13,6 +13,7 @@ import '../../services/version_info.dart';
 import '../../vpn/box_vpn_client.dart';
 import '../../widgets/wifi_permission_dialog.dart';
 import '../../services/l10n/locale_controller.dart';
+import '../app_settings_screen/widgets/update_status_sheet.dart';
 
 /// Подтверждение остановки VPN: если активных соединений > 3 — показываем
 /// диалог (их закрытие оборвёт сессии), иначе останавливаем сразу через
@@ -37,7 +38,7 @@ void confirmStop(
           ),
           FilledButton(
             onPressed: () => Navigator.pop(ctx, true),
-            child: Text(getLocalText.s("Stop")),
+            child: Text(getLocalText.s("Disconnect")),
           ),
         ],
       ),
@@ -98,7 +99,7 @@ Future<bool?> showForeignVpnDialog(BuildContext context) {
     context: context,
     builder: (ctx) => AlertDialog.adaptive(
       title: Text(getLocalText.s("Another VPN is active")),
-      content: Text(getLocalText.s("Another VPN app is currently running. Switch to L×Box?\n\nTo see which app it is, open VPN settings — the active VPN is marked as connected.")),
+      content: Text(getLocalText.s("Another VPN app is currently running. Switch to MonetBox?\n\nTo see which app it is, open VPN settings — the active VPN is marked as connected.")),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
@@ -167,8 +168,7 @@ Future<void> maybeShowUpdateSnackbar(
   UpdateInfo info, {
   required VoidCallback onShown,
 }) async {
-  final dismissed = await SettingsStorage.getDismissedUpdateVersion();
-  if (dismissed == info.tag) return;
+  if (await UpdateChecker.I.isDismissed(info.tag)) return;
   if (!context.mounted) return;
   onShown();
   final source = InstallSourceResolver.current;
@@ -180,15 +180,21 @@ Future<void> maybeShowUpdateSnackbar(
       behavior: SnackBarBehavior.floating,
       content: _UpdateSnackContent(
         info: info,
-        // Тап по телу = «Later» + переход в свой стор. Персиста нет
-        // сознательно: юзер пошёл обновляться, но мог и передумать —
-        // напомним при следующем запуске.
+        // GitHub sideloads open the verified in-app updater. Store installs
+        // keep their own update destination. Tapping never dismisses a tag.
         onTapBody: () {
           messenger.hideCurrentSnackBar();
-          unawaited(ul.UrlLauncher.open(
-            source.updateUrl(info.tag),
-            fallbackUrl: source.updateUrlFallback,
-          ));
+          if (source == InstallSource.github) {
+            if (!context.mounted) return;
+            unawaited(showUpdateStatusSheet(context, checkOnOpen: true));
+          } else {
+            unawaited(
+              ul.UrlLauncher.open(
+                source.updateUrl(info.tag),
+                fallbackUrl: source.updateUrlFallback,
+              ),
+            );
+          }
         },
         onLater: () => messenger.hideCurrentSnackBar(),
         // §090 G1 — «Ignore» persist'ит dismissed-версию → этот релиз больше
@@ -196,7 +202,7 @@ Future<void> maybeShowUpdateSnackbar(
         // следующий (бОльший tag) всё равно покажется через isNewer.
         onIgnore: () {
           messenger.hideCurrentSnackBar();
-          unawaited(UpdateChecker.I.dismissCurrent());
+          unawaited(UpdateChecker.I.dismissTag(info.tag));
         },
       ),
     ),
@@ -239,7 +245,7 @@ class _UpdateSnackContent extends StatelessWidget {
         // кликабельна была бы только строка глифов, а не вся область.
         width: double.infinity,
         child: Text(
-          getLocalText.s("L×Box %1\$s available (you have v%2\$s)", info.tag,
+          getLocalText.s("MonetBox %1\$s available (you have v%2\$s)", info.tag,
               VersionInfo.I.version),
         ),
       ),
@@ -281,7 +287,7 @@ Future<void> maybeShowNotificationPermissionDialog(BuildContext context) async {
     barrierDismissible: false,
     builder: (ctx) => AlertDialog.adaptive(
       title: Text(getLocalText.s("Allow notifications")),
-      content: Text(getLocalText.s("L×Box runs as a foreground service while VPN is active. A persistent notification is required by Android — it lets you see at a glance that VPN is on, and prevents the system from killing the tunnel in the background.\n\nNo promotional or alert notifications will be sent.")),
+      content: Text(getLocalText.s("MonetBox runs as a foreground service while VPN is active. A persistent notification is required by Android — it lets you see at a glance that VPN is on, and prevents the system from killing the tunnel in the background.\n\nNo promotional or alert notifications will be sent.")),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),
@@ -326,7 +332,7 @@ Future<void> maybeShowBatteryOptimizationDialog(
     context: context,
     builder: (ctx) => AlertDialog.adaptive(
       title: Text(getLocalText.s("Allow background activity")),
-      content: Text(getLocalText.s("Android restricts background activity to save battery. Without an exception, the VPN tunnel may be killed when the screen turns off — your connection drops until you reopen L×Box.\n\nOpen system settings and choose \"Unrestricted\" / \"Not optimized\".")),
+      content: Text(getLocalText.s("Android restricts background activity to save battery. Without an exception, the VPN tunnel may be killed when the screen turns off — your connection drops until you reopen MonetBox.\n\nOpen system settings and choose \"Unrestricted\" / \"Not optimized\".")),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
@@ -368,7 +374,7 @@ Future<void> showOemBatteryFollowupDialog(
     context: context,
     builder: (ctx) => AlertDialog.adaptive(
       title: Text(getLocalText.s("Disable battery restrictions")),
-      content: Text(getLocalText.s("To keep the VPN running in background, also disable battery restrictions for L×Box. The settings screen will open — find and toggle:\n\n• \"Battery usage\" → \"Don't optimize\" or \"Allow background activity\"\n\n• On OnePlus / OPPO / Realme also:\n  \"Stop activity when idle\" → OFF")),
+      content: Text(getLocalText.s("To keep the VPN running in background, also disable battery restrictions for MonetBox. The settings screen will open — find and toggle:\n\n• \"Battery usage\" → \"Don't optimize\" or \"Allow background activity\"\n\n• On OnePlus / OPPO / Realme also:\n  \"Stop activity when idle\" → OFF")),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(),
@@ -431,7 +437,7 @@ Future<void> maybeShowUpdateCheckPrompt(BuildContext context) async {
     barrierDismissible: false,
     builder: (ctx) => AlertDialog.adaptive(
       title: Text(getLocalText.s("Check for updates?")),
-      content: Text(getLocalText.s("L×Box can ping github.com once a day to see whether a new version is out. Nothing installs by itself — you get a link to the release page.\n\nIf you installed from an app store, its client already handles updates and you can skip this.")),
+      content: Text(getLocalText.s("MonetBox can check GitHub for a new version once a day. You choose when to download and install an update.\n\nIf you installed from an app store, its client already handles updates and you can skip this.")),
       actions: [
         TextButton(
           onPressed: () => Navigator.of(ctx).pop(false),

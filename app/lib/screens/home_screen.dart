@@ -7,6 +7,12 @@ import '../controllers/subscription_controller.dart';
 import '../models/home_state.dart';
 import '../models/server_list.dart';
 import '../models/validation.dart';
+import '../main.dart' show themeNotifier;
+import '../services/first_run_welcome.dart';
+import '../services/subscription/subscription_identity.dart';
+import 'onboarding/onboarding_appearance.dart';
+import 'onboarding/onboarding_screen.dart';
+import 'payloads/device_identity_screen.dart';
 import '../services/ai_chat/chat_controller.dart';
 import '../services/background_update/background_update_bridge.dart';
 import '../services/source_update_notice.dart';
@@ -25,13 +31,17 @@ import '../services/nudges/nudge_nav.dart';
 import '../services/version_info.dart';
 import '../services/ui_launch_signals.dart';
 import '../services/payloads/happ_link.dart';
-import '../widgets/expressive/spring_motion.dart';
-import '../widgets/expressive/expressive_theme.dart';
-import '../widgets/picker_search.dart';
 import 'home/source_lookup.dart';
+import '../services/tag_resolver.dart' show TagResolver;
+import '../widgets/expressive/expressive_widgets.dart';
+import 'home/widgets/app_banner.dart' show sourceUpdateBannerText;
+import 'home/widgets/connection_tools.dart';
+import 'home/widgets/dashboard_routes.dart';
 import 'home/widgets/expressive_dashboard.dart';
-import 'payloads/device_identity_screen.dart';
-import 'payloads/payload_catalog_screen.dart';
+import 'home/widgets/expressive_home_tabs.dart';
+import 'home/widgets/home_connection_notices.dart';
+import 'home/widgets/vpn_dashboard_view.dart';
+import 'settings_hub_screen.dart';
 import 'about_screen.dart';
 import 'app_settings_screen.dart';
 import 'config_screen.dart';
@@ -47,13 +57,8 @@ import 'home/widgets/traffic_bar.dart';
 import 'owner_navigation.dart';
 import 'subscriptions_screen.dart';
 import 'subscriptions_screen/clipboard_analysis.dart' show lxboxLinkErrorText;
-import 'home/widgets/progress_banner.dart';
 import 'home/widgets/nodes_header.dart';
-import 'home/widgets/home_drawer.dart';
-import 'home/widgets/home_menu_button.dart';
-import 'home/widgets/home_controls.dart';
 import 'home/widgets/node_list.dart';
-import 'home/widgets/status_chip.dart';
 import '../widgets/pool_view_dialog.dart';
 import 'home/home_menus.dart';
 import '../services/usage_stats/usage_sender.dart';
@@ -81,20 +86,19 @@ import '../vpn/box_vpn_client.dart';
 import '../services/l10n/locale_controller.dart';
 import 'home/widgets/template_warnings_snack.dart';
 import 'home/widgets/rule_targets_snack.dart';
-import '../widgets/double_back_to_exit.dart';
 import '../services/probe/probe_lifecycle.dart';
 import '../services/workspaces/workspace_controller.dart';
-import 'home/widgets/workspace_menu.dart';
-import 'home/home_header_mode.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key});
+  const HomeScreen({super.key, this.showWelcome = false});
+
+  final bool showWelcome;
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
 }
 
-class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, TickerProviderStateMixin {
+class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final HomeController _controller;
   /// §654 C — диалоги второго фактора и SSO openconnect.
   late final OpenConnectAuthPresenter _openConnectAuth =
@@ -110,33 +114,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   /// Ленивая карта: ключ на тег создаётся один раз и переживает rebuild'ы
   /// (иначе ensureVisible получил бы свежий несмонтированный context).
   final Map<String, GlobalKey> _nodeRowKeys = {};
-
-  /// Задача 780 — шапка уезжает вместе со списком, когда в обычной раскладке
-  /// под список остаётся меньше 4 строк ([HomeHeaderMode]). Замер — после
-  /// кадра в [_measureHeaderMode].
-  bool _compactHeader = false;
-  final HomeHeaderMode _headerMode = HomeHeaderMode();
-  final GlobalKey _headerKey = GlobalKey(debugLabel: 'home-header');
-  final GlobalKey _errorsRowKey = GlobalKey(debugLabel: 'home-errors-row');
-  final GlobalKey _bannersKey = GlobalKey(debugLabel: 'home-banners');
-  final GlobalKey _progressKey = GlobalKey(debugLabel: 'home-progress');
-
-  /// Размер окна и масштаб шрифта прошлого кадра: при их смене режим
-  /// перемеряется с обычной раскладки (разница «обычная − ужатая» зависит
-  /// от ширины).
-  Size? _lastWindowSize;
-  double? _lastTextScale;
-  bool _forceHeaderMeasure = false;
-
-  /// Высота окна над `Scaffold`: не зависит ни от режима, ни от клавиатуры.
-  double _screenHeight = 0;
-
-  /// Высота строки списка (в двух колонках — строки сетки) с отрисованной
-  /// строки; 57 = 56 строки + разделитель, пока строк не было.
-  double _rowHeight = 57;
-  bool _rowHeightMeasured = false;
-  bool _measureScheduled = false;
-  bool _showsNodeList = false;
 
   GlobalKey _nodeRowKey(String tag) =>
       _nodeRowKeys.putIfAbsent(tag, () => GlobalKey());
@@ -179,7 +156,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   /// §101 — future от `_controller.init()`: bootstrap в
   /// `_initSubsAndAutoUpdate` ждёт его вместо слепой задержки 100ms.
   late final Future<void> _controllerInit;
-  late final AnimationController _connectingAnim;
   final BoxVpnClient _vpn = BoxVpnClient();
 
   /// §107 single-flight: текущая пересборка конфига. Гейт на Start и
@@ -213,23 +189,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   // initState → переживает rebuild'ы, cache-семантика идентична оригиналу).
   late final NodeListPresenter _nodeList;
 
-  /// Derived UI flag. §076 banner gate:
-  /// (а) `_subController.configDirty` — ВСЕГДА показываем banner (независимо
-  ///     от tunnel state). Юзер видит pending changes даже когда VPN down,
-  ///     может Apply из banner.
-  /// (б) `state.configChangedNeedRestart && tunnelUp` — saved config обновлён
-  ///     во время работы tunnel, running config устарел, нужен restart.
-  bool get _needsRestart {
-    final state = _controller.state;
-    return _subController.configDirty ||
-        (state.tunnelUp && state.configChangedNeedRestart);
-  }
-
-  /// Для side-effect'ов на transition tunnel (SnackBar при → revoked,
-  /// управление `_connectingAnim`, авто-dismiss timer для lastError).
-  /// Обновляются в `_onControllerChange` после каждого notifyListeners.
-  /// Ключевое: side-effects **НЕ** в `build` (анти-паттерн Flutter) —
-  /// вся мутация state/timers/animations идёт через этот listener.
+  /// Track native transitions for diagnostics and foreground accounting.
   TunnelStatus _prevTunnel = TunnelStatus.disconnected;
   UiMsg? _prevError;
 
@@ -238,18 +198,46 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   bool _startupListMarked = false;
   StreamSubscription<void>? _pendingLinkSubscription;
   int _destination = 0;
-  bool _dashboardDrawerOpen = false;
-  int _deviceViewGeneration = 0;
+  int _serverAddRequest = 0;
+  bool _startingFromHero = false;
   final Set<int> _openedDestinations = {0};
-  late final _navigationMotion = AnimationController.unbounded(vsync: this, value: 1);
+
+  // New-user UI is rooted in this scene, not a second controller tree.
+  late bool _welcomeVisible;
+  late final Future<void> _launchBootstrap;
+  late final OnboardingAppearanceDraft _welcomeInitialDraft;
+  bool _onboardingChildOpen = false;
+  bool _homeTimersStarted = false;
+  bool _subscriptionUpdatesStarted = false;
+  bool _startupUiRunning = false;
+  bool _startupUiFinished = false;
+  bool _startupUiScheduled = false;
+  bool _coldLinkRead = false;
+  bool _pendingLinkWake = false;
+  bool _pendingResumeWake = false;
+  bool _startupUiRerun = false;
 
   @override
   void initState() {
     super.initState();
     StartupTiming.I.mark('home');
     WidgetsBinding.instance.addObserver(this);
+    _welcomeVisible = widget.showWelcome &&
+        !FirstRunWelcomeStore.completedThisProcess &&
+        WorkspaceController.I.generation == 0;
+    if (_welcomeVisible) {
+      _welcomeInitialDraft = OnboardingAppearanceDraft.fromNotifier(themeNotifier);
+    }
     _pendingLinkSubscription = UiLaunchSignals.instance.links.listen((_) {
-      if (mounted) unawaited(_openLxboxLinkRequest());
+      if (!mounted) return;
+      if (_startupUiFinished) {
+        unawaited(_openLxboxLinkRequest());
+      } else {
+        // Native owns its latest URL until navigation is actually possible.
+        // Never consume a warm link under setup, import, or permission UI.
+        _pendingLinkWake = true;
+        if (!_welcomeVisible) _scheduleStartupUi();
+      }
     });
     // §622 — приём настроек с телефона в гайде пустого экрана только на TV.
     unawaited(UrlLauncher.isTelevision().then((tv) {
@@ -295,7 +283,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
         () => _controller.reloadCount,
         ({required bool reloaded}) =>
             _announceAutoUpdate(ruleSets: false, reloaded: reloaded));
-    // §085 R3 — filter view-model: rebuild на любое изменение фильтров.
+    // §085 R3 — filter view-model for the advanced node tools.
     // Задача 083 (03.12.2026) — фильтры пишутся на диск от имени владельца
     // сцены (§515): после смены воркспейса запись старой сцены отбрасывается.
     final filterBornGeneration = WorkspaceController.I.generation;
@@ -308,7 +296,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
       ).catchError((Object e) {
         AppLog.I.warning('home filters save failed: $e');
       }),
-    )..addListener(_onFilterChanged);
+    );
     unawaited(SettingsStorage.getHomeFilters().then(
       (json) {
         if (mounted) _filter.hydrate(json);
@@ -326,10 +314,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
       controller: _controller,
       subController: _subController,
       filter: _filter,
-    );
-    _connectingAnim = AnimationController(
-      vsync: this,
-      duration: const Duration(seconds: 2),
     );
     // §356 — нативный аптайм туннеля как источник счётчика наработки:
     // переживает смахивание приложения, недостающее доливается при возврате.
@@ -350,14 +334,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     // Задача 772 — сохранённый конфиг прочитан (главная знает узлы конфига).
     unawaited(_controllerInit.then((_) => StartupTiming.I.mark('config'),
         onError: (_) {}));
-    unawaited(_initSubsAndAutoUpdate());
-    // §366 — первая проверка TTL rule-set'ов через 30с после старта.
-    _ruleSetAutoUpdater.start();
+    _launchBootstrap = _initSubsAndAutoUpdate();
+    unawaited(_launchBootstrap);
+    // Automatic fetch schedulers stay quiet until explicit setup dismissal.
+    if (!_welcomeVisible) _startHomeTimers();
     unawaited(_loadHapticPref());
     // §417 — справочник workspaces для кнопки в AppBar.
     unawaited(WorkspaceController.I.refresh());
     // Track tunnel transitions для side-effect'ов (SnackBar при revoke,
-    // animation для connecting, auto-dismiss timer для lastError).
+    // ошибки/permission dialogs для lastError).
     // AnimatedBuilder уже rebuildит UI на notifyListeners; listener здесь
     // нужен только для эффектов вне build-фазы.
     _prevTunnel = _controller.state.tunnel;
@@ -389,10 +374,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     homeReturnObserver.setHandler(_onReturnToHome);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      // Единый стартовый визард: notification → battery → add-tile,
-      // последовательно (см. startup_wizard.dart). Раньше эти промпты шли
-      // параллельно через unawaited и наезжали друг на друга.
-      unawaited(StartupWizard(context, _vpn).run());
+      // Personalized setup, native launch requests and platform prompts
+      // share one initial presenter. The latter never cover welcome/import.
+      unawaited(_runStartupUi());
       // §105 — cold-start: на этот момент статус туннеля обычно ещё не
       // пришёл от native (connectedSince=null) → no-op; реальный показ
       // ловит _onControllerChange, когда придёт connected и сессия дорастёт.
@@ -401,25 +385,201 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
       // 802 — разговор с прошлого запуска: вопросу чата могло прийти время.
       unawaited(AiChatController.I.load());
       AiChatController.I.appShown(true);
-      // §654 C — холодный старт тапом по «Sign-in required».
-      unawaited(_controllerInit.then((_) {
-        if (mounted) unawaited(_openConnectAuth.handleOpenRequest(context));
-        if (mounted) unawaited(_openTaildropRequest()); // §707
-        if (mounted) unawaited(_openLxboxLinkRequest()); // задача 819
-      }));
     });
     // Update check (§036 + §390): снек показываем ТОЛЬКО из кеша, на старте.
     // Сетевой fetch (через 5 сек, throttled 24h) снек НЕ поднимает — его
     // результат ложится в `last_known_version` и всплывёт на следующем
     // запуске, где его подхватит hydrate(). Так уведомление никогда не
     // выскакивает поверх работающего приложения.
-    unawaited(_hydrateAndMaybeNotify());
+    if (!_welcomeVisible) unawaited(_hydrateAndMaybeNotify());
+  }
+
+  void _startHomeTimers() {
+    if (!mounted || _welcomeVisible || _homeTimersStarted) return;
+    _homeTimersStarted = true;
+    _ruleSetAutoUpdater.start();
     _updateCheckTimer = Timer(const Duration(seconds: 5), () {
       if (!mounted) return;
       unawaited(
         UpdateChecker.I.maybeCheck(localVersion: VersionInfo.I.version),
       );
     });
+  }
+
+  void _startSubscriptionUpdates() {
+    if (!mounted || _welcomeVisible || _subscriptionUpdatesStarted) return;
+    _subscriptionUpdatesStarted = true;
+    _autoUpdater.start(
+      forceFirstPass: !_subController.stale &&
+          WorkspaceController.I.takePendingSubscriptionRefresh(),
+    );
+  }
+
+  bool get _rootReadyForStartupUi =>
+      mounted &&
+      _lifecycle == AppLifecycleState.resumed &&
+      (ModalRoute.of(context)?.isCurrent ?? true);
+
+  void _scheduleStartupUi() {
+    if (!mounted || _startupUiScheduled || _startupUiFinished) return;
+    if (_startupUiRunning) {
+      _startupUiRerun = true;
+      return;
+    }
+    _startupUiScheduled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _startupUiScheduled = false;
+      if (mounted) unawaited(_runStartupUi());
+    });
+    WidgetsBinding.instance.ensureVisualUpdate();
+  }
+
+  /// Startup UI is single-flight; do not take native pending slots while
+  /// behind a permission prompt or a user-directed import route. Rerun after
+  /// this root becomes visible or the process resumes. Legacy steps already
+  /// have individual persisted one-shot guards.
+  Future<void> _runStartupUi() async {
+    if (_startupUiFinished || _startupUiRunning || !_rootReadyForStartupUi) {
+      return;
+    }
+    _startupUiRunning = true;
+    try {
+      await _launchBootstrap;
+      if (!_rootReadyForStartupUi) return;
+      if (_welcomeVisible) {
+        // A cold-start URL can open its ordinary confirmation/import screen
+        // above setup. A later wake-up while editing is deliberately queued.
+        if (!_coldLinkRead && !_pendingLinkWake && !_onboardingChildOpen) {
+          _coldLinkRead = true;
+          await _openLxboxLinkRequest(waitUntilClosed: true);
+        }
+        return;
+      }
+
+      _pendingResumeWake = false;
+      if (!mounted) return;
+      await _openConnectAuth.handleOpenRequest(context);
+      if (!_rootReadyForStartupUi) return;
+      await _openTaildropRequest();
+      if (!_rootReadyForStartupUi) return;
+      _pendingLinkWake = false;
+      await _openLxboxLinkRequest(waitUntilClosed: true);
+      if (!_rootReadyForStartupUi) return;
+
+      if (!mounted) return;
+      _startupUiFinished = await StartupWizard(context, _vpn).run(
+        canContinue: () => _rootReadyForStartupUi && !_welcomeVisible,
+      );
+    } catch (e) {
+      // A broken platform/storage bootstrap must not lock somebody inside
+      // setup. Explicit Skip remains usable; a new process can retry.
+      AppLog.I.warning('Startup UI interrupted: ${e.runtimeType}');
+      if (!_welcomeVisible) _startupUiFinished = true;
+    } finally {
+      _startupUiRunning = false;
+      final rerun = _startupUiRerun;
+      _startupUiRerun = false;
+      if (mounted && _startupUiFinished) {
+        // Signals during an Android permission prompt are not discarded.
+        // Once the gate closes, normal foreground dispatch takes over.
+        if (_pendingResumeWake) {
+          _pendingResumeWake = false;
+          unawaited(_openConnectAuth.handleOpenRequest(context));
+          unawaited(_openTaildropRequest());
+        }
+        if (_pendingLinkWake) {
+          _pendingLinkWake = false;
+          unawaited(_openLxboxLinkRequest());
+        }
+        if (_lifecycle == AppLifecycleState.resumed) {
+          _openConnectAuth.onState(context, foreground: true);
+        }
+        if (_deferredLocationPrompt) _onControllerChange();
+        if (widget.showWelcome) unawaited(_hydrateAndMaybeNotify());
+      } else if (mounted && !_welcomeVisible && rerun && _rootReadyForStartupUi) {
+        _scheduleStartupUi();
+      }
+    }
+  }
+
+  Future<bool> _importFromWelcome(String link) async {
+    if (_onboardingChildOpen) return false;
+    _onboardingChildOpen = true;
+    try {
+      await _launchBootstrap;
+      if (!mounted || !_welcomeVisible || _subController.stale || _subController.busy || !_rootReadyForStartupUi) return false;
+      final before = (await SettingsStorage.getServerLists())
+          .map((source) => source.id)
+          .toSet();
+      if (!mounted || !_welcomeVisible || _subController.stale || _subController.busy || !_rootReadyForStartupUi) return false;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => SubscriptionsScreen(
+          subController: _subController,
+          homeController: _controller,
+          autoUpdater: _autoUpdater,
+          initialInput: link.trim(),
+          addRequest: 1,
+        ),
+      ));
+      if (!mounted || !_welcomeVisible || _subController.stale ||
+          _subController.busy) {
+        return false;
+      }
+      final after = await SettingsStorage.getServerLists();
+      if (!mounted || _subController.stale ||
+          !after.any((source) => !before.contains(source.id))) {
+        return false;
+      }
+      // A provider can fail to load while its source is already saved.
+      // Report a saved source (not a working connection), and make sure
+      // its existing settings have been written before clearing the draft.
+      await SettingsStorage.flushToDisk();
+      return mounted && !_subController.stale;
+    } finally {
+      _onboardingChildOpen = false;
+    }
+  }
+
+  Future<void> _openWelcomePrivacy() async {
+    if (_onboardingChildOpen || !mounted) return;
+    _onboardingChildOpen = true;
+    try {
+      await _launchBootstrap;
+      if (!mounted || !_welcomeVisible || _subController.stale || !_rootReadyForStartupUi) return;
+      await Navigator.of(context).push(MaterialPageRoute<void>(
+        builder: (_) => DeviceIdentityScreen.global(),
+      ));
+    } finally {
+      _onboardingChildOpen = false;
+      if (mounted) setState(() {});
+    }
+  }
+
+  Future<void> _completeWelcome(OnboardingAppearanceDraft? choice) async {
+    if (!_welcomeVisible) return;
+    // The preview has not mutated the global theme. Only Finish commits;
+    // Skip leaves all loaded settings untouched.
+    if (choice != null) {
+      await _launchBootstrap;
+      if (!mounted) return;
+      if (_subController.stale) throw StateError('Setup workspace changed');
+      await themeNotifier.applyAppearanceDraft(
+        appearance: choice.appearance,
+        dynamicColor: choice.dynamicColor,
+        accentPreset: choice.accentPreset,
+      );
+    }
+    if (!mounted) return;
+    if (_subController.stale) throw StateError('Setup workspace changed');
+    await FirstRunWelcomeStore.complete();
+    if (!mounted) return;
+    setState(() => _welcomeVisible = false);
+    _startHomeTimers();
+    // If Skip occurred before bootstrap settled, its normal finally block
+    // starts subscriptions. If setup outlived bootstrap, start them now.
+    unawaited(_launchBootstrap.then((_) => _startSubscriptionUpdates(),
+        onError: (Object _) {}));
+    _scheduleStartupUi();
   }
 
   /// §390 — единственная точка показа update-снека: кеш `last_known_version`
@@ -530,7 +690,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     // §654 C — новый челлендж openconnect: диалог, если приложение на экране.
     if (mounted) {
       _openConnectAuth.onState(context,
-          foreground: _lifecycle == AppLifecycleState.resumed);
+          foreground: _lifecycle == AppLifecycleState.resumed &&
+              _startupUiFinished &&
+              !_welcomeVisible);
     }
     final state = _controller.state;
     final now = state.tunnel;
@@ -543,17 +705,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
           .addPostFrameCallback((_) => StartupTiming.I.mark('list'));
     }
 
-    // Animation control — вне build. Раньше было в _buildStatusChip, что
-    // нарушало «build чистый» (multiple rebuilds в секунду на hot path'е
-    // heartbeat'а / ping'а → лишние .repeat/.stop/.reset вызовы).
-    final isConnecting = now == TunnelStatus.connecting;
-    if (isConnecting && !_connectingAnim.isAnimating) {
-      _connectingAnim.repeat();
-    } else if (!isConnecting && _connectingAnim.isAnimating) {
-      _connectingAnim.stop();
-      _connectingAnim.reset();
-    }
-
     // §050 — location-permission stop → AlertDialog with "Open Settings"
     // button instead of plain error. Background: ACCESS_BACKGROUND_LOCATION
     // on API 30+ can only be granted through Settings (not via runtime
@@ -561,9 +712,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     // string protocol parsed into typed StopReason at ingestion
     // (HomeController), no string surgery here.
     final nowReason = state.stopReason;
-    if (nowError != _prevError &&
+    if (nowReason is! StopPermissionLocation) _deferredLocationPrompt = false;
+    if (nowReason is StopPermissionLocation &&
+        (nowError != _prevError || _deferredLocationPrompt) &&
+        !_startupUiFinished) {
+      // Keep native permission errors queued while welcome/permissions own
+      // the initial presenter. Do not clear the state before showing it.
+      _deferredLocationPrompt = true;
+    }
+    if ((nowError != _prevError || _deferredLocationPrompt) &&
         nowReason is StopPermissionLocation &&
+        _startupUiFinished &&
         !_permissionDialogShowing) {
+      _deferredLocationPrompt = false;
       _permissionDialogShowing = true;
       final permName = nowReason.permissions;
       // Clear immediately so toast/snackbar для same error не показывается.
@@ -585,7 +746,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
       _controller.clearError();
       // Причину остановки ядра уже показывает плашка «Stopped: …» сверху —
       // всплывашка снизу с тем же текстом была бы дублем.
-      final shownOnTop = CoreStopNotice.I.active &&
+      final shownOnTop = _destination == 0 &&
+          CoreStopNotice.I.active &&
           msg is StopReasonMsg &&
           CoreStopNotice.I.message == msg.reason.message();
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -603,8 +765,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     }
 
     // §083 — per-direction match-filter memory. Направление сменилось → save старого
-    // + restore нового. ViewModel сам guard'ит no-op и notify'ит только при
-    // реальной смене (→ _onFilterChanged → setState).
+    // + restore нового. ViewModel уведомляет панель деталей о реальной смене.
     _filter.syncDirection(state.selectedGroup);
 
     // §105 — накопление активного времени туннеля (порог nudge-диалога).
@@ -637,6 +798,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   }
 
   bool _permissionDialogShowing = false;
+  bool _deferredLocationPrompt = false;
 
   /// init подписок + затем `start()` AutoUpdater'а (триггер #1 appStart
   /// и заведение periodic-таймера на 1 час). Порядок важен — AutoUpdater
@@ -789,11 +951,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
       // 781 — после восстановления бэкапа первый проход принудительный.
       // Запрос забирает только живой владелец сцены: бутстрап прежнего
       // экрана, дошедший сюда после remount'а, его не съест.
-      if (mounted) {
-        _autoUpdater.start(
-            forceFirstPass: !_subController.stale &&
-                WorkspaceController.I.takePendingSubscriptionRefresh());
-      }
+      _startSubscriptionUpdates();
       // 027F — итог обновления при закрытом окне — плашкой. После бутстрапа:
       // первое «подключено» при открытии окна на работающем VPN гасит
       // плашку, а обновление этим подключением не применено.
@@ -814,7 +972,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   @override
   void dispose() {
     unawaited(_pendingLinkSubscription?.cancel());
-    _navigationMotion.dispose();
     // Порядок: сначала отменяем side-effects (timer, listener),
     // потом сами владельцы (autoUpdater имеет ref на subController,
     // controller имеет ref на autoUpdater — dispose в обратном порядке
@@ -826,7 +983,6 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     }
     _updateCheckTimer?.cancel(); // §141 P1.9f
     unawaited(_directionDeletedSub?.cancel());
-    _filter.removeListener(_onFilterChanged);
     _filter.dispose();
     _controller.removeListener(_onControllerChange);
     _subController.removeListener(_onDirectionsWithoutNodes);
@@ -841,14 +997,13 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     homeReturnObserver.clearHandler();
     _autoUpdater.dispose();
     _ruleSetAutoUpdater.dispose();
-    // Ownership contract: HomeScreen владеет controller'ами + анимацией.
+    // Ownership contract: HomeScreen владеет controller'ами.
     // Раньше dispose пропускался — на проде ОС гасит процесс, но в
     // тестах / hot reload / будущем смене root widget'а получали бы
     // утечку _statusSub, heartbeat timer, transient timer, ChangeNotifier
     // listeners.
     _controller.dispose();
     _subController.dispose();
-    _connectingAnim.dispose();
     super.dispose();
   }
 
@@ -870,18 +1025,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   /// Задача 819 — приложение открыли ссылкой `lxbox://`: правила — Routing →
   /// Rules и предпросмотр импорта, подписка и сервер — Servers и
   /// подтверждение добавления. Другие действия снаружи не исполняются.
-  Future<void> _openLxboxLinkRequest() async {
+  Future<void> _openLxboxLinkRequest({bool waitUntilClosed = false}) async {
     // Список источников прочитан: добавлять в недочитанный нельзя.
     await Future.wait([_controllerInit, _subController.rehydrationDone]);
+    if (!mounted || _subController.stale) return;
     final link = await CcChannel.instance.takeRulesLinkRequest();
     if (link == null || link.isEmpty || !mounted) return;
     if (isHappLink(link)) {
-      _showLinkScreen((_) => SubscriptionsScreen(
+      await _showLinkScreen((_) => SubscriptionsScreen(
             subController: _subController,
             homeController: _controller,
             autoUpdater: _autoUpdater,
             link: link,
-          ));
+          ), waitUntilClosed: waitUntilClosed);
       return;
     }
     if (!isRulesLink(link)) {
@@ -892,34 +1048,42 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
             SnackBar(content: Text(lxboxLinkErrorText(e.message))));
         return;
       }
-      _showLinkScreen((_) => SubscriptionsScreen(
+      await _showLinkScreen((_) => SubscriptionsScreen(
             subController: _subController,
             homeController: _controller,
             autoUpdater: _autoUpdater,
             link: link,
-          ));
+          ), waitUntilClosed: waitUntilClosed);
       return;
     }
-    _showLinkScreen((_) => RoutingScreen(
+    await _showLinkScreen((_) => RoutingScreen(
           subController: _subController,
           homeController: _controller,
           initialTab: RoutingTab.rules,
           rulesLink: link,
-        ));
+        ), waitUntilClosed: waitUntilClosed);
   }
 
   /// Экран, открытый прошлой ссылкой. Пока он сверху, новая ссылка его
   /// заменяет: иначе каждая добавляла бы ещё один шаг «назад».
   Route<void>? _linkRoute;
 
-  void _showLinkScreen(WidgetBuilder builder) {
+  Future<void> _showLinkScreen(
+    WidgetBuilder builder, {
+    bool waitUntilClosed = false,
+  }) async {
     final route = MaterialPageRoute<void>(builder: builder);
     final navigator = Navigator.of(context);
     final replace = _linkRoute?.isCurrent ?? false;
     _linkRoute = route;
-    unawaited(replace
+    final closed = replace
         ? navigator.pushReplacement<void, void>(route)
-        : navigator.push(route));
+        : navigator.push(route);
+    if (waitUntilClosed) {
+      await closed;
+    } else {
+      unawaited(closed);
+    }
   }
 
   @override
@@ -928,17 +1092,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     if (state == AppLifecycleState.resumed) {
       _controller.onAppResumed();
       AiChatController.I.appShown(true); // вопросы по времени и новое в чатах
-      // §654 C — тап по «Sign-in required» или челлендж, пришедший в фоне.
-      unawaited(_openConnectAuth.handleOpenRequest(context));
-      unawaited(_openTaildropRequest()); // §707
-      unawaited(_openLxboxLinkRequest()); // задача 819
-      _openConnectAuth.onState(context, foreground: true);
+      // §654 C / §707 / 819 — foreground requests remain native until
+      // the startup presenter can route them without covering welcome.
+      if (_startupUiFinished) {
+        unawaited(_openConnectAuth.handleOpenRequest(context));
+        unawaited(_openTaildropRequest());
+        unawaited(_openLxboxLinkRequest());
+        _openConnectAuth.onState(context, foreground: true);
+      } else {
+        _pendingResumeWake = true;
+        _scheduleStartupUi();
+      }
       _ruleSetAutoUpdater.onAppResumed(); // §366
       // §291 — досмотреть подписки на возврате из фона: periodic-таймер спит
       // вместе с замороженным процессом (свёрнут + VPN off), так что вечером
       // «обновлено 14ч назад». Не блокирует resync; `_running`/min-retry сами
       // защищают от частых сворачиваний, тумблер/updateIntervalHours==0 чтит.
-      unawaited(_autoUpdater.maybeUpdateAll(UpdateTrigger.resumed));
+      if (!_welcomeVisible && _subscriptionUpdatesStarted) {
+        unawaited(_autoUpdater.maybeUpdateAll(UpdateTrigger.resumed));
+      }
       unawaited(_nudgeTick());
       _maybeShowResumeSnack(); // §216
     } else if (state == AppLifecycleState.paused ||
@@ -989,8 +1161,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
 
   /// §357 — резолв lxbox-действия в экран приложения. null → кнопка
   /// скрывается (незнакомый маршрут у старой версии / гейт не прошёл).
-  /// Контроллеры живут здесь — по той же причине, по которой экраны строит
-  /// HomeDrawer.
+  /// Контроллеры остаются во владельце верхнеуровневых вкладок.
   Widget? _buildNudgeScreen(NudgeLinkAction a) {
     if (a.action == 'add') {
       // Prefill поля ввода — добавление подтверждает сам юзер (§357: без
@@ -1080,480 +1251,348 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     return null;
   }
 
-  /// §085 R3 — rebuild при изменении фильтров (NodeFilterViewModel notify).
-  void _onFilterChanged() {
-    if (mounted) setState(() {});
-  }
-
-  /// Задача 780 — после кадра: сколько строк узлов поместилось бы под
-  /// обычной (закреплённой) шапкой. Меньше 4 → шапка
-  /// уезжает вместе со списком. Ориентация не учитывается — только высоты.
-  void _scheduleHeaderMeasure() {
-    if (_measureScheduled) return;
-    _measureScheduled = true;
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      _measureScheduled = false;
-      if (mounted) _measureHeaderMode();
-    });
-  }
-
-  void _measureHeaderMode() {
-    // Без списка узлов шапке не с чем уезжать; при открытом фильтре режим не
-    // меняем, чтобы поле regex не переезжало под пальцем.
-    if (!_showsNodeList) return;
-    if (_filter.panelExpanded && !_forceHeaderMeasure) return;
-    final header = _headerKey.currentContext?.findRenderObject();
-    if (header is! RenderBox || !header.hasSize) return;
-    if (!_rowHeightMeasured) {
-      for (final key in _nodeRowKeys.values) {
-        final row = key.currentContext?.findRenderObject();
-        if (row is RenderBox && row.hasSize && row.size.height > 0) {
-          _rowHeight = row.size.height;
-          _rowHeightMeasured = true;
-          break;
-        }
-      }
-    }
-    double heightOf(GlobalKey key) {
-      final box = key.currentContext?.findRenderObject();
-      return box is RenderBox && box.hasSize ? box.size.height : 0.0;
-    }
-
-    final errorsHeight = heightOf(_errorsRowKey);
-    // Плашки и баннер прогресса приходят и уходят — в расчёт не идут, иначе
-    // каждая плашка у порога переключала бы раскладку.
-    final transient = heightOf(_bannersKey) + heightOf(_progressKey);
-    _forceHeaderMeasure = false;
-    final toolbar = AppBarTheme.of(context).toolbarHeight ?? kToolbarHeight;
-    final compact = _headerMode.update(
-      screenHeight: _screenHeight,
-      overhead: MediaQuery.paddingOf(context).top + toolbar + errorsHeight,
-      measuredHeader: header.size.height - transient,
-      rowHeight: _rowHeight,
-    );
-    if (compact != _compactHeader) setState(() => _compactHeader = compact);
-  }
-
   @override
   Widget build(BuildContext context) {
-    if (_isTelevision) return _dashboardLayout();
-    return PopScope<Object?>(
-      canPop: _destination == 0,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop && _destination != 0) _selectDestination(0);
-      },
-      child: Scaffold(
-        body: AnimatedBuilder(
-          animation: _navigationMotion,
-          child: IndexedStack(
-            sizing: StackFit.expand,
-            index: _destination,
-            children: [
-              _dashboardLayout(),
-              _openedDestinations.contains(1)
-                  ? SubscriptionsScreen(
-                      subController: _subController,
-                      homeController: _controller,
-                      autoUpdater: _autoUpdater,
-                      embedded: true,
-                    )
-                  : const SizedBox.shrink(),
-              _openedDestinations.contains(2)
-                  ? PayloadCatalogScreen(
-                      onUse: (id) {
-                        HapticService.I.onSelection();
-                        unawaited(
-                          Navigator.of(context).push(
-                            MaterialPageRoute<void>(
-                              builder: (_) => SubscriptionsScreen(
-                                subController: _subController,
-                                homeController: _controller,
-                                autoUpdater: _autoUpdater,
-                                initialPayloadId: id,
-                              ),
-                            ),
-                          ),
-                        );
-                      },
-                    )
-                  : const SizedBox.shrink(),
-              _openedDestinations.contains(3)
-                  ? DeviceIdentityScreen.global(
-                      key: ValueKey(_deviceViewGeneration),
-                    )
-                  : const SizedBox.shrink(),
-            ],
-          ),
-          builder: (_, child) => Transform.translate(
-            offset: Offset(0, 16 * (1 - _navigationMotion.value)),
-            child: child,
-          ),
+    if (_welcomeVisible) {
+      return ListenableBuilder(
+        listenable: _subController,
+        builder: (context, _) => MonetBoxOnboardingScreen(
+          initialDraft: _welcomeInitialDraft,
+          hasSource: _subController.busy || _subController.stale || _subController.lastError != null
+              ? null
+              : _subController.entries.isNotEmpty,
+          sendHwid: SubscriptionIdentity.sendHwid,
+          onImport: _importFromWelcome,
+          onPrivacy: _openWelcomePrivacy,
+          onComplete: _completeWelcome,
         ),
-        bottomNavigationBar: ExcludeFocus(
-          excluding: _dashboardDrawerOpen,
-          child: IgnorePointer(
-            ignoring: _dashboardDrawerOpen,
-            child: NavigationBar(
-              selectedIndex: _destination,
-              onDestinationSelected: _selectDestination,
-              labelBehavior:
-                  MediaQuery.sizeOf(context).width < 380 ||
-                      MediaQuery.textScalerOf(context).scale(12) > 16
-                  ? NavigationDestinationLabelBehavior.onlyShowSelected
-                  : NavigationDestinationLabelBehavior.alwaysShow,
-              destinations: [
-                NavigationDestination(
-                  icon: const Icon(Icons.dashboard_outlined),
-                  selectedIcon: const Icon(Icons.dashboard),
-                  label: getLocalText.s('Dashboard'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.dns_outlined),
-                  selectedIcon: const Icon(Icons.dns),
-                  label: getLocalText.s('Servers'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.extension_outlined),
-                  selectedIcon: const Icon(Icons.extension),
-                  label: getLocalText.s('Adapters'),
-                ),
-                NavigationDestination(
-                  icon: const Icon(Icons.fingerprint),
-                  label: getLocalText.s('Device'),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
+      );
+    }
+    return ExpressiveHomeTabs(
+      selectedIndex: _destination,
+      onSelect: _selectDestination,
+      pages: [
+        _buildDashboard(),
+        _openedDestinations.contains(1)
+            ? SubscriptionsScreen(
+                subController: _subController,
+                homeController: _controller,
+                autoUpdater: _autoUpdater,
+                embedded: true,
+                addRequest: _serverAddRequest,
+                serverSlivers: [
+                  DashboardRouteSlivers(
+                    listenable: _controller,
+                    stateOf: () => _controller.state,
+                    onSelect: (tag) => unawaited(_selectLiveRoute(tag)),
+                    onDetails: _openDashboardNodeDetails,
+                    onManage: _openConnectionTools,
+                    onLatency: () => _quickPing(_controller.state),
+                    isLatencyRunning: () => _controller.massPingRunning,
+                  ),
+                ],
+              )
+            : const SizedBox.shrink(),
+        _openedDestinations.contains(2)
+            ? ExpressiveSettingsScreen(
+                controller: _controller,
+                subController: _subController,
+                autoUpdater: _autoUpdater,
+                buildRouteScreen: _buildNudgeScreen,
+                stopForWorkspaceSwitch: _stopForWorkspaceSwitch,
+                onOpenConnectionTools: _openConnectionTools,
+              )
+            : const SizedBox.shrink(),
+      ],
     );
   }
 
-  void _selectDestination(int index) {
-    if (index == _destination) return;
+  void _selectDestination(int index, {bool openAdd = false}) {
+    if (index == _destination && !openAdd) return;
     FocusManager.instance.primaryFocus?.unfocus();
     HapticService.I.onSelection();
     setState(() {
       _destination = index;
       _openedDestinations.add(index);
-      if (index == 3) _deviceViewGeneration++;
+      if (index == 1 && openAdd) _serverAddRequest++;
     });
-    final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    if (!reduceMotion) _navigationMotion.value = 0;
-    moveWithExpressiveSpring(_navigationMotion, 1, reduceMotion: reduceMotion);
     if (index == 0) _onReturnToHome();
   }
 
-  Widget? _activeRoute(HomeState state) {
-    final selection = state.activeInGroup;
-    if (!state.tunnelUp || state.showingNetworks || selection == null) {
-      return null;
+  bool _showEmptyGuide(HomeState state) => showAddServerGuide(
+    tunnelUp: state.tunnelUp,
+    configEmpty: state.configRaw.isEmpty,
+    configNodeCount: state.configModel.nodeCount,
+    anyServerNodes: _subController.entries.any(
+      (e) => e.nodeCount > 0 || e.list.nodes.isNotEmpty,
+    ),
+  );
+
+  Widget _buildDashboard() => ListenableBuilder(
+    listenable: Listenable.merge([_controller, _subController, CoreRejectState.I]),
+    builder: (context, _) {
+      final real = _controller.state;
+      // Debug preview is visual only, the configuration is not mutated.
+      final state = _controller.previewEmpty
+          ? real.copyWith(configRaw: '', nodes: const [])
+          : real;
+      final checking = CoreRejectState.I.checking && !state.tunnelUp;
+      final moving = state.tunnel == TunnelStatus.connecting ||
+          state.tunnel == TunnelStatus.stopping;
+      final empty = _showEmptyGuide(state);
+      final canToggle = !state.busy &&
+          !moving &&
+          !_startingFromHero &&
+          !CoreRejectState.I.guardActive;
+      final hasPing = state.tunnelUp && state.nodes.isNotEmpty;
+
+      return VpnDashboardView(
+        state: state,
+        needsServer: empty,
+        preparing: _startingFromHero && !moving && !state.tunnelUp &&
+            !CoreRejectState.I.guardActive,
+        checkingLabel: checking
+            ? getLocalText.plural(
+                'Checking servers… (%d disabled)',
+                CoreRejectState.I.disabled.length,
+              )
+            : null,
+        onToggle: checking || canToggle ? _toggleHero : null,
+        headerAction: ExpressiveIconButton(
+          tooltip: hasPing
+              ? _controller.massPingRunning
+                    ? getLocalText.s('Cancel latency test')
+                    : getLocalText.s('Test latency')
+              : getLocalText.s('Routing mode'),
+          icon: Icon(
+            hasPing
+                ? _controller.massPingRunning
+                      ? Icons.stop_circle_outlined
+                      : Icons.speed_rounded
+                : Icons.alt_route_rounded,
+          ),
+          onPressed: hasPing
+              ? state.busy && !_controller.massPingRunning
+                    ? null
+                    : () => _quickPing(_controller.state)
+              : _openRoutingMode,
+        ),
+        route: _activeRoute(state),
+        traffic: state.tunnelUp
+            ? TrafficBar(
+                state: state,
+                controller: _controller,
+                subController: _subController,
+                showDetails: false,
+              )
+            : null,
+        notices: HomeConnectionNotices(
+          controller: _controller,
+          subController: _subController,
+          state: state,
+          onRebuild: _rebuildAndClearDirty,
+        ),
+      );
+    },
+  );
+
+  void _toggleHero() {
+    final current = _controller.state;
+    if (CoreRejectState.I.checking && !current.tunnelUp) {
+      CoreRejectState.I.cancelRun();
+      return;
     }
-    final winner = state.urltestNowOf(selection);
-    final tag = winner ?? selection;
+    if (_startingFromHero ||
+        current.busy ||
+        current.tunnel == TunnelStatus.connecting ||
+        current.tunnel == TunnelStatus.stopping) {
+      return;
+    }
+    if (current.tunnelUp) {
+      confirmStop(context, _controller, current);
+      return;
+    }
+    if (_controller.previewEmpty || _showEmptyGuide(current)) {
+      _selectDestination(1, openAdd: true);
+      return;
+    }
+    setState(() => _startingFromHero = true);
+    unawaited(_startWithAutoRefresh().whenComplete(() {
+      if (mounted) setState(() => _startingFromHero = false);
+    }));
+  }
+
+  void _openRoutingMode() => unawaited(
+    Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (_) => SettingsScreen.routingMode(
+        subController: _subController,
+        homeController: _controller,
+      ),
+    )),
+  );
+
+  void _quickPing(HomeState state, {bool useAdvancedFilters = false}) {
+    if (!state.tunnelUp) return;
+    if (_controller.massPingRunning) {
+      _controller.cancelMassPing();
+    } else if (!state.busy && state.nodes.isNotEmpty) {
+      unawaited(_controller.runMassUrltest(
+        order: useAdvancedFilters
+            ? _nodeList.computeDisplayList(state)
+            : state.sortedNodes,
+      ));
+    }
+  }
+
+  void _openDashboardNodeDetails(String tag) => viewOutboundJson(
+    context,
+    tag,
+    _controller.state,
+    subController: _subController,
+    homeController: _controller,
+  );
+
+  Widget _activeRoute(HomeState state) {
+    final selection = state.activeInGroup;
+    final routes = DashboardRoutes(state);
+    if (!state.tunnelUp || selection == null) {
+      final empty = _showEmptyGuide(state);
+      return ActiveRouteCard(
+        nodeName: empty
+            ? getLocalText.s('No server selected')
+            : getLocalText.s('No active route'),
+        subscriptionName: empty
+            ? getLocalText.s(
+                'Connect a subscription or add a node manually to get started.',
+              )
+            : state.tunnelUp
+            ? null
+            : getLocalText.s('Browse servers'),
+        onSelect: empty || state.tunnelUp ? null : () => _selectDestination(1),
+      );
+    }
+    final tag = routes.winnerOf(selection) ?? selection;
     final owner = ownerOfTag(
       tag,
       _subController.entries,
       emittedTagMap: _subController.lastEmittedTagMap,
     );
-    final entry = owner == null
-        ? null
-        : _subController.entries[owner.entryIndex];
-    final automatic =
-        state.groupOf(selection)?.type.toLowerCase().contains('urltest') ??
-        false;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-      child: ActiveRouteCard(
-        nodeName: state.groupLabelOf(tag),
-        subscriptionName: entry?.list is SubscriptionServers
-            ? entry?.displayName
-            : null,
-        latency: state.delayOf(tag),
-        automatic: automatic,
-        onSelect:
-            !state.busy && state.nodes.isNotEmpty && state.selectedGroup != null
-            ? () => unawaited(_chooseDashboardNode(state))
-            : null,
-        onPing: state.busy || state.isControlTag(tag)
-            ? null
-            : () => unawaited(_controller.runNodeUrltest(tag)),
-      ),
+    final entry = owner == null ? null : _subController.entries[owner.entryIndex];
+    final subscription = entry?.list is SubscriptionServers ? entry : null;
+    final name = routes.name(tag);
+    return ActiveRouteCard(
+      nodeName: subscription == null
+          ? name
+          : TagResolver.stripPrefix(name, subscription.list.tagPrefix),
+      subscriptionName: subscription?.displayName,
+      latency: routes.delayOf(selection),
+      approximate: routes.delayIsApproximate(selection),
+      testing: routes.testing(selection),
+      automatic: routes.isAutomatic(selection),
+      onSelect: routes.canSwitch && routes.tags.isNotEmpty
+          ? () => unawaited(_chooseDashboardNode(state))
+          : null,
     );
   }
 
-  Future<void> _chooseDashboardNode(HomeState state) async {
-    final chosen = await showPickerSheet<String>(
-      context: context,
-      builder: (context) => SearchablePickerSheet(
-        title: getLocalText.s('Select server'),
-        sections: [
-          PickerSection(
-            items: [
-              for (final tag in state.sortedNodes)
-                PickerItem(
-                  search: [state.groupLabelOf(tag), tag],
-                  build: (context) {
-                    final selected = state.activeInGroup == tag;
-                    final automatic =
-                        state
-                            .groupOf(tag)
-                            ?.type
-                            .toLowerCase()
-                            .contains('urltest') ??
-                        false;
-                    final ping = state.delayOf(tag);
-                    return ListTile(
-                      selected: selected,
-                      leading: Icon(
-                        selected
-                            ? Icons.check_circle
-                            : automatic
-                            ? Icons.bolt_rounded
-                            : Icons.dns_outlined,
-                      ),
-                      title: Text(
-                        state.groupLabelOf(tag),
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                      trailing: ping != null && ping > 0
-                          ? Text(
-                              getLocalText.s('%d ms', ping),
-                              style: metricStyle(
-                                Theme.of(context).textTheme.labelLarge,
-                              ),
-                            )
-                          : null,
-                      onTap: () => Navigator.pop(context, tag),
-                    );
-                  },
-                ),
-            ],
-          ),
-        ],
-      ),
-    );
-    if (!mounted || chosen == null) return;
+  Future<void> _selectLiveRoute(String tag, {String? groupAtOpen}) async {
     final current = _controller.state;
     if (!current.tunnelUp ||
         current.busy ||
-        current.selectedGroup != state.selectedGroup ||
-        !current.nodeSet.contains(chosen)) {
+        current.selectedGroup == null ||
+        (groupAtOpen != null && current.selectedGroup != groupAtOpen) ||
+        !current.nodeSet.contains(tag)) {
       return;
     }
     HapticService.I.onSelection();
-    await _controller.switchNode(chosen);
+    await _controller.switchNode(tag);
   }
 
-  Widget _dashboardLayout() {
-    // Задача 780 — высота окна над Scaffold: клавиатура (viewInsets) и
-    // режим шапки её не меняют.
-    return LayoutBuilder(builder: (context, constraints) {
-      _screenHeight = constraints.maxHeight;
-      final size = constraints.biggest;
-      final textScale = MediaQuery.textScalerOf(context).scale(14);
-      if ((_lastWindowSize != null && _lastWindowSize != size) ||
-          (_lastTextScale != null && _lastTextScale != textScale)) {
-        // Поворот, split-screen, смена шрифта: один кадр в обычной раскладке
-        // и замер заново, в том числе при открытом фильтре.
-        _compactHeader = false;
-        _headerMode.reset();
-        _forceHeaderMeasure = true;
-      }
-      _lastWindowSize = size;
-      _lastTextScale = textScale;
-      return _buildHome(context);
-    });
+  Future<void> _chooseDashboardNode(HomeState state) async {
+    final chosen = await showExpressiveBottomSheet<String>(
+      context: context,
+      isScrollControlled: true,
+      builder: (context) => DashboardRoutePicker(
+        listenable: _controller,
+        stateOf: () => _controller.state,
+      ),
+    );
+    if (!mounted || chosen == null) return;
+    await _selectLiveRoute(chosen, groupAtOpen: state.selectedGroup);
   }
 
-  Widget _buildHome(BuildContext context) {
-    return AnimatedBuilder(
-      animation: Listenable.merge([_controller, _subController]),
-      builder: (context, _) {
-        // Debug API `POST /action/preview-empty-state?on=true` имитирует
-        // empty-state без потери данных: для UI configRaw/nodes выглядят
-        // пустыми, реальный _controller.state не трогается.
-        final realState = _controller.state;
-        final state = _controller.previewEmpty
-            ? realState.copyWith(configRaw: '', nodes: const [])
-            : realState;
-        final startActive = !state.tunnelUp;
-        final startEnabled = !state.busy && !state.tunnelUp && state.configRaw.isNotEmpty;
-        final stopEnabled = !state.busy && state.tunnelUp;
-        // §328 — «нет серверов» считается по payload-нодам (конфиг + entries),
-        // а не по наличию файла конфига: шаблонная сборка при нуле серверов
-        // оставляет configRaw непустым навсегда. `e.nodeCount` — персистентный
-        // кэш: у подписок `list.nodes` до rehydration пуст, по нему одному
-        // гайд мигал бы на каждом старте.
-        final showEmptyGuide = showAddServerGuide(
-          tunnelUp: state.tunnelUp,
-          configEmpty: state.configRaw.isEmpty,
-          configNodeCount: state.configModel.nodeCount,
-          anyServerNodes: _subController.entries
-              .any((e) => e.nodeCount > 0 || e.list.nodes.isNotEmpty),
-        );
-        // Задача 780 — шапка (кнопки, Direction, трафик, «Nodes»). Empty
-        // state (§328 — нет серверов, не «нет конфига») → guide + CTA берёт
-        // на себя весь экран; controls/header не рисуем, чтобы
-        // disabled-кнопка не путала первого пользователя.
-        _showsNodeList = HomeNodeList.showsNodeList(state,
-            showEmptyGuide: showEmptyGuide);
-        final hasHeader = state.configRaw.isNotEmpty && !showEmptyGuide;
-        // Задача 780 — под список мало места: заголовок и шапка уезжают
-        // вместе со списком одной прокруткой, шапка ужата.
-        final compact = _compactHeader && _showsNodeList && hasHeader;
-        if (hasHeader) _scheduleHeaderMeasure();
-        final header = !hasHeader
-            ? null
-            : KeyedSubtree(
-                key: _headerKey,
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    HomeControls(
-                      controller: _controller,
-                      subController: _subController,
-                      presenter: _nodeList,
-                      dense: compact,
-                      bannersKey: _bannersKey,
-                      connectingAnimChild: StatusChip(
-                        state: state,
-                        isRevoked: state.tunnel == TunnelStatus.revoked,
-                        isConnecting: state.tunnel == TunnelStatus.connecting,
-                        connectingAnim: _connectingAnim,
-                      ),
-                      state: state,
-                      startActive: startActive,
-                      startEnabled: startEnabled,
-                      stopEnabled: stopEnabled,
-                      needsRestart: _needsRestart,
-                      // §116 — таймер теперь в BannerStack; здесь только clear.
-                      errorTimerOnDismiss: _controller.clearError,
-                      onStartWithAutoRefresh: () =>
-                          unawaited(_startWithAutoRefresh()),
-                      onRebuildAndClearDirty: _rebuildAndClearDirty,
-                      onRebuildAndReconnect: _rebuildAndReconnect,
-                      onRebuildAndStart: _rebuildAndStart,
-                    ),
-                    // §095 Filter mode — при открытой фильтр-панели прячем
-                    // стат-полосу + Nodes-хедер, освобождая зону под ноды.
-                    if (state.tunnelUp &&
-                        (!_filter.panelExpanded || state.showingNetworks))
-                      TrafficBar(
-                        state: state,
-                        controller: _controller,
-                        subController: _subController,
-                      ),
-                    if (!_filter.panelExpanded) ?_activeRoute(state),
-                    if (_subController.busy &&
-                        _subController.progressMessage != null)
-                      ProgressBanner(
-                          key: _progressKey,
-                          message:
-                              _subController.progressMessage!.render()),
-                    // §095 — NODES-строка только когда подключено И фильтр закрыт.
-                    // STOP-режим: нод нет → фильтровать нечего → строку прячем.
-                    // Задача 579: у NETWORKS панели фильтров нет — заголовок
-                    // виден и при открытой панели.
-                    if (state.tunnelUp &&
-                        (!_filter.panelExpanded || state.showingNetworks)) ...[
-                      SizedBox(height: compact ? 4 : 12),
-                      NodesHeader(
-                        controller: _controller,
-                        subController: _subController,
-                        filter: _filter,
-                        onSortLongPress: () =>
-                            showSortOptionsMenu(context, _controller),
-                      ),
-                      const SizedBox(height: 4),
-                    ],
-                  ],
-                ),
+  void _openConnectionTools() {
+    unawaited(Navigator.of(context).push(MaterialPageRoute<void>(
+      builder: (toolsContext) => Scaffold(
+        appBar: ExpressiveTopBar(title: Text(getLocalText.s('Connection tools'))),
+        body: SafeArea(
+          top: false,
+          child: ListenableBuilder(
+            listenable: Listenable.merge([_controller, _subController, _filter]),
+            builder: (context, _) {
+              final state = _controller.state;
+              final empty = _showEmptyGuide(state);
+              final listVisible = HomeNodeList.showsNodeList(state, showEmptyGuide: empty);
+              final tools = ConnectionTools(
+                controller: _controller,
+                state: state,
+                busy: _subController.busy,
+                onRebuild: _rebuildAndClearDirty,
+                onRebuildReconnect: () => _controller.state.tunnelUp
+                    ? _rebuildAndReconnect()
+                    : _rebuildAndStart(),
+                onStart: _startWithAutoRefresh,
+                onPing: state.tunnelUp &&
+                        (!state.busy || _controller.massPingRunning) &&
+                        !state.showingNetworks &&
+                        state.nodes.isNotEmpty
+                    ? () => _quickPing(state, useAdvancedFilters: true)
+                    : null,
               );
-        final appBar = AppBar(
-          // Задача 780 — в компактном режиме заголовок стоит в прокрутке под
-          // полосой статус-бара (её даёт SafeArea тела).
-          primary: !compact,
-          leading: const HomeMenuButton(),
-          // l10n-exempt: brand name, идентичен во всех локалях
-          title: const Text('L×Box'),
-          // §417 — имя текущего workspace + попап Load / Save as.
-          actions: [
-            WorkspaceMenuButton(stopVpn: _stopForWorkspaceSwitch),
-            const SizedBox(width: 4),
-          ],
-        );
-        final nodeList = HomeNodeList(
-          controller: _controller,
-          subController: _subController,
-          autoUpdater: _autoUpdater,
-          filter: _filter,
-          presenter: _nodeList,
-          state: state,
-          showEmptyGuide: showEmptyGuide,
-          onRestoreFromBackup: () => restoreFromBackup(context),
-          onReceiveFromPhone: _isTelevision
-              ? () => unawaited(receiveFromPhone(context))
-              : null,
-          onTapToConnect: () => unawaited(_startWithAutoRefresh()),
-          rowKeyFor: _nodeRowKey, // §203
-          onSelectServer: _scrollToNode, // §203
-          onViewPool: _showPool, // §208
-          onOpenConnectTap: _openOpenConnect, // §654
-          scrollHeader: compact
-              ? Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  mainAxisSize: MainAxisSize.min,
-                  // Боковые безопасные отступы заголовка (вырез в альбомной),
-                  // как у закреплённого AppBar.
-                  children: [
-                    SafeArea(top: false, bottom: false, child: appBar),
-                    ?header,
-                  ],
-                )
-              : null,
-        );
-        // Задача 583 — выход по двойному «назад».
-        return DoubleBackToExit(
-          enabled: _destination == 0,
-          builder: (_, onDrawerChanged) => Scaffold(
-            appBar: compact ? null : appBar,
-            onDrawerChanged: (open) {
-              onDrawerChanged(open);
-              if (_dashboardDrawerOpen != open) {
-                setState(() => _dashboardDrawerOpen = open);
-              }
-            },
-            drawer: HomeDrawer(
-              controller: _controller,
-              subController: _subController,
-              autoUpdater: _autoUpdater,
-              buildRouteScreen: _buildNudgeScreen,
-            ),
-            body: SafeArea(
-              top: compact,
-              bottom: false,
-              left: false,
-              right: false,
-              child: Column(
+              final header = Column(
+                mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (!compact) ?header,
-                  nodeList,
-                  // §614 — фоновые ошибки: «Errors (N)» → журнал.
-                  KeyedSubtree(
-                    key: _errorsRowKey,
-                    child: const ErrorsCounterRow(),
+                  tools,
+                  NodesHeader(
+                    controller: _controller,
+                    subController: _subController,
+                    filter: _filter,
+                    onSortLongPress: () => showSortOptionsMenu(context, _controller),
                   ),
+                  const SizedBox(height: 8),
                 ],
-              ),
-            ),
+              );
+              return Column(
+                children: [
+                  if (!listVisible) tools,
+                  HomeNodeList(
+                    controller: _controller,
+                    subController: _subController,
+                    autoUpdater: _autoUpdater,
+                    filter: _filter,
+                    presenter: _nodeList,
+                    state: state,
+                    showEmptyGuide: empty,
+                    onRestoreFromBackup: () => restoreFromBackup(context),
+                    onReceiveFromPhone: _isTelevision
+                        ? () => unawaited(receiveFromPhone(context))
+                        : null,
+                    onTapToConnect: () => unawaited(_startWithAutoRefresh()),
+                    rowKeyFor: _nodeRowKey,
+                    onSelectServer: _scrollToNode,
+                    onViewPool: _showPool,
+                    onOpenConnectTap: _openOpenConnect,
+                    scrollHeader: listVisible ? header : null,
+                  ),
+                  const ErrorsCounterRow(),
+                ],
+              );
+            },
           ),
-        );
-      },
-    );
+        ),
+      ),
+    )));
   }
 
   /// Rebuild config → reconnect (если up) или start (если down). §107:
@@ -1769,6 +1808,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
   /// моменту уже содержит мутации экрана — гонки с dispose-flush'ем нет.
   void _onReturnToHome() {
     if (!mounted) return;
+    if (!_startupUiFinished && !_welcomeVisible) _scheduleStartupUi();
     if (!_subController.configDirty) return;
     if (_subController.busy) {
       // §107 (R3): сейчас не запустить (fetch/rebuild в полёте) — догнать,
@@ -1844,29 +1884,27 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
     await _controller.reloadVpn();
   }
 
-  /// 801 (часть 2) — сообщение об автоматическом обновлении, сменившем
-  /// подписки или наборы правил. Туннель перезапустился в ходе реакции —
-  /// всплывашка на 5 с (плашка «применится на старте» была бы неправдой);
-  /// иначе — синяя плашка `SourceUpdateNotice` до тапа / крестика / старта.
+  /// Successful updates are events, not persistent blocks on the dashboard.
   void _announceAutoUpdate({required bool ruleSets, required bool reloaded}) {
     if (!mounted) return;
     if (reloaded) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(ruleSets
-            ? getLocalText.s("Rule sets updated, VPN reloaded")
-            : getLocalText.s("Subscriptions updated, VPN reloaded")),
-        duration: const Duration(seconds: 5),
-        showCloseIcon: true,
-      ));
+      showExpressiveSnack(
+        context,
+        ruleSets
+            ? getLocalText.s('Rule sets updated, VPN reloaded')
+            : getLocalText.s('Subscriptions updated, VPN reloaded'),
+      );
       return;
     }
+    final notice = SourceUpdateNotice.I;
     if (ruleSets) {
-      SourceUpdateNotice.I.reportRuleSets();
+      notice.reportRuleSets();
     } else {
-      SourceUpdateNotice.I.reportSubscriptions(_subController.entries
+      notice.reportSubscriptions(_subController.entries
           .where((e) => e.enabled)
           .fold<int>(0, (n, e) => n + e.nodeCount));
     }
+    showExpressiveSnack(context, sourceUpdateBannerText(notice));
   }
 
   /// Только пересборка конфига — без HTTP-fetch'а подписок. За fetch
@@ -1946,7 +1984,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver, Ti
           needRestart &&
           _controller.canReload;
       // configChangedNeedRestart выставляется внутри saveParsedConfig,
-      // AnimatedBuilder переотрисует через _needsRestart getter.
+      // Dashboard notices follow the existing controller flag.
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(

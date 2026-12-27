@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../services/format_utils.dart' show formatBytes;
 import '../services/l10n/locale_controller.dart';
@@ -144,7 +145,7 @@ class _RuleSetViewScreenState extends State<RuleSetViewScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
+      appBar: ExpressiveTopBar(
         title: Text(widget.name, maxLines: 1, overflow: TextOverflow.ellipsis),
       ),
       body: SafeArea(

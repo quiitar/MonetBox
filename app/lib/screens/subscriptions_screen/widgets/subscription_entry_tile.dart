@@ -2,281 +2,414 @@ import 'package:flutter/material.dart';
 
 import '../../../controllers/subscription_controller.dart';
 import '../../../models/server_list.dart';
+import '../../../services/haptic_service.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/settings_storage.dart';
+import '../../../services/telegram_link.dart';
+import '../../../ui/motion/expressive_motion.dart';
+import '../../../widgets/expressive/expressive_widgets.dart';
 import '../../../widgets/new_entry_highlight.dart';
-import '../../../widgets/reorder_grab_strip.dart';
+import '../../subscription_detail_screen/subscription_detail_format.dart';
+import '../../subscription_detail_screen/widgets/node_budget_cut_row.dart';
 import '../entry_warnings.dart';
+import '../provider_adapter_hint.dart';
 import 'subscription_entry_subtitle.dart';
 import 'subscription_meters.dart';
-import '../../subscription_detail_screen/widgets/node_budget_cut_row.dart';
-import '../../../services/telegram_link.dart'; // §657
+import 'subscription_value_transition.dart';
 
-/// Одна строка списка подписок/серверов. §098 — слева grab-strip для
-/// drag-reorder (как в routing rules), снизу divider (раньше был
-/// `separatorBuilder` у `ListView.separated`).
+/// Tonal subscription/source tile. Order handling belongs to the source list,
+/// not an always-visible drag strip attached to every card.
 class SubscriptionEntryTile extends StatelessWidget {
   const SubscriptionEntryTile({
     super.key,
     required this.entry,
     required this.subController,
-    required this.dragIndex,
+    this.dragIndex,
     required this.onToggle,
     required this.onLaunchUrl,
     required this.onLongPress,
     required this.onTap,
     this.showNewBadge = false,
+    this.highlight = 0,
     this.folderChains = 0,
     this.onAddAsProxy,
     this.payloadName,
     this.onRefresh,
     this.onIncreaseLimit,
+    this.onReviewHappAdapter,
   });
 
   final SubscriptionEntry entry;
   final SubscriptionController subController;
-
-  /// §504 — метка «New» у свежедобавленной записи (локальная подсветка экрана).
+  // Retained for older source-tile call sites; reordering belongs to the list.
+  final int? dragIndex;
   final bool showNewBadge;
-
-  /// Сколько цепочек лежит в папке этой строки (0 — не папка или пусто).
+  final double highlight;
   final int folderChains;
-
-  /// Индекс в `ReorderableListView` для drag-старта (§098).
-  final int dragIndex;
   final VoidCallback onToggle;
   final void Function(String url) onLaunchUrl;
   final void Function(BuildContext context) onLongPress;
   final void Function(BuildContext context) onTap;
 
-  /// Задача 821 — «Add as HTTPS proxy» у подписки, похожей на прокси.
   final VoidCallback? onAddAsProxy;
   final String? payloadName;
   final VoidCallback? onRefresh;
   final VoidCallback? onIncreaseLimit;
+  final VoidCallback? onReviewHappAdapter;
 
-  Widget? _buildTrailing(BuildContext context, SubscriptionEntry entry) {
-    // §499 — счётчик только у подписки/папки. У одиночного сервера значок
-    // живёт в [NodeWarningRow] подписи, иначе он задвоился бы в trailing.
-    final summary = entry.list is UserServer
-        ? null
-        : entryWarningSummary(
-            entry,
-            sourceBuildCodes: subController.lastSourceBuildCodes,
-          );
-    final typeIcon = entry.list is FolderServers
-        ? Icon(Icons.folder_outlined,
-            size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant)
-        : entry.url.isEmpty && entry.connections.isNotEmpty
-            ? Icon(Icons.dns,
-                size: 20, color: Theme.of(context).colorScheme.onSurfaceVariant)
-            : null;
-    if (summary == null && typeIcon == null) return null;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        ?summary == null ? null : EntryWarningBadge(summary),
-        ?typeIcon,
-      ],
+  Widget? _warning(BuildContext context) {
+    // The individual-server warning already lives in its subtitle.
+    if (entry.list is UserServer) return null;
+    final summary = entryWarningSummary(
+      entry,
+      sourceBuildCodes: subController.lastSourceBuildCodes,
     );
+    return summary == null ? null : EntryWarningBadge(summary);
   }
+
+  Widget _switch() => Switch(
+    value: entry.enabled,
+    onChanged: (_) {
+      HapticService.I.onSelection();
+      onToggle();
+    },
+  );
+
+  Widget _supportButton() => ExpressiveIconButton(
+    tonal: false,
+    tooltip: getLocalText.s('Support'),
+    icon: Icon(
+      isTelegramUrl(entry.supportUrl) ? Icons.telegram : Icons.open_in_new,
+      size: 20,
+    ),
+    onPressed: () => onLaunchUrl(entry.supportUrl),
+  );
 
   @override
   Widget build(BuildContext context) {
     final list = entry.list;
-    if (list is SubscriptionServers) {
-      return _withGrab(_subscriptionCard(context, list));
-    }
-    final enabled = entry.enabled;
-    final tile = ListTile(
-      contentPadding: EdgeInsets.zero,
-      leading: SizedBox(
-        width: 40,
-        child: Switch(
-          value: enabled,
-          onChanged: (_) {
-            onToggle();
-                    },
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final radius = BorderRadius.circular(24);
+    // Availability belongs to the switch and readable status; reserving a
+    // stronger container for the actual selected route keeps feeds quiet.
+    final base = colors.surfaceContainerLow;
+    final tint = Color.lerp(base, colors.primaryContainer, highlight * 0.6)!;
+
+    return AnimatedContainer(
+      key: list is SubscriptionServers
+          ? ValueKey('subscription-card-${entry.id}')
+          : null,
+      duration: ExpressiveMotion.duration(context, ExpressiveMotion.effects),
+      curve: ExpressiveMotion.effectsCurve,
+      decoration: BoxDecoration(color: tint, borderRadius: radius),
+      child: ExpressivePressable(
+        borderRadius: radius,
+        color: Colors.transparent,
+        onTap: () => onTap(context),
+        onLongPress: () => onLongPress(context),
+        child: list is SubscriptionServers
+            ? _subscriptionCard(context, list)
+            : _sourceTile(context),
+      ),
+    );
+  }
+
+  Widget _sourceTile(BuildContext context) {
+    final theme = Theme.of(context);
+    final warning = _warning(context);
+    final subtitle = buildSubscriptionEntrySubtitle(
+      context,
+      entry,
+      subController,
+      folderChains: folderChains,
+      onAddAsProxy: onAddAsProxy,
+    );
+    return ListTile(
+      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 4),
+      leading: Icon(
+        entry.list is FolderServers
+            ? Icons.folder_outlined
+            : Icons.dns_outlined,
+      ),
+      title: Text(
+        entry.displayName,
+        style: theme.textTheme.titleSmall?.copyWith(
+          color: entry.enabled ? null : theme.colorScheme.onSurfaceVariant,
         ),
       ),
-      title: Row(
-        children: [
-          Flexible(
-            child: Text(
-              entry.displayName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: enabled ? null : Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+      subtitle:
+          subtitle == null &&
+              !showNewBadge &&
+              warning == null &&
+              entry.supportUrl.isEmpty
+          ? null
+          : Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ?subtitle,
+                if (showNewBadge ||
+                    warning != null ||
+                    entry.supportUrl.isNotEmpty)
+                  Wrap(
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: 6,
+                    children: [
+                      if (showNewBadge) const NewEntryBadge(),
+                      ?warning,
+                      if (entry.supportUrl.isNotEmpty) _supportButton(),
+                    ],
+                  ),
+              ],
             ),
-          ),
-          if (showNewBadge) const NewEntryBadge(),
-          if (entry.supportUrl.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: GestureDetector(
-                onTap: () => onLaunchUrl(entry.supportUrl),
-                child: Icon(
-                  isTelegramUrl(entry.supportUrl) ? Icons.telegram : Icons.open_in_new,
-                  size: 16,
-                  color: isTelegramUrl(entry.supportUrl)
-                      ? const Color(0xFF2AABEE)
-                      : Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
-              ),
-            ),
-        ],
-      ),
-      subtitle: buildSubscriptionEntrySubtitle(context, entry, subController,
-          folderChains: folderChains, onAddAsProxy: onAddAsProxy),
-      trailing: _buildTrailing(context, entry),
-      onLongPress: () => onLongPress(context),
-      onTap: () => onTap(context),
+      trailing: _switch(),
     );
-    // Высота строки — по содержимому, полоса перетаскивания тянется на неё
-    // через Stack. Не IntrinsicHeight: ListTile занижает внутреннюю высоту,
-    // когда вторая строка переносится (крупный шрифт), и текст вылезал за
-    // строку.
-    return _withGrab(Column(children: [tile, const Divider(height: 1)]));
   }
 
   Widget _subscriptionCard(BuildContext context, SubscriptionServers list) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final warning = _warning(context);
+    final cut = entry.budgetCut;
+    final refreshing = entry.lastUpdateStatus == UpdateStatus.inProgress;
     final subtitle = buildSubscriptionEntrySubtitle(
       context,
       entry,
       subController,
       onAddAsProxy: onAddAsProxy,
+      showQuota: false,
+      showUpdateTime: false,
+      showFailureCount: list.lastUpdateStatus != UpdateStatus.failed,
+      leading: [
+        if (list.payloadId case final id?)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: colors.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(999),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              child: Text(
+                payloadName ?? id,
+                style: theme.textTheme.labelMedium?.copyWith(
+                  color: colors.onSurfaceVariant,
+                ),
+              ),
+            ),
+          ),
+        if (showNewBadge) const NewEntryBadge(),
+        ?warning,
+      ],
     );
-    final warnings = _buildTrailing(context, entry);
-    final cut = entry.budgetCut;
-    return Card(
-      key: ValueKey('subscription-card-${entry.id}'),
-      margin: const EdgeInsetsDirectional.fromSTEB(0, 5, 12, 5),
-      color: entry.enabled
-          ? colors.surfaceContainerHigh
-          : colors.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: () => onTap(context),
-        onLongPress: () => onLongPress(context),
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+    final actions = <Widget>[
+      if (entry.supportUrl.isNotEmpty) _supportButton(),
+      if (onRefresh != null || refreshing)
+        ExpressiveIconButton(
+          key: ValueKey('refresh-subscription-${entry.id}'),
+          tonal: false,
+          tooltip: refreshing
+              ? getLocalText.s('Refreshing…')
+              : entry.lastUpdateStatus == UpdateStatus.failed
+              ? getLocalText.s('Try again')
+              : getLocalText.s('Refresh subscription'),
+          icon: ExpressiveRotatingIcon(
+            active: refreshing,
+            child: const Icon(Icons.refresh_rounded, size: 20),
+          ),
+          onPressed: refreshing ? null : onRefresh,
+        ),
+      ExpressiveIconButton(
+        tonal: false,
+        tooltip: getLocalText.s('More options'),
+        icon: const Icon(Icons.more_vert, size: 20),
+        onPressed: () => onLongPress(context),
+      ),
+    ];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
             children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      entry.displayName,
-                      style: theme.textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.w800,
-                      ),
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                    ),
+              Expanded(
+                child: Text(
+                  entry.displayName,
+                  style: theme.textTheme.titleMedium?.copyWith(
+                    color: entry.enabled
+                        ? colors.onSurface
+                        : colors.onSurfaceVariant,
                   ),
-                  Switch(value: entry.enabled, onChanged: (_) => onToggle()),
-                ],
-              ),
-              if (list.payloadId != null ||
-                  showNewBadge ||
-                  warnings != null ||
-                  entry.supportUrl.isNotEmpty ||
-                  onRefresh != null)
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    if (list.payloadId case final id?)
-                      DecoratedBox(
-                        decoration: BoxDecoration(
-                          color: colors.secondaryContainer,
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          child: Text(
-                            payloadName ?? id,
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: colors.onSecondaryContainer,
-                            ),
-                          ),
-                        ),
-                      ),
-                    if (showNewBadge) const NewEntryBadge(),
-                    ?warnings,
-                    if (entry.supportUrl.isNotEmpty)
-                      IconButton(
-                        tooltip: getLocalText.s('Support'),
-                        icon: Icon(
-                          isTelegramUrl(entry.supportUrl)
-                              ? Icons.telegram
-                              : Icons.open_in_new,
-                        ),
-                        onPressed: () => onLaunchUrl(entry.supportUrl),
-                      ),
-                    if (onRefresh != null)
-                      IconButton(
-                        tooltip: getLocalText.s('Refresh subscription'),
-                        key: ValueKey('refresh-subscription-${entry.id}'),
-                        icon: const Icon(Icons.refresh),
-                        onPressed: onRefresh,
-                      ),
-                  ],
                 ),
-              ?subtitle,
-              SubscriptionMeters(
-                uploadBytes: entry.uploadBytes,
-                downloadBytes: entry.downloadBytes,
-                totalBytes: entry.totalBytes,
-                expiry: entry.expireTimestamp <= 0
-                    ? null
-                    : DateTime.fromMillisecondsSinceEpoch(
-                        entry.expireTimestamp * 1000,
-                      ),
               ),
-              if (cut != null && onIncreaseLimit != null) ...[
-                const SizedBox(height: 10),
-                NodeBudgetBanner(
-                  message: nodeBudgetCutText(
-                    cut,
-                    budget: SettingsStorage.nodeBudget.value,
-                    usedByManual: subController.nodeBudgetUsedByManual,
-                  ),
-                  onIncrease: onIncreaseLimit,
-                ),
-              ],
+              const SizedBox(width: 8),
+              _switch(),
             ],
           ),
-        ),
+          SubscriptionValueTransition(
+            value: subtitle != null,
+            animateSize: true,
+            child: subtitle ?? const SizedBox.shrink(),
+          ),
+          Padding(
+            padding: const EdgeInsets.only(right: 6),
+            child: SubscriptionMeters(
+              uploadBytes: entry.uploadBytes,
+              downloadBytes: entry.downloadBytes,
+              totalBytes: entry.totalBytes,
+              expiry: entry.expireTimestamp <= 0
+                  ? null
+                  : DateTime.fromMillisecondsSinceEpoch(
+                      entry.expireTimestamp * 1000,
+                    ),
+              enabled: entry.enabled,
+            ),
+          ),
+          if (recommendHappAdapter(entry)) ...[
+            const SizedBox(height: 8),
+            Padding(
+              padding: const EdgeInsets.only(right: 6),
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.secondaryContainer,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        getLocalText.s('Provider reports Happ-only support.'),
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          color: colors.onSecondaryContainer,
+                        ),
+                      ),
+                      const SizedBox(height: 8),
+                      FilledButton(
+                        key: ValueKey('review-happ-adapter-${entry.id}'),
+                        style: FilledButton.styleFrom(
+                          backgroundColor: colors.secondary,
+                          foregroundColor: colors.onSecondary,
+                        ),
+                        onPressed: onReviewHappAdapter,
+                        child: Text(
+                          getLocalText.s('Review Happ adapter'),
+                          textAlign: TextAlign.center,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ],
+          if (cut != null && onIncreaseLimit != null) ...[
+            const SizedBox(height: 8),
+            NodeBudgetBanner(
+              severity: nodeBudgetSeverity(cut.kept),
+              message: nodeBudgetCutText(
+                cut,
+                budget: SettingsStorage.nodeBudget.value,
+                usedByManual: subController.nodeBudgetUsedByManual,
+              ),
+              onIncrease: onIncreaseLimit,
+            ),
+          ],
+          const SizedBox(height: 4),
+          LayoutBuilder(
+            builder: (context, constraints) {
+              final status = _updateStatus(context, list);
+              final controls = Row(
+                mainAxisSize: MainAxisSize.min,
+                children: actions,
+              );
+              final available = constraints.maxWidth - 48 * actions.length - 8;
+              if (available < MediaQuery.textScalerOf(context).scale(112)) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    status,
+                    Align(
+                      alignment: AlignmentDirectional.centerEnd,
+                      child: controls,
+                    ),
+                  ],
+                );
+              }
+              return Row(
+                children: [
+                  Expanded(child: status),
+                  const SizedBox(width: 8),
+                  controls,
+                ],
+              );
+            },
+          ),
+        ],
       ),
     );
   }
 
-  Widget _withGrab(Widget child) {
-    return Stack(
-      children: [
-        Padding(
-          padding: const EdgeInsets.only(left: ReorderGrabStrip.outerWidth),
-          child: child,
-        ),
-        Positioned(
-          left: 0,
-          top: 0,
-          bottom: 0,
-          child: ReorderGrabStrip(index: dragIndex),
-        ),
-      ],
+  Widget _updateStatus(BuildContext context, SubscriptionServers list) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.bodySmall?.copyWith(
+      color: theme.colorScheme.onSurfaceVariant,
+    );
+    final last = list.lastUpdated;
+    final failed = list.lastUpdateStatus == UpdateStatus.failed;
+    final refreshing = list.lastUpdateStatus == UpdateStatus.inProgress;
+    final updated = last == null
+        ? null
+        : getLocalText.s('Updated %s', SubscriptionEntry.formatAgo(last));
+    final firstLoadFailed =
+        failed &&
+        last == null &&
+        entry.nodeCount == 0 &&
+        list.consecutiveFails <= 1;
+    final status = firstLoadFailed
+        ? getLocalText.s('Saved, not loaded')
+        : failed || refreshing
+        ? statusLabel(list)
+        : updated ?? statusLabel(list);
+    final previous = failed ? updated : null;
+    return SubscriptionValueTransition(
+      key: ValueKey('subscription-status-${entry.id}'),
+      value: (status, previous),
+      animateSize: true,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Semantics(
+            liveRegion: failed || refreshing,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (failed) ...[
+                  Icon(
+                    Icons.error_outline_rounded,
+                    color: theme.colorScheme.error,
+                    size: 15,
+                  ),
+                  const SizedBox(width: 6),
+                ],
+                Flexible(
+                  child: Text(
+                    status,
+                    style: failed
+                        ? style?.copyWith(color: theme.colorScheme.error)
+                        : style,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (previous != null) Text(previous, style: style),
+        ],
+      ),
     );
   }
 }

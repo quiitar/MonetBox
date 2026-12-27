@@ -60,11 +60,11 @@ class DeviceTransferCard extends StatelessWidget {
             Text(
               _receive
                   ? getLocalText.s(
-                      "Show a code on this TV and scan it with LxBox on your "
+                      "Show a code on this TV and scan it with MonetBox on your "
                       "phone. The phone sends its settings over the local "
                       "network; you confirm them here before they apply.")
                   : getLocalText.s(
-                      "Scan the code shown by LxBox on your TV to send the "
+                      "Scan the code shown by MonetBox on your TV to send the "
                       "categories selected under Export over the local "
                       "network. Both devices must be on the same network."),
               style: theme.textTheme.bodySmall,

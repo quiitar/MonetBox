@@ -28,6 +28,9 @@ import '../services/settings_storage.dart'
 import '../services/subscription/subscription_identity.dart'
     show generateProxyPassword;
 import '../services/usage_stats/usage_sender.dart';
+import '../services/haptic_service.dart';
+import '../widgets/blocks.dart';
+import '../widgets/dpad_radio_group.dart';
 import 'lazy_persist_mixin.dart';
 import '../services/l10n/locale_controller.dart';
 
@@ -112,10 +115,12 @@ class _VpnModeTabState extends State<VpnModeTab>
     final cfg = await SettingsStorage.getVpnMode();
     // §188/§189 — native-тумблеры (keep-alive / allow-bypass) читаем из
     // JSON-зеркала native_prefs (источник истины), не method-channel.
-    final keep =
-        await SettingsStorage.getNativeBool(NativePrefsKeys.keepOnExit);
-    final bypass =
-        await SettingsStorage.getNativeBool(NativePrefsKeys.allowBypass);
+    final keep = await SettingsStorage.getNativeBool(
+      NativePrefsKeys.keepOnExit,
+    );
+    final bypass = await SettingsStorage.getNativeBool(
+      NativePrefsKeys.allowBypass,
+    );
     if (!mounted) return;
     setState(() {
       _cfg = cfg;
@@ -133,17 +138,17 @@ class _VpnModeTabState extends State<VpnModeTab>
   // §188/§189 — keep-alive: пишем через NativePrefs (JSON-истина + зеркало в
   // native) + restart-banner. НЕ напрямую в native (иначе sync откатил бы).
   void _toggleKeepOnExit(bool val) {
+    HapticService.I.onSelection();
     setState(() => _keepOnExit = val);
-    unawaited(
-        SettingsStorage.setNativeBool(NativePrefsKeys.keepOnExit, val));
+    unawaited(SettingsStorage.setNativeBool(NativePrefsKeys.keepOnExit, val));
     widget.homeController.markConfigChangedNeedRestart();
   }
 
   // §188/§189 — allow-bypass: через NativePrefs + restart-banner.
   void _toggleAllowBypass(bool val) {
+    HapticService.I.onSelection();
     setState(() => _allowBypass = val);
-    unawaited(
-        SettingsStorage.setNativeBool(NativePrefsKeys.allowBypass, val));
+    unawaited(SettingsStorage.setNativeBool(NativePrefsKeys.allowBypass, val));
     widget.homeController.markConfigChangedNeedRestart();
   }
 
@@ -190,7 +195,11 @@ class _VpnModeTabState extends State<VpnModeTab>
   void _applyListen(String raw) {
     final addr = raw.trim();
     if (!VpnModeConfig.isValidListenAddr(addr)) {
-      setState(() => _listenError = 'Enter a valid IPv4 (e.g. 127.0.0.1)');
+      setState(
+        () => _listenError = getLocalText.s(
+          'Enter a valid IPv4 (e.g. 127.0.0.1)',
+        ),
+      );
       return;
     }
     if (addr == _cfg.proxyListen) {
@@ -212,6 +221,7 @@ class _VpnModeTabState extends State<VpnModeTab>
   }
 
   void _toggleAuth(bool enable) {
+    HapticService.I.onSelection();
     var next = _cfg.copyWith(proxyAuthEnabled: enable);
     if (enable && next.proxyPassword.isEmpty) {
       final pass = generateProxyPassword();
@@ -224,6 +234,7 @@ class _VpnModeTabState extends State<VpnModeTab>
 
   // §629 — системный HTTP-прокси VPN-сети: поле `_cfg`, staging как у прочих.
   void _toggleSystemProxy(bool enable) {
+    HapticService.I.onSelection();
     setState(() => _cfg = _cfg.copyWith(systemProxyEnabled: enable));
     _commit();
   }
@@ -231,7 +242,7 @@ class _VpnModeTabState extends State<VpnModeTab>
   void _applyPort(String raw) {
     final port = int.tryParse(raw);
     if (port == null || port < 1024 || port > 65535) {
-      setState(() => _portError = 'Port must be 1024..65535');
+      setState(() => _portError = getLocalText.s('Range 1024..65535'));
       return;
     }
     if (port == _cfg.proxyPort) {
@@ -280,35 +291,48 @@ class _VpnModeTabState extends State<VpnModeTab>
           Tooltip(
             message: node.tooltip,
             triggerMode: TooltipTriggerMode.tap,
-            child: Icon(Icons.info_outline,
-                size: iconSize, color: cs.onSurfaceVariant),
+            child: Icon(
+              Icons.info_outline,
+              size: iconSize,
+              color: cs.onSurfaceVariant,
+            ),
           ),
         ],
       ],
     );
   }
 
-  /// Короткий лейбл для SegmentedButton: ведущий токен до ` — ` («VPN —
-  /// system-wide tunnel» → «VPN»), чтобы сегменты не переполнялись.
-  String _shortLabel(String title) {
-    final i = title.indexOf(' — ');
-    return i >= 0 ? title.substring(0, i) : title;
-  }
-
-  /// MODE (vpn_mode): SegmentedButton — явное исключение из «enum→dropdown»
-  /// (решение юзера). Сегменты из node.options, короткие лейблы.
-  Widget _buildModeSegments() {
-    return SegmentedButton<String>(
-      segments: _vpnModeNode.options
-          .map((o) => ButtonSegment(
-                value: o.value,
-                label: Text(_shortLabel(o.title)),
-              ))
-          .toList(),
-      selected: {_cfg.mode},
-      onSelectionChanged: (s) => _setMode(s.first),
-    );
-  }
+  /// Vertical choices keep both the action and its explanation readable on
+  /// compact phones and with large system type.
+  Widget _buildModeOptions() => DpadRadioGroup<String>(
+    groupValue: _cfg.mode,
+    onChanged: (mode) {
+      if (mode == null || mode == _cfg.mode) return;
+      HapticService.I.onSelection();
+      _setMode(mode);
+    },
+    child: Block(
+      margin: EdgeInsets.zero,
+      children: [
+        for (final option in _vpnModeNode.options)
+          RadioListTile<String>(
+            value: option.value,
+            title: Text(switch (option.value) {
+              'vpn' => getLocalText.s('VPN only'),
+              'proxy' => getLocalText.s('Proxy only'),
+              'vpn_proxy' => getLocalText.s('VPN and proxy'),
+              _ => option.title,
+            }),
+            subtitle: Text(_modeDescription(option.value)),
+            secondary: Icon(switch (option.value) {
+              'proxy' => Icons.lan_outlined,
+              'vpn_proxy' => Icons.hub_outlined,
+              _ => Icons.shield_outlined,
+            }),
+          ),
+      ],
+    ),
+  );
 
   /// PROTOCOL (proxy_type, enum+options): non-editable DropdownMenu.
   Widget _buildEnumDropdown(
@@ -372,65 +396,56 @@ class _VpnModeTabState extends State<VpnModeTab>
     return ListView(
       padding: EdgeInsets.fromLTRB(16, 16, 16, bottomPad),
       children: [
-        // ─── MODE (vpn_mode → SegmentedButton) ───
-        _labelRow(_vpnModeNode, tt.titleMedium),
-        const SizedBox(height: 8),
-        _buildModeSegments(),
-        const SizedBox(height: 8),
-        Text(
-          _modeDescription(_cfg.mode),
-          style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
-        ),
+        BlockTitle(_vpnModeNode.title),
+        _buildModeOptions(),
 
         // ─── TUNNEL OPTIONS (§188): keep-alive + allow-bypass ───
         // Видны только при наличии TUN (vpn / vpn_proxy). В proxy-режиме оба
         // бессмысленны (нет VpnService.establish / Builder) → скрыты.
         if (_cfg.hasTun) ...[
-          const SizedBox(height: 16),
-          const Divider(height: 1),
-          const SizedBox(height: 16),
-          Text(getLocalText.s("Tunnel options"), style: tt.titleMedium),
-          const SizedBox(height: 4),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(getLocalText.s("Keep VPN on exit")),
-            subtitle: Text(getLocalText.s("VPN stays active when app is closed")),
-            secondary: const Icon(Icons.exit_to_app),
-            value: _keepOnExit,
-            onChanged: _tunTogglesLoaded ? _toggleKeepOnExit : null,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(getLocalText.s("Allow VPN bypass")),
-            subtitle: Text(
-              _allowBypass
-                  ? getLocalText.s("Apps may use ConnectivityManager to bypass tun.")
-                  : getLocalText.s("Strict tunnel — all traffic goes through tun."),
-            ),
-            secondary: const Icon(Icons.alt_route),
-            value: _allowBypass,
-            onChanged: _tunTogglesLoaded ? _toggleAllowBypass : null,
-          ),
-          SwitchListTile(
-            contentPadding: EdgeInsets.zero,
-            title: Text(getLocalText.s("System HTTP proxy")),
-            subtitle: Text(
-              _cfg.systemProxyEnabled
-                  ? getLocalText.s("Apps that honor the system proxy (Chrome, Play) connect over TCP via the core; no QUIC.")
-                  : getLocalText.s("Announce a local HTTP proxy to the VPN network (Android 10+)."),
-            ),
-            secondary: const Icon(Icons.http),
-            value: _cfg.systemProxyEnabled,
-            onChanged: _toggleSystemProxy,
+          BlockTitle(getLocalText.s('Tunnel options')),
+          Block(
+            margin: EdgeInsets.zero,
+            children: [
+              SwitchListTile(
+                title: Text(getLocalText.s('Keep VPN on exit')),
+                subtitle: Text(
+                  getLocalText.s('VPN stays active when app is closed'),
+                ),
+                secondary: const Icon(Icons.exit_to_app),
+                value: _keepOnExit,
+                onChanged: _tunTogglesLoaded ? _toggleKeepOnExit : null,
+              ),
+              SwitchListTile(
+                title: Text(getLocalText.s('Allow VPN bypass')),
+                subtitle: Text(
+                  getLocalText.s('Allow apps to connect outside the VPN'),
+                ),
+                secondary: const Icon(Icons.alt_route),
+                value: _allowBypass,
+                onChanged: _tunTogglesLoaded ? _toggleAllowBypass : null,
+              ),
+              SwitchListTile(
+                title: Text(getLocalText.s('System HTTP proxy')),
+                subtitle: Text(
+                  _cfg.systemProxyEnabled
+                      ? getLocalText.s(
+                          'Apps that honor the system proxy (Chrome, Play) connect over TCP via the core; no QUIC.',
+                        )
+                      : getLocalText.s(
+                          'Announce a local HTTP proxy to the VPN network (Android 10+).',
+                        ),
+                ),
+                secondary: const Icon(Icons.http),
+                value: _cfg.systemProxyEnabled,
+                onChanged: _toggleSystemProxy,
+              ),
+            ],
           ),
         ],
 
         if (_cfg.hasMixed) ...[
-          const SizedBox(height: 16),
-          const Divider(height: 1),
-          const SizedBox(height: 16),
-          Text(getLocalText.s("Local proxy"), style: tt.titleMedium),
-          const SizedBox(height: 12),
+          BlockTitle(getLocalText.s('Local proxy')),
 
           // ─── PROTOCOL (proxy_type → dropdown) ───
           _labelRow(_proxyTypeNode, tt.bodyMedium, iconSize: 16),
@@ -449,7 +464,9 @@ class _VpnModeTabState extends State<VpnModeTab>
           const SizedBox(height: 4),
           Text(
             _cfg.isPublicListen
-                ? getLocalText.s("Reachable from other devices on the network — auth required.")
+                ? getLocalText.s(
+                    "Reachable from other devices on the network — auth required.",
+                  )
                 : getLocalText.s("Reachable only from this device."),
             style: tt.bodySmall?.copyWith(color: cs.onSurfaceVariant),
           ),
@@ -477,8 +494,12 @@ class _VpnModeTabState extends State<VpnModeTab>
             title: Text(_authNode.title),
             subtitle: Text(
               _cfg.isPublicListen
-                  ? getLocalText.s("Required for LAN-exposed proxy (cannot be disabled).")
-                  : getLocalText.s("Recommended. Protects the local proxy port."),
+                  ? getLocalText.s(
+                      "Required for LAN-exposed proxy (cannot be disabled).",
+                    )
+                  : getLocalText.s(
+                      "Recommended. Protects the local proxy port.",
+                    ),
             ),
             value: _cfg.effectiveAuth,
             // 0.0.0.0 → залочен on (onChanged null = disabled).
@@ -514,9 +535,7 @@ class _VpnModeTabState extends State<VpnModeTab>
                           ? getLocalText.s("Hide")
                           : getLocalText.s("Show"),
                       icon: Icon(
-                        _showPassword
-                            ? Icons.visibility_off
-                            : Icons.visibility,
+                        _showPassword ? Icons.visibility_off : Icons.visibility,
                         size: 20,
                       ),
                       onPressed: () =>
@@ -538,15 +557,13 @@ class _VpnModeTabState extends State<VpnModeTab>
     );
   }
 
-  String _modeDescription(String mode) {
-    switch (mode) {
-      case 'proxy':
-        return 'Local HTTP+SOCKS proxy only. No system-wide tunnel, no VPN key '
-            'icon. Point apps at the proxy manually.';
-      case 'vpn_proxy':
-        return 'System-wide tunnel AND a local proxy port at the same time.';
-      default:
-        return 'System-wide tunnel — all traffic goes through the VPN (default).';
-    }
-  }
+  String _modeDescription(String mode) => switch (mode) {
+    'proxy' => getLocalText.s(
+      'Only apps configured to use the proxy are routed.',
+    ),
+    'vpn_proxy' => getLocalText.s(
+      'Use the VPN and keep a local proxy available.',
+    ),
+    _ => getLocalText.s('Use the VPN for your device traffic.'),
+  };
 }

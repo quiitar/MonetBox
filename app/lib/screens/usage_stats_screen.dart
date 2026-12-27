@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../services/l10n/locale_controller.dart';
@@ -34,7 +35,7 @@ class _UsageStatsScreenState extends State<UsageStatsScreen> {
       builder: (context, snap) {
         final view = snap.data;
         return Scaffold(
-          appBar: AppBar(
+          appBar: ExpressiveTopBar(
             title: Text(getLocalText.s("See what is sent")),
             actions: [
               if (view != null)

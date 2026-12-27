@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:share_plus/share_plus.dart';
 
+import '../ui/app_brand.dart';
 import 'oom_reports.dart';
 
 /// §318 — системный share одного OOM-снимка ядра.
@@ -31,7 +32,7 @@ Future<bool> shareOomReport(OomReportFile report) async {
     // ignore: deprecated_member_use
     await Share.shareXFiles(
       files,
-      subject: 'L×Box core OOM report — ${report.mtime.toIso8601String()}',
+      subject: '$kAppName core OOM report — ${report.mtime.toIso8601String()}',
     );
     return true;
   } catch (_) {

@@ -18,6 +18,7 @@ import 'vpn_mode_tab.dart';
 import '../services/l10n/locale_controller.dart';
 import '../widgets/dpad_radio_group.dart';
 import '../widgets/focus_safe_tab_bar_view.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 /// VPN Settings — System (`VpnService.Builder` toggles) + Core (sing-box
 /// engine vars, `chapter: 'core'`). Routing/DNS vars живут на своих экранах.
@@ -53,7 +54,16 @@ class SettingsScreen extends StatefulWidget {
     required this.subController,
     required this.homeController,
     this.initialTab = 0,
-  });
+  }) : _routingModeOnly = false;
+
+  const SettingsScreen.routingMode({
+    super.key,
+    required this.subController,
+    required this.homeController,
+  })  : initialTab = 2,
+        _routingModeOnly = true;
+
+  final bool _routingModeOnly;
 
   final SubscriptionController subController;
   final HomeController homeController;
@@ -155,14 +165,15 @@ class _SettingsScreenState extends State<SettingsScreen>
   Future<void> _load() async {
     final template = await TemplateLoader.load();
     final storedVars = await SettingsStorage.getAllVars();
-    _model = VarValuesModel({
-      for (final v in template.vars)
-        v.name: storedVars[v.name] ?? v.defaultValue,
-    });
     // §189 — background_mode читаем из JSON-зеркала native_prefs (истина).
     final bgMode = BackgroundMode.fromNative(
         await SettingsStorage.getNativeBackgroundMode());
     final memoryLimit = await SettingsStorage.getNativeMemoryLimit(); // §271
+    if (!mounted) return;
+    _model = VarValuesModel({
+      for (final v in template.vars)
+        v.name: storedVars[v.name] ?? v.defaultValue,
+    });
     setState(() {
       _template = template;
       _backgroundMode = bgMode;
@@ -237,14 +248,28 @@ class _SettingsScreenState extends State<SettingsScreen>
 
   @override
   Widget build(BuildContext context) {
+    final title = widget._routingModeOnly
+        ? getLocalText.s('Routing mode')
+        : getLocalText.s('VPN Settings');
     if (_loading) {
       return Scaffold(
-        appBar: AppBar(title: Text(getLocalText.s("VPN Settings"))),
+        appBar: ExpressiveTopBar(title: Text(title)),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
 
     final template = _template!;
+    final modeTab = VpnModeTab(
+      homeController: widget.homeController,
+      subController: widget.subController,
+      template: template,
+    );
+    if (widget._routingModeOnly) {
+      return Scaffold(
+        appBar: ExpressiveTopBar(title: Text(title)),
+        body: modeTab,
+      );
+    }
     final editableVars = template
         .varsFor('core')
         .where((v) => v.isEditable)
@@ -254,9 +279,11 @@ class _SettingsScreenState extends State<SettingsScreen>
       length: 3,
       initialIndex: widget.initialTab.clamp(0, 2),
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(getLocalText.s("VPN Settings")),
+        appBar: ExpressiveTopBar(
+          title: Text(title),
           bottom: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
             tabs: [
               Tab(text: getLocalText.s("System")),
               Tab(text: getLocalText.s("Core")),
@@ -268,11 +295,7 @@ class _SettingsScreenState extends State<SettingsScreen>
           children: [
             _buildSystemTab(context),
             _buildCoreTab(context, template, editableVars),
-            VpnModeTab(
-              homeController: widget.homeController,
-              subController: widget.subController,
-              template: template,
-            ),
+            modeTab,
           ],
         ),
       ),
@@ -316,6 +339,7 @@ class _SettingsScreenState extends State<SettingsScreen>
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
               child: DropdownButtonFormField<String>(
+                isExpanded: true,
                 initialValue: _memoryLimit,
                 decoration: const InputDecoration(
                   border: OutlineInputBorder(),

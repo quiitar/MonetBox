@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/ai_chat/chat_controller.dart';
@@ -131,7 +132,7 @@ class AiChatSettingsScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("AI chat settings"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("AI chat settings"))),
       body: ListenableBuilder(
         listenable: chat,
         builder: (context, _) {

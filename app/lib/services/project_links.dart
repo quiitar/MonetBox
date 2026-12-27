@@ -1,5 +1,6 @@
 import '../services/l10n/locale_controller.dart';
 import '../vpn/platform_channels.dart';
+import 'ota/github_ota_release.dart';
 import 'version_info.dart';
 
 /// §362 — единственный источник ссылок проекта. До этого адреса лежали
@@ -13,8 +14,10 @@ class ProjectLinks {
   ProjectLinks._();
 
   static const repo = 'https://github.com/Leadaxe/LxBox';
-  static const latestRelease =
-      'https://github.com/Leadaxe/LxBox/releases/latest';
+  /// Display link to this fork. Existing upstream links and remote-content
+  /// placeholders deliberately retain their original attribution.
+  static const forkRepo = 'https://github.com/$githubOtaRepository';
+  static const latestRelease = githubOtaReleases;
   static const core = 'https://github.com/Leadaxe/sing-box-lx';
   static const launcher = 'https://github.com/Leadaxe/singbox-launcher';
   static const singboxUpstream = 'https://github.com/SagerNet/sing-box';
@@ -52,8 +55,7 @@ class ProjectLinks {
 
   static String guideFor(String tag) => tag == 'ru' ? guideRu : guideEn;
 
-  static String releaseTag(String tag) =>
-      'https://github.com/Leadaxe/LxBox/releases/tag/$tag';
+  static String releaseTag(String tag) => githubOtaReleasePage(tag);
 
   /// §390 — страницы приложения в сторах. Куда вести за обновлением, решает
   /// канал установки (`InstallSource.updateUrl`): APK с GitHub не встанет

@@ -12,6 +12,8 @@ import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_entry_ti
 import 'package:lxbox/services/payloads/catalog.dart';
 import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 
+import '../../support/android_tonal_palette_fixture.dart';
+
 void main() {
   void phone(WidgetTester tester) {
     tester.view.physicalSize = const Size(320, 680);
@@ -214,6 +216,7 @@ void main() {
           ),
         ),
       );
+      await tester.pumpAndSettle();
       expect(find.text('Forward VPN'), findsOneWidget);
       final traffic = tester.widget<LinearProgressIndicator>(
         find.byKey(const ValueKey('traffic-meter')),
@@ -230,10 +233,7 @@ void main() {
   );
 
   test('Monet uses Android roles and AMOLED changes the base surface only', () {
-    final palettes = {
-      'accent1': {'40': 0xff224466, '80': 0xff99bbff},
-      'neutral1': {'10': 0xff15151b, '20': 0xff28282f},
-    };
+    final palettes = androidTonalPaletteFixture(const Color(0xff224466));
     final light = expressiveTheme(
       brightness: Brightness.light,
       palettes: palettes,
@@ -243,9 +243,12 @@ void main() {
       palettes: palettes,
       amoled: true,
     );
-    expect(light.colorScheme.primary, const Color(0xff224466));
-    expect(dark.colorScheme.primary, const Color(0xff99bbff));
+    expect(light.colorScheme.primary, Color(palettes['accent1']!['40']!));
+    expect(dark.colorScheme.primary, Color(palettes['accent1']!['80']!));
     expect(dark.colorScheme.surface, Colors.black);
-    expect(dark.colorScheme.surfaceContainerLow, const Color(0xff15151b));
+    expect(
+      dark.colorScheme.surfaceContainerLow,
+      Color(palettes['neutral1']!['10']!),
+    );
   });
 }

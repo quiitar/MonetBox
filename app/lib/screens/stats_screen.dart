@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
@@ -234,7 +235,7 @@ class _StatsScreenState extends State<StatsScreen> {
       initialIndex: widget.initialTab.index,
       child: Builder(
         builder: (innerCtx) => Scaffold(
-          appBar: AppBar(
+          appBar: ExpressiveTopBar(
             title: Text(getLocalText.s("Statistics")),
             actions: [
               // §069 — warning если bypass реально applied в текущей VPN-сессии
@@ -267,27 +268,34 @@ class _StatsScreenState extends State<StatsScreen> {
               // чтобы влезли без horizontal scroll'а на 360dp экранах.
               tabs: [
                 Tab(
-                    icon: const Icon(Icons.dashboard_outlined),
-                    text: getLocalText.s("Stats")),
-                Tab(icon: const Icon(Icons.link), text: getLocalText.s("Conns")),
+                  icon: const Icon(Icons.dashboard_outlined),
+                  text: getLocalText.s("Stats"),
+                ),
+                Tab(
+                  icon: const Icon(Icons.link),
+                  text: getLocalText.s("Conns"),
+                ),
                 Tab(
                   icon: const Icon(Icons.podcasts),
                   child: AnimatedBuilder(
                     animation: TrafficProfiler.I,
-                    builder: (_, _) => Row(
-                      mainAxisSize: MainAxisSize.min,
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        Text(getLocalText.s("Profiler")),
-                        if (TrafficProfiler.I.unattributedBannerActive) ...[
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.warning_amber,
-                            size: 14,
-                            color: Theme.of(context).colorScheme.error,
-                          ),
+                    builder: (_, _) => FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(getLocalText.s("Profiler")),
+                          if (TrafficProfiler.I.unattributedBannerActive) ...[
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.warning_amber,
+                              size: 14,
+                              color: Theme.of(context).colorScheme.error,
+                            ),
+                          ],
                         ],
-                      ],
+                      ),
                     ),
                   ),
                 ),

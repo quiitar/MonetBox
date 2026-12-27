@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 
 import '../../services/ai_chat/chat_controller.dart';
 import '../../services/l10n/locale_controller.dart';
@@ -155,7 +156,7 @@ class _AiChatPromoScreenState extends State<AiChatPromoScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-        appBar: AppBar(title: Text(getLocalText.s("Promo code"))),
+        appBar: ExpressiveTopBar(title: Text(getLocalText.s("Promo code"))),
         body: ListView(
           padding: const EdgeInsets.fromLTRB(20, 12, 20, 24)
               .withSafeBottom(context),

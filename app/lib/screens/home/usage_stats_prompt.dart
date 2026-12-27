@@ -69,12 +69,12 @@ class _UsageStatsPromptDialogState extends State<UsageStatsPromptDialog> {
     final cs = Theme.of(context).colorScheme;
     return AlertDialog(
       scrollable: true,
-      title: Text(getLocalText.s("Help improve L×Box")),
+      title: Text(getLocalText.s("Help improve MonetBox")),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(getLocalText.s("L×Box sends anonymous usage data to help improve the app. You can turn it off any time in App Settings → General.")),
+          Text(getLocalText.s("MonetBox sends anonymous usage data to help improve the app. You can turn it off any time in App Settings → General.")),
           const SizedBox(height: 8),
           CheckboxListTile(
             key: const ValueKey('usage-prompt-share'),

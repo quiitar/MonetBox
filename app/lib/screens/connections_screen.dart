@@ -524,7 +524,7 @@ class _ConnectionsViewState extends State<ConnectionsView> {
     return Container(
       // §153 — розовый фон у однобоких (зависших) TCP; закрытые — без подсветки.
       color: oneWay && !closed
-          ? Color.alphaBlend(Colors.pink.withValues(alpha: 0.16), cs.surface)
+          ? Color.alphaBlend(cs.tertiary.withValues(alpha: 0.12), cs.surface)
           : null,
       child: Opacity(
         opacity: closed ? 0.5 : 1.0,

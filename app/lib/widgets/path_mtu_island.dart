@@ -152,7 +152,7 @@ class _PathMtuIslandState extends State<PathMtuIsland> {
             getLocalText.s("Path MTU %s", r.pathMtu),
             r.atInterfaceLimit
                 ? getLocalText.s(
-                    "Nothing is cut on the way. The limit is the interface MTU (%s), it is set by the network, not by L×Box",
+                    "Nothing is cut on the way. The limit is the interface MTU (%s), it is set by the network, not by MonetBox",
                     r.pathMtu)
                 : r.nothingCut
                     ? getLocalText.s("Nothing is cut on the way")

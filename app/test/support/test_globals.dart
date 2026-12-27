@@ -18,6 +18,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 
+import 'package:lxbox/main.dart' show themeNotifier;
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/screens/home/widgets/node_list.dart'
@@ -92,6 +93,10 @@ HttpOverrides? _bindingHttpOverrides;
 void captureTestGlobals() {
   if (_captured) return;
   TestWidgetsFlutterBinding.ensureInitialized();
+  // The singleton's serialized write tail must be created outside the
+  // widget tests' fake-async zones. A completed Future still schedules
+  // subsequent listeners in its original zone.
+  themeNotifier.detachForTesting();
   _pathProvider = PathProviderPlatform.instance;
   _bindingHttpOverrides = HttpOverrides.current;
   _captured = true;

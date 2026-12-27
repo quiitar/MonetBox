@@ -394,7 +394,7 @@ object TaildropServiceFiles {
         )
         Taildrop.ensureChannel(ctx)
         val b = NotificationCompat.Builder(ctx, Taildrop.CHANNEL_ID)
-            .setSmallIcon(android.R.drawable.ic_menu_view)
+            .setSmallIcon(R.drawable.ic_monetbox_notification)
             .setContentTitle(L10n.str(ctx, R.string.taildrop_link_from, sender.ifEmpty { tag }))
             .setContentText(url)
             .setStyle(NotificationCompat.BigTextStyle().bigText(url))

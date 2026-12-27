@@ -8,6 +8,7 @@ plugins {
 }
 
 import java.io.FileInputStream
+import java.util.Base64
 import java.util.Properties
 
 val keystorePropertiesFile = rootProject.file("key.properties")
@@ -20,7 +21,17 @@ fun hasReleaseKeystore(): Boolean =
     keystorePropertiesFile.exists() &&
         !keystoreProperties.getProperty("storeFile").isNullOrBlank()
 
+// A store release must not request permission to sideload updates. Flutter
+// provides the same base64 defines to Gradle that it compiles into Dart.
+val storeDistribution = providers.gradleProperty("dart-defines").orNull.orEmpty()
+    .split(',')
+    .mapNotNull { encoded -> runCatching { Base64.getDecoder().decode(encoded).toString(Charsets.UTF_8) }.getOrNull() }
+    .any { it == "LXBOX_DISTRIBUTION=play" || it == "LXBOX_DISTRIBUTION=fdroid" }
+
 android {
+    if (storeDistribution) {
+        sourceSets.named("release") { manifest.srcFile("src/store/AndroidManifest.xml") }
+    }
     namespace = "com.leadaxe.lxbox"
     // §721 — androidx.appfunctions требует compileSdk ≥ 37 (у Flutter 36).
     // targetSdk не трогаем: остаётся flutter.targetSdkVersion.

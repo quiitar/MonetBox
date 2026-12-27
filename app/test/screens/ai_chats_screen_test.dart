@@ -8,7 +8,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:intl/date_symbol_data_local.dart';
 import 'package:lxbox/screens/ai_chat/ai_chat_screen.dart';
 import 'package:lxbox/screens/ai_chat/ai_chats_screen.dart';
-import 'package:lxbox/screens/home/widgets/home_menu_button.dart';
+import 'package:lxbox/screens/home/widgets/unread_chat_badge.dart';
 import 'package:lxbox/services/ai_chat/chat_store.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 
@@ -50,8 +50,12 @@ void main() {
     await tester.pumpWidget(MaterialApp(
       home: Builder(
         builder: (context) => Scaffold(
-          appBar: AppBar(leading: HomeMenuButton(chat: b.chat)),
-          drawer: const Drawer(),
+          appBar: AppBar(
+              leading: Center(child: UnreadChatBadge(
+                chat: b.chat,
+                child: const Icon(Icons.settings_rounded),
+              )),
+            ),
           body: TextButton(
             onPressed: () => Navigator.of(context).push(MaterialPageRoute<void>(
                 builder: (_) =>
@@ -66,7 +70,7 @@ void main() {
   }
 
   Finder dots() => find.byWidgetPredicate((w) =>
-      w is Icon && w.icon == Icons.circle && w.color == Colors.orange ||
+      w is Icon && w.icon == Icons.circle && w.size == 10 ||
       w is Badge && w.isLabelVisible);
 
   Future<void> type(WidgetTester tester, String text) async {
@@ -142,9 +146,9 @@ void main() {
     await sees(tester, dots(), findsNothing);
     await back(tester);
     await back(tester);
-    await sees(tester, find.byType(HomeMenuButton), findsOneWidget);
+    await sees(tester, find.byType(UnreadChatBadge), findsOneWidget);
     await sees(tester, dots(), findsNothing);
-    // Ответ пришёл, пока чат закрыт: точка на ≡.
+    // Ответ пришёл, пока чат закрыт: точка в Настройках.
     b.replies['one'] = [Bench.says('later')];
     await act(tester, () => b.chat.send('more'));
     await sees(tester, dots(), findsOneWidget);

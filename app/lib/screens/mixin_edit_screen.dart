@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../config/config_parse.dart';
 import '../controllers/subscription_controller.dart';
@@ -355,7 +356,7 @@ class _MixinEditScreenState extends State<MixinEditScreen> {
         unawaited(_handleBack());
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text(getLocalText.s("Mixin")),
           actions: [
             TextButton(

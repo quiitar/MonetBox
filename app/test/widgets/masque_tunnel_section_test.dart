@@ -100,9 +100,9 @@ void main() {
       expect(
         tester.widget<Icon>(find.byIcon(Icons.circle)).color,
         green
-            ? Colors.green
+            ? theme.colorScheme.primary
             : orange
-            ? Colors.orange
+            ? theme.colorScheme.tertiary
             : theme.disabledColor,
       );
       for (final t in inText) {

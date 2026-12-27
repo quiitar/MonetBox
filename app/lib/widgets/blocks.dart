@@ -2,31 +2,32 @@ import 'dart:io' show InternetAddress;
 
 import 'package:flutter/material.dart';
 
+import 'expressive/expressive_widgets.dart';
+
+import '../services/haptic_service.dart';
 import '../services/l10n/locale_controller.dart';
 
 /// Общие блоки экранов: настройки, списки и инструменты выглядят одинаково.
 ///
-/// Правила: заголовок [BlockTitle] серый и стоит над блоком; блок из одной
+/// Правила: заголовок [BlockTitle] акцентный и стоит над блоком; блок из одной
 /// строки название не повторяет; переключатель, флажок и отметка — справа;
 /// значение видно справа от названия; пояснение занимает две строки, дальше
 /// «more» раскрывает его на месте; сплошная кнопка [BlockMainButton] на
 /// экране одна. Высота строк — наименьшая, а не точная: строка растёт с
 /// размером шрифта телефона.
 
-const double _kGutter = 10;
-const double _kRadius = 20;
+const double _kGutter = 16;
 const double _kMinTouch = 48;
 
 /// Цвет слова-состояния. Состояние всегда называется словом, цвет — добавка.
 enum BlockTone { ok, warning, error }
 
 Color blockToneColor(BuildContext context, BlockTone tone) {
-  final dark = Theme.of(context).brightness == Brightness.dark;
+  final cs = Theme.of(context).colorScheme;
   return switch (tone) {
-    BlockTone.ok => dark ? const Color(0xFF6ADB93) : const Color(0xFF1A7338),
-    BlockTone.warning =>
-      dark ? const Color(0xFFFFBE6B) : const Color(0xFF7D4B00),
-    BlockTone.error => Theme.of(context).colorScheme.error,
+    BlockTone.ok => cs.primary,
+    BlockTone.warning => cs.tertiary,
+    BlockTone.error => cs.error,
   };
 }
 
@@ -45,11 +46,11 @@ class BlockTitle extends StatelessWidget {
         text,
         style: Theme.of(context).textTheme.titleSmall?.copyWith(
             fontWeight: FontWeight.w600,
-            color: Theme.of(context).colorScheme.onSurfaceVariant),
+            color: Theme.of(context).colorScheme.primary),
       ),
     );
     return Padding(
-      padding: EdgeInsets.fromLTRB(24, trailing == null ? 18 : 6, _kGutter, 8),
+      padding: EdgeInsets.fromLTRB(_kGutter + 4, trailing == null ? 20 : 6, _kGutter, 8),
       child: trailing == null
           ? title
           : Row(children: [Expanded(child: title), trailing!]),
@@ -65,12 +66,12 @@ class BlockNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+        padding: const EdgeInsets.fromLTRB(_kGutter + 4, 0, _kGutter + 4, 8),
         child: BlockHint(text),
       );
 }
 
-/// Блок: строки на общем фоне с тонкими чертами между ними.
+/// Expressive island: tonal rows separated by a small gap, not rules.
 class Block extends StatelessWidget {
   const Block({
     super.key,
@@ -86,26 +87,20 @@ class Block extends StatelessWidget {
     final cs = Theme.of(context).colorScheme;
     return Padding(
       padding: margin,
-      child: Material(
-        color: cs.surfaceContainer,
-        borderRadius: BorderRadius.circular(_kRadius),
-        clipBehavior: Clip.antiAlias,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (final (i, child) in children.indexed) ...[
-              if (i > 0)
-                Divider(
-                    height: 1,
-                    thickness: 1,
-                    indent: 14,
-                    endIndent: 14,
-                    color: cs.outlineVariant.withValues(alpha: 0.6)),
-              child,
-            ],
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final (i, child) in children.indexed) ...[
+            if (i > 0) const SizedBox(height: 3),
+            Material(
+              color: cs.surfaceContainer,
+              borderRadius: expressiveIslandRadius(i, children.length),
+              clipBehavior: Clip.antiAlias,
+              child: child,
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -137,7 +132,7 @@ class _BlockHintState extends State<BlockHint> {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final style = (Theme.of(context).textTheme.bodySmall ?? const TextStyle())
-        .copyWith(fontSize: 13.5, height: 1.35, color: cs.onSurfaceVariant);
+        .copyWith(fontSize: 14, height: 1.35, color: cs.onSurfaceVariant);
     final more = TextSpan(
       text: getLocalText.s("more"),
       style: TextStyle(color: cs.primary, fontWeight: FontWeight.w500),
@@ -247,7 +242,13 @@ class BlockRow extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
         child: Row(
           children: [
-            if (leading != null) ...[leading!, const SizedBox(width: 10)],
+            if (leading != null) ...[
+              IconTheme.merge(
+                data: IconThemeData(size: 22, color: theme.colorScheme.onSurfaceVariant),
+                child: leading!,
+              ),
+              const SizedBox(width: 12),
+            ],
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -267,7 +268,7 @@ class BlockRow extends StatelessWidget {
                       padding: const EdgeInsets.only(top: 1),
                       child: DefaultTextStyle.merge(
                         style: TextStyle(
-                            fontSize: 13.5,
+                            fontSize: 14,
                             height: 1.35,
                             color: theme.colorScheme.onSurfaceVariant),
                         child: second,
@@ -276,16 +277,23 @@ class BlockRow extends StatelessWidget {
                 ],
               ),
             ),
-            if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+            if (trailing != null) ...[
+              const SizedBox(width: 12),
+              IconTheme.merge(
+                data: IconThemeData(size: 20, color: theme.colorScheme.onSurfaceVariant),
+                child: trailing!,
+              ),
+            ],
           ],
         ),
       ),
     );
     final body = enabled ? row : Opacity(opacity: 0.5, child: row);
     if (onTap == null && onLongPress == null) return body;
-    return InkWell(
+    return ExpressivePressable(
       onTap: enabled ? onTap : null,
       onLongPress: enabled ? onLongPress : null,
+      borderRadius: BorderRadius.zero,
       child: body,
     );
   }
@@ -312,15 +320,21 @@ class BlockSwitchRow extends StatelessWidget {
   /// Сколько строк [subtitle] видно до «more».
   final int hintLines;
 
+  void _change(bool next) {
+    if (onChanged == null) return;
+    HapticService.I.onSelection();
+    onChanged!(next);
+  }
+
   @override
   Widget build(BuildContext context) => BlockRow(
         title: title,
         subtitle: subtitle,
         hintLines: hintLines,
-        onTap: onChanged == null ? null : () => onChanged!(!value),
+        onTap: onChanged == null ? null : () => _change(!value),
         trailing: Semantics(
           label: title,
-          child: Switch(value: value, onChanged: onChanged),
+          child: Switch(value: value, onChanged: onChanged == null ? null : _change),
         ),
       );
 }
@@ -415,7 +429,11 @@ class BlockValueRow extends StatelessWidget {
     final body = enabled ? row : Opacity(opacity: 0.5, child: row);
     return onTap == null
         ? body
-        : InkWell(onTap: enabled ? onTap : null, child: body);
+        : ExpressivePressable(
+            onTap: enabled ? onTap : null,
+            borderRadius: BorderRadius.zero,
+            child: body,
+          );
   }
 }
 

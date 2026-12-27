@@ -34,90 +34,97 @@ class AddServerCta extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     return Center(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(Icons.dns_outlined,
-                size: 64, color: cs.onSurfaceVariant.withAlpha(140)),
-            const SizedBox(height: 20),
-            Text(
-              getLocalText.s("Add a server"),
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
-            ),
-            const SizedBox(height: 8),
-            Text(
-              getLocalText.s("Connect a subscription or add a node manually to get started."),
-              textAlign: TextAlign.center,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    color: cs.onSurfaceVariant,
-                  ),
-            ),
-            const SizedBox(height: 28),
-            Builder(
-              builder: (innerCtx) => FloatingActionButton(
-                heroTag: null,
-                onPressed: () => Navigator.push(
-                  innerCtx,
-                  MaterialPageRoute(
-                    builder: (_) => SubscriptionsScreen(
-                      subController: subController,
-                      homeController: controller,
-                      autoUpdater: autoUpdater,
-                    ),
-                  ),
-                ),
-                tooltip: getLocalText.s("Add a server"),
-                child: const Icon(Icons.add, size: 32),
+      child: SingleChildScrollView(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.dns_outlined,
+                size: 64,
+                color: cs.onSurfaceVariant.withAlpha(140),
               ),
-            ),
-            const SizedBox(height: 16),
-            // WARP quick start (spec 015-WARP P18): only with the VPN off —
-            // the residual branch (tunnel up, empty config) has no button.
-            if (!controller.state.tunnelUp) ...[
+              const SizedBox(height: 20),
+              Text(
+                getLocalText.s("Add a server"),
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w600),
+              ),
+              const SizedBox(height: 8),
+              Text(
+                getLocalText.s(
+                  "Connect a subscription or add a node manually to get started.",
+                ),
+                textAlign: TextAlign.center,
+                style: Theme.of(context).textTheme.bodyMedium
+                    ?.copyWith(color: cs.onSurfaceVariant),
+              ),
+              const SizedBox(height: 28),
               Builder(
-                builder: (innerCtx) => FilledButton.icon(
+                builder: (innerCtx) => FloatingActionButton(
+                  heroTag: null,
                   onPressed: () => Navigator.push(
                     innerCtx,
-                    MaterialPageRoute<void>(
-                      builder: (_) => WarpWizardScreen(
+                    MaterialPageRoute(
+                      builder: (_) => SubscriptionsScreen(
                         subController: subController,
-                        onAdded: () async {
-                          await regenerateSourcesConfig(
-                              subController, controller);
-                        },
-                        autoStart: true,
-                        onConnect: controller.start,
+                        homeController: controller,
+                        autoUpdater: autoUpdater,
                       ),
                     ),
                   ),
-                  icon: const Icon(Icons.cloud_outlined),
-                  label: Text(getLocalText.s("Get free WARP servers")),
+                  tooltip: getLocalText.s("Add a server"),
+                  child: const Icon(Icons.add, size: 32),
                 ),
               ),
-              const SizedBox(height: 8),
-            ],
-            if (onReceiveFromPhone != null)
+              const SizedBox(height: 16),
+              // WARP quick start (spec 015-WARP P18): only with the VPN off —
+              // the residual branch (tunnel up, empty config) has no button.
+              if (!controller.state.tunnelUp) ...[
+                Builder(
+                  builder: (innerCtx) => FilledButton.icon(
+                    onPressed: () => Navigator.push(
+                      innerCtx,
+                      MaterialPageRoute<void>(
+                        builder: (_) => WarpWizardScreen(
+                          subController: subController,
+                          onAdded: () async {
+                            await regenerateSourcesConfig(
+                              subController,
+                              controller,
+                            );
+                          },
+                          autoStart: true,
+                          onConnect: controller.start,
+                        ),
+                      ),
+                    ),
+                    icon: const Icon(Icons.cloud_outlined),
+                    label: Text(getLocalText.s("Get free WARP servers")),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (onReceiveFromPhone != null)
+                TextButton.icon(
+                  onPressed: onReceiveFromPhone,
+                  icon: const Icon(Icons.tv, size: 18),
+                  label: Text(getLocalText.s("Receive from phone")),
+                  style: TextButton.styleFrom(
+                    foregroundColor: cs.onSurfaceVariant,
+                  ),
+                ),
               TextButton.icon(
-                onPressed: onReceiveFromPhone,
-                icon: const Icon(Icons.tv, size: 18),
-                label: Text(getLocalText.s("Receive from phone")),
+                onPressed: onRestoreFromBackup,
+                icon: const Icon(Icons.restore, size: 18),
+                label: Text(getLocalText.s("Restore from backup")),
                 style: TextButton.styleFrom(
                   foregroundColor: cs.onSurfaceVariant,
                 ),
               ),
-            TextButton.icon(
-              onPressed: onRestoreFromBackup,
-              icon: const Icon(Icons.restore, size: 18),
-              label: Text(getLocalText.s("Restore from backup")),
-              style: TextButton.styleFrom(
-                foregroundColor: cs.onSurfaceVariant,
-              ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

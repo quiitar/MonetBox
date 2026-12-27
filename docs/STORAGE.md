@@ -537,6 +537,10 @@ A flat `Map<String, String>` (values are stringified on read). It serves both **
 | `last_known_version` | `''` | [§036] | The cached latest tag. |
 | `home_direction` | `''` | task 724 | The tag of the Direction picked last on the home screen. Restored at launch if such a Direction exists, otherwise the first one is shown. Does not go into the core config. |
 | `dismissed_update_version` | `''` | [§036], §390 | The tag the user dismissed with **Ignore** — the snackbar is not shown for it again. |
+| `ota_receive_beta` | absent | [§036] | Explicit GitHub beta-channel opt-in/out (`true`/`false`); absent defaults to enabled for RC builds only. Store installs ignore it. |
+| `ota_beta_last_check_at` | `''` | [§036] | UTC timestamp of the last successful GitHub RC feed check; independent of the stable feed. |
+| `ota_beta_last_known_version` | `''` | [§036] | Cached canonical GitHub RC tag with repository and beta feed prefix; never authorizes an APK. |
+| `ota_beta_dismissed_version` | `''` | [§036] | Ignored GitHub RC tag, independent of the stable dismissal. |
 | `shown_crash_stamp` | `''` | §316 | The `name@mtime` of the core crash report whose home-screen banner has already been shown. It binds to a SPECIFIC file rather than being a counter, so a new crash shows the banner again. |
 | `config_locked_for_debug` | `'false'` | [§037] | `generateConfig()` returns null silently. The user pins their own config through `PUT /config`. |
 | `debug_enabled` | `'false'` | [§031] | The runtime toggle for the Debug API server. |
@@ -567,7 +571,8 @@ A flat `Map<String, String>` (values are stringified on read). It serves both **
 | `wizard_update_check_v1` | `'false'` | §395 | One-shot: the update-check consent prompt has been shown. Its answer is what writes `auto_check_updates`. |
 | `folder_auto_nodes_notice_v1` | — | 782 | Pending one-time notice of the "all nodes" folder auto node migration: a JSON list of `{tag, folder, rules, dns_servers, detours}` (rules count includes `route_final`). Set by the migration only when it removed something; the Home startup step removes the key before showing the dialog, so it shows once. A device key like the startup prompt flags (`startupPromptVarKeys`). |
 | `allow_rotation` | `'false'` | [§220] | Releases the portrait lock: `'true'` yields an empty preferred-orientations list (the system's auto-rotate decides). The default is a hard portrait lock. |
-| `dynamic_color` | `'false'` | §735 | Material You: `'true'` takes the theme seed from the system palette (`system_accent1_500`, Android 12+, not on TV); otherwise the app's indigo. App Settings → Appearance; the switch is hidden where the system has no palette. Not mirrored to Kotlin, not in LX Backup (an app flag, not a portable var). |
+| `dynamic_color` | `'false'` | §735 | Material You: `'true'` uses the validated system palette or system accent (Android 12+, not on TV); otherwise uses the selected local accent preset. Wallpaper is offered where available. Not mirrored to Kotlin, not in LX Backup (an app flag, not a portable var). |
+| `theme_accent_preset` | `'copper'` | 836 | Stable local color choice: copper/ocean/forest/iris/rose/slate; unknown IDs fall back to copper. Wallpaper choice remembers the last manual preset. Raw settings and workspace snapshots retain it; not mirrored to Kotlin or portable LX Backup. |
 | `resolve_enabled` | template | §263/§265 | The gate for the route-resolve rule of the `traffic-processing` preset. A var of the `internal` section (not visible in VPN Settings), edited inside the rule through a ref-var. |
 | `resolve_strategy` | — | — | Not stored at the root since form 3: the IP version of the common route-resolve is a var of the `traffic-processing` record (`rules[]` → `vars.resolve_strategy`, absent — «not set»). A root value of an older document or backup moves there. |
 | `app_language` | `'system'` | §279 | The app language: `system` \| `en` \| `ru`. **The single source of truth** — this var, not SharedPreferences. |

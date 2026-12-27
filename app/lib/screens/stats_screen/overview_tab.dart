@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../../ui/app_brand.dart';
 import '../../services/format_utils.dart';
 import 'memory_detail_sheet.dart';
 import 'overview_models.dart';
@@ -102,7 +103,7 @@ class _OverviewTabState extends State<OverviewTab> {
                 // приложения (ядро в том же процессе), не только ядра. Тап →
                 // попап с разбивкой памяти.
                 _totalChip(
-                  context, 'LxBox', formatBytes(widget.memory, spaced: true), Icons.memory, cs.secondary,
+                  context, kAppName, formatBytes(widget.memory, spaced: true), Icons.memory, cs.secondary,
                   onTap: () => showMemoryDetailSheet(
                     context,
                     rss: widget.memory,

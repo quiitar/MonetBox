@@ -169,7 +169,7 @@ class _AggregateDetailSheet extends StatelessWidget {
       if (d == null) return const [];
       return _group(context, 'Summary', [
         _row(context, 'Connections', '$active/${d.connections}'),
-        _row(context, 'Traffic',
+        _row(context, getLocalText.s('Traffic'),
             '↑${formatBytes(d.upBytes)} ↓${formatBytes(d.downBytes)}'),
         if (d.cnameTargets.isNotEmpty)
           _row(context, 'CNAME', d.cnameTargets.join(' → ')),
@@ -185,7 +185,7 @@ class _AggregateDetailSheet extends StatelessWidget {
       if (ip == null) return const [];
       return _group(context, 'Summary', [
         _row(context, 'Connections', '$active/${ip.connections}'),
-        _row(context, 'Traffic',
+        _row(context, getLocalText.s('Traffic'),
             '↑${formatBytes(ip.upBytes)} ↓${formatBytes(ip.downBytes)}'),
         if (ip.ports.isNotEmpty)
           _row(context, 'Ports', (ip.ports.toList()..sort()).join(', ')),

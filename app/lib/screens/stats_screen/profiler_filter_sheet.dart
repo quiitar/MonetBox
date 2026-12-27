@@ -137,8 +137,8 @@ class _ProfilerFilterSheetState extends State<_ProfilerFilterSheet>
           Container(
             width: 7,
             height: 7,
-            decoration: const BoxDecoration(
-              color: Colors.amber,
+            decoration: BoxDecoration(
+              color: Theme.of(context).colorScheme.tertiary,
               shape: BoxShape.circle,
             ),
           ),

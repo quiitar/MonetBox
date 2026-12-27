@@ -6,6 +6,7 @@ import 'package:lxbox/main.dart' show ThemeNotifier;
 import 'package:lxbox/widgets/app_theme_seed.dart';
 import 'package:lxbox/vpn/platform_channels.dart';
 import 'package:lxbox/services/settings_storage.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
 /// §735 — опция «System colors»: seed темы из системной палитры только при
 /// включённой опции и доступной палитре; флаг в `vars.dynamic_color`.
@@ -38,10 +39,17 @@ void main() {
     final messenger =
         TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
     int? platformAccent;
+    final notifiers = <ThemeNotifier>[];
+    ThemeNotifier createNotifier() {
+      final n = ThemeNotifier();
+      notifiers.add(n);
+      return n;
+    }
 
     setUp(() async {
       tmp = await Directory.systemTemp.createTemp('lxbox_dynamic_color_735_');
       platformAccent = 0xFF00897B;
+      SharedPreferences.setMockInitialValues({});
       messenger.setMockMethodCallHandler(pathChannel, (call) async {
         if (call.method == 'getApplicationDocumentsDirectory' ||
             call.method == 'getApplicationDocumentsPath') {
@@ -57,6 +65,10 @@ void main() {
     });
 
     tearDown(() async {
+      for (final n in notifiers) {
+        n.dispose();
+      }
+      notifiers.clear();
       messenger.setMockMethodCallHandler(pathChannel, null);
       messenger.setMockMethodCallHandler(utilsChannel, null);
       if (tmp.existsSync()) await tmp.delete(recursive: true);
@@ -64,7 +76,7 @@ void main() {
 
     test('дефолт: выключено, переключатель доступен, seed индиго', () async {
       expect(await SettingsStorage.getDynamicColor(), isFalse);
-      final n = ThemeNotifier();
+      final n = createNotifier();
       await n.load();
       expect(n.dynamicColor, isFalse);
       expect(n.dynamicColorAvailable, isTrue);
@@ -73,14 +85,14 @@ void main() {
 
     test('включение пишет var и меняет seed; переживает перечитывание',
         () async {
-      final n = ThemeNotifier();
+      final n = createNotifier();
       await n.load();
       await n.setDynamicColor(true);
       expect(n.seed, accent);
       expect(await SettingsStorage.getVar('dynamic_color', ''), 'true');
 
       SettingsStorage.resetCacheForTesting();
-      final again = ThemeNotifier();
+      final again = createNotifier();
       await again.load();
       expect(again.dynamicColor, isTrue);
       expect(again.seed, accent);
@@ -90,7 +102,7 @@ void main() {
         () async {
       platformAccent = null;
       await SettingsStorage.setDynamicColor(true);
-      final n = ThemeNotifier();
+      final n = createNotifier();
       await n.load();
       expect(n.dynamicColorAvailable, isFalse);
       expect(n.seed, kAppSeedColor);

@@ -3,6 +3,9 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lxbox/services/ota/github_ota_release.dart';
 
 import 'package:lxbox/screens/home/home_dialogs.dart';
 import 'package:lxbox/services/install_source.dart';
@@ -148,6 +151,28 @@ void main() {
     expect(await dismissedTag(tester), 'v2.18.0');
   });
 
+  testWidgets('Ignore targets the displayed notification, not a newer result',
+      (tester) async {
+    await pumpSnack(tester);
+    const newer = UpdateInfo(
+      tag: 'v2.19.0',
+      name: 'v2.19.0',
+      htmlUrl: 'https://github.com/quiitar/MonetBox/releases/tag/v2.19.0',
+    );
+    UpdateChecker.I.latest.value = newer;
+    await tapAndPump(tester, find.text('Ignore'));
+    await tester.runAsync(() async {
+      for (var i = 0; i < 50; i++) {
+        if ((await SettingsStorage.getDismissedUpdateVersion()).isNotEmpty) {
+          return;
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    });
+    expect(await dismissedTag(tester), info.tag);
+    expect(UpdateChecker.I.latest.value, same(newer));
+  });
+
   testWidgets('уже проигнорированную версию не показываем', (tester) async {
     await tester.runAsync(
         () => SettingsStorage.setDismissedUpdateVersion('v2.18.0'));
@@ -170,13 +195,26 @@ void main() {
     expect(await dismissedTag(tester), '');
   });
 
-  testWidgets('github-канал ведёт на страницу релиза', (tester) async {
+  testWidgets('github notification opens the in-app update panel', (
+    tester,
+  ) async {
     InstallSourceResolver.setForTest(InstallSource.github);
-    await pumpSnack(tester);
-    await tapBody(tester);
-    final call = lastOpenUrl();
-    expect(call!.arguments['url'], ProjectLinks.releaseTag('v2.18.0'));
-    expect(call.arguments['fallbackUrl'], isNull);
+    final requests = <Uri>[];
+    await http.runWithClient(() async {
+      await pumpSnack(tester);
+      expect(requests, isEmpty);
+      await tapAndPump(tester, find.textContaining('v2.18.0'));
+      expect(find.text('Updates'), findsOneWidget);
+      expect(find.byKey(const ValueKey('ota-metadata-reflow')), findsOneWidget);
+      expect(lastOpenUrl(), isNull);
+      expect(requests.first, Uri.parse(githubOtaLatestApi));
+      expect(await dismissedTag(tester), '');
+    }, () => MockClient((req) async {
+      requests.add(req.url);
+      // A failure avoids writing storage from the widget test's fake clock.
+      // The service and panel tests cover successful verified releases.
+      return http.Response('', 503);
+    }));
   });
 
   testWidgets('f-droid ведёт на страницу пакета', (tester) async {

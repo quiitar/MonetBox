@@ -250,7 +250,7 @@ class ConnectionDetailSheet extends StatelessWidget {
       final up = d.upBytes ?? 0;
       final down = d.downBytes ?? 0;
       out.addAll(
-        detailGroup(context, 'Traffic', [
+        detailGroup(context, getLocalText.s('Traffic'), [
           detailRow(context, 'Upload', '${formatBytes(up)} ($up B)'),
           detailRow(context, 'Download', '${formatBytes(down)} ($down B)'),
         ]),
@@ -565,15 +565,12 @@ class _OneWayBadge extends StatelessWidget {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          Colors.pink.withValues(alpha: 0.22),
-          cs.surface,
-        ),
+        color: cs.tertiaryContainer,
         borderRadius: BorderRadius.circular(10),
       ),
       child: Text(
         getLocalText.s("One-way"),
-        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+        style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: cs.onTertiaryContainer),
       ),
     );
   }
@@ -598,16 +595,13 @@ class _OneWayBanner extends StatelessWidget {
       margin: const EdgeInsets.only(top: 8),
       padding: const EdgeInsets.all(10),
       decoration: BoxDecoration(
-        color: Color.alphaBlend(
-          Colors.pink.withValues(alpha: 0.14),
-          cs.surface,
-        ),
+        color: cs.tertiaryContainer,
         borderRadius: BorderRadius.circular(8),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Icon(Icons.warning_amber_rounded, size: 18, color: cs.error),
+          Icon(Icons.warning_amber_rounded, size: 18, color: cs.onTertiaryContainer),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -615,15 +609,16 @@ class _OneWayBanner extends StatelessWidget {
               children: [
                 Text(
                   getLocalText.s("One-way traffic"),
-                  style: const TextStyle(
+                  style: TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
+                    color: cs.onTertiaryContainer,
                   ),
                 ),
                 const SizedBox(height: 2),
                 Text(
                   detail,
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                  style: TextStyle(fontSize: 12, color: cs.onTertiaryContainer),
                 ),
               ],
             ),

@@ -42,9 +42,10 @@ class HapticService {
   // Tap-events (UI-подтверждение нажатия)
   void onConnectTap() => _fire(HapticFeedback.selectionClick);
   void onSelection() => _fire(HapticFeedback.selectionClick);
+  void onVpnHeroPress() => _fire(HapticFeedback.mediumImpact);
 
   // Success/готовность
-  void onVpnConnected() => _fire(HapticFeedback.mediumImpact);
+  void onVpnConnected() => _fire(HapticFeedback.lightImpact);
   void onVpnDisconnected() => _fire(HapticFeedback.lightImpact);
   void onFetchSuccess() => _fire(HapticFeedback.lightImpact);
 

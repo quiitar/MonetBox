@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import '../services/builder/core_chain_capability.dart' show CoreVersionCache;
 import '../services/builder/handshake_detour.dart';
 import '../services/node_link_address.dart';
@@ -1142,7 +1143,7 @@ class _NodeSettingsScreenState extends State<NodeSettingsScreen>
         unawaited(_handleBack());
       },
       child: Scaffold(
-        appBar: AppBar(
+        appBar: ExpressiveTopBar(
           title: Text(_tagCtrl.text.isNotEmpty
               ? _tagCtrl.text
               : getLocalText.s("Node Settings")),

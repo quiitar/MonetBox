@@ -47,7 +47,7 @@ class SrsStatusButton extends StatelessWidget {
       constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
       icon: Icon(
         cached ? Icons.cloud_done_outlined : Icons.cloud_download_outlined,
-        color: cached ? Colors.green : cs.onSurfaceVariant,
+        color: cached ? cs.primary : cs.onSurfaceVariant,
       ),
       onPressed: onPressed,
     );
@@ -104,7 +104,7 @@ class PresetSrsStatusButton extends StatelessWidget {
         child: Icon(
           cached ? Icons.cloud_done_outlined : Icons.cloud_download_outlined,
           size: 18,
-          color: cached ? Colors.green : cs.onSurfaceVariant,
+          color: cached ? cs.primary : cs.onSurfaceVariant,
         ),
       ),
     );

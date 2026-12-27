@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../models/tunnel_status.dart';
@@ -972,15 +973,15 @@ class _TailscaleNetworkTabState extends State<TailscaleNetworkTab>
         children: [
           if (offline.isNotEmpty)
             TextSpan(text: path.isEmpty ? offline : '$offline · '),
-          if (path.isNotEmpty) ..._pathSpans(tailscalePathKind(active!), path),
+          if (path.isNotEmpty) ..._pathSpans(context, tailscalePathKind(active!), path),
         ],
       ),
     );
   }
 
   /// §645 — иконка пути (цветная только она) и текст подписи.
-  static List<InlineSpan> _pathSpans(TailscalePathKind? kind, String text) {
-    final look = tailscalePathIcon(kind);
+  static List<InlineSpan> _pathSpans(BuildContext context, TailscalePathKind? kind, String text) {
+    final look = tailscalePathIcon(kind, Theme.of(context).colorScheme);
     return [
       if (look != null)
         WidgetSpan(
@@ -1178,7 +1179,7 @@ class _TailscaleNetworkTabState extends State<TailscaleNetworkTab>
   /// Текст ядра, не переводится.
   Widget _healthBlock(BuildContext context, List<String> health) {
     final theme = Theme.of(context);
-    const color = Colors.orange;
+    final color = theme.colorScheme.tertiary;
     return Container(
       key: const ValueKey('tailscale-health'),
       margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -1191,7 +1192,7 @@ class _TailscaleNetworkTabState extends State<TailscaleNetworkTab>
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(Icons.warning_amber_rounded, color: color, size: 20),
+          Icon(Icons.warning_amber_rounded, color: color, size: 20),
           const SizedBox(width: 8),
           Expanded(
             child: Column(
@@ -1277,7 +1278,7 @@ class _TailscaleNetworkTabState extends State<TailscaleNetworkTab>
               ),
           if (connection.isNotEmpty)
             Text.rich(
-              TextSpan(children: _pathSpans(tailscalePathKind(p), connection)),
+              TextSpan(children: _pathSpans(context, tailscalePathKind(p), connection)),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: small,
@@ -1287,7 +1288,7 @@ class _TailscaleNetworkTabState extends State<TailscaleNetworkTab>
       leading: Icon(
         Icons.circle,
         size: 10,
-        color: p.online ? Colors.green : theme.disabledColor,
+        color: p.online ? theme.colorScheme.primary : theme.disabledColor,
       ),
       onTap: () => unawaited(_openDevice(p)),
       onLongPress: () =>
@@ -1541,11 +1542,11 @@ class _TailscaleNetworkTabState extends State<TailscaleNetworkTab>
 /// «в сети», через DERP и через пира-ретранслятора — оранжевые; пути нет —
 /// без иконки.
 ({IconData icon, Color color})? tailscalePathIcon(
-  TailscalePathKind? kind,
+  TailscalePathKind? kind, ColorScheme scheme,
 ) => switch (kind) {
-  TailscalePathKind.direct => (icon: Icons.bolt, color: Colors.green),
-  TailscalePathKind.derp => (icon: Icons.cloud_outlined, color: Colors.orange),
-  TailscalePathKind.peerRelay => (icon: Icons.device_hub, color: Colors.orange),
+  TailscalePathKind.direct => (icon: Icons.bolt, color: scheme.primary),
+  TailscalePathKind.derp => (icon: Icons.cloud_outlined, color: scheme.tertiary),
+  TailscalePathKind.peerRelay => (icon: Icons.device_hub, color: scheme.tertiary),
   null => null,
 };
 
@@ -1782,7 +1783,7 @@ class _DevicePageState extends State<_DevicePage> {
     ].join(' · '); // l10n-exempt: separator
     final block = widget.sendBlock(p);
     return Scaffold(
-      appBar: AppBar(title: Text(p.hostName)),
+      appBar: ExpressiveTopBar(title: Text(p.hostName)),
       body: ListView(
         padding: const EdgeInsets.only(bottom: 16).withSafeBottom(context),
         children: [
@@ -1791,7 +1792,7 @@ class _DevicePageState extends State<_DevicePage> {
             leading: Icon(
               Icons.circle,
               size: 10,
-              color: p.online ? Colors.green : theme.disabledColor,
+              color: p.online ? theme.colorScheme.primary : theme.disabledColor,
             ),
             title: Text(summary),
             subtitle: connection.isEmpty
@@ -1799,7 +1800,7 @@ class _DevicePageState extends State<_DevicePage> {
                 : Text.rich(
                     TextSpan(
                       children: _TailscaleNetworkTabState._pathSpans(
-                        tailscalePathKind(p),
+                        context, tailscalePathKind(p),
                         connection,
                       ),
                     ),

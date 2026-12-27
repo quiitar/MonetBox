@@ -3,19 +3,43 @@ import 'package:lxbox/services/project_links.dart';
 
 /// §362 — общий слой ссылок + подстановка `@плейсхолдеров` remote-контента.
 void main() {
+  test(
+    'fork source code is distinct from upstream attribution and legacy links',
+    () {
+      expect(ProjectLinks.forkRepo, 'https://github.com/quiitar/MonetBox');
+      expect(ProjectLinks.repo, 'https://github.com/Leadaxe/LxBox');
+      expect(ProjectLinks.forkRepo, isNot(ProjectLinks.repo));
+      expect(ProjectLinks.latestRelease, '${ProjectLinks.forkRepo}/releases');
+      expect(ProjectLinks.expand('@repoLink'), ProjectLinks.repo);
+      expect(
+        ProjectLinks.releaseTag('v2.19.4'),
+        '${ProjectLinks.forkRepo}/releases/tag/v2.19.4',
+      );
+    },
+  );
+
   test('известные плейсхолдеры подставляются', () {
     expect(ProjectLinks.expand('@selfLink'), ProjectLinks.latestRelease);
-    expect(ProjectLinks.expand('L×Box @selfLink'),
-        'L×Box ${ProjectLinks.latestRelease}');
-    expect(ProjectLinks.expand('@repoLink и @tgLink'),
-        '${ProjectLinks.repo} и ${ProjectLinks.telegram}');
+    expect(
+      ProjectLinks.expand('L×Box @selfLink'),
+      'L×Box ${ProjectLinks.latestRelease}',
+    );
+    expect(
+      ProjectLinks.expand('@repoLink и @tgLink'),
+      '${ProjectLinks.repo} и ${ProjectLinks.telegram}',
+    );
   });
 
-  test('неизвестный @токен остаётся текстом (опечатка не ломает сообщение)',
-      () {
-    expect(ProjectLinks.expand('@nopeLink'), '@nopeLink');
-    expect(ProjectLinks.expand('почта me@example.com'), 'почта me@example.com');
-  });
+  test(
+    'неизвестный @токен остаётся текстом (опечатка не ломает сообщение)',
+    () {
+      expect(ProjectLinks.expand('@nopeLink'), '@nopeLink');
+      expect(
+        ProjectLinks.expand('почта me@example.com'),
+        'почта me@example.com',
+      );
+    },
+  );
 
   test('строка без @ возвращается как есть', () {
     const s = 'обычный текст без плейсхолдеров';
@@ -35,7 +59,9 @@ void main() {
   });
 
   test('releaseTag строит адрес релиза по тегу', () {
-    expect(ProjectLinks.releaseTag('v2.19.4'),
-        'https://github.com/Leadaxe/LxBox/releases/tag/v2.19.4');
+    expect(
+      ProjectLinks.releaseTag('v2.19.4'),
+      'https://github.com/quiitar/MonetBox/releases/tag/v2.19.4',
+    );
   });
 }

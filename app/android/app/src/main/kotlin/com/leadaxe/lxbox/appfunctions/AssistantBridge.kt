@@ -128,7 +128,7 @@ object AssistantBridge {
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
             )
             val n = NotificationCompat.Builder(ctx, CHANNEL_ID)
-                .setSmallIcon(android.R.drawable.ic_lock_lock)
+                .setSmallIcon(R.drawable.ic_monetbox_notification)
                 .setContentTitle(L10n.str(ctx, R.string.assistant_open_app_title))
                 .setContentIntent(tap)
                 .setAutoCancel(true)

@@ -1,27 +1,12 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/physics.dart';
 
-/// One motion profile for connection states and primary navigation.
-final expressiveSpring = SpringDescription.withDurationAndBounce(
-  duration: const Duration(milliseconds: 520),
-  bounce: .19,
-);
+import '../../ui/motion/expressive_motion.dart';
+
+/// Compatibility for screens already using the shared spring.
+final expressiveSpring = ExpressiveMotion.spring;
 
 void moveWithExpressiveSpring(
   AnimationController controller,
   double target, {
   required bool reduceMotion,
-}) {
-  if (reduceMotion) {
-    controller.value = target;
-    return;
-  }
-  controller.animateWith(
-    SpringSimulation(
-      expressiveSpring,
-      controller.value,
-      target,
-      controller.velocity,
-    ),
-  );
-}
+}) => ExpressiveMotion.move(controller, target, reduceMotion: reduceMotion);

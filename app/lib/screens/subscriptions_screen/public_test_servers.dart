@@ -31,10 +31,11 @@ Future<void> pickPublicTestServer(
     return;
   }
 
-  showDialog<void>(
+  await showDialog<void>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(getLocalText.s("Get Public Test Servers")),
+      scrollable: true,
       contentPadding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
       content: Column(
         mainAxisSize: MainAxisSize.min,

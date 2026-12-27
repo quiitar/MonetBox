@@ -15,7 +15,6 @@ import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/screens/subscriptions_screen.dart';
-import 'package:lxbox/screens/subscriptions_screen/widgets/add_icon_button.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/subscription/auto_updater.dart';
@@ -110,7 +109,11 @@ void main() {
     if (tempDir.existsSync()) await tempDir.delete(recursive: true);
   });
 
-  Future<void> open(WidgetTester tester, {String? link}) async {
+  Future<void> open(WidgetTester tester, {
+    String? link,
+    String? initialInput,
+    int addRequest = 0,
+  }) async {
     tester.view.physicalSize = const Size(1080, 2400);
     tester.view.devicePixelRatio = 3;
     addTearDown(tester.view.reset);
@@ -132,6 +135,8 @@ void main() {
           homeController: home,
           autoUpdater: AutoUpdater(controller),
           link: link,
+          initialInput: initialInput,
+          addRequest: addRequest,
         ),
       ),
     ));
@@ -139,10 +144,20 @@ void main() {
     await tester.pump(const Duration(milliseconds: 400));
   }
 
+  final confirmInDialog = find.descendant(
+    of: find.byType(AlertDialog),
+    matching: find.widgetWithText(FilledButton, 'Add'),
+  );
+  final confirmInPayloadSheet = find.descendant(
+    of: find.byType(BottomSheet),
+    matching: find.widgetWithText(FilledButton, 'Add'),
+  );
+  final hitTestableAdd = find.widgetWithText(FilledButton, 'Add').hitTestable();
+
   testWidgets('подписка снаружи: адрес целиком; Cancel — ничего не добавлено',
       (tester) async {
     await open(tester, link: 'lxbox://sub/${_b64('$_url#My VPN')}');
-    expect(find.text('Add servers'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Add servers')), findsOneWidget);
     expect(find.text('My VPN\n$_url'), findsOneWidget);
     expect(controller.added, isEmpty);
     await tester.tap(find.text('Cancel'));
@@ -153,7 +168,8 @@ void main() {
 
   testWidgets('Add: адрес без имени и имя подписки', (tester) async {
     await open(tester, link: 'lxbox://sub/${_b64('$_url#My VPN')}');
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    expect(hitTestableAdd, findsOneWidget, reason: 'modal barrier blocks underlying Add CTA');
+    await tester.tap(confirmInDialog);
     await tester.pump(const Duration(milliseconds: 400));
     expect(controller.added,
         [(input: _url, name: 'My VPN', origin: UserSource.paste)]);
@@ -162,11 +178,14 @@ void main() {
   testWidgets('буфер: несколько серверов — строка на каждый', (tester) async {
     clipboard = 'lxbox://node/${_b64(_nodes)}';
     await open(tester);
-    await tester.tap(find.byType(AddIconButton));
-    await tester.pump(const Duration(milliseconds: 400));
+    await tester.tap(find.byKey(const ValueKey('servers-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('servers-clipboard-method')));
+    await tester.pumpAndSettle();
     expect(find.textContaining('nl.example.com:443\nGermany'), findsOneWidget);
     expect(controller.added, isEmpty);
-    await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+    expect(hitTestableAdd, findsOneWidget, reason: 'modal barrier blocks underlying Add CTA');
+    await tester.tap(confirmInDialog);
     await tester.pump(const Duration(milliseconds: 400));
     expect(controller.added.single.input, _nodes);
   });
@@ -174,11 +193,53 @@ void main() {
   testWidgets('поле ввода: ссылка тоже спрашивает подтверждение',
       (tester) async {
     await open(tester);
+    await tester.tap(find.byKey(const ValueKey('servers-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('servers-link-method')));
+    await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField), 'lxbox://sub/$_url');
-    await tester.tap(find.byType(AddIconButton));
-    await tester.pump(const Duration(milliseconds: 400));
-    expect(find.widgetWithText(FilledButton, 'Add'), findsOneWidget);
+    await tester.pump(); // Paint the enabled state from the edited draft.
+    final submit = find.byKey(const ValueKey('servers-submit-link'));
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+    await tester.tap(submit);
+    await tester.pumpAndSettle();
+    expect(confirmInDialog.hitTestable(), findsOneWidget);
     expect(controller.added, isEmpty);
+    expect(find.byType(LinearProgressIndicator), findsNothing,
+        reason: 'confirmation is waiting for consent, not running a request');
+
+    await tester.tap(find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.widgetWithText(TextButton, 'Cancel'),
+    ));
+    await tester.pumpAndSettle();
+    expect(controller.added, isEmpty);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        'lxbox://sub/$_url');
+    expect(tester.widget<FilledButton>(submit).onPressed, isNotNull);
+  });
+
+  testWidgets('onboarding draft opens the link form without a request',
+      (tester) async {
+    await open(tester, initialInput: _url, addRequest: 1);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('servers-import-sheet')), findsOneWidget);
+    expect(tester.widget<TextField>(find.byType(TextField)).controller!.text,
+        _url);
+    expect(controller.added, isEmpty);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('servers-import-sheet')), findsNothing);
+    expect(controller.added, isEmpty);
+  });
+
+  testWidgets('onboarding draft submits the exact URL once after confirmation',
+      (tester) async {
+    await open(tester, initialInput: _url, addRequest: 1);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('servers-submit-link')));
+    await tester.pumpAndSettle();
+    expect(controller.added.map((entry) => entry.input), [_url]);
   });
 
   testWidgets('битая ссылка — причина, без окна', (tester) async {
@@ -196,7 +257,8 @@ void main() {
     expect(find.text('Community adapters'), findsOneWidget);
     expect(find.text(_url), findsOneWidget);
     expect(controller.added, isEmpty);
-    await tester.tap(find.text('Add'));
+    expect(hitTestableAdd, findsOneWidget, reason: 'modal barrier blocks underlying Add CTA');
+    await tester.tap(confirmInPayloadSheet);
     await tester.pumpAndSettle();
     expect(controller.added.single.input, _url);
   });

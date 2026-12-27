@@ -3,6 +3,7 @@ import 'dart:math' show max;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter/services.dart';
 
 import '../../services/ai_chat/chat_controller.dart';
@@ -269,7 +270,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
         // Прежние разговоры читаются и при выключенном чате.
         final talking = _chat.active || _chat.closed || _chat.chatId != null;
         return Scaffold(
-          appBar: AppBar(
+          appBar: ExpressiveTopBar(
             leading: canLeave ? _back(context) : null,
             // На 360 точках при крупном шрифте название иначе обрезается.
             titleSpacing: canLeave ? 0 : null,
@@ -311,7 +312,7 @@ class _AiChatScreenState extends State<AiChatScreen> {
                 LxboxChat.I.unseen ||
                 _chat.letters.unseen,
             smallSize: 9,
-            backgroundColor: Colors.orange,
+            backgroundColor: Theme.of(context).colorScheme.tertiary,
             child: const BackButtonIcon(),
           ),
         ),

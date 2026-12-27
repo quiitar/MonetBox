@@ -82,7 +82,7 @@ class SrsSection extends StatelessWidget {
     } else {
       final (IconData icon, Color color) = switch (state) {
         SrsDownloadState.cached =>
-          (Icons.cloud_done_outlined, Colors.green),
+          (Icons.cloud_done_outlined, t.colorScheme.primary),
         SrsDownloadState.error =>
           (Icons.cloud_off_outlined, t.colorScheme.error),
         SrsDownloadState.none || SrsDownloadState.loading => (

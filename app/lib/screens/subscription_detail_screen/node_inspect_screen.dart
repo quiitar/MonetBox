@@ -10,6 +10,7 @@ import '../../services/l10n/locale_controller.dart';
 import '../../services/probe/probe_detour.dart';
 import '../../services/tag_resolver.dart';
 import '../../widgets/lx_code_editor.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
 import '../../widgets/node_diagnostics_tab.dart';
 import '../../widgets/tailscale_network_tab.dart';
 import '../../widgets/focus_safe_tab_bar_view.dart';
@@ -131,9 +132,8 @@ class _NodeInspectScreenState extends State<NodeInspectScreen> {
       initialIndex: NodeInspectScreen.tabIndex(widget.initialTab,
           hasReplacements: hasReplacements, hasNetwork: tailscale),
       child: Scaffold(
-        appBar: AppBar(
-          title: Text(title.isEmpty ? _node.server : title,
-              maxLines: 1, overflow: TextOverflow.ellipsis),
+        appBar: ExpressiveTopBar(
+          title: Text(title.isEmpty ? _node.server : title),
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,

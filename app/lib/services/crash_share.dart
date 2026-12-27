@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:share_plus/share_plus.dart';
 
+import '../ui/app_brand.dart';
 import 'stderr_reader.dart';
 
 /// §316 — системный share одного краш-репорта ядра.
@@ -33,7 +34,7 @@ Future<bool> shareCrashReport(CrashReportFile report) async {
     }
     await SharePlus.instance.share(ShareParams(
       files: files,
-      subject: 'L×Box core crash — ${report.mtime.toIso8601String()}',
+      subject: '$kAppName core crash — ${report.mtime.toIso8601String()}',
     ));
     return true;
   } catch (_) {

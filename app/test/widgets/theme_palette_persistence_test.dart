@@ -1,0 +1,372 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:lxbox/main.dart' show ThemeNotifier;
+import 'package:lxbox/services/settings_storage.dart';
+import 'package:lxbox/vpn/platform_channels.dart';
+import 'package:lxbox/widgets/app_theme_seed.dart';
+import 'package:lxbox/widgets/expressive/expressive_theme.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/android_tonal_palette_fixture.dart';
+
+void main() {
+  const paths = MethodChannel('plugins.flutter.io/path_provider');
+  const utils = MethodChannel(PlatformChannels.utils);
+  final messenger =
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+  const wallpaper = Color(0xFF087D71);
+  late ThemeNotifier notifier;
+  late int? platformAccent;
+  late Directory directory;
+
+  setUp(() async {
+    directory = await Directory.systemTemp.createTemp('monetbox_palette_');
+    SharedPreferences.setMockInitialValues({});
+    messenger.setMockMethodCallHandler(paths, (_) async => directory.path);
+    platformAccent = wallpaper.toARGB32();
+    messenger.setMockMethodCallHandler(
+      utils,
+      (call) async =>
+          call.method == 'systemAccentColor' ? platformAccent : null,
+    );
+    SettingsStorage.resetCacheForTesting();
+    notifier = ThemeNotifier();
+  });
+
+  tearDown(() async {
+    notifier.dispose();
+    SettingsStorage.saveObserver = null;
+    SettingsStorage.resetCacheForTesting();
+    messenger.setMockMethodCallHandler(paths, null);
+    messenger.setMockMethodCallHandler(utils, null);
+    await directory.delete(recursive: true);
+  });
+
+  test(
+    'legacy mode combination and unknown palette load without a rewrite',
+    () async {
+      await SettingsStorage.setNativeThemeMode('system');
+      await SettingsStorage.setVar('amoled_dark', 'true');
+      await SettingsStorage.setVar('theme_accent_preset', 'future_palette');
+      final writes = <Object>[];
+      SettingsStorage.saveObserver = writes.add;
+      await notifier.load();
+
+      expect(notifier.appearanceMode, ExpressiveAppearance.system);
+      expect(notifier.amoled, isTrue);
+      expect(notifier.accentPreset, AccentPreset.copper);
+      expect(notifier.seed, kAppSeedColor);
+      expect(writes, isEmpty);
+      expect(
+        await SettingsStorage.getVar('theme_accent_preset', ''),
+        'future_palette',
+      );
+      expect(
+        SettingsStorage.allowedVarKeys(const []),
+        contains('theme_accent_preset'),
+      );
+    },
+  );
+
+  test(
+    'manual accent, wallpaper and brightness persist ordered snapshots',
+    () async {
+      await notifier.load();
+      final writes = <(String?, String?, String?, String?)>[];
+      SettingsStorage.saveObserver = (settings) => writes.add((
+        (settings['native_prefs'] as Map?)?['app_theme_mode'] as String?,
+        (settings['vars'] as Map?)?['amoled_dark'] as String?,
+        (settings['vars'] as Map?)?['dynamic_color'] as String?,
+        (settings['vars'] as Map?)?['theme_accent_preset'] as String?,
+      ));
+
+      final pending = [
+        notifier.setAccentPalette(
+          dynamicColor: false,
+          preset: AccentPreset.ocean,
+        ),
+        notifier.setAppearanceMode(ExpressiveAppearance.amoled),
+        notifier.setAccentPalette(
+          dynamicColor: true,
+          preset: AccentPreset.ocean,
+        ),
+        notifier.setAccentPalette(
+          dynamicColor: false,
+          preset: AccentPreset.rose,
+        ),
+      ];
+      expect(notifier.accentPreset, AccentPreset.rose);
+      expect(notifier.seed, AccentPreset.rose.seed);
+      expect(notifier.dynamicColor, isFalse);
+      expect(notifier.appearanceMode, ExpressiveAppearance.amoled);
+
+      await Future.wait(pending);
+      expect(writes, [
+        (null, null, 'false', 'ocean'),
+        ('dark', 'true', 'false', 'ocean'),
+        ('dark', 'true', 'true', 'ocean'),
+        ('dark', 'true', 'false', 'rose'),
+      ]);
+
+      SettingsStorage.resetCacheForTesting();
+      await notifier.load();
+      expect(notifier.accentPreset, AccentPreset.rose);
+      expect(notifier.appearanceMode, ExpressiveAppearance.amoled);
+      expect(notifier.dynamicColor, isFalse);
+    },
+  );
+
+  test(
+    'unreadable complete palette is not offered without a valid accent',
+    () async {
+      final raw = androidTonalPaletteFixture(wallpaper);
+      raw['accent1']!['100'] = raw['accent1']!['40']!;
+      platformAccent = null;
+      messenger.setMockMethodCallHandler(utils, (call) async {
+        if (call.method == 'systemAccentColor') return platformAccent;
+        if (call.method == 'systemTonalPalettes') return raw;
+        return null;
+      });
+      await SettingsStorage.setVar('theme_accent_preset', 'iris');
+      await SettingsStorage.setDynamicColor(true);
+      await notifier.load();
+      expect(notifier.dynamicColorAvailable, isFalse);
+      expect(notifier.dynamicColor, isTrue);
+      expect(notifier.palettes, isNull);
+      expect(notifier.seed, AccentPreset.iris.seed);
+
+      platformAccent = wallpaper.toARGB32();
+      await notifier.load();
+      expect(notifier.dynamicColorAvailable, isTrue);
+      expect(notifier.palettes, isNull);
+      expect(notifier.seed, wallpaper);
+    },
+  );
+
+  test(
+    'wallpaper loss retains remembered fallback without rewriting',
+    () async {
+      await SettingsStorage.setVar('theme_accent_preset', 'iris');
+      await SettingsStorage.setDynamicColor(true);
+      platformAccent = null;
+      final writes = <Object>[];
+      SettingsStorage.saveObserver = writes.add;
+      await notifier.load();
+      expect(notifier.dynamicColorAvailable, isFalse);
+      expect(notifier.dynamicColor, isTrue);
+      expect(notifier.accentPreset, AccentPreset.iris);
+      expect(notifier.seed, AccentPreset.iris.seed);
+
+      final preview = notifier.previewTheme(
+        appearance: ExpressiveAppearance.dark,
+        dynamicColor: true,
+        accentPreset: AccentPreset.iris,
+        platformBrightness: Brightness.light,
+      );
+      final actual = expressiveTheme(
+        brightness: Brightness.dark,
+        seed: notifier.seed,
+        palettes: notifier.palettes,
+      );
+      expect(preview.colorScheme, actual.colorScheme);
+      expect(writes, isEmpty);
+
+      await notifier.setAccentPalette(
+        dynamicColor: false,
+        preset: AccentPreset.iris,
+      );
+      expect(notifier.dynamicColor, isFalse);
+      expect(await SettingsStorage.getDynamicColor(), isFalse);
+    },
+  );
+
+  test('failed palette write restores raw keys and optimistic UI', () async {
+    await notifier.load();
+    var saves = 0;
+    SettingsStorage.saveObserver = (_) {
+      if (++saves == 1) throw StateError('intentional save failure');
+    };
+    final change = notifier.setAccentPalette(
+      dynamicColor: false,
+      preset: AccentPreset.forest,
+    );
+    expect(notifier.accentPreset, AccentPreset.forest);
+    await expectLater(change, throwsStateError);
+    expect(notifier.accentPreset, AccentPreset.copper);
+    expect(notifier.dynamicColor, isFalse);
+    expect(
+      await SettingsStorage.getVar('theme_accent_preset', 'missing'),
+      'missing',
+    );
+
+    await notifier.setAccentPalette(
+      dynamicColor: false,
+      preset: AccentPreset.slate,
+    );
+    SettingsStorage.resetCacheForTesting();
+    expect(await SettingsStorage.getVar('theme_accent_preset', ''), 'slate');
+  });
+
+  test(
+    'failed older palette write cannot undo a later successful choice',
+    () async {
+      await notifier.load();
+      var saves = 0;
+      SettingsStorage.saveObserver = (_) {
+        if (++saves == 1) throw StateError('intentional save failure');
+      };
+      final first = notifier.setAccentPalette(
+        dynamicColor: false,
+        preset: AccentPreset.forest,
+      );
+      final failure = expectLater(first, throwsStateError);
+      final second = notifier.setAccentPalette(
+        dynamicColor: false,
+        preset: AccentPreset.rose,
+      );
+      await failure;
+      await second;
+      expect(notifier.accentPreset, AccentPreset.rose);
+      SettingsStorage.resetCacheForTesting();
+      expect(await SettingsStorage.getVar('theme_accent_preset', ''), 'rose');
+    },
+  );
+
+  test(
+    'explicit draft commits new palette once; preview is read only',
+    () async {
+      await notifier.load();
+      final writes = <Object>[];
+      SettingsStorage.saveObserver = writes.add;
+      final preview = notifier.previewTheme(
+        appearance: ExpressiveAppearance.amoled,
+        dynamicColor: false,
+        accentPreset: AccentPreset.ocean,
+        platformBrightness: Brightness.light,
+      );
+      expect(preview.colorScheme.surface, Colors.black);
+      expect(writes, isEmpty);
+      expect(notifier.accentPreset, AccentPreset.copper);
+
+      final finish = notifier.applyAppearanceDraft(
+        appearance: ExpressiveAppearance.amoled,
+        dynamicColor: false,
+        accentPreset: AccentPreset.ocean,
+      );
+      expect(notifier.accentPreset, AccentPreset.copper);
+      await finish;
+      expect(writes, hasLength(1));
+      expect(notifier.accentPreset, AccentPreset.ocean);
+      expect(notifier.appearanceMode, ExpressiveAppearance.amoled);
+      expect(await SettingsStorage.getVar('theme_accent_preset', ''), 'ocean');
+      expect(await SettingsStorage.getVar('amoled_dark', ''), 'true');
+      expect(await SettingsStorage.getNativeThemeMode(), 'dark');
+      expect(
+        preview.colorScheme,
+        expressiveTheme(
+          brightness: Brightness.dark,
+          amoled: true,
+          seed: notifier.seed,
+          palettes: notifier.palettes,
+        ).colorScheme,
+      );
+    },
+  );
+
+  test(
+    'a settings tap following a draft changes only its intended field',
+    () async {
+      await notifier.load();
+      final finish = notifier.applyAppearanceDraft(
+        appearance: ExpressiveAppearance.amoled,
+        dynamicColor: false,
+        accentPreset: AccentPreset.ocean,
+      );
+      final latest = notifier.setAppearanceMode(ExpressiveAppearance.light);
+      await Future.wait([finish, latest]);
+      expect(notifier.appearanceMode, ExpressiveAppearance.light);
+      expect(notifier.accentPreset, AccentPreset.ocean);
+      SettingsStorage.resetCacheForTesting();
+      expect(await SettingsStorage.getNativeThemeMode(), 'light');
+      expect(await SettingsStorage.getVar('theme_accent_preset', ''), 'ocean');
+    },
+  );
+
+  test('queued draft rejects a changed workspace without writing', () async {
+    await notifier.load();
+    final writes = <Object>[];
+    SettingsStorage.saveObserver = writes.add;
+    final finish = notifier.applyAppearanceDraft(
+      appearance: ExpressiveAppearance.dark,
+      dynamicColor: true,
+      accentPreset: AccentPreset.iris,
+    );
+    final failure = expectLater(finish, throwsStateError);
+    SettingsStorage.nativePrefsGeneration.value++;
+    await failure;
+    await notifier.load();
+    expect(writes, isEmpty);
+    expect(notifier.accentPreset, AccentPreset.copper);
+    expect(notifier.appearanceMode, ExpressiveAppearance.system);
+  });
+
+  test(
+    'slow wallpaper refresh does not block a newer manual selection',
+    () async {
+      await notifier.load();
+      final refresh = Completer<int?>();
+      final started = Completer<void>();
+      messenger.setMockMethodCallHandler(utils, (call) async {
+        if (call.method != 'systemAccentColor') return null;
+        started.complete();
+        return refresh.future;
+      });
+      final first = notifier.setAccentPalette(
+        dynamicColor: true,
+        preset: AccentPreset.copper,
+      );
+      await started.future;
+      final manual = notifier.setAccentPalette(
+        dynamicColor: false,
+        preset: AccentPreset.forest,
+      );
+      await manual.timeout(const Duration(seconds: 3));
+      expect(notifier.seed, AccentPreset.forest.seed);
+      refresh.complete(0xFFB33870);
+      await first;
+      expect(notifier.seed, AccentPreset.forest.seed);
+      expect(await SettingsStorage.getDynamicColor(), isFalse);
+    },
+  );
+
+  test(
+    'older asynchronous wallpaper refresh cannot replace newer color',
+    () async {
+      await SettingsStorage.setDynamicColor(true);
+      await notifier.load();
+      final older = Completer<int?>();
+      final started = Completer<void>();
+      var calls = 0;
+      const latest = Color(0xFF234A92);
+      messenger.setMockMethodCallHandler(utils, (call) async {
+        if (call.method != 'systemAccentColor') return null;
+        if (++calls == 1) {
+          started.complete();
+          return older.future;
+        }
+        return latest.toARGB32();
+      });
+      final first = notifier.load();
+      await started.future;
+      await notifier.load();
+      expect(notifier.seed, latest);
+      older.complete(0xFFB33870);
+      await first;
+      expect(notifier.seed, latest);
+    },
+  );
+}

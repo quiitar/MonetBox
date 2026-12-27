@@ -385,7 +385,7 @@ class _TraceExplorerState extends State<TraceExplorer> {
           onPressed: () => _openFilterSheet(context),
         ),
         if (active)
-          const Positioned(
+          Positioned(
             right: 6,
             top: 4,
             child: IgnorePointer(
@@ -394,7 +394,7 @@ class _TraceExplorerState extends State<TraceExplorer> {
                 height: 9,
                 child: DecoratedBox(
                   decoration: BoxDecoration(
-                    color: Colors.amber,
+                    color: cs.tertiary,
                     shape: BoxShape.circle,
                   ),
                 ),

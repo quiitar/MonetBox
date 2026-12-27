@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 
 import '../models/dns_ref.dart';
 import '../widgets/ui_helpers.dart';
@@ -344,7 +345,7 @@ class _DnsServerEditScreenState extends State<DnsServerEditScreen> {
         child: DefaultTabController(
           length: 2,
           child: Scaffold(
-            appBar: AppBar(
+            appBar: ExpressiveTopBar(
               title: Text(_ctrl.isNew
                   ? getLocalText.s("Add DNS Server")
                   : getLocalText.s("Edit DNS Server")),

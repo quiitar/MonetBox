@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../services/l10n/count_label.dart';
 import '../../services/l10n/locale_controller.dart';
+import '../../ui/motion/expressive_motion.dart';
 
 /// 801 — короткая всплывашка после ручного обновления подписок (⟳ всех на
 /// Servers, Update одной), 5 с с крестиком. Автообновление показывает плашку
@@ -20,8 +21,11 @@ void showSubscriptionUpdateSnack(
 }) {
   final String text;
   if (changed > 0) {
-    final count = countLabel(servers,
-        getLocalText.plural("%d servers", servers), getLocalText.s("1 server"));
+    final count = countLabel(
+      servers,
+      getLocalText.plural("%d servers", servers),
+      getLocalText.s("1 server"),
+    );
     text = single
         ? getLocalText.s("Subscription updated: %s", count)
         : getLocalText.s("Subscriptions updated: %s", count);
@@ -34,9 +38,16 @@ void showSubscriptionUpdateSnack(
         ? getLocalText.s("Subscription is up to date")
         : getLocalText.s("Subscriptions are up to date");
   }
-  ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-    content: Text(text),
-    duration: const Duration(seconds: 5),
-    showCloseIcon: true,
-  ));
+  ScaffoldMessenger.of(context).showSnackBar(
+    SnackBar(
+      content: Text(text),
+      duration: const Duration(seconds: 5),
+      showCloseIcon: true,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
+    ),
+    snackBarAnimationStyle: ExpressiveMotion.reduce(context)
+        ? AnimationStyle.noAnimation
+        : const AnimationStyle(duration: ExpressiveMotion.effects),
+  );
 }

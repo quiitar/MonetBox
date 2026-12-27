@@ -23,8 +23,8 @@
   "Only where missing → %s": {
     "value": "Только где нет → %s"
   },
-  "Opens L×Box with these rules to review": {
-    "value": "Откроет L×Box с этими правилами для просмотра"
+  "Opens MonetBox with these rules to review": {
+    "value": "Откроет MonetBox с этими правилами для просмотра"
   },
   "This list has only IP addresses; they do not suit DNS.": {
     "value": "В этом списке только IP-адреса, для DNS они не подходят."
@@ -905,9 +905,6 @@
   "0 nodes — %s": {
     "value": "0 узлов — %s"
   },
-  "1. Get a subscription URL from your VPN provider, or a direct proxy link (vless://, trojan://, vmess://, ss://…).": {
-    "value": "1. Возьмите у своего VPN-провайдера URL подписки или прямую proxy-ссылку (vless://, trojan://, vmess://, ss://…)."
-  },
   "192.168.1.1 / dns.example.com": {
     "value": "192.168.1.1 / dns.example.com"
   },
@@ -916,12 +913,6 @@
   },
   "1–200": {
     "value": "1–200"
-  },
-  "2. Paste it into the field above, or tap ⋮ → «Paste from clipboard», «Scan QR code».": {
-    "value": "2. Вставьте её в поле выше или нажмите ⋮ → «Вставить из буфера обмена», «Сканировать QR-код»."
-  },
-  "3. Hit «+». L×Box will fetch, parse and configure — and you can connect from the Home tab.": {
-    "value": "3. Нажмите «+». L×Box загрузит, разберёт и настроит всё сам — подключайтесь с главного экрана."
   },
   "A chain is a route through several hops in a row. It joins the pool as a node, so directions can pick it like any server.": {
     "value": "Цепочка — это маршрут через несколько хопов подряд. В общий пул она попадает узлом, и Направления отбирают её наравне с обычными серверами."
@@ -1347,14 +1338,14 @@
   "Android did not report the network name. Check that Location permission is set to \"Precise\" and \"Allow all the time\".": {
     "value": "Android не сообщил имя сети. Проверьте, что для разрешения «Местоположение» выбраны «Точное» и «Разрешить в любом режиме»."
   },
-  "Android restricts background activity to save battery. Without an exception, the VPN tunnel may be killed when the screen turns off — your connection drops until you reopen L×Box.\n\nOpen system settings and choose \"Unrestricted\" / \"Not optimized\".": {
-    "value": "Android ограничивает фоновую активность ради экономии батареи. Без исключения туннель VPN может быть закрыт при выключении экрана — связь пропадёт, пока вы снова не откроете L×Box.\n\nОткройте системные настройки и выберите «Без ограничений» / «Не оптимизировать»."
+  "Android restricts background activity to save battery. Without an exception, the VPN tunnel may be killed when the screen turns off — your connection drops until you reopen MonetBox.\n\nOpen system settings and choose \"Unrestricted\" / \"Not optimized\".": {
+    "value": "Android ограничивает фоновую активность ради экономии батареи. Без исключения туннель VPN может быть закрыт при выключении экрана — связь пропадёт, пока вы снова не откроете MonetBox.\n\nОткройте системные настройки и выберите «Без ограничений» / «Не оптимизировать»."
   },
   "Announce a local HTTP proxy to the VPN network (Android 10+).": {
     "value": "Объявить локальный HTTP-прокси в сети VPN (Android 10+)."
   },
-  "Another VPN app is currently running. Switch to L×Box?\n\nTo see which app it is, open VPN settings — the active VPN is marked as connected.": {
-    "value": "Сейчас работает VPN другого приложения. Переключиться на L×Box?\n\nЧтобы узнать, какое именно, откройте настройки VPN — активный VPN отмечен как подключённый."
+  "Another VPN app is currently running. Switch to MonetBox?\n\nTo see which app it is, open VPN settings — the active VPN is marked as connected.": {
+    "value": "Сейчас работает VPN другого приложения. Переключиться на MonetBox?\n\nЧтобы узнать, какое именно, откройте настройки VPN — активный VPN отмечен как подключённый."
   },
   "Another VPN app took the system VPN slot (e.g. an always-on VPN). Start again to reconnect.": {
     "value": "Другое VPN-приложение заняло системный VPN-слот (например, постоянный VPN). Запустите снова, чтобы переподключиться."
@@ -1421,9 +1412,6 @@
   },
   "Apps in this list (%d)": {
     "value": "Приложений в списке: %d"
-  },
-  "Apps may use ConnectivityManager to bypass tun.": {
-    "value": "Приложения могут обходить туннель через ConnectivityManager."
   },
   "Apps that honor the system proxy (Chrome, Play) connect over TCP via the core; no QUIC.": {
     "value": "Приложения, учитывающие системный прокси (Chrome, Play), подключаются по TCP через ядро; без QUIC."
@@ -2191,8 +2179,50 @@
   "Continue": {
     "value": "Продолжить"
   },
-  "Control L×Box from Tasker / Macrodroid / Llama and other automation apps via Android broadcast intents.": {
-    "value": "Управляйте L×Box из Tasker / MacroDroid / Llama и других приложений автоматизации через broadcast-интенты Android."
+  "Step %1$d of %2$d": {
+    "value": "Шаг %1$d из %2$d"
+  },
+  "Welcome to %s": {
+    "value": "Добро пожаловать в %s"
+  },
+  "Choose how your app looks, add your own servers, and connect when you are ready.": {
+    "value": "Выберите оформление, добавьте свои серверы и подключитесь, когда будете готовы."
+  },
+  "Make it yours": {
+    "value": "Сделайте приложение своим"
+  },
+  "Your appearance is saved when you finish. You can change it later.": {
+    "value": "Оформление сохранится после завершения настройки. Его всегда можно изменить."
+  },
+  "Bring your own servers": {
+    "value": "Добавьте свои серверы"
+  },
+  "Source added": {
+    "value": "Источник сохранён"
+  },
+  "Saved in Servers. Connection has not been tested.": {
+    "value": "Источник сохранён в разделе «Серверы». Подключение ещё не проверено."
+  },
+  "Review Send HWID and request headers before adding a subscription.": {
+    "value": "Проверьте настройку отправки HWID и заголовки запросов перед добавлением подписки."
+  },
+  "You will review the import before saving. QR, files and community adapters are also available.": {
+    "value": "Перед сохранением можно проверить импорт. Также доступны QR-коды, файлы и адаптеры сообщества."
+  },
+  "Other import methods": {
+    "value": "Другие способы импорта"
+  },
+  "Something went wrong. Please try again.": {
+    "value": "Не удалось выполнить действие. Попробуйте ещё раз."
+  },
+  "Review subscription": {
+    "value": "Проверить перед импортом"
+  },
+  "Finish setup": {
+    "value": "Завершить настройку"
+  },
+  "Control MonetBox from Tasker / Macrodroid / Llama and other automation apps via Android broadcast intents.": {
+    "value": "Управляйте MonetBox из Tasker / MacroDroid / Llama и других приложений автоматизации через broadcast-интенты Android."
   },
   "Control URL (optional)": {
     "value": "Control URL (необязательно)"
@@ -2278,8 +2308,8 @@
   "Could not read file.": {
     "value": "Не удалось прочитать файл."
   },
-  "Could not request tile add (%s). Pull down the status bar → edit tiles → drag L×Box manually.": {
-    "value": "Не удалось запросить добавление плитки (%s). Опустите шторку → изменить плитки → перетащите L×Box вручную."
+  "Could not request tile add (%s). Pull down the status bar → edit tiles → drag MonetBox manually.": {
+    "value": "Не удалось запросить добавление плитки (%s). Опустите шторку → изменить плитки → перетащите MonetBox вручную."
   },
   "Couldn't load new source — keeping current subscription": {
     "value": "Не удалось загрузить новый источник — текущая подписка сохранена"
@@ -2757,8 +2787,8 @@
   "Downloaded \"%s\"": {
     "value": "Скачан «%s»"
   },
-  "Each source signs the app with its own key, so builds from different sources do not install over each other. To switch: back up your settings, uninstall L×Box, install it from the new source and restore the backup.": {
-    "value": "Каждый источник подписывает приложение своим ключом, поэтому сборки из разных источников не ставятся друг поверх друга. Чтобы перейти: сделайте резервную копию настроек, удалите L×Box, установите из нового источника и восстановите копию."
+  "Google Play and F-Droid list the upstream L×Box project. Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources.": {
+    "value": "В Google Play и F-Droid представлен исходный проект L×Box. Сборки из разных источников могут иметь разные ключи подписи: при несовпадении подписей установить одну поверх другой нельзя. Перед сменой источника сохраните резервную копию настроек."
   },
   "Edit": {
     "value": "Изменить"
@@ -2835,8 +2865,8 @@
   "Enabled directions appear in the selector on the home screen. Tap a direction to edit its nodes, filter and auto twin.": {
     "value": "Включённые Направления появляются в селекторе на главном экране. Нажмите на Направление, чтобы настроить его узлы, фильтр и auto-двойник."
   },
-  "Enabling this category lets other apps receive L×Box events.\n\nEvents do NOT contain subscription / config secrets — only labels (node tags, group names, status).": {
-    "value": "Если включить эту категорию, другие приложения смогут получать события L×Box.\n\nСобытия НЕ содержат секретов подписок и конфига — только метки (теги узлов, имена групп, статус)."
+  "Enabling this category lets other apps receive MonetBox events.\n\nEvents do NOT contain subscription / config secrets — only labels (node tags, group names, status).": {
+    "value": "Если включить эту категорию, другие приложения смогут получать события MonetBox.\n\nСобытия НЕ содержат секретов подписок и конфига — только метки (теги узлов, имена групп, статус)."
   },
   "Endpoint": {
     "value": "Адрес"
@@ -2906,9 +2936,6 @@
   },
   "Expired": {
     "value": "срок истёк"
-  },
-  "Expires: %s": {
-    "value": "Истекает: %s"
   },
   "Export": {
     "value": "Экспорт"
@@ -3410,8 +3437,8 @@
   "In packet order: the first position is the hop closest to you, the last one is what the destination sees.": {
     "value": "В порядке пакета: первая позиция — ближайший к вам хоп, последнюю видит цель."
   },
-  "In the next screen (system App info) look for:\n\n• Autostart / Startup manager — allow\n• Background activity / Allow in background — allow\n• Battery / Power usage → \"Don't optimize\" or \"No restrictions\"\n• Battery saver exceptions — add L×Box\n\nLocation of these toggles varies by OEM (Xiaomi/MIUI, Samsung/One UI, Oppo/ColorOS, Huawei, Google Pixel). Some are under Battery, others under App permissions.": {
-    "value": "На следующем экране (системный «О приложении») найдите:\n\n• Автозапуск / Startup manager — разрешить\n• Фоновая активность / Разрешить в фоне — разрешить\n• Батарея / Энергопотребление → «Не оптимизировать» или «Без ограничений»\n• Исключения энергосбережения — добавьте L×Box\n\nРасположение зависит от производителя (Xiaomi/MIUI, Samsung/One UI, Oppo/ColorOS, Huawei, Google Pixel): что-то в разделе «Батарея», что-то в «Разрешениях приложений»."
+  "In the next screen (system App info) look for:\n\n• Autostart / Startup manager — allow\n• Background activity / Allow in background — allow\n• Battery / Power usage → \"Don't optimize\" or \"No restrictions\"\n• Battery saver exceptions — add MonetBox\n\nLocation of these toggles varies by OEM (Xiaomi/MIUI, Samsung/One UI, Oppo/ColorOS, Huawei, Google Pixel). Some are under Battery, others under App permissions.": {
+    "value": "На следующем экране (системный «О приложении») найдите:\n\n• Автозапуск / Startup manager — разрешить\n• Фоновая активность / Разрешить в фоне — разрешить\n• Батарея / Энергопотребление → «Не оптимизировать» или «Без ограничений»\n• Исключения энергосбережения — добавьте MonetBox\n\nРасположение зависит от производителя (Xiaomi/MIUI, Samsung/One UI, Oppo/ColorOS, Huawei, Google Pixel): что-то в разделе «Батарея», что-то в «Разрешениях приложений»."
   },
   "Include (regex)": {
     "value": "Включить (regex)"
@@ -3664,20 +3691,20 @@
   "Log": {
     "value": "Лог"
   },
-  "Long-press the L×Box icon on your home screen → \"Connect\" when the VPN is off, \"Disconnect\" when it is on. Android 11 and newer.": {
-    "value": "Долгое нажатие на иконку L×Box на главном экране → «Подключить», когда VPN выключен, «Отключить», когда включён. Android 11 и новее."
+  "Long-press the MonetBox icon on your home screen → \"Connect\" when the VPN is off, \"Disconnect\" when it is on. Android 11 and newer.": {
+    "value": "Долгое нажатие на иконку MonetBox на главном экране → «Подключить», когда VPN выключен, «Отключить», когда включён. Android 11 и новее."
   },
-  "LxBox (default)": {
-    "value": "LxBox (по умолчанию)"
+  "MonetBox (default)": {
+    "value": "MonetBox (по умолчанию)"
   },
-  "L×Box %1$s available (you have v%2$s)": {
-    "value": "Доступна L×Box %1$s (у вас v%2$s)"
+  "MonetBox %1$s available (you have v%2$s)": {
+    "value": "Доступна MonetBox %1$s (у вас v%2$s)"
   },
-  "L×Box can ping github.com once a day to see whether a new version is out. Nothing installs by itself — you get a link to the release page.\n\nIf you installed from an app store, its client already handles updates and you can skip this.": {
-    "value": "L×Box может раз в сутки обращаться к github.com и смотреть, не вышла ли новая версия. Само ничего не устанавливается — вы получите ссылку на страницу релиза.\n\nЕсли приложение установлено из магазина, его клиент уже следит за обновлениями, и этот пункт можно пропустить."
+  "MonetBox can check GitHub for a new version once a day. You choose when to download and install an update.\n\nIf you installed from an app store, its client already handles updates and you can skip this.": {
+    "value": "MonetBox может раз в сутки проверять новые версии на GitHub. Вы сами решаете, когда скачать и установить обновление.\n\nЕсли приложение установлено из магазина, его клиент уже следит за обновлениями, и этот пункт можно пропустить."
   },
-  "L×Box runs as a foreground service while VPN is active. A persistent notification is required by Android — it lets you see at a glance that VPN is on, and prevents the system from killing the tunnel in the background.\n\nNo promotional or alert notifications will be sent.": {
-    "value": "Пока VPN активен, L×Box работает как foreground-сервис. Android требует для него постоянное уведомление — по нему видно, что VPN включён, и система не закрывает туннель в фоне.\n\nРекламных и прочих оповещений не будет."
+  "MonetBox runs as a foreground service while VPN is active. A persistent notification is required by Android — it lets you see at a glance that VPN is on, and prevents the system from killing the tunnel in the background.\n\nNo promotional or alert notifications will be sent.": {
+    "value": "Пока VPN активен, MonetBox работает как foreground-сервис. Android требует для него постоянное уведомление — по нему видно, что VPN включён, и система не закрывает туннель в фоне.\n\nРекламных и прочих оповещений не будет."
   },
   "MASQUE registration failed": {
     "value": "Не удалось зарегистрировать MASQUE"
@@ -3951,9 +3978,6 @@
   },
   "No positions yet — add at least two.": {
     "value": "Позиций пока нет — добавьте хотя бы две."
-  },
-  "No provider yet?": {
-    "value": "Провайдера пока нет?"
   },
   "No rule data": {
     "value": "Данных по правилам нет"
@@ -4448,8 +4472,8 @@
   "Ping target": {
     "value": "Цель пинга"
   },
-  "Pings github.com once a day for new releases. Tap the message to open the update page — the GitHub release or the app's store page. Later hides it until the next launch, Ignore skips this version.": {
-    "value": "Раз в день обращается к github.com за новыми релизами. Тап по сообщению открывает страницу обновления — релиз на GitHub или страницу приложения в сторе. «Позже» скрывает его до следующего запуска, «Не напоминать» пропускает эту версию."
+  "Checks GitHub once a day. Tap the message to open the in-app updater or your app store. Later hides it until the next launch, Ignore skips this version.": {
+    "value": "Раз в день проверяет новые версии на GitHub. Нажатие на сообщение открывает обновления внутри приложения или ваш магазин приложений. «Позже» скрывает сообщение до следующего запуска, «Не напоминать» пропускает эту версию."
   },
   "Pinned. UI actions skip config rebuild — useful when testing PUT /config overrides.": {
     "value": "Закреплён. Действия в UI не пересобирают конфиг — удобно при тестировании override через PUT /config."
@@ -5835,9 +5859,6 @@
   "Standalone servers": {
     "value": "Отдельные серверы"
   },
-  "Start": {
-    "value": "Start"
-  },
   "Start / Stop / Toggle / Switch / Refresh / … (default OFF)": {
     "value": "Start / Stop / Toggle / Switch / Refresh / … (по умолчанию выключено)"
   },
@@ -5872,7 +5893,7 @@
     "value": "Закреплять сессии по"
   },
   "Stop": {
-    "value": "Stop"
+    "value": "Остановить"
   },
   "Stop VPN": {
     "value": "Остановить VPN"
@@ -5899,7 +5920,7 @@
     "value": "Правило с DNS-опциями ссылается на набор из одних IP-адресов, поэтому VPN не запускается. Выключите DNS-опции в правилах, чей набор содержит только IP-адреса."
   },
   "Stopping…": {
-    "value": "Остановка…"
+    "value": "Отключение…"
   },
   "Stored locally only. Existing entries persist when you turn this off — remove them one by one in Pick saved with ✕ (Remove from history).": {
     "value": "Хранится только на устройстве. При выключении записи не удаляются — убирайте их по одной в «Pick saved» крестиком ✕ («Убрать из истории»)."
@@ -5912,9 +5933,6 @@
   },
   "Streams": {
     "value": "Потоки"
-  },
-  "Strict tunnel — all traffic goes through tun.": {
-    "value": "Строгий туннель — весь трафик идёт через tun."
   },
   "Subscription": {
     "value": "Подписки",
@@ -5938,9 +5956,6 @@
   },
   "Subscriptions": {
     "value": "Подписки"
-  },
-  "Subscriptions & proxy": {
-    "value": "Подписки и прокси"
   },
   "Subscriptions and custom servers": {
     "value": "Подписки и собственные серверы"
@@ -6187,9 +6202,6 @@
   "The whole element as the provider sent it": {
     "value": "Элемент целиком, как прислал провайдер"
   },
-  "General, appearance, diagnostics, automation": {
-    "value": "Общие, внешний вид, диагностика, автоматизация"
-  },
   "These depend on dead node \"%1$s\" and are not working:": {
     "value": "Они зависят от мёртвого узла \"%1$s\" и не работают:"
   },
@@ -6259,14 +6271,11 @@
   "Timeout, ms": {
     "value": "Тайм-аут, мс"
   },
-  "Tip: pull down to refresh, or tap ⟳ in the top bar after adding.": {
-    "value": "Совет: потяните список вниз для обновления или нажмите ⟳ в верхней панели после добавления."
-  },
   "Title": {
     "value": "Название"
   },
-  "To keep the VPN running in background, also disable battery restrictions for L×Box. The settings screen will open — find and toggle:\n\n• \"Battery usage\" → \"Don't optimize\" or \"Allow background activity\"\n\n• On OnePlus / OPPO / Realme also:\n  \"Stop activity when idle\" → OFF": {
-    "value": "Чтобы VPN работал в фоне, отключите для L×Box и ограничения батареи. Откроется экран настроек — найдите и переключите:\n\n• «Использование батареи» → «Не оптимизировать» или «Разрешить фоновую активность»\n\n• На OnePlus / OPPO / Realme также:\n  «Останавливать при бездействии» → выкл."
+  "To keep the VPN running in background, also disable battery restrictions for MonetBox. The settings screen will open — find and toggle:\n\n• \"Battery usage\" → \"Don't optimize\" or \"Allow background activity\"\n\n• On OnePlus / OPPO / Realme also:\n  \"Stop activity when idle\" → OFF": {
+    "value": "Чтобы VPN работал в фоне, отключите для MonetBox и ограничения батареи. Откроется экран настроек — найдите и переключите:\n\n• «Использование батареи» → «Не оптимизировать» или «Разрешить фоновую активность»\n\n• На OnePlus / OPPO / Realme также:\n  «Останавливать при бездействии» → выкл."
   },
   "Token": {
     "value": "Токен"
@@ -6294,9 +6303,6 @@
   },
   "Tries HTTP/3 first, falls back to HTTP/2 where QUIC/UDP is blocked — best for hop chains.": {
     "value": "Сначала HTTP/3, при недоступности QUIC/UDP — откат на HTTP/2. Лучший выбор для цепочек хопов."
-  },
-  "Try a public test server — free, limited, good for first-time check:": {
-    "value": "Попробуйте публичный тестовый сервер — бесплатный, с ограничениями, подойдёт для первой проверки:"
   },
   "Tunnel apps": {
     "value": "Приложения туннеля"
@@ -6363,9 +6369,6 @@
   },
   "Update": {
     "value": "Обновить"
-  },
-  "Update all & generate": {
-    "value": "Обновить всё и собрать конфиг"
   },
   "Update disabled subscriptions": {
     "value": "Обновлять выключенные подписки"
@@ -6534,8 +6537,8 @@
   "When to pause the tunnel to save battery. Takes effect on next VPN connect.": {
     "value": "Когда приостанавливать туннель ради экономии батареи. Вступает в силу при следующем подключении VPN."
   },
-  "Where to get L×Box": {
-    "value": "Где взять L×Box"
+  "Installation sources": {
+    "value": "Источники установки"
   },
   "Which direction carries DNS queries to this server. Direct — no detour key in the config.": {
     "value": "Какое Направление несёт DNS-запросы к этому серверу. «Напрямую» — без ключа detour в конфиге."
@@ -6929,8 +6932,8 @@
   "yesterday": {
     "value": "вчера"
   },
-  "Your Android version doesn't support an in-app prompt. Pull down the status bar → edit tiles → drag L×Box to active tiles.": {
-    "value": "Ваша версия Android не поддерживает запрос из приложения. Опустите шторку → изменить плитки → перетащите L×Box в активные."
+  "Your Android version doesn't support an in-app prompt. Pull down the status bar → edit tiles → drag MonetBox to active tiles.": {
+    "value": "Ваша версия Android не поддерживает запрос из приложения. Опустите шторку → изменить плитки → перетащите MonetBox в активные."
   },
   "— (default DNS)": {
     "value": "— (DNS по умолчанию)"
@@ -7401,8 +7404,8 @@
   "No local network": {
     "value": "Нет локальной сети"
   },
-  "On your phone, open Backup & restore in LxBox, choose Send to TV and scan this code.": {
-    "value": "На телефоне откройте в LxBox «Резервное копирование», выберите «Отправить на TV» и отсканируйте этот код."
+  "On your phone, open Backup & restore in MonetBox, choose Send to TV and scan this code.": {
+    "value": "На телефоне откройте в MonetBox «Резервное копирование», выберите «Отправить на TV» и отсканируйте этот код."
   },
   "Preparing the code…": {
     "value": "Готовим код…"
@@ -7419,8 +7422,8 @@
   "Scan code": {
     "value": "Сканировать код"
   },
-  "Scan the code shown by LxBox on your TV to send the categories selected under Export over the local network. Both devices must be on the same network.": {
-    "value": "Отсканируйте код, который показывает LxBox на телевизоре, чтобы отправить по локальной сети категории, отмеченные в разделе «Экспорт». Оба устройства должны быть в одной сети."
+  "Scan the code shown by MonetBox on your TV to send the categories selected under Export over the local network. Both devices must be on the same network.": {
+    "value": "Отсканируйте код, который показывает MonetBox на телевизоре, чтобы отправить по локальной сети категории, отмеченные в разделе «Экспорт». Оба устройства должны быть в одной сети."
   },
   "Send": {
     "value": "Отправить"
@@ -7440,8 +7443,8 @@
   "Sent. Confirm the restore on the TV.": {
     "value": "Отправлено. Подтвердите восстановление на телевизоре."
   },
-  "Show a code on this TV and scan it with LxBox on your phone. The phone sends its settings over the local network; you confirm them here before they apply.": {
-    "value": "Покажите код на этом телевизоре и отсканируйте его в LxBox на телефоне. Телефон отправит настройки по локальной сети, а применятся они только после подтверждения здесь."
+  "Show a code on this TV and scan it with MonetBox on your phone. The phone sends its settings over the local network; you confirm them here before they apply.": {
+    "value": "Покажите код на этом телевизоре и отсканируйте его в MonetBox на телефоне. Телефон отправит настройки по локальной сети, а применятся они только после подтверждения здесь."
   },
   "Show code": {
     "value": "Показать код"
@@ -7467,8 +7470,8 @@
   "The settings are too large to send.": {
     "value": "Настройки слишком большие для отправки."
   },
-  "This is not a LxBox transfer code": {
-    "value": "Это не код передачи LxBox"
+  "This is not a compatible transfer code": {
+    "value": "Это несовместимый код передачи"
   },
   "Too many attempts with a wrong code. The code is closed; press New code to get another one.": {
     "value": "Слишком много попыток с чужим кодом. Код закрыт; нажмите «Новый код», чтобы получить другой."
@@ -8065,8 +8068,8 @@
   "Nothing is cut on the way": {
     "value": "По пути ничего не режется"
   },
-  "Nothing is cut on the way. The limit is the interface MTU (%s), it is set by the network, not by L×Box": {
-    "value": "По пути ничего не режется. Предел — MTU интерфейса (%s), его задаёт сеть, а не L×Box"
+  "Nothing is cut on the way. The limit is the interface MTU (%s), it is set by the network, not by MonetBox": {
+    "value": "По пути ничего не режется. Предел — MTU интерфейса (%s), его задаёт сеть, а не MonetBox"
   },
   "Upper limit": {
     "value": "Верхний предел"
@@ -9209,11 +9212,11 @@
   "Statistics are off. The ID on this device is erased.": {
     "value": "Статистика выключена. ID на этом устройстве стёрт."
   },
-  "Help improve L×Box": {
-    "value": "Помогите улучшить L×Box"
+  "Help improve MonetBox": {
+    "value": "Помогите улучшить MonetBox"
   },
-  "L×Box sends anonymous usage data to help improve the app. You can turn it off any time in App Settings → General.": {
-    "value": "L×Box отправляет анонимные данные об использовании, чтобы приложение становилось лучше. Выключить можно в любой момент в Настройки приложения → Общие."
+  "MonetBox sends anonymous usage data to help improve the app. You can turn it off any time in App Settings → General.": {
+    "value": "MonetBox отправляет анонимные данные об использовании, чтобы приложение становилось лучше. Выключить можно в любой момент в Настройки приложения → Общие."
   },
   "Share anonymous usage statistics": {
     "value": "Отправлять анонимную статистику"
@@ -9500,8 +9503,8 @@
   "Messages are sent to L×Box servers and AI services.": {
     "value": "Сообщения уходят на серверы L×Box и AI-сервисов."
   },
-  "Model, Android version, L×Box version, battery optimization.": {
-    "value": "Модель, версия Android, версия L×Box, оптимизация батареи."
+  "Model, Android version, MonetBox version, battery optimization.": {
+    "value": "Модель, версия Android, версия MonetBox, оптимизация батареи."
   },
   "Names and package names.": {
     "value": "Названия и имена пакетов."
@@ -10295,8 +10298,8 @@
   "No connection to %s directly, without the VPN. A routing rule says so: choose a Direction in it.": {
     "value": "Нет связи с %s напрямую, без VPN. Так велит правило маршрутизации: выберите в нём направление."
   },
-  "No connection to %s directly, without the VPN. The VPN does not carry L×Box now: check the VPN mode and the app list.": {
-    "value": "Нет связи с %s напрямую, без VPN. Сейчас VPN не пропускает через себя L×Box: проверьте режим VPN и список приложений."
+  "No connection to %s directly, without the VPN. The VPN does not carry MonetBox now: check the VPN mode and the app list.": {
+    "value": "Нет связи с %s напрямую, без VPN. Сейчас VPN не пропускает через себя MonetBox: проверьте режим VPN и список приложений."
   },
   "No connection to %s through the VPN. Choose another server.": {
     "value": "Нет связи с %s через VPN. Выберите другой сервер."
@@ -10316,8 +10319,8 @@
   "Open rules": {
     "value": "Открыть правила"
   },
-  "The VPN does not carry L×Box now: check the VPN mode and the app list.": {
-    "value": "Сейчас VPN не пропускает через себя L×Box: проверьте режим VPN и список приложений."
+  "The VPN does not carry MonetBox now: check the VPN mode and the app list.": {
+    "value": "Сейчас VPN не пропускает через себя MonetBox: проверьте режим VPN и список приложений."
   },
   "The chat will go on with the promo code, the conversation stays.": {
     "value": "Чат продолжит работать на промокоде, разговор останется."
@@ -10515,6 +10518,18 @@
   "Community adapter": {
     "value": "Адаптер сообщества"
   },
+  "Saved, not loaded": {
+    "value": "Сохранена, но не загружена"
+  },
+  "Provider reports Happ-only support.": {
+    "value": "Провайдер сообщает, что поддерживает только Happ."
+  },
+  "Review Happ adapter": {
+    "value": "Выбрать адаптер Happ"
+  },
+  "Adapter saved. Refresh the subscription to try again.": {
+    "value": "Адаптер сохранён. Обновите подписку, чтобы повторить попытку."
+  },
   "Community adapters": {
     "value": "Адаптеры сообщества"
   },
@@ -10572,9 +10587,6 @@
   "Actual request headers": {
     "value": "Фактические заголовки запроса"
   },
-  "Adapters": {
-    "value": "Адаптеры"
-  },
   "Auto-select": {
     "value": "Автовыбор"
   },
@@ -10593,17 +10605,11 @@
   "Could not show request headers": {
     "value": "Не удалось показать заголовки запроса"
   },
-  "Dashboard": {
-    "value": "Главная"
-  },
   "Device identity": {
     "value": "Профиль устройства"
   },
   "Enter a limit greater than %d": {
     "value": "Введите лимит больше %d"
-  },
-  "Global device profile": {
-    "value": "Глобальный профиль устройства"
   },
   "Increase limit": {
     "value": "Увеличить лимит"
@@ -10626,17 +10632,11 @@
   "Test latency": {
     "value": "Проверить задержку"
   },
-  "Time left in the next 30 days": {
-    "value": "Оставшийся срок в пределах 30 дней"
-  },
   "Updated from GitHub": {
     "value": "Обновлён с GitHub"
   },
   "Updated from jsDelivr": {
     "value": "Обновлён с jsDelivr"
-  },
-  "Use a pure black background in dark mode.": {
-    "value": "Использовать чисто чёрный фон в тёмном режиме."
   },
   "Use the palette from your wallpaper (Material You, Android 12+).": {
     "value": "Использовать палитру обоев Material You на Android 12 и новее."
@@ -10644,7 +10644,289 @@
   "Use this adapter": {
     "value": "Использовать адаптер"
   },
+  "Session total": {
+    "value": "За сеанс"
+  },
+  "Transfer rate": {
+    "value": "Скорость"
+  },
+  "Show session total": {
+    "value": "Показать объём за сеанс"
+  },
+  "Show transfer rate": {
+    "value": "Показать скорость"
+  },
+  "Browse servers": {
+    "value": "Посмотреть серверы"
+  },
   "Traffic": {
     "value": "Трафик"
+  },
+  "Add a subscription or a direct server link to get online.": {
+    "value": "Добавьте подписку или ссылку на сервер, чтобы подключиться."
+  },
+  "Auto-select (fastest)": {
+    "value": "Автовыбор (быстрейший)"
+  },
+  "Basics": {
+    "value": "Основное"
+  },
+  "Change order": {
+    "value": "Изменить порядок"
+  },
+  "Choose VPN, proxy, or both": {
+    "value": "Выберите VPN, прокси или оба режима"
+  },
+  "Choose which apps use the VPN": {
+    "value": "Выберите приложения, использующие VPN"
+  },
+  "Connect the VPN to see live statistics": {
+    "value": "Подключите VPN для просмотра статистики"
+  },
+  "Connection tools": {
+    "value": "Инструменты подключения"
+  },
+  "Could not import the device profile": {
+    "value": "Не удалось импортировать профиль устройства"
+  },
+  "Current route": {
+    "value": "Текущий маршрут"
+  },
+  "Home": {
+    "value": "Главная"
+  },
+  "In use": {
+    "value": "Используется"
+  },
+  "Routing and DNS": {
+    "value": "Маршрутизация и DNS"
+  },
+  "Routing mode": {
+    "value": "Режим маршрутизации"
+  },
+  "Split tunneling": {
+    "value": "Раздельное туннелирование"
+  },
+  "Testing…": {
+    "value": "Проверяем…"
+  },
+  "Timeout": {
+    "value": "Тайм-аут"
+  },
+  "Wait": {
+    "value": "Подождите"
+  },
+  "Advanced tools": {
+    "value": "Для продвинутых"
+  },
+  "Device profile (HWID)": {
+    "value": "Профиль устройства (HWID)"
+  },
+  "Theme": {
+    "value": "Тема"
+  },
+  "Cancel latency test": {
+    "value": "Отменить тест задержки"
+  },
+  "Connect to change servers": {
+    "value": "Подключитесь, чтобы сменить сервер"
+  },
+  "No stable GitHub release has been published": {
+    "value": "Стабильный релиз на GitHub ещё не опубликован"
+  },
+  "No verified beta APK has been published on GitHub": {
+    "value": "На GitHub ещё нет проверенного APK бета-версии"
+  },
+  "Receive beta updates": {
+    "value": "Получать бета-обновления"
+  },
+  "Check preliminary releases instead of stable ones. Beta versions may be less reliable.": {
+    "value": "Проверять предварительные версии вместо стабильных. Бета-версии могут быть менее надёжными."
+  },
+  "Could not load update preferences.": {
+    "value": "Не удалось загрузить настройки обновлений."
+  },
+  "Could not save update preferences.": {
+    "value": "Не удалось сохранить настройки обновлений."
+  },
+  "Downloading update…": {
+    "value": "Скачиваю обновление…"
+  },
+  "Verifying APK…": {
+    "value": "Проверяю APK…"
+  },
+  "APK verified and ready to install": {
+    "value": "APK проверен и готов к установке"
+  },
+  "Confirm the update in Android": {
+    "value": "Подтвердите обновление в Android"
+  },
+  "Allow installation in Android settings, then try again.": {
+    "value": "Разрешите установку в настройках Android и повторите попытку."
+  },
+  "Installation canceled": {
+    "value": "Установка отменена"
+  },
+  "Update installed": {
+    "value": "Обновление установлено"
+  },
+  "Install update": {
+    "value": "Установить"
+  },
+  "Download APK": {
+    "value": "Скачать APK"
+  },
+  "Android settings": {
+    "value": "Настройки Android"
+  },
+  "Download failed. Check your connection and try again.": {
+    "value": "Не удалось скачать обновление. Проверьте подключение и повторите попытку."
+  },
+  "The APK failed its integrity check.": {
+    "value": "APK не прошёл проверку целостности."
+  },
+  "Could not read or save the APK. Download it again.": {
+    "value": "Не удалось прочитать или сохранить APK. Скачайте его снова."
+  },
+  "No compatible APK was found for this device.": {
+    "value": "Не найден APK, совместимый с этим устройством."
+  },
+  "The APK belongs to a different app.": {
+    "value": "APK относится к другому приложению."
+  },
+  "The APK is not a newer build of this app.": {
+    "value": "Версия APK не новее установленной."
+  },
+  "The APK was signed with a different key.": {
+    "value": "APK подписан другим ключом."
+  },
+  "Android could not install this update.": {
+    "value": "Android не смог установить обновление."
+  },
+  "VPN only": {
+    "value": "Только VPN"
+  },
+  "Proxy only": {
+    "value": "Только прокси"
+  },
+  "VPN and proxy": {
+    "value": "VPN и прокси"
+  },
+  "Only apps configured to use the proxy are routed.": {
+    "value": "Только приложения, в которых настроен прокси, будут его использовать."
+  },
+  "Use the VPN and keep a local proxy available.": {
+    "value": "VPN работает, при этом доступен локальный прокси."
+  },
+  "Use the VPN for your device traffic.": {
+    "value": "Направлять трафик устройства через VPN."
+  },
+  "Allow apps to connect outside the VPN": {
+    "value": "Разрешить приложениям подключаться в обход VPN"
+  },
+  "Enter a valid IPv4 (e.g. 127.0.0.1)": {
+    "value": "Введите корректный IPv4-адрес (например, 127.0.0.1)"
+  },
+  "Updates, notifications and startup": {
+    "value": "Обновления, уведомления и автозапуск"
+  },
+  "Test servers": {
+    "value": "Проверить серверы"
+  },
+  "No server selected": {
+    "value": "Сервер не выбран"
+  },
+  "Refresh all subscriptions": {
+    "value": "Обновить все подписки"
+  },
+  "Unread messages": {
+    "value": "Непрочитанные сообщения"
+  },
+  "Disconnect": {
+    "value": "Отключить"
+  },
+  "%s GB": {
+    "value": "%s ГБ"
+  },
+  "No active route": {
+    "value": "Нет активного маршрута"
+  },
+  "Profile fields": {
+    "value": "Поля профиля"
+  },
+  "Installed version: %s": {
+    "value": "Установлена версия %s"
+  },
+  "%s h": {
+    "value": "%s ч"
+  },
+  "%s d": {
+    "value": "%s дн."
+  },
+  "Expiry reminder window: last 30 days": {
+    "value": "Период предупреждения об истечении: последние 30 дней"
+  },
+  "Upstream project": {
+    "value": "Исходный проект"
+  },
+  "Send HWID: On": {
+    "value": "Отправка HWID включена"
+  },
+  "Send HWID: Off": {
+    "value": "Отправка HWID выключена"
+  },
+  "Import links from more providers": {
+    "value": "Импорт ссылок разных провайдеров"
+  },
+  "DNS, diagnostics and logs": {
+    "value": "DNS, диагностика и журналы"
+  },
+  "Copper": {
+    "value": "Медь"
+  },
+  "Ocean": {
+    "value": "Океан"
+  },
+  "Forest": {
+    "value": "Лес"
+  },
+  "Iris": {
+    "value": "Ирис"
+  },
+  "Rose": {
+    "value": "Роза"
+  },
+  "Slate": {
+    "value": "Графит"
+  },
+  "Wallpaper colors unavailable. Using your saved palette.": {
+    "value": "Цвета обоев недоступны. Используется сохранённая палитра."
+  },
+  "Last known: %s": {
+    "value": "Последние данные: %s"
+  },
+  "Could not save color palette. Try again.": {
+    "value": "Не удалось сохранить палитру. Попробуйте ещё раз."
+  },
+  "Color palette": {
+    "value": "Цветовая палитра"
+  },
+  "Device profile imported": {
+    "value": "Профиль устройства импортирован"
+  },
+  "Import this device profile?": {
+    "value": "Импортировать профиль устройства?"
+  },
+  "This replaces the current profile and turns on Send HWID.": {
+    "value": "Текущий профиль будет заменён, а отправка HWID включится."
+  },
+  "Generate": {
+    "value": "Создать"
+  },
+  "Generate HWID": {
+    "value": "Создать HWID"
+  },
+  "With subscription requests": {
+    "value": "При запросах подписки"
   }
 }

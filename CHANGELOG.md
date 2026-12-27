@@ -8,6 +8,63 @@
 
 ## [Unreleased]
 
+## [2.27.3] — 2026-12-27
+
+### Added
+
+- **Guided first launch and a personal appearance.** Optional setup with live
+  appearance preview, six coordinated accent palettes, Android Monet colors
+  where available, system/light/dark/AMOLED themes, subscription or proxy
+  import, adapter review and access to the HWID device profile. Appearance
+  changes are saved on confirmation. (RU: Необязательная настройка при первом
+  запуске с живым предпросмотром оформления, шестью цветовыми палитрами,
+  цветами Monet на поддерживаемых устройствах, системной/светлой/тёмной/
+  AMOLED-темой, импортом подписки или прокси, проверкой адаптера и доступом к
+  профилю HWID. Оформление сохраняется после подтверждения.)
+- **GitHub updates and an explicit beta preference.** Settings → Updates
+  checks the MonetBox GitHub releases, downloads a compatible APK and verifies
+  it before Android installation. Stable installs default to stable; RCs
+  default to beta. The channel switch remembers the choice, performs no
+  network check itself, and leaves app-store installations on their own
+  channels. (RU: В настройках обновлений доступны релизы MonetBox на GitHub,
+  загрузка совместимого APK и его проверка до системного установщика Android.
+  Стабильные сборки по умолчанию получают стабильные релизы, RC — бета-версии.
+  Переключатель «Получать бета-обновления» запоминает выбор, сам не запускает
+  сетевую проверку и не влияет на каналы магазинов.)
+
+### Changed
+
+- **MonetBox branding and Material 3 Expressive shell.** Adaptive launcher
+  icon and notification monogram, three primary tabs, animated dock and VPN
+  button, simplified connection screen, subscription and server presentation,
+  grouped settings and more accessible layouts with reduced-motion support.
+  (RU: Фирменный стиль MonetBox и оболочка Material 3 Expressive: адаптивная
+  иконка и монограмма уведомлений, три вкладки, анимированные докбар и кнопка
+  VPN, упрощённый экран подключения, представление подписок и серверов,
+  сгруппированные настройки, более доступная вёрстка с поддержкой уменьшенного
+  движения.)
+- **Device profile and community adapters.** Clearer HWID copy/import
+  feedback, explicit import confirmation and more useful adapter review,
+  including Forward VPN and Happ. (RU: Улучшен профиль HWID: обратная связь
+  при копировании и импорте, явное подтверждение импорта и понятная проверка
+  адаптеров сообщества, включая Forward VPN и Happ.)
+
+### Fixed
+
+- Preserve application appearance, subscription setup and current workspace
+  state across relevant UI transitions; keep update feed metadata separate
+  when switching channels. (RU: Сохраняются настройки оформления, результаты
+  импорта подписок и состояние текущего рабочего пространства при переходах
+  интерфейса; сведения о каналах обновлений не смешиваются при переключении.)
+### Security
+
+- Android update installation continues to require matching signing identity
+  and a newer compatible build. Export a backup and privately save the device
+  profile before replacing a differently signed APK or downgrading. (RU: Для
+  обновления Android по-прежнему нужны совместимая более новая сборка и та же
+  подпись. Перед заменой APK с другой подписью или понижением версии сохраните
+  резервную копию и профиль устройства в безопасном месте.)
+
 ## [2.27.2] — 2026-12-26
 
 ### Added

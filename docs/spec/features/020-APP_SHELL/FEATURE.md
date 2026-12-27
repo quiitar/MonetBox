@@ -21,8 +21,7 @@ The shell covers everything that surrounds the VPN but is not the VPN: how the
 app looks, which language it speaks, how to navigate it, what it asks on first
 launch, how it announces a new version and how it asks to support the author.
 Domain settings (tunnel, subscriptions, diagnostics, automation) are not
-described here — the feature gives them a home (the App Settings screen, the
-side menu) and shared conventions.
+described here — the feature gives them a home (the Settings tab and its nested screens) and shared conventions.
 
 The feature protects three principles:
 
@@ -38,8 +37,7 @@ The feature protects three principles:
 
 ## Promises
 
-- **P1. The theme follows the choice and applies immediately.** System / Light /
-  Dark, System by default (follows the device theme); a change repaints the
+- **P1. The theme follows the choice and applies immediately.** System / Light / Dark / AMOLED, System by default (follows the device theme); a change repaints the
   whole app without a restart and survives a restart. **Witness:** manual check —
   App Settings → Appearance → Dark, close and reopen the app. **Mutation:** the
   theme is read only at startup.
@@ -122,7 +120,7 @@ The feature protects three principles:
   baseline", "an app update does NOT mark messages unread BY ITSELF".
   **Mutation:** counting from the first launch.
 - **P20. A feed message never covers the screen.** It comes to the L×Box chat with
-  an orange dot and holds the next ones until it has been seen. **Witness:** widget
+  a tonal unread dot and holds the next ones until it has been seen. **Witness:** widget
   test "no window, there are dots; read when it has been on the screen".
   **Mutation:** pushing a screen on arrival.
 - **P21. Message buttons do nothing dangerous on their own.** An unknown action
@@ -132,18 +130,22 @@ The feature protects three principles:
   "buttons: https is visible; a future action is hidden". **Mutation:** `add:`
   adds the node right away.
 - **P22. Exit — by a double "back".** On the home screen the first "back" shows
-  a hint, the second within 2 s exits; an open menu is closed without a hint.
+  a hint, the second within 2 s exits; an open sheet or nested screen closes without a hint.
   **Witness:** widget tests "first press: message, no exit", "second press
   within 2 seconds: exit", "second press after 2 seconds: message again", "side
   menu is open". **Mutation:** a window with no time limit.
 - **P23. App Settings toggles are saved immediately.** **Witness:** manual check —
   toggle, kill the process, open. **Mutation:** writing on a button press.
 
+- **P24. One navigation shell.** Home, Servers, and Settings are the only bottom destinations; advanced tools remain reachable in Settings. Device profile and community adapters are grouped there. Pill headers and tonal grouped controls use Material 3 Expressive. System reduced motion disables non-essential transitions.
+- **P25. Explicit GitHub OTA.** A GitHub-installed app may download its own fork's compatible APK after user action and hand it to Android for confirmation. No silent install, downgrade or mismatched package/signing identity. Store builds retain their store paths.
+
 ## Controlled parameters
 
 | Setting | Where | Values | Default | When it takes effect |
 |---------|-------|--------|---------|----------------------|
-| Theme | App Settings → Appearance | System / Light / Dark | System | immediately |
+| Theme | App Settings → Appearance | System / Light / Dark / AMOLED | System | immediately |
+| Color palette | same place | Wallpaper when supported / curated accents | Copper | immediately |
 | Allow rotation | same place, Layout | on/off | off (portrait) | immediately |
 | Two columns on wide screens | same place, Layout | on/off | on | immediately |
 | Language | same place | System default / English / Русский / 中文（简体） | System default | immediately; mechanism — [029-LOCALIZATION](../029-LOCALIZATION/FEATURE.md) |
@@ -178,11 +180,12 @@ new version popup and the block in About; the feed message in the L×Box chat; t
 ## Data flow
 
 ```
-first launch: notifications → background activity → tile → update consent
+fresh install: optional welcome → appearance → subscription → home
+first-launch questions: notifications → background activity → tile → update consent → usage statistics
 updates: [consent] 5 s after home → releases API ─ failure → own manifest
       → version cache → (next launch) popup Later / Ignore / tap → channel's store
 feed: [consent] network → cache → built-in copy → queue → gates (session,
-      uptime since baseline) → the L×Box chat, an orange dot → seen
+      uptime since baseline) → the L×Box chat, a tonal unread dot → seen
 tunnel and subscription events → toggle → throttling → vibration
 ```
 
@@ -196,8 +199,8 @@ tunnel and subscription events → toggle → throttling → vibration
   still shows the known new version.
 - The feed is loaded once per process; the next message comes only after the
   previous one has been seen.
-- The theme is a device property: it is not part of the backup or of settings
-  sets (018). Language, vibration, rotation, columns and update consent are.
+- The appearance mode and local palette are preserved in raw settings and
+  workspace snapshots (018). The palette is not a portable LX Backup var.
 
 ## Boundaries
 
@@ -224,11 +227,11 @@ tunnel and subscription events → toggle → throttling → vibration
 
 | Function | What it does | Promises | File |
 |----------|--------------|----------|------|
-| Navigation and exit | Reaches every screen from the home screen and side menu and exits only on a double "back". | P22 | [navigation.md](FUNCTIONS/navigation.md) |
+| Navigation and exit | Reaches every screen from the three tabs and nested Settings screens and exits only on a double "back". | P22 | [navigation.md](FUNCTIONS/navigation.md) |
 | App settings | Groups the settings outside the core config on one screen and saves each at once. | P23 | [app-settings.md](FUNCTIONS/app-settings.md) |
 | Appearance | Sets the theme, rotation, two-column layout, pull-to-refresh and app icon. | P1–P3 | [appearance.md](FUNCTIONS/appearance.md) |
 | Haptic feedback | Vibrates on significant tunnel and subscription events. | P4 | [haptic-feedback.md](FUNCTIONS/haptic-feedback.md) |
-| First launch | Asks the permission and consent questions one at a time, once each. | P11, P12 | [first-run.md](FUNCTIONS/first-run.md) |
+| First launch | Offers optional personal setup on a fresh install and asks the permission and consent questions one at a time, once each. | P11, P12 | [first-run.md](FUNCTIONS/first-run.md) |
 | Update check | Checks for a new release with consent, at most daily, and links to the install source. | P12–P17 | [update-check.md](FUNCTIONS/update-check.md) |
 | Nudges feed | Shows the author's messages to active VPN users: source, gates, buttons. | P12, P18–P21 | [nudges.md](FUNCTIONS/nudges.md) |
 
@@ -251,10 +254,10 @@ Localization moved to [029-LOCALIZATION](../029-LOCALIZATION/FEATURE.md).
   of App Settings; subscription updates drive vibration.
 - [015-WARP](../015-WARP/FEATURE.md) — the Region section on the General tab.
 - [017-BACKUP_AND_STORAGE](../017-BACKUP_AND_STORAGE/FEATURE.md) — language,
-  vibration, rotation, columns and update consent are part of the backup; the
-  theme is not; first-launch prompt flags survive a full replacement.
-- [018-WORKSPACES](../018-WORKSPACES/FEATURE.md) — shell settings except the
-  theme belong to the set; loading a set applies its language; the set menu sits
+  vibration, rotation, columns and update consent are part of the backup;
+  raw settings also preserve local appearance; first-launch flags survive replacement.
+- [018-WORKSPACES](../018-WORKSPACES/FEATURE.md) — shell settings
+  belong to the set; loading a set applies its appearance and language; the set menu sits
   in the home screen header.
 - [003-CONFIG_BUILD](../003-CONFIG_BUILD/FEATURE.md) — automatic VPN restart on
   settings change in the Behavior section; the build sees an edit already on
@@ -262,8 +265,8 @@ Localization moved to [029-LOCALIZATION](../029-LOCALIZATION/FEATURE.md).
 - [009-NODE_HEALTH](../009-NODE_HEALTH/FEATURE.md) — auto-ping after connecting
   in the Feedback section.
 - [007-NODE_LIST](../007-NODE_LIST/FEATURE.md),
-  [008-NODE_EDITOR](../008-NODE_EDITOR/FEATURE.md) — the empty home screen
-  prompting to add a server replaces a setup wizard in first launch.
+  [008-NODE_EDITOR](../008-NODE_EDITOR/FEATURE.md) — the empty home screen still
+  offers an Add server action after first-launch setup is skipped or completed.
 
 ## Maintenance notes
 

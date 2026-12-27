@@ -16,7 +16,7 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/quiitar/MonetBox/tree/beta">Beta source</a> · <a href="https://github.com/quiitar/MonetBox/releases">Releases</a> · <a href="docs/USER_GUIDE.md">User guide</a></p>
 
-> **Beta source.** MonetBox, formerly L×Box, is an independent fork of [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox). The repository is now [quiitar/MonetBox](https://github.com/quiitar/MonetBox). No APK release has been published by this fork yet. Upstream releases and store listings are separate. The new implementation is on the [beta branch](https://github.com/quiitar/MonetBox/tree/beta); the default branch is not a new binary release.
+> **Independent fork.** MonetBox, formerly L×Box, is based on [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox). Stable and beta releases of this fork are distributed through its own [GitHub Releases](https://github.com/quiitar/MonetBox/releases); upstream releases and store listings remain separate. The [beta branch](https://github.com/quiitar/MonetBox/tree/beta) contains preview development.
 
 <p align="center">
   <img src="docs/screenshots/beta/home.png" width="245" alt="Home: VPN connection status, traffic and current route">
@@ -30,7 +30,7 @@
 - **Servers.** Import subscriptions, refresh them, track available quotas and expiry dates, and choose a server manually or automatically.
 - **Settings.** Choose system, light, dark or AMOLED appearance. Configure your device profile, community adapters, split tunneling and routing. Advanced tools remain available.
 
-The beta redesign uses Material 3 Expressive styling, Android dynamic colors, responsive layouts and interruptible motion. System reduced-motion preferences are respected. The interface supports English, Russian and Simplified Chinese.
+The redesigned interface uses Material 3 Expressive styling, Android dynamic colors, responsive layouts and interruptible motion. System reduced-motion preferences are respected. The interface supports English, Russian and Simplified Chinese.
 
 <p align="center">
   <img src="docs/screenshots/beta/dock.gif" width="280" alt="Switching between the three tabs with the new navigation dock">
@@ -49,11 +49,11 @@ See the [protocol documentation](docs/PROTOCOLS.md) and [advanced user guide](do
 
 ## Installation and updates
 
-When a fork APK is published, download it from [this repository's GitHub Releases](https://github.com/quiitar/MonetBox/releases). Until then, this beta is available as source; follow the [build guide](docs/BUILD.md) to try it.
+Download a published APK from [GitHub Releases](https://github.com/quiitar/MonetBox/releases). Choose the stable release for day-to-day use or a marked prerelease to test new features. See the [build guide](docs/BUILD.md) for source builds.
 
-The in-app GitHub updater is configured to check this fork for compatible stable releases. It verifies the APK's SHA-256 digest and Android package, version and signing identity before handing off to the system installer. Installation still requires your confirmation. A differently signed APK cannot update an existing installation in place.
+The in-app GitHub updater checks this fork for compatible releases: stable installations default to stable, and official RC/beta installations default to published beta releases. GitHub installations can select their channel in Settings → Updates. It verifies the APK's SHA-256 digest and Android package, version and signing identity before handing off to the system installer. Installation still requires your confirmation. A differently signed APK cannot update an existing installation in place.
 
-[How GitHub updates work](https://github.com/quiitar/MonetBox/blob/beta/docs/GITHUB_OTA.md)
+[How GitHub updates work](docs/GITHUB_OTA.md)
 
 ## Documentation
 
@@ -63,13 +63,13 @@ The in-app GitHub updater is configured to check this fork for compatible stable
 | [Advanced user guide](docs/ADVANCED_USER_GUIDE.md) | [Development guide](docs/DEVELOPMENT_GUIDE.md) |
 | [Network diagnostics](docs/DIAGNOSTICS.md) | [Architecture](docs/ARCHITECTURE.md) |
 | [Protocols](docs/PROTOCOLS.md) | [Security model](docs/SECURITY.md) |
-| [Icon & visual identity](https://github.com/quiitar/MonetBox/blob/beta/docs/branding/README.md) | [Contributing](CONTRIBUTING.md) |
+| [Icon & visual identity](docs/branding/README.md) | [Contributing](CONTRIBUTING.md) |
 
 The [upstream project](https://github.com/Leadaxe/LxBox) maintains the original client and broader engineering documentation. The [previous detailed README](https://github.com/quiitar/MonetBox/blob/04e56e5128663e58bb2d1d1ceb51c95a303e147a/README.md) is preserved in the fork's history; its interface screenshots and distribution links describe the upstream project, not the current beta.
 
-## Beta validation
+## Release validation
 
-The final MonetBox source passed `flutter analyze`, the targeted regression run (209 passed, 3 skipped) and a final 71/71 focused run. The full Flutter suite recorded 11,671 passed, 62 skipped and one pre-existing failure concerning the debug record-fields API and `payload_id`, reproduced on the unchanged base.
+See the [GitHub Actions runs](https://github.com/quiitar/MonetBox/actions) for the exact release commit's analysis, test, build and signing results. The historical beta checks are documented separately.
 
 Layouts and motion were checked at 400 dp and at 320 dp with 1.7× text scaling, including reduced motion. A fresh Android APK has not been installed or performance-tested on a physical device for this checkpoint. See the [verification record](https://github.com/quiitar/MonetBox/blob/beta/docs/spec/tasks/827-motion-dock-refinement.md).
 
@@ -77,4 +77,4 @@ Layouts and motion were checked at 400 dp and at 320 dp with 1.7× text scaling,
 
 Based on [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox) and the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) core, with thanks to the upstream authors and contributors.
 
-MonetBox is distributed under the [GNU General Public License v3.0](LICENSE). Third-party licenses and attribution are documented in [LICENSING.md](https://github.com/quiitar/MonetBox/blob/beta/LICENSING.md).
+MonetBox is distributed under the [GNU General Public License v3.0](LICENSE). Third-party licenses and attribution are documented in [LICENSING.md](LICENSING.md).

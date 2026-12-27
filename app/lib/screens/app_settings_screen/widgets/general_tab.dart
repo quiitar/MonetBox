@@ -194,7 +194,7 @@ class GeneralTab extends StatelessWidget {
             ListTile(
               leading: const Icon(Icons.touch_app_outlined),
               title: Text(getLocalText.s("Home-screen shortcut")),
-              subtitle: Text(getLocalText.s("Long-press the L×Box icon on your home screen → \"Connect\" when the VPN is off, \"Disconnect\" when it is on. Android 11 and newer.")),
+              subtitle: Text(getLocalText.s("Long-press the MonetBox icon on your home screen → \"Connect\" when the VPN is off, \"Disconnect\" when it is on. Android 11 and newer.")),
             ),
             ListTile(
               leading: const Icon(Icons.notifications_outlined),
@@ -215,7 +215,7 @@ class GeneralTab extends StatelessWidget {
           children: [
             SwitchListTile(
               title: Text(getLocalText.s("Check for updates on launch")),
-              subtitle: Text(getLocalText.s("Pings github.com once a day for new releases. Tap the message to open the update page — the GitHub release or the app's store page. Later hides it until the next launch, Ignore skips this version.")),
+              subtitle: Text(getLocalText.s("Checks GitHub once a day. Tap the message to open the in-app updater or your app store. Later hides it until the next launch, Ignore skips this version.")),
               secondary: const Icon(Icons.system_update_alt),
               value: autoCheckUpdates,
               onChanged: loaded ? onAutoCheckUpdatesChanged : null,

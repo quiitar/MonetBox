@@ -12,6 +12,7 @@ import '../../vpn/box_vpn_client.dart' show CoreCheck;
 import '../core_reject/core_reject_guard.dart';
 import '../core_reject/core_reject_state.dart';
 import '../app_log.dart';
+import '../first_run_welcome.dart';
 import '../rule_set_auto_updater.dart';
 import '../settings_storage.dart';
 import '../source_update_notice.dart';
@@ -128,7 +129,7 @@ class BackgroundUpdateBridge {
   static Future<void> reschedule() async {
     try {
       var enabled =
-          kBackgroundUpdateEnabled && await SettingsStorage.getAutoUpdateSubs();
+          kBackgroundUpdateEnabled && !await FirstRunWelcomeStore.isPending() && await SettingsStorage.getAutoUpdateSubs();
       DateTime? due;
       if (enabled) {
         due = await computeNextDue(await SettingsStorage.getServerLists());
@@ -402,6 +403,8 @@ class BackgroundUpdateWindowObserver with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     BackgroundUpdateBridge.attachWindow(
         ({required bool subs, required bool usage}) async {
+      // Do not start background work during optional first-launch setup.
+      if (await FirstRunWelcomeStore.isPending()) return;
       // Статистика: свёрнутое окно могло проспать свой таймер.
       if (usage) unawaited(UsageSender.I.check());
       if (!subs) return;

@@ -14,6 +14,7 @@
 
 import 'package:camera/camera.dart';
 import 'package:flutter/material.dart';
+import '../widgets/expressive/expressive_widgets.dart';
 import 'package:flutter_zxing/flutter_zxing.dart';
 
 import '../services/app_log.dart';
@@ -130,7 +131,7 @@ class _QrScanScreenState extends State<QrScanScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: Text(getLocalText.s("Scan QR code"))),
+      appBar: ExpressiveTopBar(title: Text(getLocalText.s("Scan QR code"))),
       body: Stack(
         fit: StackFit.expand,
         children: [
