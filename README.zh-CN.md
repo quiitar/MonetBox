@@ -16,7 +16,7 @@
 <p align="center"><a href="README.md">English</a> · <a href="README.ru.md">Русский</a> · <b>简体中文</b></p>
 <p align="center"><a href="https://github.com/quiitar/MonetBox/tree/beta">Beta 源代码</a> · <a href="https://github.com/quiitar/MonetBox/releases">发布页</a> · <a href="docs/USER_GUIDE.md">用户指南</a></p>
 
-> **独立分支。** MonetBox（原名 L×Box）基于 [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox)。本项目的稳定版和测试版通过自己的 [GitHub Releases](https://github.com/quiitar/MonetBox/releases) 分发；上游项目的发布版本和应用商店版本独立分发。预览开发位于 [beta 分支](https://github.com/quiitar/MonetBox/tree/beta)。
+> **发布通道。** MonetBox 的正式版本通过 [GitHub Releases](https://github.com/quiitar/MonetBox/releases) 发布。预览开发请关注 [beta 分支](https://github.com/quiitar/MonetBox/tree/beta)。
 
 <p align="center">
   <img src="docs/screenshots/beta/home.png" width="245" alt="主页：VPN 连接状态、流量和当前路由">

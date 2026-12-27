@@ -16,7 +16,7 @@
 <p align="center"><b>English</b> · <a href="README.ru.md">Русский</a> · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/quiitar/MonetBox/tree/beta">Beta source</a> · <a href="https://github.com/quiitar/MonetBox/releases">Releases</a> · <a href="docs/USER_GUIDE.md">User guide</a></p>
 
-> **Independent fork.** MonetBox, formerly L×Box, is based on [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox). Stable and beta releases of this fork are distributed through its own [GitHub Releases](https://github.com/quiitar/MonetBox/releases); upstream releases and store listings remain separate. The [beta branch](https://github.com/quiitar/MonetBox/tree/beta) contains preview development.
+> **Release channels.** Official MonetBox releases are published through [GitHub Releases](https://github.com/quiitar/MonetBox/releases). Follow the [beta branch](https://github.com/quiitar/MonetBox/tree/beta) for preview development.
 
 <p align="center">
   <img src="docs/screenshots/beta/home.png" width="245" alt="Home: VPN connection status, traffic and current route">
