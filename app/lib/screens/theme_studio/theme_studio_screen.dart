@@ -7,6 +7,7 @@ import '../../services/l10n/locale_controller.dart';
 import '../../ui/app_brand.dart';
 import '../../widgets/blocks.dart';
 import '../../widgets/expressive/expressive_widgets.dart';
+import '../../widgets/safe_bottom.dart';
 import 'theme_studio_community.dart';
 import 'theme_feedback_review_screen.dart';
 import 'theme_studio_editor.dart';
@@ -114,7 +115,13 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
       context: context,
       builder: (ctx) => SafeArea(
         child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+          padding: const EdgeInsets.fromLTRB(
+            // bottom-inset: handled — shared modal supplies SafeArea.
+            16,
+            8,
+            16,
+            16,
+          ),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -600,7 +607,13 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 620),
                 child: ListView(
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+                  padding: const EdgeInsets.fromLTRB(
+                    // bottom-inset: handled — body SafeArea consumes the inset.
+                    16,
+                    8,
+                    16,
+                    24,
+                  ).withSafeBottom(context),
                   children: [
                     if (library == null && _loading)
                       Text(getLocalText.s('Loading…'))

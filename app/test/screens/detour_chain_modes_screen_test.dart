@@ -17,6 +17,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import '../parser/engine_test_setup.dart';
+import 'real_io_pump.dart';
 
 /// §245 — «Add detour» на настоящих экранах подписки и папки: три варианта,
 /// сводка на пункте показывает выбранный, выбор доходит до политики.
@@ -161,6 +162,20 @@ void main() {
         // Галки регистрации — пока промежуточные провайдера в пути.
         expect(find.text('Register detour servers'),
             mode == DetourChainMode.replace ? findsNothing : findsOneWidget);
+        // The controller updates the mode in memory before its asynchronous
+        // persistSources call finishes. Keep the write in this fixture's fake
+        // zone and wait for real disk IO before another selection or teardown.
+        await realIoStep(tester);
+        for (var attempt = 0;
+            SettingsStorage.hasPendingIoForTesting && attempt < 200;
+            attempt++) {
+          await realIoStep(tester);
+        }
+        expect(
+          SettingsStorage.hasPendingIoForTesting,
+          isFalse,
+          reason: 'accepted detour mode must finish its settings write',
+        );
       }
     });
 

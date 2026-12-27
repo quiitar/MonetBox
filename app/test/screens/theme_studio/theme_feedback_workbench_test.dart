@@ -278,6 +278,8 @@ void main() {
       addTearDown(LocaleController.I.resetForTesting);
       tester.view.physicalSize = const Size(320, 704);
       tester.view.devicePixelRatio = 1;
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 28);
+      tester.view.viewPadding = const FakeViewPadding(top: 24, bottom: 28);
       addTearDown(tester.view.reset);
       if (language == 'ru') await _captureFonts(tester);
       final io = _FeedbackIo();
@@ -311,10 +313,32 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(find.text(title), findsOneWidget);
+      void expectSafeInspector() {
+        final list = key('feedback-inspector');
+        expect(MediaQuery.paddingOf(tester.element(list)).bottom, 0);
+        expect(
+          tester
+              .widget<ListView>(list)
+              .padding!
+              .resolve(TextDirection.ltr)
+              .bottom,
+          20,
+          reason: 'Outer SafeArea already consumed the navigation inset',
+        );
+        expect(tester.getRect(list).bottom, lessThanOrEqualTo(704 - 28));
+        expect(
+          tester.getRect(key('feedback-done')).bottom,
+          lessThanOrEqualTo(704 - 28),
+        );
+        expect(tester.takeException(), isNull);
+      }
+
+      expectSafeInspector();
       if (language == 'ru') {
         await _capture(tester, '03-feedback-compact-presets-ru');
       }
       await tap(tester, 'feedback-defaults');
+      expectSafeInspector();
       await tap(tester, 'feedback-haptic-pattern');
       await tap(tester, 'feedback-add-pulse');
       await tap(tester, 'feedback-add-pulse');

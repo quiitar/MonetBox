@@ -83,7 +83,9 @@ class _StudioCommunityScreenState extends State<StudioCommunityScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(
+                16,
+              ), // bottom-inset: handled — body SafeArea consumes the navigation inset.
               children: [
                 Text(
                   getLocalText.s(
@@ -243,7 +245,9 @@ class _CommunityDetailState extends State<_CommunityDetail> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
             child: ListView(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(
+                16,
+              ), // bottom-inset: handled — body SafeArea consumes the navigation inset.
               children: [
                 Text(item.name, style: theme.textTheme.headlineSmall),
                 const SizedBox(height: 8),

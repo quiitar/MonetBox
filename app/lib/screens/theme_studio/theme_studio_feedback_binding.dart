@@ -108,7 +108,9 @@ Future<T?> studioActionMenu<T>(
   context: context,
   builder: (ctx) => SafeArea(
     child: SingleChildScrollView(
-      padding: const EdgeInsets.all(14),
+      padding: const EdgeInsets.all(
+        14,
+      ), // bottom-inset: handled — shared modal supplies SafeArea.
       child: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,

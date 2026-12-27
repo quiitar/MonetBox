@@ -8,6 +8,7 @@ import '../../services/theme_studio/strict_theme_json.dart'
     show ThemeFormatException;
 import '../../services/theme_studio/theme_text.dart';
 import '../../widgets/expressive/expressive_widgets.dart';
+import '../../widgets/safe_bottom.dart';
 import 'theme_studio_colors.dart';
 import 'theme_feedback_workbench.dart';
 import 'theme_feedback_review_screen.dart';
@@ -961,7 +962,7 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
     bool inlineFooter = false,
   }) => ListView(
     key: const ValueKey('studio-inspector'),
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16).withSafeBottom(context),
     children: [
       ExpressivePressable(
         key: const ValueKey('studio-name'),

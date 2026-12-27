@@ -166,7 +166,13 @@ class _StudioSpecimenState extends State<StudioSpecimen> {
         context: context,
         builder: (ctx) => SafeArea(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+            padding: const EdgeInsets.fromLTRB(
+              // bottom-inset: handled — shared modal supplies SafeArea.
+              16,
+              8,
+              16,
+              16,
+            ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,

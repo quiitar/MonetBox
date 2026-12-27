@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import '../../models/theme_profile.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../../widgets/expressive/expressive_widgets.dart';
+import '../../widgets/safe_bottom.dart';
 import 'theme_feedback_editor_rules.dart';
 import 'theme_feedback_labels.dart';
 import 'theme_studio_controls.dart';
@@ -1098,7 +1099,7 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
     return ListView.builder(
       key: ValueKey(listKey),
       primary: false,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 20).withSafeBottom(context),
       itemCount: 1 + (results.isEmpty ? 1 : results.length),
       itemBuilder: (context, index) {
         if (index == 0) return _overview(context);
@@ -1108,14 +1109,14 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
     );
   }
 
-  Widget _detailList(BuildContext context, StudioFeedbackTarget target) =>
+  Widget _detailList(BuildContext ctx, StudioFeedbackTarget target) =>
       KeyedSubtree(
         key: ValueKey((target.action, target.group)),
         child: ListView(
           key: const ValueKey('feedback-inspector'),
           primary: false,
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 20),
-          children: [_inspector(context, target)],
+          padding: const EdgeInsets.fromLTRB(12, 8, 12, 20).withSafeBottom(ctx),
+          children: [_inspector(ctx, target)],
         ),
       );
 

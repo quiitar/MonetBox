@@ -23,6 +23,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import '../../parser/engine_test_setup.dart';
+import '../real_io_pump.dart';
 
 // §710 — вкладка DNS: серверы переставляются перетаскиванием за полосу
 // слева, порядок тайлов и сохранённый список `dns.servers` — новый.
@@ -111,6 +112,19 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+    // Dispose starts an unawaited settings flush. A fake-time pump alone
+    // cannot complete its real disk writes; drain them before destroying
+    // this widget test's fake zone and deleting its temporary directory.
+    for (var attempt = 0;
+        SettingsStorage.hasPendingIoForTesting && attempt < 200;
+        attempt++) {
+      await realIoStep(tester);
+    }
+    expect(
+      SettingsStorage.hasPendingIoForTesting,
+      isFalse,
+      reason: 'dispose-triggered DNS settings writes must finish in this test scope',
+    );
   }
 
   Future<void> settle(WidgetTester tester) async {

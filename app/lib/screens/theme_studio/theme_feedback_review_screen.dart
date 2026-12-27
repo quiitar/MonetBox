@@ -250,7 +250,9 @@ class _ThemeFeedbackReviewScreenState extends State<ThemeFeedbackReviewScreen> {
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 620),
               child: ListView(
-                padding: const EdgeInsets.all(16),
+                padding: const EdgeInsets.all(
+                  16,
+                ), // bottom-inset: handled — body SafeArea consumes the navigation inset.
                 children: [
                   if (_stale)
                     Semantics(

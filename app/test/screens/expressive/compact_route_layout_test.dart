@@ -421,6 +421,84 @@ void main() {
   );
 
   testWidgets(
+    'import scroll reserves navigation inset exactly once in compact direct and modal layouts',
+    (tester) async {
+      await localeAndSize(tester, 'en', 320, 1.7);
+      final draft = TextEditingController(text: 'https://example.invalid/sub');
+      addTearDown(draft.dispose);
+      Widget importer() => SubscriptionImportSheet(
+        controller: sources,
+        draft: draft,
+        onSubmit: () async => false,
+        hasCamera: true,
+        hasPublicServers: false,
+        autoUpdateEnabled: false,
+        startWithLink: true,
+      );
+      final scroll = _key('servers-import-sheet');
+      final submit = _key('servers-submit-link');
+      double scrollBottomPadding() => tester
+          .widget<SingleChildScrollView>(scroll)
+          .padding!
+          .resolve(TextDirection.ltr)
+          .bottom;
+      Future<void> lastControlReachable(double safeEdge) async {
+        await tester.ensureVisible(submit);
+        await tester.pumpAndSettle();
+        expect(submit.hitTestable(), findsOneWidget);
+        expect(tester.getRect(submit).bottom, lessThanOrEqualTo(safeEdge));
+        expect(tester.takeException(), isNull);
+      }
+
+      // A standalone presentation has no ancestor consuming the nav bar.
+      await tester.pumpWidget(themed(Scaffold(body: importer()), 1.7));
+      await tester.pumpAndSettle();
+      expect(MediaQuery.paddingOf(tester.element(scroll)).bottom, 24);
+      expect(scrollBottomPadding(), 20 + 24);
+      await lastControlReachable(760 - 24);
+
+      // The real shared sheet owns nav/IME insets; the nested scroll retains
+      // just its 20dp content padding rather than adding the bars twice.
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpWidget(
+        themed(
+          Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                onPressed: () => showExpressiveBottomSheet<void>(
+                  context: context,
+                  builder: (_) => importer(),
+                ),
+                child: const Text('Open import'),
+              ),
+            ),
+          ),
+          1.7,
+        ),
+      );
+      await tester.tap(find.text('Open import'));
+      await tester.pumpAndSettle();
+      for (final keyboard in [false, true]) {
+        tester.view.viewInsets = FakeViewPadding(bottom: keyboard ? 160 : 0);
+        tester.view.padding = FakeViewPadding(
+          top: 24,
+          bottom: keyboard ? 0 : 24,
+        );
+        await tester.pumpAndSettle();
+        final mq = MediaQuery.of(tester.element(scroll));
+        expect(mq.padding.bottom, 0);
+        expect(mq.viewInsets.bottom, 0);
+        expect(scrollBottomPadding(), 20);
+        final safeEdge = 760.0 - (keyboard ? 160 : 24);
+        expect(tester.getRect(scroll).bottom, lessThanOrEqualTo(safeEdge));
+        await lastControlReachable(safeEdge);
+      }
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
     'import method choices and actual link submission keep distinct feedback IDs',
     (tester) async {
       await localeAndSize(tester, 'en', 400, 1);

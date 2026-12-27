@@ -18,6 +18,7 @@ import 'package:path_provider_platform_interface/path_provider_platform_interfac
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
 import '../parser/engine_test_setup.dart';
+import 'real_io_pump.dart';
 
 // §580 — вкладка DNS (§655: в составе Routing): три настройки кэша видны,
 // изменение помечает конфиг, размер вне границ не сохраняется.
@@ -106,6 +107,19 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+    // The DNS screen flushes its staged settings on dispose. Finish real
+    // disk IO in this fake-async fixture before deleting the temp directory.
+    await realIoStep(tester);
+    for (var attempt = 0;
+        SettingsStorage.hasPendingIoForTesting && attempt < 200;
+        attempt++) {
+      await realIoStep(tester);
+    }
+    expect(
+      SettingsStorage.hasPendingIoForTesting,
+      isFalse,
+      reason: 'dispose-triggered DNS cache writes must finish in this test scope',
+    );
   }
 
   Future<void> settle(WidgetTester tester) async {

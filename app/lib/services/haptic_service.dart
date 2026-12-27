@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/services.dart';
 
 import 'settings_storage.dart';
@@ -28,6 +29,16 @@ class HapticService {
   bool enabled;
   final Duration throttle;
   DateTime _lastFired = DateTime.fromMillisecondsSinceEpoch(0);
+
+  /// Restore fresh singleton state for independent test fixtures. The real
+  /// wall-clock throttle intentionally survives UI events in production, but
+  /// must not suppress a new fixture's first accepted pulse in a shared
+  /// test isolate (where fake time advances do not advance DateTime.now()).
+  @visibleForTesting
+  void resetForTesting() {
+    enabled = true;
+    _lastFired = DateTime.fromMillisecondsSinceEpoch(0);
+  }
 
   /// Прочитать сохранённое значение из prefs. Зовётся в `main` или
   /// `HomeScreen.initState` один раз. Default = true, если ключа нет.

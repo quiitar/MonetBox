@@ -11,6 +11,7 @@ import 'package:lxbox/screens/changelog_screen.dart';
 import 'package:lxbox/screens/payloads/device_identity_screen.dart';
 import 'package:lxbox/screens/payloads/payload_catalog_screen.dart';
 import 'package:lxbox/services/changelog_history.dart';
+import 'package:lxbox/services/haptic_service.dart';
 import 'package:lxbox/services/payloads/catalog.dart';
 import 'package:lxbox/services/payloads/device_profile.dart';
 import 'package:lxbox/services/theme_studio/theme_feedback_dispatcher.dart';
@@ -108,6 +109,11 @@ Finder _vertical() => find
     )
     .first;
 void main() {
+  // The fake dispatcher clock does not advance the legacy service's real
+  // throttle. Each independently tested accepted interaction starts fresh.
+  setUp(HapticService.I.resetForTesting);
+  tearDown(HapticService.I.resetForTesting);
+
   testWidgets(
     'without local consent copy keeps one original click and success haptic',
     (tester) async {

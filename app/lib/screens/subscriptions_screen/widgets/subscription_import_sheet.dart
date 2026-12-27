@@ -12,6 +12,7 @@ import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/motion/expressive_motion.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
+import '../../../widgets/safe_bottom.dart';
 import 'parse_input_error_banner.dart';
 
 /// The picker selects a presentation flow, never a request/adapter policy.
@@ -180,12 +181,7 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
     final reduced = duration == Duration.zero;
     return SingleChildScrollView(
       key: const ValueKey('servers-import-sheet'),
-      padding: const EdgeInsets.fromLTRB(
-        20,
-        4,
-        20,
-        20,
-      ), // bottom-inset: handled — always presented by showExpressiveBottomSheet.
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20).withSafeBottom(context),
       child: reduced
           ? page
           : AnimatedSize(

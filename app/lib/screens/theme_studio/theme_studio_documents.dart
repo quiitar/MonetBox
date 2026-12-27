@@ -14,7 +14,9 @@ Future<StudioExportReceipt?> exportStudioProfile(
     context: context,
     builder: (context) => SafeArea(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.all(
+          16,
+        ), // bottom-inset: handled — shared modal supplies SafeArea.
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -58,6 +58,24 @@ void main() {
       expect(platformCalls, 2);
     });
 
+    test('fresh test state clears prior throttle and restores stock master', () async {
+      final h = HapticService(throttle: const Duration(days: 1));
+      h.onSelection();
+      h.onSelection();
+      await Future<void>.delayed(Duration.zero);
+      expect(platformCalls, 1);
+
+      // A new fixture must not inherit either a muted master or a previous
+      // wall-clock pulse. Its next accepted event remains subject to throttle.
+      h.enabled = false;
+      h.resetForTesting();
+      h.onSelection();
+      h.onSelection();
+      await Future<void>.delayed(Duration.zero);
+      expect(h.enabled, isTrue);
+      expect(platformCalls, 2);
+    });
+
     test('toggling enabled mid-flight applies immediately', () async {
       final h = HapticService(enabled: true, throttle: Duration.zero);
       h.onVpnConnected();

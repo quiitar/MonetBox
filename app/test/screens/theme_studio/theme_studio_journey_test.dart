@@ -573,8 +573,30 @@ void main() {
         locale: language,
       );
       expect(find.text(studio), findsOneWidget);
+      void expectSafeList(Finder list, double contentBottomPadding) {
+        expect(MediaQuery.paddingOf(tester.element(list)).bottom, 0);
+        expect(
+          tester
+              .widget<ListView>(list)
+              .padding!
+              .resolve(TextDirection.ltr)
+              .bottom,
+          contentBottomPadding,
+        );
+        expect(tester.getRect(list).bottom, lessThanOrEqualTo(704 - 24));
+        expect(tester.takeException(), isNull);
+      }
+
+      expectSafeList(
+        find.descendant(
+          of: _key('studio-library'),
+          matching: find.byType(ListView),
+        ),
+        24,
+      );
       await _create(tester);
       expect(find.text(edit), findsOneWidget);
+      expectSafeList(_key('studio-inspector'), 16);
       await _tap(tester, 'studio-preview');
       expect(find.text(home), findsWidgets);
       if (language == 'ru') await _capture(tester, '05-studio-compact-ru');

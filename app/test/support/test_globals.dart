@@ -188,7 +188,7 @@ void resetTestGlobals({bool binding = true}) {
     ..home = null
     ..sub = null
     ..autoUpdater = null;
-  HapticService.I.enabled = true;
+  HapticService.I.resetForTesting();
   LocaleController.I.resetForTesting();
 
   // Статические кэши и подмены.
