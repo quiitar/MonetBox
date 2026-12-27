@@ -63,6 +63,16 @@
 
 [Оглавление документации](docs/README.md) · [Разработка в ветке beta](https://github.com/quiitar/MonetBox/tree/beta)
 
+## Проекты MonetBox
+
+<p align="center"><img src="docs/branding/ecosystem.svg" width="100%" alt="MonetBox · Community Payloads · Community Themes"></p>
+
+| Проект | Что внутри |
+| --- | --- |
+| **MonetBox** | Клиент для Android и стабильные APK. |
+| [Community Payloads](https://github.com/quiitar/community-payloads) | Адаптеры HTTP-запросов к подпискам и опубликованный каталог. |
+| [Community Themes](https://github.com/quiitar/community-themes) | Галерея примеров и предварительная спецификация переносимых профилей оформления. |
+
 ## Авторы и лицензия
 
 MonetBox — форк [L×Box](https://github.com/Leadaxe/LxBox) на базе ядра [sing-box-lx](https://github.com/Leadaxe/sing-box-lx). Спасибо авторам и участникам обоих проектов.

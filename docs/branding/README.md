@@ -35,3 +35,5 @@ notification-builder references:
 python3 docs/branding/generate_icons.py --notification-only
 python3 docs/branding/test_notification_icon.py
 ```
+
+The independently created [ecosystem illustration](ecosystem.svg) is distributed under [AGPL-3.0-only](../../LICENSES/AGPL-3.0-only.txt). The launcher assets and inherited application code retain their existing terms.

@@ -63,6 +63,16 @@
 
 [完整文档目录（英文）](docs/README.md) · [beta 预览开发分支](https://github.com/quiitar/MonetBox/tree/beta)
 
+## MonetBox 项目
+
+<p align="center"><img src="docs/branding/ecosystem.svg" width="100%" alt="MonetBox · Community Payloads · Community Themes"></p>
+
+| 项目 | 内容 |
+| --- | --- |
+| **MonetBox** | Android 客户端与稳定版 APK。 |
+| [Community Payloads](https://github.com/quiitar/community-payloads) | 订阅请求适配器与已发布的目录。 |
+| [Community Themes](https://github.com/quiitar/community-themes) | 外观配置画廊与便携主题格式预览。 |
+
 ## 致谢与许可证
 
 MonetBox 是 [L×Box](https://github.com/Leadaxe/LxBox) 的分支，使用 [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) 核心。感谢两个项目的作者和贡献者。

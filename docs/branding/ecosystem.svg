@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="176" viewBox="0 0 1120 176" role="img" aria-labelledby="title">
+  <!-- SPDX-License-Identifier: AGPL-3.0-only -->
+  <title id="title">MonetBox, Community Payloads, and Community Themes</title>
+  <rect width="1120" height="176" rx="24" fill="#301a13"/>
+  <g fill="#442822" stroke="#815546">
+    <rect x="22" y="22" width="341" height="132" rx="18"/>
+    <rect x="389" y="22" width="341" height="132" rx="18"/>
+    <rect x="756" y="22" width="342" height="132" rx="18"/>
+  </g>
+  <g fill="#ffbda5">
+    <circle cx="56" cy="60" r="8"/><circle cx="423" cy="60" r="8"/><circle cx="790" cy="60" r="8"/>
+  </g>
+  <g font-family="system-ui, sans-serif" font-weight="700" font-size="26" fill="#fff0e9">
+    <text x="48" y="108">MonetBox</text>
+    <text x="415" y="108">Community Payloads</text>
+    <text x="782" y="108">Community Themes</text>
+  </g>
+</svg>

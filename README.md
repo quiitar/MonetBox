@@ -63,6 +63,16 @@ The app is available in English, Russian, and Simplified Chinese.
 
 [Full documentation index](docs/README.md) · [Preview development](https://github.com/quiitar/MonetBox/tree/beta)
 
+## MonetBox projects
+
+<p align="center"><img src="docs/branding/ecosystem.svg" width="100%" alt="MonetBox · Community Payloads · Community Themes"></p>
+
+| Project | What you’ll find |
+| --- | --- |
+| **MonetBox** | Android client and stable APK releases. |
+| [Community Payloads](https://github.com/quiitar/community-payloads) | Subscription request adapters and the published catalog. |
+| [Community Themes](https://github.com/quiitar/community-themes) | Preview gallery and specification for portable appearance profiles. |
+
 ## Credits and license
 
 MonetBox is a fork of [L×Box](https://github.com/Leadaxe/LxBox) and uses the [sing-box-lx](https://github.com/Leadaxe/sing-box-lx) core. Thanks to the authors and contributors of both projects.
