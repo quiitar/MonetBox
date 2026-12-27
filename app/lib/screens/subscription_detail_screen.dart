@@ -28,6 +28,8 @@ import '../services/probe/probe_runner.dart';
 import '../services/settings_storage.dart';
 import '../widgets/ui_helpers.dart';
 import '../services/haptic_service.dart';
+import '../models/theme_feedback.dart';
+import '../ui/theme/theme_feedback_scope.dart';
 import '../ui/motion/expressive_motion.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import '../services/subscription/sources.dart';
@@ -705,7 +707,13 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
             Switch(
               value: !allOff,
               onChanged: (value) {
-                HapticService.I.onSelection();
+                if (value == !allOff) return;
+                final binding = ThemeFeedbackScope.recordAccepted(
+                  context,
+                  ThemeFeedbackAction.serversGeneric,
+                  stock: ThemeFeedbackStockCues.selection,
+                );
+                if (!binding.owned) HapticService.I.onSelection();
                 unawaited(_toggleAllNodes(value));
               },
             ),
@@ -715,6 +723,8 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
             child: ExpressivePressable(
               color: theme.colorScheme.surfaceContainerHigh,
               borderRadius: BorderRadius.circular(999),
+              feedbackAction: ThemeFeedbackAction.nodePingAll,
+              feedbackLongPressAction: ThemeFeedbackAction.serversGeneric,
               onTap: hasNodes && !_stopping
                   ? () => unawaited(_toggleProbeTest())
                   : null,
@@ -912,133 +922,139 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
     final entry = widget.entry;
     final theme = Theme.of(context);
 
-    return PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (didPop) return;
-        unawaited(_handleBack());
-      },
-      child: Scaffold(
-        appBar: ExpressiveTopBar(
-          title: _editing
-              ? TextField(
-                  controller: _nameCtrl,
-                  autofocus: true,
-                  style: theme.textTheme.titleMedium,
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    hintText: getLocalText.s('Display name'),
-                  ),
-                  onSubmitted: (_) => _toggleEdit(),
-                )
-              : Text(entry.displayName),
-          actions: [
-            ExpressiveIconButton(
-              tooltip: _editing
-                  ? getLocalText.s('Save')
-                  : getLocalText.s('Rename'),
-              icon: Icon(_editing ? Icons.check_rounded : Icons.edit_outlined),
-              onPressed: _toggleEdit,
-            ),
-            ExpressiveIconButton(
-              tooltip: getLocalText.s('Refresh'),
-              icon: ExpressiveRotatingIcon(
-                active: _loading,
-                child: const Icon(Icons.refresh_rounded),
+    return ThemeFeedbackRoleScope(
+      group: ThemeFeedbackGroup.servers,
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (didPop) return;
+          unawaited(_handleBack());
+        },
+        child: Scaffold(
+          appBar: ExpressiveTopBar(
+            title: _editing
+                ? TextField(
+                    controller: _nameCtrl,
+                    autofocus: true,
+                    style: theme.textTheme.titleMedium,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      border: InputBorder.none,
+                      hintText: getLocalText.s('Display name'),
+                    ),
+                    onSubmitted: (_) => _toggleEdit(),
+                  )
+                : Text(entry.displayName),
+            actions: [
+              ExpressiveIconButton(
+                feedbackAction: ThemeFeedbackAction.sourceEdit,
+                tooltip: _editing
+                    ? getLocalText.s('Save')
+                    : getLocalText.s('Rename'),
+                icon: Icon(_editing ? Icons.check_rounded : Icons.edit_outlined),
+                onPressed: _toggleEdit,
               ),
-              onPressed: _loading ? null : () => _loadNodes(cacheOnly: false),
-            ),
-            ExpressiveIconButton(
-              tooltip: getLocalText.s('Delete'),
-              icon: const Icon(Icons.delete_outline),
-              onPressed: _delete,
-            ),
-          ],
-          bottom: TabBar(
-            controller: _tabCtrl,
-            isScrollable: true,
-            tabs: [
-              Tab(text: getLocalText.s("Nodes")),
-              Tab(text: getLocalText.s("Settings")),
-              Tab(text: getLocalText.s("Source")),
-              Tab(text: getLocalText.s("Filters")),
+              ExpressiveIconButton(
+                feedbackAction: ThemeFeedbackAction.sourceRefreshOne,
+                tooltip: getLocalText.s('Refresh'),
+                icon: ExpressiveRotatingIcon(
+                  active: _loading,
+                  child: const Icon(Icons.refresh_rounded),
+                ),
+                onPressed: _loading ? null : () => _loadNodes(cacheOnly: false),
+              ),
+              ExpressiveIconButton(
+                allowCustomFeedback: false, // Destructive safety confirmation.
+                tooltip: getLocalText.s('Delete'),
+                icon: const Icon(Icons.delete_outline),
+                onPressed: _delete,
+              ),
             ],
+            bottom: TabBar(
+              controller: _tabCtrl,
+              isScrollable: true,
+              tabs: [
+                Tab(text: getLocalText.s("Nodes")),
+                Tab(text: getLocalText.s("Settings")),
+                Tab(text: getLocalText.s("Source")),
+                Tab(text: getLocalText.s("Filters")),
+              ],
+            ),
           ),
-        ),
-        body: FocusSafeTabBarView(
-          controller: _tabCtrl,
-          children: [
-            // Tab 1: header and lazy rows share one scroll viewport. The full
-            // metadata remains readable at large text scales or with a keyboard.
-            SubscriptionNodeList(
-              header: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  if (_loading && !ExpressiveMotion.reduce(context))
-                    const LinearProgressIndicator(),
-                  SubscriptionMeta(
-                    entry: entry,
-                    onOpenUrl: _openUrl,
-                    offCount: _disabledNodes.length,
-                    controller: widget.controller,
-                    onOpenNodeBudget: () => Navigator.of(context).push(
-                      MaterialPageRoute<void>(
-                        builder: (_) => const AppSettingsScreen(),
+          body: FocusSafeTabBarView(
+            controller: _tabCtrl,
+            children: [
+              // Tab 1: header and lazy rows share one scroll viewport. The full
+              // metadata remains readable at large text scales or with a keyboard.
+              SubscriptionNodeList(
+                header: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    if (_loading && !ExpressiveMotion.reduce(context))
+                      const LinearProgressIndicator(),
+                    SubscriptionMeta(
+                      entry: entry,
+                      onOpenUrl: _openUrl,
+                      offCount: _disabledNodes.length,
+                      controller: widget.controller,
+                      onOpenNodeBudget: () => Navigator.of(context).push(
+                        MaterialPageRoute<void>(
+                          builder: (_) => const AppSettingsScreen(),
+                        ),
                       ),
                     ),
-                  ),
-                  _buildProbeBar(theme),
-                  ProbeDetourNote(
-                    plan: _probeDetourPlan(),
-                    padding: const EdgeInsets.fromLTRB(24, 0, 16, 6),
-                  ),
-                ],
+                    _buildProbeBar(theme),
+                    ProbeDetourNote(
+                      plan: _probeDetourPlan(),
+                      padding: const EdgeInsets.fromLTRB(24, 0, 16, 6),
+                    ),
+                  ],
+                ),
+                nodes: _nodes,
+                configTagOf: entry.list is SubscriptionServers
+                    ? _configTagOf
+                    : null,
+                // §730 — разбор узла: диагностика без VPN через detour.
+                probeDetourOf: _probeDetourOfNode,
+                buildWarningsOf: _buildWarningsOfNode, // §739 итер. 2
+                loading: _loading,
+                error: _error,
+                // §283 — toggle только у top-level нод подписки; chained-
+                // дети управляются родителем, UserServer — без тогглов.
+                // Set'ы — поля, пересобираемые _rebuildRowsFromEntry
+                // синхронно со строками (одни инстансы — нет рассинхрона).
+                togglableNodes: _togglableNodes,
+                disabledNodes: _disabledNodes,
+                chainHops: _chainHops, // §404
+                onToggleNode: entry.list is SubscriptionServers
+                    ? _toggleNode
+                    : null,
+                onDuplicateNode: entry.list is SubscriptionServers
+                    ? _duplicateNode
+                    : null,
+                probe: _probeByNode(), // §339
+                probeThresholds: _probeThresholds,
+                // §392 — экран разбора адресует узел display-тегом, когда
+                // диагностика идёт через боевое ядро.
+                tagPrefix: entry.tagPrefix,
+                // §615 — тела в кэше нет: Update вместо «No nodes found».
+                notLoaded: entry.nodesNotLoaded,
+                onUpdate: _refreshNow,
+                // §734 — файла на устройстве нет: выбрать заново.
+                fileMissing: entry.fileNeedsRepick,
+                onChooseFile: _editSource,
               ),
-              nodes: _nodes,
-              configTagOf: entry.list is SubscriptionServers
-                  ? _configTagOf
-                  : null,
-              // §730 — разбор узла: диагностика без VPN через detour.
-              probeDetourOf: _probeDetourOfNode,
-              buildWarningsOf: _buildWarningsOfNode, // §739 итер. 2
-              loading: _loading,
-              error: _error,
-              // §283 — toggle только у top-level нод подписки; chained-
-              // дети управляются родителем, UserServer — без тогглов.
-              // Set'ы — поля, пересобираемые _rebuildRowsFromEntry
-              // синхронно со строками (одни инстансы — нет рассинхрона).
-              togglableNodes: _togglableNodes,
-              disabledNodes: _disabledNodes,
-              chainHops: _chainHops, // §404
-              onToggleNode: entry.list is SubscriptionServers
-                  ? _toggleNode
-                  : null,
-              onDuplicateNode: entry.list is SubscriptionServers
-                  ? _duplicateNode
-                  : null,
-              probe: _probeByNode(), // §339
-              probeThresholds: _probeThresholds,
-              // §392 — экран разбора адресует узел display-тегом, когда
-              // диагностика идёт через боевое ядро.
-              tagPrefix: entry.tagPrefix,
-              // §615 — тела в кэше нет: Update вместо «No nodes found».
-              notLoaded: entry.nodesNotLoaded,
-              onUpdate: _refreshNow,
-              // §734 — файла на устройстве нет: выбрать заново.
-              fileMissing: entry.fileNeedsRepick,
-              onChooseFile: _editSource,
-            ),
-            // Tab 2: Settings
-            _buildSettingsTab(theme),
-            // Tab 3: Source
-            _buildSourceTab(theme),
-            // Tab 4: Filters (§302 — import-rules)
-            SubscriptionFiltersTab(
-              entry: widget.entry,
-              controller: widget.controller,
-            ),
-          ],
+              // Tab 2: Settings
+              _buildSettingsTab(theme),
+              // Tab 3: Source
+              _buildSourceTab(theme),
+              // Tab 4: Filters (§302 — import-rules)
+              SubscriptionFiltersTab(
+                entry: widget.entry,
+                controller: widget.controller,
+              ),
+            ],
+          ),
         ),
       ),
     );

@@ -154,11 +154,16 @@ void main() {
   );
   final hitTestableAdd = find.widgetWithText(FilledButton, 'Add').hitTestable();
 
-  testWidgets('подписка снаружи: адрес целиком; Cancel — ничего не добавлено',
+  testWidgets('подписка снаружи: адрес скрыт до раскрытия; Cancel — ничего не добавлено',
       (tester) async {
     await open(tester, link: 'lxbox://sub/${_b64('$_url#My VPN')}');
     expect(find.descendant(of: find.byType(AlertDialog), matching: find.text('Add servers')), findsOneWidget);
-    expect(find.text('My VPN\n$_url'), findsOneWidget);
+    expect(find.text('My VPN\nhttps://sub.example.com'), findsOneWidget);
+    expect(find.textContaining('token='), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('import-reveal-address')));
+    await tester.pumpAndSettle();
+    expect(find.byType(SelectableText), findsOneWidget);
+    expect(tester.widget<SelectableText>(find.byType(SelectableText)).data, _url);
     expect(controller.added, isEmpty);
     await tester.tap(find.text('Cancel'));
     await tester.pump(const Duration(milliseconds: 400));

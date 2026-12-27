@@ -2,10 +2,10 @@ import 'dart:io';
 
 import '../l10n/src/check_common.dart';
 
-// §360 — парность двуязычной документации.
+// §360 — парность локализованной документации.
 //
-// Документация ведётся парами RU/EN (README.md ↔ README.ru.md,
-// docs/USER_GUIDE.md ↔ docs/USER_GUIDE.ru.md). Реальный режим работы —
+// README и быстрый старт поддерживаются на EN/RU/ZH, подробные
+// руководства — парами RU/EN (docs/USER_GUIDE.md ↔ docs/USER_GUIDE.ru.md). Реальный режим работы —
 // «правим русский, потом переводим», поэтому расхождение выглядит так: раздел
 // дописали в один язык и забыли во второй. Молча это не видно: оба файла
 // валидны сами по себе, а читатель второго языка просто не знает, что раздел
@@ -34,18 +34,24 @@ import '../l10n/src/check_common.dart';
 // Запуск: dart run tool/docs/parity_check.dart [--strict]  (из app/)
 
 /// Пары «переведённый файл» ↔ «оригинал». Пути относительно корня репозитория.
-const _pairs = <({String en, String ru})>[
-  (en: 'README.md', ru: 'README.ru.md'),
-  (en: 'docs/USER_GUIDE.md', ru: 'docs/USER_GUIDE.ru.md'),
-  (en: 'docs/ADVANCED_USER_GUIDE.md', ru: 'docs/ADVANCED_USER_GUIDE.ru.md'),
-  (en: 'docs/MIXINS.md', ru: 'docs/MIXINS.ru.md'),
-  (en: 'docs/DONATE.md', ru: 'docs/DONATE.ru.md'),
-  (en: 'docs/PRIVACY_POLICY.md', ru: 'docs/PRIVACY_POLICY.ru.md'),
-  (en: 'docs/AI_POLICY.md', ru: 'docs/AI_POLICY.ru.md'),
-  (en: 'docs/SECURITY.md', ru: 'docs/SECURITY.ru.md'),
-  (en: 'docs/AUTOMATION.md', ru: 'docs/AUTOMATION.ru.md'),
-  (en: 'docs/AI_ASSISTANT.md', ru: 'docs/AI_ASSISTANT.ru.md'),
-  (en: 'docs/MIGRATION.md', ru: 'docs/MIGRATION.ru.md'),
+const _pairs = <({String en, String translation})>[
+  (en: 'README.md', translation: 'README.ru.md'),
+  (en: 'README.md', translation: 'README.zh-CN.md'),
+  (en: 'docs/QUICK_START.md', translation: 'docs/QUICK_START.ru.md'),
+  (en: 'docs/QUICK_START.md', translation: 'docs/QUICK_START.zh-CN.md'),
+  (en: 'docs/USER_GUIDE.md', translation: 'docs/USER_GUIDE.ru.md'),
+  (
+    en: 'docs/ADVANCED_USER_GUIDE.md',
+    translation: 'docs/ADVANCED_USER_GUIDE.ru.md',
+  ),
+  (en: 'docs/MIXINS.md', translation: 'docs/MIXINS.ru.md'),
+  (en: 'docs/DONATE.md', translation: 'docs/DONATE.ru.md'),
+  (en: 'docs/PRIVACY_POLICY.md', translation: 'docs/PRIVACY_POLICY.ru.md'),
+  (en: 'docs/AI_POLICY.md', translation: 'docs/AI_POLICY.ru.md'),
+  (en: 'docs/SECURITY.md', translation: 'docs/SECURITY.ru.md'),
+  (en: 'docs/AUTOMATION.md', translation: 'docs/AUTOMATION.ru.md'),
+  (en: 'docs/AI_ASSISTANT.md', translation: 'docs/AI_ASSISTANT.ru.md'),
+  (en: 'docs/MIGRATION.md', translation: 'docs/MIGRATION.ru.md'),
 ];
 
 void main(List<String> args) {
@@ -59,20 +65,25 @@ void main(List<String> args) {
 
   for (final pair in _pairs) {
     final enFile = File('$root/${pair.en}');
-    final ruFile = File('$root/${pair.ru}');
+    final translatedFile = File('$root/${pair.translation}');
 
-    if (!enFile.existsSync() || !ruFile.existsSync()) {
-      final missing = !enFile.existsSync() ? pair.en : pair.ru;
-      r.fail('$missing: файл не найден (пара ${pair.en} ↔ ${pair.ru})');
+    if (!enFile.existsSync() || !translatedFile.existsSync()) {
+      final missing = !enFile.existsSync() ? pair.en : pair.translation;
+      r.fail(
+        '$missing: файл не найден (пара ${pair.en} ↔ ${pair.translation})',
+      );
       continue;
     }
 
     pairsChecked++;
     final en = _Doc.parse(enFile.readAsStringSync(), pair.en);
-    final ru = _Doc.parse(ruFile.readAsStringSync(), pair.ru);
+    final translated = _Doc.parse(
+      translatedFile.readAsStringSync(),
+      pair.translation,
+    );
 
-    _compareHeadings(r, en, ru);
-    _compareFences(r, en, ru);
+    _compareHeadings(r, en, translated);
+    _compareFences(r, en, translated);
   }
 
   exit(r.finish(extraRows: [MapEntry('pairs', '$pairsChecked')]));
@@ -114,39 +125,49 @@ class _Doc {
     if (inFence) {
       // Незакрытый ``` — сам по себе дефект разметки: остаток файла
       // отрендерится как код.
-      stdout.writeln('warn: $path: незакрытый блок ``` (нечётное число заборов)');
+      stdout.writeln(
+        'warn: $path: незакрытый блок ``` (нечётное число заборов)',
+      );
     }
     return _Doc(path, headings, fences ~/ 2);
   }
 }
 
-void _compareHeadings(CheckReporter r, _Doc en, _Doc ru) {
-  if (en.headings.length != ru.headings.length) {
-    final more = en.headings.length > ru.headings.length ? en.path : ru.path;
-    final diff = (en.headings.length - ru.headings.length).abs();
-    r.fail('${en.path} ↔ ${ru.path}: разное число разделов '
-        '(${en.path}: ${en.headings.length}, ${ru.path}: ${ru.headings.length}) — '
-        'в $more на $diff больше. Раздел добавлен в один язык и не перенесён '
-        'во второй.');
+void _compareHeadings(CheckReporter r, _Doc en, _Doc translated) {
+  if (en.headings.length != translated.headings.length) {
+    final more = en.headings.length > translated.headings.length
+        ? en.path
+        : translated.path;
+    final diff = (en.headings.length - translated.headings.length).abs();
+    r.fail(
+      '${en.path} ↔ ${translated.path}: разное число разделов '
+      '(${en.path}: ${en.headings.length}, ${translated.path}: ${translated.headings.length}) — '
+      'в $more на $diff больше. Раздел добавлен в один язык и не перенесён '
+      'во второй.',
+    );
     return;
   }
 
   // Число совпало — проверяем скелет: уровни в том же порядке.
   for (var i = 0; i < en.headings.length; i++) {
-    if (en.headings[i] != ru.headings[i]) {
-      r.fail('${en.path} ↔ ${ru.path}: структура разделов разошлась на '
-          'позиции ${i + 1} (${en.path}: H${en.headings[i]}, '
-          '${ru.path}: H${ru.headings[i]}) — раздел вставлен на другом уровне '
-          'вложенности.');
+    if (en.headings[i] != translated.headings[i]) {
+      r.fail(
+        '${en.path} ↔ ${translated.path}: структура разделов разошлась на '
+        'позиции ${i + 1} (${en.path}: H${en.headings[i]}, '
+        '${translated.path}: H${translated.headings[i]}) — раздел вставлен на другом уровне '
+        'вложенности.',
+      );
       return; // первое расхождение сдвигает все последующие — репортим одно
     }
   }
 }
 
-void _compareFences(CheckReporter r, _Doc en, _Doc ru) {
-  if (en.fenceCount != ru.fenceCount) {
-    r.fail('${en.path} ↔ ${ru.path}: разное число блоков кода '
-        '(${en.path}: ${en.fenceCount}, ${ru.path}: ${ru.fenceCount}) — '
-        'пример/схема потеряна при переводе.');
+void _compareFences(CheckReporter r, _Doc en, _Doc translated) {
+  if (en.fenceCount != translated.fenceCount) {
+    r.fail(
+      '${en.path} ↔ ${translated.path}: разное число блоков кода '
+      '(${en.path}: ${en.fenceCount}, ${translated.path}: ${translated.fenceCount}) — '
+      'пример/схема потеряна при переводе.',
+    );
   }
 }

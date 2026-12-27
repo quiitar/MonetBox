@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/home_controller.dart';
 import '../../models/home_state.dart';
+import '../../models/theme_feedback.dart';
+import '../../ui/theme/theme_feedback_scope.dart';
 import '../../services/install_source.dart';
 import '../../services/settings_storage.dart';
 import '../../services/update_checker.dart';
@@ -15,39 +17,86 @@ import '../../widgets/wifi_permission_dialog.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../app_settings_screen/widgets/update_status_sheet.dart';
 
+const vpnStopConfirmationStockFeedback = ThemeFeedbackCue(
+  sound: ThemeFeedbackSound.system(),
+  haptic: ThemeFeedbackHaptic.off(),
+);
+
+/// Confirming is a separate accepted user action from opening the warning.
+/// Explicit Cancel is a distinct tap. Implicit barrier/back dismissal and a
+/// stale confirmation do not produce customized feedback. The original
+/// framework feedback remains intact unless the current scope owns the action.
+Future<bool?> showVpnStopConfirmation(
+  BuildContext context,
+  int connections, {
+  bool Function()? canConfirm,
+  void Function(BuildContext)? onConfirmed,
+}) {
+  return showDialog<bool>(
+    context: context,
+    builder: (ctx) => AlertDialog(
+      title: Text(getLocalText.s("Stop VPN?")),
+      content: Text(
+        getLocalText.plural(
+          "%d active connections will be closed.",
+          connections,
+        ),
+      ),
+      actions: [
+        TextButton(
+          style: ThemeFeedbackScope.maybeOf(ctx, listen: true) != null
+              ? const ButtonStyle(enableFeedback: false)
+              : null,
+          onPressed: () {
+            if (ModalRoute.of(ctx)?.isCurrent != true) return;
+            ThemeFeedbackScope.recordAccepted(
+              ctx,
+              ThemeFeedbackAction.overlaysDialogCancel,
+              stock: ThemeFeedbackStockCues.materialTap,
+              legacyMaterialTap: true,
+            );
+            Navigator.pop(ctx, false);
+          },
+          child: Text(getLocalText.s("Cancel")),
+        ),
+        FilledButton(
+          // A scoped accepted callback restores the old Material click only
+          // when ownership is declined, using the current policy at activation.
+          style: onConfirmed != null && ThemeFeedbackScope.maybeOf(ctx) != null
+              ? const ButtonStyle(enableFeedback: false)
+              : null,
+          onPressed: () {
+            final valid = canConfirm?.call() ?? true;
+            if (valid) onConfirmed?.call(ctx);
+            Navigator.pop(ctx, valid);
+          },
+          child: Text(getLocalText.s("Disconnect")),
+        ),
+      ],
+    ),
+  );
+}
+
 /// Подтверждение остановки VPN: если активных соединений > 3 — показываем
 /// диалог (их закрытие оборвёт сессии), иначе останавливаем сразу через
 /// [controller].
-void confirmStop(
+Future<void> confirmStop(
   BuildContext context,
   HomeController controller,
-  HomeState state,
-) {
+  HomeState state, {
+  bool Function()? canConfirm,
+  void Function(BuildContext)? onConfirmed,
+}) async {
   if (state.traffic.activeConnections > 3) {
-    showDialog<bool>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(getLocalText.s("Stop VPN?")),
-        content: Text(
-          getLocalText.plural("%d active connections will be closed.", state.traffic.activeConnections),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(ctx, false),
-            child: Text(getLocalText.s("Cancel")),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(ctx, true),
-            child: Text(getLocalText.s("Disconnect")),
-          ),
-        ],
-      ),
-    ).then((confirmed) {
-      if (confirmed == true) controller.stop();
-    });
-  } else {
-    controller.stop();
+    final confirmed = await showVpnStopConfirmation(
+      context,
+      state.traffic.activeConnections,
+      canConfirm: canConfirm,
+      onConfirmed: onConfirmed,
+    );
+    if (confirmed != true) return;
   }
+  if (canConfirm?.call() ?? true) await controller.stop();
 }
 
 /// §528 — нужно ли вообще спрашивать про чужой VPN перед нашим стартом.

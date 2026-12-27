@@ -38,7 +38,7 @@ void main() {
               dynamicColor: false,
               accentPreset: AccentPreset.copper,
             ),
-            onImport: (_) async => false,
+            onImport: (_, _, _) async => null,
             onComplete: (draft) async => choices.add(draft),
           ),
         ),

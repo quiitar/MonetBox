@@ -12,6 +12,7 @@ import '../vpn/box_vpn_client.dart';
 import '../services/l10n/locale_controller.dart';
 import '../widgets/safe_bottom.dart';
 import 'app_settings_screen/widgets/update_status_row.dart';
+import 'changelog_screen.dart';
 
 class AboutScreen extends StatelessWidget {
   const AboutScreen({super.key, this.openDonate = false});
@@ -109,6 +110,8 @@ class AboutScreen extends StatelessWidget {
           const Card(
             child: UpdateStatusRow(showInstalledVersion: false, showHeading: true),
           ),
+          const SizedBox(height: 8),
+          const ChangelogEntry(key: ValueKey('about-changelog-entry')),
           const SizedBox(height: 8),
           const _SourcesCard(),
           const SizedBox(height: 8),

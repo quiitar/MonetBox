@@ -10,6 +10,7 @@ import '../../../services/core_reject/core_reject_state.dart';
 import '../../../services/core_stop_notice.dart';
 import '../../../services/crash_banner_state.dart';
 import '../../../services/crash_share.dart';
+import '../../../services/l10n/locale_controller.dart';
 import '../../owner_navigation.dart';
 import '../core_reject_ui.dart';
 import '../home_dialogs.dart';
@@ -24,12 +25,24 @@ class HomeConnectionNotices extends StatelessWidget {
     required this.subController,
     required this.state,
     required this.onRebuild,
+    this.blockingOnly,
+    this.attemptFailure,
+    this.onRetry,
   });
 
   final HomeController controller;
   final SubscriptionController subController;
   final HomeState state;
   final Future<void> Function() onRebuild;
+
+  /// The dashboard puts blocking failures above the route; non-blocking
+  /// notices remain readable after the primary action and telemetry.
+  final bool? blockingOnly;
+  final UiMsg? attemptFailure;
+  final ValueChanged<BuildContext>? onRetry;
+
+  static bool _blocking(AppBanner banner) =>
+      banner.key == 'core_stopped' || banner.key == 'config_load_error';
 
   Future<void> _shareCrash() async {
     final report = CrashBannerState.I.pending;
@@ -46,8 +59,8 @@ class HomeConnectionNotices extends StatelessWidget {
       ChainTroubleState.I,
       CoreStopNotice.I,
     ]),
-    builder: (context, _) => BannerStack(
-      banners: activeBanners(
+    builder: (context, _) {
+      final banners = activeBanners(
         state,
         configDirty: subController.configDirtyVisible,
         busy: subController.busy,
@@ -85,7 +98,28 @@ class HomeConnectionNotices extends StatelessWidget {
           onDismissChainTroubles: () =>
               unawaited(ChainTroubleState.I.dismiss()),
         ),
-      ),
-    ),
+      );
+      final blocking = blockingOnly;
+      final failureTitle = const ErrMsg(ErrKey.failedToStartVpn).render();
+      final failureMessage = attemptFailure?.render();
+      final visible = [
+        if (attemptFailure != null &&
+            !state.tunnelUp &&
+            !CoreStopNotice.I.active &&
+            blocking != false)
+          AppBanner(
+            key: 'hero_start_failed',
+            title: failureMessage == failureTitle ? '' : failureTitle,
+            message: failureMessage!,
+            icon: Icons.error_outline,
+            palette: BannerPalette.error,
+            actionLabel: onRetry == null ? '' : getLocalText.s('Try again'),
+            onGuardedAction: onRetry,
+          ),
+        for (final banner in banners)
+          if (blocking == null || _blocking(banner) == blocking) banner,
+      ];
+      return BannerStack(banners: visible);
+    },
   );
 }

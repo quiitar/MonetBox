@@ -5,6 +5,10 @@ import 'package:flutter/gestures.dart' show kDoubleTapTimeout;
 import 'package:flutter/material.dart';
 
 import '../ui/motion/expressive_motion.dart';
+import '../models/theme_feedback.dart';
+import '../services/haptic_service.dart';
+import '../ui/theme/theme_feedback_scope.dart';
+import 'expressive/theme_feedback_popup_menu_item.dart';
 import 'expressive/expressive_widgets.dart';
 
 import '../screens/home/special_node_display.dart';
@@ -39,12 +43,37 @@ class NodeRow extends StatelessWidget {
     this.onSickTap,
     this.onToggleEndpoint,
     this.onOpenConnectTap,
+    this.activationHasLegacyHaptic = false,
   });
 
   final NodeViewItem item;
   final VoidCallback onHighlight;
   final VoidCallback onActivate;
   final VoidCallback onPing;
+  final bool activationHasLegacyHaptic;
+
+  ThemeFeedbackAction get _activationAction => item.isDirectionAuto
+      ? ThemeFeedbackAction.nodeAutoSelect
+      : ThemeFeedbackAction.nodeSelect;
+
+  ThemeFeedbackCue get _activationStock => activationHasLegacyHaptic
+      ? ThemeFeedbackStockCues.selectionWithClick
+      : ThemeFeedbackStockCues.materialTap;
+
+  void _acceptActivate(BuildContext context, {ThemeFeedbackBinding? menuBinding}) {
+    if (!item.tunnelUp || item.busy || item.active || _isTailnet) return;
+    final binding = menuBinding ??
+        ThemeFeedbackScope.recordAccepted(
+          context,
+          _activationAction,
+          stock: _activationStock,
+          legacyMaterialTap: true,
+        );
+    if (activationHasLegacyHaptic && !binding.owned) {
+      HapticService.I.onSelection();
+    }
+    onActivate();
+  }
 
   /// Called when user wants the original URI (vless://, wireguard://, …).
   final VoidCallback? onCopyUri;
@@ -484,14 +513,16 @@ class NodeRow extends StatelessWidget {
       Rect.fromPoints(a, b),
       Offset.zero & overlay.size,
     );
+    ThemeFeedbackBinding? activationBinding;
     final chosen = await showMenu<String>(
       context: context,
       position: position,
       items: [
         // Задача 579 — у строки NETWORKS нет замера и выбора узла.
         if (!_isTailnet)
-        PopupMenuItem<String>(
+        ThemeFeedbackPopupMenuItem<String>(
           value: 'ping',
+          feedbackAction: ThemeFeedbackAction.nodePing,
           enabled: canPing,
           child: ListTile(
             dense: true,
@@ -505,8 +536,11 @@ class NodeRow extends StatelessWidget {
           ),
         ),
         if (!_isTailnet)
-        PopupMenuItem<String>(
+        ThemeFeedbackPopupMenuItem<String>(
           value: 'activate',
+          feedbackAction: _activationAction,
+          feedbackStock: _activationStock,
+          onFeedback: (binding) => activationBinding = binding,
           enabled: canActivate,
           child: ListTile(
             dense: true,
@@ -520,8 +554,9 @@ class NodeRow extends StatelessWidget {
           ),
         ),
         if (onRunUrltest != null)
-          PopupMenuItem<String>(
+          ThemeFeedbackPopupMenuItem<String>(
             value: 'run_urltest',
+            feedbackAction: ThemeFeedbackAction.nodePing,
             enabled: item.tunnelUp && !item.busy,
             child: ListTile(
               dense: true,
@@ -540,8 +575,9 @@ class NodeRow extends StatelessWidget {
         // выбором (onSelectServer != null). Подсвечивает и скроллит к серверу,
         // который urltest выбрал быстрейшим.
         if (onSelectServer != null)
-          PopupMenuItem<String>(
+          ThemeFeedbackPopupMenuItem<String>(
             value: 'select_server',
+            feedbackAction: ThemeFeedbackAction.nodeDetail,
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -552,8 +588,9 @@ class NodeRow extends StatelessWidget {
         // §208 — «View pool»: только для auto-ноды round_robin-Направления
         // (onViewPool != null). Попап со слотами пула (getPool).
         if (onViewPool != null)
-          PopupMenuItem<String>(
+          ThemeFeedbackPopupMenuItem<String>(
             value: 'view_pool',
+            feedbackAction: ThemeFeedbackAction.nodeDetail,
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -562,8 +599,9 @@ class NodeRow extends StatelessWidget {
             ),
           ),
         if (onOpenDirection != null)
-          PopupMenuItem<String>(
+          ThemeFeedbackPopupMenuItem<String>(
             value: 'open_direction',
+            feedbackAction: ThemeFeedbackAction.nodeDetail,
             enabled: item.tunnelUp && !item.busy,
             child: ListTile(
               dense: true,
@@ -579,8 +617,9 @@ class NodeRow extends StatelessWidget {
             ),
           ),
         if (onToggleEndpoint != null)
-          PopupMenuItem<String>(
+          ThemeFeedbackPopupMenuItem<String>(
             value: 'toggle_endpoint',
+            feedbackAction: ThemeFeedbackAction.overlaysMenuSelect,
             enabled: !item.busy,
             child: ListTile(
               dense: true,
@@ -601,8 +640,9 @@ class NodeRow extends StatelessWidget {
         if (onViewJson != null)
           // §258 — экран стал Overview/JSON, пункт переименован в View
           // details (внутреннее значение 'view_json' не трогаем).
-          PopupMenuItem<String>(
+          ThemeFeedbackPopupMenuItem<String>(
             value: 'view_json',
+            feedbackAction: ThemeFeedbackAction.nodeDetail,
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -612,8 +652,9 @@ class NodeRow extends StatelessWidget {
           ),
         if (showCopy && onCopyUri != null) const PopupMenuDivider(),
         if (showCopy && onCopyUri != null)
-          PopupMenuItem<String>(
+          ThemeFeedbackPopupMenuItem<String>(
             value: 'copy_uri',
+            feedbackAction: ThemeFeedbackAction.commonCopy,
             child: ListTile(
               dense: true,
               contentPadding: EdgeInsets.zero,
@@ -635,7 +676,10 @@ class NodeRow extends StatelessWidget {
       case 'open_direction':
         onOpenDirection?.call();
       case 'activate':
-        onActivate();
+        _acceptActivate(
+          context,
+          menuBinding: activationBinding ?? const ThemeFeedbackBinding(owned: false),
+        );
       case 'run_urltest':
         if (onRunUrltest != null) onRunUrltest!();
       case 'copy_uri':
@@ -676,6 +720,9 @@ class NodeRow extends StatelessWidget {
       child: Material(
         type: MaterialType.transparency,
         child: _RowInkWell(
+          feedbackAction: _isTailnet
+              ? ThemeFeedbackAction.nodeDetail
+              : ThemeFeedbackAction.serversGeneric,
           onTap: onHighlight,
           onSecondTap: (item.tunnelUp && !item.busy) ? onOpenDirection : null,
           onLongPress: () => unawaited(_openLongPressMenu(context)),
@@ -746,7 +793,8 @@ class NodeRow extends StatelessWidget {
                   tooltip: item.active
                       ? getLocalText.s("Active")
                       : getLocalText.s("Use node"),
-                  onPressed: canActivate ? onActivate : null,
+                  enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+                  onPressed: canActivate ? () => _acceptActivate(context) : null,
                   icon: Icon(
                     item.active ? Icons.check_circle : Icons.play_circle_outline,
                     size: 22,
@@ -778,12 +826,14 @@ class NodeRow extends StatelessWidget {
 /// [kDoubleTapTimeout], и подсветка строки запаздывает.
 class _RowInkWell extends StatefulWidget {
   const _RowInkWell({
+    required this.feedbackAction,
     required this.onTap,
     required this.onLongPress,
     required this.child,
     this.onSecondTap,
   });
 
+  final ThemeFeedbackAction feedbackAction;
   final VoidCallback onTap;
   final VoidCallback? onSecondTap;
   final VoidCallback onLongPress;
@@ -807,10 +857,22 @@ class _RowInkWellState extends State<_RowInkWell> {
     final isSecond = _secondTapWindow?.isActive ?? false;
     _secondTapWindow?.cancel();
     if (onSecondTap != null && isSecond) {
+      ThemeFeedbackScope.recordAccepted(
+        context,
+        ThemeFeedbackAction.nodeDetail,
+        stock: ThemeFeedbackStockCues.materialTap,
+        legacyMaterialTap: true,
+      );
       onSecondTap();
       return;
     }
     if (onSecondTap != null) _secondTapWindow = Timer(kDoubleTapTimeout, () {});
+    ThemeFeedbackScope.recordAccepted(
+      context,
+      widget.feedbackAction,
+      stock: ThemeFeedbackStockCues.materialTap,
+      legacyMaterialTap: true,
+    );
     widget.onTap();
   }
 
@@ -819,6 +881,8 @@ class _RowInkWellState extends State<_RowInkWell> {
         borderRadius: BorderRadius.zero,
         onTap: _onTap,
         onLongPress: widget.onLongPress,
+        feedbackManagedByOwner: true,
+        feedbackLongPressAction: ThemeFeedbackAction.nodeMenu,
         child: widget.child,
       );
 }

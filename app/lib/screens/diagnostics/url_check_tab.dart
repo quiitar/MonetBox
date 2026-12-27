@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 
 import '../../config/consts.dart' show kDirectOutboundTag;
 import '../../controllers/home_controller.dart';
+import '../../models/theme_feedback.dart';
 import '../../services/app_info_cache.dart';
 import '../../services/diagnostics/connection_test.dart';
 import '../../services/diagnostics/diagnostic_check.dart';
@@ -16,6 +17,7 @@ import '../../services/l10n/locale_controller.dart';
 import '../../services/rule_name_resolver.dart';
 import '../../services/subscription/user_agent.dart';
 import '../../services/usage_stats/usage_events.dart';
+import '../../ui/theme/theme_feedback_scope.dart';
 import '../../widgets/ui_helpers.dart';
 import '../../vpn/cc_channel.dart';
 import '../../widgets/app_bottom_sheet.dart';
@@ -62,6 +64,8 @@ class _UrlCheckTabState extends State<UrlCheckTab>
   String _runApp = '';
   bool _runFresh = false;
   bool _running = false;
+  bool _picking = false;
+  bool _copying = false;
 
   /// §769 — отдельный запрос приложения на тот же адрес (глубина Full):
   /// ответ сервера как есть. В историю не пишется.
@@ -135,14 +139,34 @@ class _UrlCheckTabState extends State<UrlCheckTab>
     setState(() {});
   }
 
-  Future<void> _run() async {
+  Future<void> _run({bool materialTap = false}) async {
+    if (!mounted || _picking) return;
     final link = normalizeCheckUrl(_urlCtrl.text);
     if (link == null) {
+      // An invalid input never dispatches a custom submit. Preserve the
+      // legacy framework click for a physical enabled button if unowned.
+      if (materialTap && ThemeFeedbackScope.maybeOf(context) != null &&
+          !ThemeFeedbackScope.ownsCurrent(context,
+              ThemeFeedbackAction.commonSubmit,
+              stock: ThemeFeedbackStockCues.materialTap)) {
+        try {
+          unawaited(Feedback.forTap(context).catchError((Object _) {}));
+        } catch (_) {
+          // Interaction feedback must not block validation.
+        }
+      }
       setState(() => _urlError = getLocalText.s("Enter an http or https URL"));
       return;
     }
     final headers = parseRequestHeaders(_headersCtrl.text);
     if (headers == null || !_tunnelUp || _running) return;
+    // Both IME Go and the physical button enter the same acceptance guard.
+    // IME has no app-owned framework click; never synthesize one for it.
+    ThemeFeedbackScope.recordAccepted(context, ThemeFeedbackAction.commonSubmit,
+        stock: materialTap
+            ? ThemeFeedbackStockCues.materialTap
+            : ThemeFeedbackStockCues.silent,
+        legacyMaterialTap: materialTap);
     FocusScope.of(context).unfocus();
     usageEvent(2003); // статистика: запуск диагностики
     final depth = _depth;
@@ -220,6 +244,15 @@ class _UrlCheckTabState extends State<UrlCheckTab>
       _sub?.cancel();
       _record(trace);
     }
+  }
+
+  void _stopFromButton() {
+    if (!_running) return;
+    ThemeFeedbackScope.recordAccepted(context,
+        ThemeFeedbackRoleScope.actionOf(context,
+            fallback: ThemeFeedbackAction.commonGeneric),
+        stock: ThemeFeedbackStockCues.materialTap, legacyMaterialTap: true);
+    setState(_stop);
   }
 
   void _stop() {
@@ -357,25 +390,42 @@ class _UrlCheckTabState extends State<UrlCheckTab>
     _openSteps.clear();
   }
 
+  bool _beginPicker() {
+    if (!mounted || _running || _picking) return false;
+    setState(() => _picking = true);
+    ThemeFeedbackScope.recordAccepted(context, ThemeFeedbackAction.commonPicker,
+        stock: ThemeFeedbackStockCues.materialTap, legacyMaterialTap: true);
+    return true;
+  }
+
+  void _endPicker() {
+    if (mounted) setState(() => _picking = false);
+  }
+
   Future<void> _pickApp() async {
-    final res = await Navigator.of(context).push<AppPickerResult>(
-      MaterialPageRoute(
-        builder: (_) => AppPickerScreen(
-          selected: {if (_packageName.isNotEmpty) _packageName},
+    if (!_beginPicker()) return;
+    try {
+      final res = await Navigator.of(context).push<AppPickerResult>(
+        MaterialPageRoute(
+          builder: (_) => AppPickerScreen(
+            selected: {if (_packageName.isNotEmpty) _packageName},
+          ),
         ),
-      ),
-    );
-    if (res == null || !mounted) return;
-    // Пикер множественный: берём добавленное, иначе единственное оставшееся.
-    final added = res.packages.where((p) => p != _packageName).toList();
-    final picked = added.isNotEmpty
-        ? added.last
-        : (res.packages.isEmpty ? '' : res.packages.first);
-    if (picked == _packageName) return;
-    setState(() {
-      _packageName = picked;
-      _resetResult();
-    });
+      );
+      if (res == null || !mounted) return;
+      // Пикер множественный: берём добавленное, иначе единственное оставшееся.
+      final added = res.packages.where((p) => p != _packageName).toList();
+      final picked = added.isNotEmpty
+          ? added.last
+          : (res.packages.isEmpty ? '' : res.packages.first);
+      if (picked == _packageName) return;
+      setState(() {
+        _packageName = picked;
+        _resetResult();
+      });
+    } finally {
+      _endPicker();
+    }
   }
 
   String _appLabel(String pkg) {
@@ -386,17 +436,22 @@ class _UrlCheckTabState extends State<UrlCheckTab>
 
   Future<void> _copy() async {
     final t = _trace;
-    if (t == null) return;
-    await Clipboard.setData(
-      ClipboardData(
-        text: traceToText(t,
-            link: _runLink,
-            app: _runApp,
-            depth: _runDepth,
-            note: routeDifference(_route, _went)),
-      ),
-    );
-    showSnack(getLocalText.s("Copied to clipboard"));
+    if (!mounted || t == null || t.isEmpty || _copying) return;
+    final text = traceToText(t,
+        link: _runLink, app: _runApp, depth: _runDepth,
+        note: routeDifference(_route, _went));
+    if (text.isEmpty) return;
+    // The enabled control is a copy command, not a notification of a
+    // later native result. Only the typed action reaches feedback.
+    ThemeFeedbackScope.recordAccepted(context, ThemeFeedbackAction.commonCopy,
+        stock: ThemeFeedbackStockCues.materialTap, legacyMaterialTap: true);
+    setState(() => _copying = true);
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      if (mounted) showSnack(getLocalText.s("Copied to clipboard"));
+    } finally {
+      if (mounted) setState(() => _copying = false);
+    }
   }
 
   String _name(String tag) => tag == kDirectOutboundTag
@@ -422,38 +477,63 @@ class _UrlCheckTabState extends State<UrlCheckTab>
       };
 
   Future<void> _pickDepth() async {
-    final picked = await showAppBottomSheet<ConnectionTestDepth>(
-      context: context,
-      showDragHandle: true,
-      useSafeArea: true,
-      isScrollControlled: true,
-      builder: (ctx) => ListView(
-        shrinkWrap: true,
-        padding: const EdgeInsets.only(bottom: 16),
-        children: [
-          BlockTitle(getLocalText.s("Depth")),
-          Block(children: [
-            for (final d in const [
-              ConnectionTestDepth.http,
-              ConnectionTestDepth.connect,
-              ConnectionTestDepth.route,
-              ConnectionTestDepth.dns,
-            ])
-              BlockPickRow(
-                title: _depthName(d),
-                subtitle: _depthAbout(d),
-                selected: d == _depth,
-                onTap: () => Navigator.of(ctx).pop(d),
-              ),
-          ]),
-        ],
-      ),
-    );
-    if (picked == null || picked == _depth || !mounted) return;
-    setState(() {
-      _depth = picked;
-      _resetResult();
-    });
+    if (!_beginPicker()) return;
+    final initial = _depth;
+    var chose = false;
+    try {
+      final picked = await showAppBottomSheet<ConnectionTestDepth>(
+        context: context,
+        showDragHandle: true,
+        useSafeArea: true,
+        isScrollControlled: true,
+        builder: (ctx) => ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.only(bottom: 16),
+          children: [
+            BlockTitle(getLocalText.s("Depth")),
+            Block(children: [
+              for (final d in const [
+                ConnectionTestDepth.http,
+                ConnectionTestDepth.connect,
+                ConnectionTestDepth.route,
+                ConnectionTestDepth.dns,
+              ])
+                BlockPickRow(
+                  title: _depthName(d),
+                  subtitle: _depthAbout(d),
+                  selected: d == initial,
+                  feedbackAction: d == initial
+                      ? ThemeFeedbackAction.overlaysSheetDismiss
+                      : ThemeFeedbackAction.commonRadio,
+                  feedbackManagedByOwner: true,
+                  onTap: () {
+                    if (chose || !ctx.mounted ||
+                        ModalRoute.of(ctx)?.isCurrent == false) {
+                      return;
+                    }
+                    chose = true;
+                    // Tapping the already-selected row intentionally closes
+                    // this sheet, but is not a changed radio selection.
+                    ThemeFeedbackScope.recordAccepted(ctx,
+                        d == initial ? ThemeFeedbackAction.overlaysSheetDismiss
+                            : ThemeFeedbackAction.commonRadio,
+                        stock: ThemeFeedbackStockCues.materialTap,
+                        legacyMaterialTap: true);
+                    Navigator.of(ctx).pop(d);
+                  },
+                ),
+            ]),
+          ],
+        ),
+      );
+      if (picked == null || picked == _depth || !mounted) return;
+      setState(() {
+        _depth = picked;
+        _resetResult();
+      });
+    } finally {
+      _endPicker();
+    }
   }
 
   Future<void> _editHeaders() async {
@@ -501,7 +581,9 @@ class _UrlCheckTabState extends State<UrlCheckTab>
                 ? getLocalText.s("Any app")
                 : _appLabel(_packageName),
             subtitle: getLocalText.s("Rules may depend on the app"),
-            onTap: _running ? null : _pickApp,
+            feedbackAction: ThemeFeedbackAction.commonPicker,
+            feedbackManagedByOwner: true,
+            onTap: _running || _picking ? null : _pickApp,
           ),
           if (_packageName.isNotEmpty && !_running)
             BlockRow(
@@ -525,7 +607,9 @@ class _UrlCheckTabState extends State<UrlCheckTab>
           BlockValueRow(
             title: getLocalText.s("Depth"),
             value: _depthName(_depth),
-            onTap: _running ? null : _pickDepth,
+            feedbackAction: ThemeFeedbackAction.commonPicker,
+            feedbackManagedByOwner: true,
+            onTap: _running || _picking ? null : _pickDepth,
           ),
           BlockValueRow(
             title: getLocalText.s("Headers"),
@@ -548,15 +632,16 @@ class _UrlCheckTabState extends State<UrlCheckTab>
           ),
         ]),
         BlockMainButton(
+          feedbackManagedByOwner: true,
           label: _running
               ? getLocalText.s("Stop the check")
               : trace == null && _route == null
                   ? getLocalText.s("Check the site")
                   : getLocalText.s("Check again"),
           onPressed: _running
-              ? () => setState(_stop)
-              : _tunnelUp && headers != null
-                  ? _run
+              ? _stopFromButton
+              : _tunnelUp && headers != null && !_picking
+                  ? () => _run(materialTap: true)
                   : null,
         ),
         if (!_tunnelUp && !_running)
@@ -930,7 +1015,8 @@ class _UrlCheckTabState extends State<UrlCheckTab>
     final copy = IconButton(
       tooltip: getLocalText.s("Copy"),
       icon: const Icon(Icons.copy, size: 20),
-      onPressed: t.isEmpty ? null : _copy,
+      enableFeedback: ThemeFeedbackScope.maybeOf(context) == null ? null : false,
+      onPressed: t.isEmpty || _copying ? null : _copy,
     );
     return switch (sev) {
       BannerSeverity.info => BlockTitle(shown, trailing: copy),

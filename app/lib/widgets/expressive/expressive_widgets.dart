@@ -1,7 +1,12 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/theme_appearance.dart';
+import '../../models/theme_personalization.dart';
+import '../../models/theme_feedback.dart';
 import '../../ui/motion/expressive_motion.dart';
+import '../../ui/theme/expressive_theme_extension.dart';
+import '../../ui/theme/theme_feedback_scope.dart';
 import '../app_bottom_sheet.dart';
 
 part 'expressive_top_bar.dart';
@@ -25,6 +30,7 @@ class ExpressivePressable extends StatelessWidget {
     this.onTap,
     this.onLongPress,
     this.borderRadius = _cardRadius,
+    this.component = ThemeComponentId.card,
     this.customBorder,
     this.color,
     this.surfaceAnimationDuration,
@@ -36,17 +42,23 @@ class ExpressivePressable extends StatelessWidget {
     this.onFocusChange,
     this.onHover,
     this.enableFeedback = true,
+    this.feedbackAction,
+    this.feedbackLongPressAction,
+    this.feedbackManagedByOwner = false,
+    this.allowCustomFeedback = true,
   });
 
   final Widget child;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
   final BorderRadius borderRadius;
+  final ThemeComponentId component;
   final ShapeBorder? customBorder;
   final Color? color;
 
-  /// Use zero when color/shape are already interpolated by an outer motion.
-  /// This prevents Material from restarting an implicit animation every frame.
+  /// Defaults to an atomic surface and inherited ink update. Material also
+  /// animates its DefaultTextStyle; a delayed old ink on a new opaque surface
+  /// can become unreadable. Opt in only for a checked explicit local effect.
   final Duration? surfaceAnimationDuration;
 
   /// Optional alternate feedback for a control with its own moving surface.
@@ -59,20 +71,83 @@ class ExpressivePressable extends StatelessWidget {
   final ValueChanged<bool>? onFocusChange;
   final ValueChanged<bool>? onHover;
   final bool enableFeedback;
+  final ThemeFeedbackAction? feedbackAction;
+  final ThemeFeedbackAction? feedbackLongPressAction;
+
+  /// Use when the guarded callback itself owns feedback, including its
+  /// original HapticService cue and platform click fallback. The wrapper
+  /// never dispatches a second action in that case.
+  final bool feedbackManagedByOwner;
+
+  /// Specialty/safety paths can retain stock handling until audited.
+  final bool allowCustomFeedback;
 
   @override
   Widget build(BuildContext context) {
+    final style = ExpressiveThemeExtension.of(context);
     final shape =
-        customBorder ?? RoundedRectangleBorder(borderRadius: borderRadius);
+        customBorder ?? style.shape(borderRadius, component: component);
+    final colors = Theme.of(context).colorScheme;
+    final feedback = ThemeFeedbackScope.maybeOf(context, listen: true);
+    final canManage =
+        feedback != null &&
+        (feedback.silent ||
+            (allowCustomFeedback &&
+                (enableFeedback ||
+                    feedbackAction != null ||
+                    feedbackLongPressAction != null)));
+    final managedTap = canManage && !feedbackManagedByOwner;
+    final managedLong =
+        canManage &&
+        (!feedbackManagedByOwner || feedbackLongPressAction != null);
+    final intercept =
+        feedback != null &&
+        (managedTap ||
+            managedLong ||
+            feedbackManagedByOwner ||
+            feedback.silent);
+    VoidCallback? gesture(VoidCallback? callback, {required bool longPress}) {
+      if (callback == null || !(longPress ? managedLong : managedTap)) {
+        return callback;
+      }
+      return () {
+        final action = longPress
+            ? feedbackLongPressAction ??
+                  ThemeFeedbackRoleScope.actionOf(
+                    context,
+                    fallback: ThemeFeedbackAction.commonLongPress,
+                  )
+            : feedbackAction ??
+                  ThemeFeedbackRoleScope.actionOf(
+                    context,
+                    fallback: ThemeFeedbackAction.commonTap,
+                  );
+        final stock = enableFeedback
+            ? longPress
+                  ? ThemeFeedbackStockCues.materialLongPress
+                  : ThemeFeedbackStockCues.materialTap
+            : ThemeFeedbackStockCues.silent;
+        ThemeFeedbackScope.recordAccepted(
+          context,
+          action,
+          stock: stock,
+          legacyMaterialTap: enableFeedback && !longPress,
+          legacyMaterialLongPress: enableFeedback && longPress,
+        );
+        callback();
+      };
+    }
+
     return _PressFeedback(
       enabled: onTap != null || onLongPress != null,
       pressScale: pressScale,
       child: Material(
-        color: color ?? Colors.transparent,
+        color: style.cardSurface(colors, color ?? Colors.transparent),
         shape: shape,
         animationDuration: ExpressiveMotion.duration(
           context,
-          surfaceAnimationDuration ?? ExpressiveMotion.effects,
+          surfaceAnimationDuration ?? Duration.zero,
+          group: ThemeMotionGroup.press,
         ),
         clipBehavior: Clip.antiAlias,
         child: InkWell(
@@ -80,18 +155,30 @@ class ExpressivePressable extends StatelessWidget {
           // the optional InkSparkle shader asset in widget tests or releases.
           // Reduced motion keeps the stationary native focus/press state
           // layer but removes the expanding splash.
-          splashFactory: ExpressiveMotion.reduce(context)
+          splashFactory:
+              ExpressiveMotion.reduce(context, group: ThemeMotionGroup.press)
               ? NoSplash.splashFactory
               : splashFactory ?? InkRipple.splashFactory,
-          onTap: onTap,
-          onLongPress: onLongPress,
+          onTap: gesture(onTap, longPress: false),
+          onLongPress: gesture(onLongPress, longPress: true),
           customBorder: shape,
           focusNode: focusNode,
           autofocus: autofocus,
           onFocusChange: onFocusChange,
           onHover: onHover,
-          enableFeedback: enableFeedback,
-          child: Padding(padding: padding, child: child),
+          enableFeedback: enableFeedback && !intercept,
+          child: Padding(
+            padding:
+                component == ThemeComponentId.card &&
+                    color != null &&
+                    color != Colors.transparent &&
+                    style.component(component)?.paddingDp != null
+                ? EdgeInsets.all(
+                    style.padding(0, max: 16, component: component),
+                  ).add(padding)
+                : padding,
+            child: child,
+          ),
         ),
       ),
     );
@@ -120,11 +207,17 @@ class _PressFeedbackState extends State<_PressFeedback>
   int? _pointer;
   Offset? _origin;
   bool? _reduced;
+  ThemeMotion? _motionMode;
+  ThemeMotionCustomization? _customMotion;
 
   void _press() => ExpressiveMotion.move(
     _scale,
-    widget.pressScale,
+    1 -
+        (1 - widget.pressScale) *
+            ExpressiveMotion.intensity(context, ThemeMotionGroup.press),
     reduceMotion: false,
+    motionContext: context,
+    group: ThemeMotionGroup.press,
     profile: ExpressiveMotion.pressDownSpring,
   );
 
@@ -136,7 +229,10 @@ class _PressFeedbackState extends State<_PressFeedback>
     }
     _pointer = event.pointer;
     _origin = event.position;
-    if (!(_reduced ?? ExpressiveMotion.reduce(context))) _press();
+    if (!(_reduced ??
+        ExpressiveMotion.reduce(context, group: ThemeMotionGroup.press))) {
+      _press();
+    }
   }
 
   void _move(PointerMoveEvent event) {
@@ -156,15 +252,28 @@ class _PressFeedbackState extends State<_PressFeedback>
   void _reset() => ExpressiveMotion.move(
     _scale,
     1,
-    reduceMotion: _reduced ?? ExpressiveMotion.reduce(context),
+    reduceMotion:
+        _reduced ??
+        ExpressiveMotion.reduce(context, group: ThemeMotionGroup.press),
+    motionContext: context,
+    group: ThemeMotionGroup.press,
     profile: ExpressiveMotion.pressSpring,
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final reduced = ExpressiveMotion.reduce(context);
-    if (_reduced == reduced) return;
+    final mode = ExpressiveMotion.modeOf(context);
+    final custom = ExpressiveThemeExtension.of(
+      context,
+    ).motion(ThemeMotionGroup.press);
+    if (_motionMode == mode && _customMotion == custom) return;
+    _motionMode = mode;
+    _customMotion = custom;
+    final reduced = ExpressiveMotion.reduce(
+      context,
+      group: ThemeMotionGroup.press,
+    );
     _reduced = reduced;
     if (reduced) {
       // A settings change mid-gesture stops the presentation transform, not
@@ -172,6 +281,8 @@ class _PressFeedbackState extends State<_PressFeedback>
       _scale.value = 1;
     } else if (_pointer != null && widget.enabled) {
       _press();
+    } else if (_scale.isAnimating) {
+      _reset();
     }
   }
 
@@ -223,6 +334,9 @@ class ExpressiveIconButton extends StatelessWidget {
     this.tooltip,
     this.color,
     this.tonal = true,
+    this.feedbackAction,
+    this.feedbackManagedByOwner = false,
+    this.allowCustomFeedback = true,
   });
 
   final Widget icon;
@@ -233,6 +347,9 @@ class ExpressiveIconButton extends StatelessWidget {
   /// Secondary controls within an already-tonal card may omit their own disk.
   /// The touch target, shape, ink ripple and press spring remain identical.
   final bool tonal;
+  final ThemeFeedbackAction? feedbackAction;
+  final bool feedbackManagedByOwner;
+  final bool allowCustomFeedback;
 
   @override
   Widget build(BuildContext context) {
@@ -244,6 +361,9 @@ class ExpressiveIconButton extends StatelessWidget {
         dimension: 48,
         child: ExpressivePressable(
           onTap: onPressed,
+          feedbackAction: feedbackAction,
+          feedbackManagedByOwner: feedbackManagedByOwner,
+          allowCustomFeedback: allowCustomFeedback,
           customBorder: const CircleBorder(),
           color: tonal ? scheme.surfaceContainerHigh : Colors.transparent,
           child: Center(
@@ -282,18 +402,35 @@ class ExpressiveRotatingIcon extends StatefulWidget {
 }
 
 class _ExpressiveRotatingIconState extends State<ExpressiveRotatingIcon>
-    with SingleTickerProviderStateMixin {
+    with SingleTickerProviderStateMixin, WidgetsBindingObserver {
   late final _turns = AnimationController(vsync: this);
   bool _repeating = false;
+  Duration? _period;
+  late bool _foreground =
+      WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
 
   void _sync() {
-    final reduced = ExpressiveMotion.reduce(context);
+    final reduced = !ExpressiveMotion.decorative(
+      context,
+      group: ThemeMotionGroup.refresh,
+    );
     // Offstage tabs are retained, and a nonopaque dialog still paints the
-    // route underneath it. Neither should consume frames for a pending fetch.
+    // route underneath it. System overlays can also leave this route current
+    // while the app is inactive. None should tick for a pending fetch.
     final visible =
+        _foreground &&
         TickerMode.valuesOf(context).enabled &&
         ModalRoute.isCurrentOf(context) != false;
-    if (reduced) {
+    // A completed fetch is already settled when returning to the app. Keep
+    // the actual angle only for a still-pending operation.
+    if (reduced || (!_foreground && !widget.active)) {
       if (_turns.isAnimating || _turns.value != 0) _turns.value = 0;
       _repeating = false;
       return;
@@ -304,10 +441,16 @@ class _ExpressiveRotatingIconState extends State<ExpressiveRotatingIcon>
       return;
     }
     if (widget.active) {
-      if (!_repeating) {
+      final period = ExpressiveMotion.duration(
+        context,
+        ExpressiveMotion.refreshTurn,
+        group: ThemeMotionGroup.refresh,
+      );
+      if (!_repeating || _period != period) {
+        _period = period;
         // repeat() starts from the current phase, including halfway through
         // a completion settle if a new request has just arrived.
-        _turns.repeat(period: ExpressiveMotion.refreshTurn);
+        _turns.repeat(period: period);
         _repeating = true;
       }
       return;
@@ -325,15 +468,23 @@ class _ExpressiveRotatingIconState extends State<ExpressiveRotatingIcon>
     } else {
       _turns.animateTo(
         1,
-        duration: Duration(
-          milliseconds: (left * ExpressiveMotion.quickSpatial.inMilliseconds)
-              .round()
-              .clamp(
-                ExpressiveMotion.pressDown.inMilliseconds,
-                ExpressiveMotion.quickSpatial.inMilliseconds,
-              ),
+        duration: ExpressiveMotion.duration(
+          context,
+          Duration(
+            milliseconds: (left * ExpressiveMotion.quickSpatial.inMilliseconds)
+                .round()
+                .clamp(
+                  ExpressiveMotion.pressDown.inMilliseconds,
+                  ExpressiveMotion.quickSpatial.inMilliseconds,
+                ),
+          ),
+          group: ThemeMotionGroup.refresh,
         ),
-        curve: ExpressiveMotion.effectsCurve,
+        curve: ExpressiveMotion.spatialCurveFor(
+          context,
+          ThemeMotionGroup.refresh,
+          baseline: ExpressiveMotion.effectsCurve,
+        ),
       );
     }
   }
@@ -345,6 +496,12 @@ class _ExpressiveRotatingIconState extends State<ExpressiveRotatingIcon>
   }
 
   @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _sync();
+  }
+
+  @override
   void didUpdateWidget(ExpressiveRotatingIcon oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.active != widget.active) _sync();
@@ -352,6 +509,7 @@ class _ExpressiveRotatingIconState extends State<ExpressiveRotatingIcon>
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _turns.dispose();
     super.dispose();
   }
@@ -386,10 +544,16 @@ class ExpressiveProgress extends StatelessWidget {
       backgroundColor: scheme.surfaceContainerHighest,
     );
     final end = value.isFinite ? value.clamp(0.0, 1.0) : 0.0;
-    if (ExpressiveMotion.reduce(context)) return meter(end);
+    if (ExpressiveMotion.reduce(context, group: ThemeMotionGroup.refresh)) {
+      return meter(end);
+    }
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: end),
-      duration: ExpressiveMotion.spatial,
+      duration: ExpressiveMotion.duration(
+        context,
+        ExpressiveMotion.spatial,
+        group: ThemeMotionGroup.refresh,
+      ),
       curve: ExpressiveMotion.effectsCurve,
       builder: (context, value, _) => meter(value),
     );
@@ -419,16 +583,35 @@ class _ExpressiveExpansionState extends State<ExpressiveExpansion>
     value: widget.expanded ? 1 : 0,
   );
 
+  ThemeMotion? _mode;
+  ThemeMotionCustomization? _customMotion;
+
   void _sync() => ExpressiveMotion.move(
     _height,
     widget.expanded ? 1 : 0,
-    reduceMotion: ExpressiveMotion.reduce(context),
+    reduceMotion: ExpressiveMotion.reduce(
+      context,
+      group: ThemeMotionGroup.expand,
+    ),
+    motionContext: context,
+    group: ThemeMotionGroup.expand,
   );
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    if (ExpressiveMotion.reduce(context)) _sync();
+    final mode = ExpressiveMotion.modeOf(context);
+    final custom = ExpressiveThemeExtension.of(
+      context,
+    ).motion(ThemeMotionGroup.expand);
+    if (_mode != mode || custom != _customMotion) {
+      _mode = mode;
+      _customMotion = custom;
+      if (ExpressiveMotion.reduce(context, group: ThemeMotionGroup.expand) ||
+          _height.isAnimating) {
+        _sync();
+      }
+    }
   }
 
   @override
@@ -494,34 +677,54 @@ Future<T?> showExpressiveBottomSheet<T>({
   backgroundColor:
       backgroundColor ?? Theme.of(context).colorScheme.surfaceContainerLow,
   barrierColor: Theme.of(context).colorScheme.scrim.withValues(alpha: .38),
-  shape: const RoundedRectangleBorder(
-    borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+  shape: ExpressiveThemeExtension.of(context).shape(
+    const BorderRadius.vertical(top: Radius.circular(28)),
+    component: ThemeComponentId.sheet,
   ),
   clipBehavior: Clip.antiAlias,
   constraints: constraints,
   keyboardInset: keyboardInset,
   safeBottom: safeBottom,
-  sheetAnimationStyle: ExpressiveMotion.reduce(context)
-      ? AnimationStyle.noAnimation
-      : const AnimationStyle(
-          duration: ExpressiveMotion.spatial,
-          reverseDuration: ExpressiveMotion.reverse,
-          curve: ExpressiveMotion.spatialCurve,
-          reverseCurve: ExpressiveMotion.effectsCurve,
-        ),
+  // Supply an unscaled stock style. The native modal helper is the sole
+  // owner of group/system overrides and sheet geometry, for both entry paths.
+  sheetAnimationStyle: const AnimationStyle(
+    duration: ExpressiveMotion.spatial,
+    reverseDuration: ExpressiveMotion.reverse,
+    curve: ExpressiveMotion.spatialCurve,
+    reverseCurve: ExpressiveMotion.effectsCurve,
+  ),
 );
 
 void showExpressiveSnack(BuildContext context, String message) {
+  final tokens = ExpressiveThemeExtension.of(context);
+  final customization = tokens.component(ThemeComponentId.snack);
   final messenger = ScaffoldMessenger.of(context);
   messenger.hideCurrentSnackBar();
   messenger.showSnackBar(
     SnackBar(
       content: Text(message),
       behavior: SnackBarBehavior.floating,
-      shape: const RoundedRectangleBorder(borderRadius: _cardRadius),
+      shape: tokens.shape(_cardRadius, component: ThemeComponentId.snack),
+      padding: customization?.paddingDp == null
+          ? null
+          : EdgeInsets.all(
+              tokens.padding(0, component: ThemeComponentId.snack),
+            ),
+      margin: customization?.gapDp == null
+          ? null
+          : EdgeInsets.all(
+              tokens.spacing(8, component: ThemeComponentId.snack),
+            ),
     ),
-    snackBarAnimationStyle: ExpressiveMotion.reduce(context)
+    snackBarAnimationStyle:
+        ExpressiveMotion.reduce(context, group: ThemeMotionGroup.sheets)
         ? AnimationStyle.noAnimation
-        : const AnimationStyle(duration: ExpressiveMotion.effects),
+        : AnimationStyle(
+            duration: ExpressiveMotion.duration(
+              context,
+              ExpressiveMotion.effects,
+              group: ThemeMotionGroup.sheets,
+            ),
+          ),
   );
 }

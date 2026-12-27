@@ -2,6 +2,10 @@ import 'dart:io' show InternetAddress;
 
 import 'package:flutter/material.dart';
 
+import '../models/theme_personalization.dart';
+import '../models/theme_feedback.dart';
+import '../ui/theme/expressive_theme_extension.dart';
+import '../ui/theme/theme_feedback_scope.dart';
 import 'expressive/expressive_widgets.dart';
 
 import '../services/haptic_service.dart';
@@ -9,7 +13,7 @@ import '../services/l10n/locale_controller.dart';
 
 /// Общие блоки экранов: настройки, списки и инструменты выглядят одинаково.
 ///
-/// Правила: заголовок [BlockTitle] акцентный и стоит над блоком; блок из одной
+/// Правила: заголовок [BlockTitle] нейтральный и стоит над блоком; блок из одной
 /// строки название не повторяет; переключатель, флажок и отметка — справа;
 /// значение видно справа от названия; пояснение занимает две строки, дальше
 /// «more» раскрывает его на месте; сплошная кнопка [BlockMainButton] на
@@ -45,15 +49,26 @@ class BlockTitle extends StatelessWidget {
       child: Text(
         text,
         style: Theme.of(context).textTheme.titleSmall?.copyWith(
-            fontWeight: FontWeight.w600,
-            color: Theme.of(context).colorScheme.primary),
+          fontWeight: FontWeight.w600,
+          color: Theme.of(context).colorScheme.onSurface,
+        ),
       ),
     );
     return Padding(
-      padding: EdgeInsets.fromLTRB(_kGutter + 4, trailing == null ? 20 : 6, _kGutter, 8),
+      padding: EdgeInsets.fromLTRB(
+        _kGutter + 4,
+        trailing == null ? 20 : 6,
+        _kGutter,
+        8,
+      ),
       child: trailing == null
           ? title
-          : Row(children: [Expanded(child: title), trailing!]),
+          : Row(
+              children: [
+                Expanded(child: title),
+                trailing!,
+              ],
+            ),
     );
   }
 }
@@ -66,9 +81,9 @@ class BlockNote extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(_kGutter + 4, 0, _kGutter + 4, 8),
-        child: BlockHint(text),
-      );
+    padding: const EdgeInsets.fromLTRB(_kGutter + 4, 0, _kGutter + 4, 8),
+    child: BlockHint(text),
+  );
 }
 
 /// Expressive island: tonal rows separated by a small gap, not rules.
@@ -85,6 +100,7 @@ class Block extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final style = ExpressiveThemeExtension.of(context);
     return Padding(
       padding: margin,
       child: Column(
@@ -92,10 +108,17 @@ class Block extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           for (final (i, child) in children.indexed) ...[
-            if (i > 0) const SizedBox(height: 3),
+            if (i > 0)
+              SizedBox(
+                height: style.spacing(3, component: ThemeComponentId.island),
+              ),
             Material(
-              color: cs.surfaceContainer,
-              borderRadius: expressiveIslandRadius(i, children.length),
+              animationDuration: Duration.zero,
+              color: style.cardSurface(cs, cs.surfaceContainerLow),
+              borderRadius: style.radius(
+                expressiveIslandRadius(i, children.length),
+                component: ThemeComponentId.island,
+              ),
               clipBehavior: Clip.antiAlias,
               child: child,
             ),
@@ -137,63 +160,67 @@ class _BlockHintState extends State<BlockHint> {
       text: getLocalText.s("more"),
       style: TextStyle(color: cs.primary, fontWeight: FontWeight.w500),
     );
-    return LayoutBuilder(builder: (context, box) {
-      final merged = DefaultTextStyle.of(context).style.merge(style);
-      final scaler = MediaQuery.textScalerOf(context);
-      final direction = Directionality.of(context);
+    return LayoutBuilder(
+      builder: (context, box) {
+        final merged = DefaultTextStyle.of(context).style.merge(style);
+        final scaler = MediaQuery.textScalerOf(context);
+        final direction = Directionality.of(context);
 
-      bool fits(InlineSpan span) {
-        final painter = TextPainter(
-          text: TextSpan(style: merged, children: [span]),
-          textDirection: direction,
-          textScaler: scaler,
-          maxLines: widget.maxLines,
-        )..layout(maxWidth: box.maxWidth);
-        final ok = !painter.didExceedMaxLines;
-        painter.dispose();
-        return ok;
-      }
+        bool fits(InlineSpan span) {
+          final painter = TextPainter(
+            text: TextSpan(style: merged, children: [span]),
+            textDirection: direction,
+            textScaler: scaler,
+            maxLines: widget.maxLines,
+          )..layout(maxWidth: box.maxWidth);
+          final ok = !painter.didExceedMaxLines;
+          painter.dispose();
+          return ok;
+        }
 
-      if (fits(TextSpan(text: widget.text))) {
-        return Text(widget.text, style: style);
-      }
-      final InlineSpan shown;
-      if (_open) {
-        shown = TextSpan(text: widget.text);
-      } else {
-        // Наибольшая часть текста, после которой ещё помещается «… more».
-        final chars = widget.text.characters;
-        InlineSpan cut(int n) => TextSpan(children: [
+        if (fits(TextSpan(text: widget.text))) {
+          return Text(widget.text, style: style);
+        }
+        final InlineSpan shown;
+        if (_open) {
+          shown = TextSpan(text: widget.text);
+        } else {
+          // Наибольшая часть текста, после которой ещё помещается «… more».
+          final chars = widget.text.characters;
+          InlineSpan cut(int n) => TextSpan(
+            children: [
               TextSpan(text: '${chars.take(n).string.trimRight()}… '),
               more,
-            ]);
-        var low = 0;
-        var high = chars.length;
-        while (low < high) {
-          final mid = (low + high + 1) ~/ 2;
-          if (fits(cut(mid))) {
-            low = mid;
-          } else {
-            high = mid - 1;
+            ],
+          );
+          var low = 0;
+          var high = chars.length;
+          while (low < high) {
+            final mid = (low + high + 1) ~/ 2;
+            if (fits(cut(mid))) {
+              low = mid;
+            } else {
+              high = mid - 1;
+            }
           }
+          shown = cut(low);
         }
-        shown = cut(low);
-      }
-      return Semantics(
-        // Отдельный элемент для TalkBack: иначе текст сливается с названием
-        // строки, а раскрыть его нельзя отдельно от самой строки.
-        container: true,
-        button: true,
-        expanded: _open,
-        label: widget.text,
-        excludeSemantics: true,
-        onTap: () => setState(() => _open = !_open),
-        child: InkWell(
+        return Semantics(
+          // Отдельный элемент для TalkBack: иначе текст сливается с названием
+          // строки, а раскрыть его нельзя отдельно от самой строки.
+          container: true,
+          button: true,
+          expanded: _open,
+          label: widget.text,
+          excludeSemantics: true,
           onTap: () => setState(() => _open = !_open),
-          child: Text.rich(shown, style: style),
-        ),
-      );
-    });
+          child: InkWell(
+            onTap: () => setState(() => _open = !_open),
+            child: Text.rich(shown, style: style),
+          ),
+        );
+      },
+    );
   }
 }
 
@@ -214,9 +241,16 @@ class BlockRow extends StatelessWidget {
     this.enabled = true,
     this.titleColor,
     this.hintLines = 2,
+    this.semanticTitle,
+    this.aliasId,
+    this.feedbackAction,
+    this.feedbackManagedByOwner = false,
+    this.allowCustomFeedback = true,
   }) : assert(subtitle == null || details == null);
 
   final String title;
+  final String? semanticTitle;
+  final ThemeLabelId? aliasId;
   final String? subtitle;
   final Widget? details;
   final Widget? leading;
@@ -225,6 +259,9 @@ class BlockRow extends StatelessWidget {
   final VoidCallback? onLongPress;
   final bool enabled;
   final Color? titleColor;
+  final ThemeFeedbackAction? feedbackAction;
+  final bool feedbackManagedByOwner;
+  final bool allowCustomFeedback;
 
   /// Сколько строк [subtitle] видно до «more».
   final int hintLines;
@@ -232,45 +269,81 @@ class BlockRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final second = details ??
+    final style = ExpressiveThemeExtension.of(context);
+    final second =
+        details ??
         (subtitle == null || subtitle!.isEmpty
             ? null
             : BlockHint(subtitle!, maxLines: hintLines));
+    final titleStyle = theme.textTheme.bodyLarge?.copyWith(
+      fontWeight: style.weight(FontWeight.w500),
+      height: 1.25,
+      letterSpacing: 0,
+      color: titleColor,
+    );
+    final labelId = aliasId;
+    Widget titleText(String display) => Text(
+      display,
+      semanticsLabel: semanticTitle ?? (display != title ? title : null),
+      style: titleStyle,
+    );
     final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: BoxConstraints(
+        minHeight: style.rowMinHeight(56, component: ThemeComponentId.island),
+      ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        padding: EdgeInsets.symmetric(
+          horizontal: style.padding(
+            14,
+            max: 24,
+            component: ThemeComponentId.island,
+          ),
+          vertical: style.verticalPadding(
+            9,
+            max: 24,
+            component: ThemeComponentId.island,
+          ),
+        ),
         child: Row(
           children: [
             if (leading != null) ...[
               IconTheme.merge(
-                data: IconThemeData(size: 22, color: theme.colorScheme.onSurfaceVariant),
+                data: IconThemeData(
+                  size: 22,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
                 child: leading!,
               ),
-              const SizedBox(width: 12),
+              SizedBox(width: style.spacing(12, max: 16)),
             ],
             Expanded(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Text(
-                    title,
-                    style: theme.textTheme.bodyLarge?.copyWith(
-                      fontWeight: FontWeight.w500,
-                      height: 1.25,
-                      letterSpacing: 0,
-                      color: titleColor,
+                  if (labelId == null)
+                    titleText(title)
+                  else
+                    LayoutBuilder(
+                      builder: (context, limits) => titleText(
+                        style.labelForWidth(
+                          context,
+                          labelId,
+                          title,
+                          titleStyle,
+                          limits.maxWidth,
+                        ),
+                      ),
                     ),
-                  ),
                   if (second != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 1),
                       child: DefaultTextStyle.merge(
                         style: TextStyle(
-                            fontSize: 14,
-                            height: 1.35,
-                            color: theme.colorScheme.onSurfaceVariant),
+                          fontSize: 14,
+                          height: 1.35,
+                          color: theme.colorScheme.onSurfaceVariant,
+                        ),
                         child: second,
                       ),
                     ),
@@ -280,7 +353,10 @@ class BlockRow extends StatelessWidget {
             if (trailing != null) ...[
               const SizedBox(width: 12),
               IconTheme.merge(
-                data: IconThemeData(size: 20, color: theme.colorScheme.onSurfaceVariant),
+                data: IconThemeData(
+                  size: 20,
+                  color: theme.colorScheme.onSurfaceVariant,
+                ),
                 child: trailing!,
               ),
             ],
@@ -293,6 +369,9 @@ class BlockRow extends StatelessWidget {
     return ExpressivePressable(
       onTap: enabled ? onTap : null,
       onLongPress: enabled ? onLongPress : null,
+      feedbackAction: feedbackAction,
+      feedbackManagedByOwner: feedbackManagedByOwner,
+      allowCustomFeedback: allowCustomFeedback,
       borderRadius: BorderRadius.zero,
       child: body,
     );
@@ -308,6 +387,8 @@ class BlockSwitchRow extends StatelessWidget {
     required this.value,
     required this.onChanged,
     this.hintLines = 2,
+    this.feedbackAction,
+    this.allowCustomFeedback = true,
   });
 
   final String title;
@@ -319,24 +400,49 @@ class BlockSwitchRow extends StatelessWidget {
 
   /// Сколько строк [subtitle] видно до «more».
   final int hintLines;
+  final ThemeFeedbackAction? feedbackAction;
+  final bool allowCustomFeedback;
 
-  void _change(bool next) {
-    if (onChanged == null) return;
-    HapticService.I.onSelection();
+  void _change(BuildContext context, bool next, {required bool fromRow}) {
+    if (onChanged == null || next == value) return;
+    final binding = allowCustomFeedback
+        ? ThemeFeedbackScope.recordAccepted(
+            context,
+            feedbackAction ??
+                ThemeFeedbackRoleScope.actionOf(
+                  context,
+                  fallback: ThemeFeedbackAction.commonSwitch,
+                ),
+            stock: fromRow
+                ? ThemeFeedbackStockCues.selectionWithClick
+                : ThemeFeedbackStockCues.selection,
+            legacyMaterialTap: fromRow,
+          )
+        : const ThemeFeedbackBinding(owned: false);
+    if (!binding.owned) HapticService.I.onSelection();
     onChanged!(next);
   }
 
   @override
   Widget build(BuildContext context) => BlockRow(
-        title: title,
-        subtitle: subtitle,
-        hintLines: hintLines,
-        onTap: onChanged == null ? null : () => _change(!value),
-        trailing: Semantics(
-          label: title,
-          child: Switch(value: value, onChanged: onChanged == null ? null : _change),
-        ),
-      );
+    title: title,
+    subtitle: subtitle,
+    hintLines: hintLines,
+    allowCustomFeedback: allowCustomFeedback,
+    feedbackManagedByOwner: allowCustomFeedback,
+    onTap: onChanged == null
+        ? null
+        : () => _change(context, !value, fromRow: true),
+    trailing: Semantics(
+      label: title,
+      child: Switch(
+        value: value,
+        onChanged: onChanged == null
+            ? null
+            : (next) => _change(context, next, fromRow: false),
+      ),
+    ),
+  );
 }
 
 /// Строка с выбранным значением справа; нажатие открывает выбор или поле.
@@ -350,6 +456,8 @@ class BlockValueRow extends StatelessWidget {
     this.subtitle,
     this.onTap,
     this.enabled = true,
+    this.feedbackAction,
+    this.feedbackManagedByOwner = false,
   });
 
   final String title;
@@ -357,12 +465,18 @@ class BlockValueRow extends StatelessWidget {
   final String? subtitle;
   final VoidCallback? onTap;
   final bool enabled;
+  final ThemeFeedbackAction? feedbackAction;
+  final bool feedbackManagedByOwner;
 
   Widget _line(BuildContext context, double width) {
     final theme = Theme.of(context);
     final muted = theme.colorScheme.onSurfaceVariant;
-    final titleStyle = theme.textTheme.bodyLarge
-        ?.copyWith(fontWeight: FontWeight.w500, height: 1.25, letterSpacing: 0);
+    final style = ExpressiveThemeExtension.of(context);
+    final titleStyle = theme.textTheme.bodyLarge?.copyWith(
+      fontWeight: style.weight(FontWeight.w500),
+      height: 1.25,
+      letterSpacing: 0,
+    );
     final valueStyle = theme.textTheme.bodyMedium?.copyWith(color: muted);
     double widthOf(String text, TextStyle? style) {
       final p = TextPainter(
@@ -393,7 +507,8 @@ class BlockValueRow extends StatelessWidget {
                     ? Text(value, style: valueStyle)
                     : FittedBox(
                         fit: BoxFit.scaleDown,
-                        child: Text(value, style: valueStyle)),
+                        child: Text(value, style: valueStyle),
+                      ),
             ],
           ),
         ),
@@ -408,15 +523,21 @@ class BlockValueRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final style = ExpressiveThemeExtension.of(context);
     final row = ConstrainedBox(
-      constraints: const BoxConstraints(minHeight: 56),
+      constraints: BoxConstraints(minHeight: style.rowMinHeight(56, component: ThemeComponentId.island)),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 9),
+        padding: EdgeInsets.symmetric(
+          horizontal: style.padding(14, max: 24, component: ThemeComponentId.island),
+          vertical: style.verticalPadding(9, max: 24, component: ThemeComponentId.island),
+        ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            LayoutBuilder(builder: (context, box) => _line(context, box.maxWidth)),
+            LayoutBuilder(
+              builder: (context, box) => _line(context, box.maxWidth),
+            ),
             if (subtitle != null && subtitle!.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.only(top: 1, right: 20),
@@ -431,6 +552,8 @@ class BlockValueRow extends StatelessWidget {
         ? body
         : ExpressivePressable(
             onTap: enabled ? onTap : null,
+            feedbackAction: feedbackAction,
+            feedbackManagedByOwner: feedbackManagedByOwner,
             borderRadius: BorderRadius.zero,
             child: body,
           );
@@ -445,30 +568,38 @@ class BlockPickRow extends StatelessWidget {
     this.subtitle,
     required this.selected,
     required this.onTap,
+    this.feedbackAction,
+    this.feedbackManagedByOwner = false,
   });
 
   final String title;
   final String? subtitle;
   final bool selected;
   final VoidCallback? onTap;
+  final ThemeFeedbackAction? feedbackAction;
+  final bool feedbackManagedByOwner;
 
   @override
   Widget build(BuildContext context) => Semantics(
-        inMutuallyExclusiveGroup: true,
-        checked: selected,
-        child: BlockRow(
-          title: title,
-          subtitle: subtitle,
-          onTap: onTap,
-          trailing: SizedBox(
-            width: 24,
-            child: selected
-                ? Icon(Icons.check_circle_outline,
-                    color: Theme.of(context).colorScheme.primary)
-                : null,
-          ),
-        ),
-      );
+    inMutuallyExclusiveGroup: true,
+    checked: selected,
+    child: BlockRow(
+      title: title,
+      subtitle: subtitle,
+      onTap: onTap,
+      feedbackAction: feedbackAction,
+      feedbackManagedByOwner: feedbackManagedByOwner,
+      trailing: SizedBox(
+        width: 24,
+        child: selected
+            ? Icon(
+                Icons.check_circle_outline,
+                color: Theme.of(context).colorScheme.primary,
+              )
+            : null,
+      ),
+    ),
+  );
 }
 
 /// Строка-переход: значок вида, название, что внутри, стрелка.
@@ -505,21 +636,28 @@ class BlockMainButton extends StatelessWidget {
     super.key,
     required this.label,
     required this.onPressed,
+    this.feedbackManagedByOwner = false,
   });
 
   final String label;
   final VoidCallback? onPressed;
+  final bool feedbackManagedByOwner;
 
   @override
   Widget build(BuildContext context) => Padding(
-        padding: const EdgeInsets.fromLTRB(_kGutter, 12, _kGutter, 0),
-        child: FilledButton(
-          style: FilledButton.styleFrom(
-              minimumSize: const Size.fromHeight(_kMinTouch + 2)),
-          onPressed: onPressed,
-          child: Text(label, textAlign: TextAlign.center),
-        ),
-      );
+    padding: const EdgeInsets.fromLTRB(_kGutter, 12, _kGutter, 0),
+    child: FilledButton(
+      style: FilledButton.styleFrom(
+        enableFeedback: feedbackManagedByOwner &&
+                ThemeFeedbackScope.maybeOf(context, listen: true) != null
+            ? false
+            : null,
+        minimumSize: const Size.fromHeight(_kMinTouch + 2),
+      ),
+      onPressed: onPressed,
+      child: Text(label, textAlign: TextAlign.center),
+    ),
+  );
 }
 
 /// Кнопка «добавить» под списком.

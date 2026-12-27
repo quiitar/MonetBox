@@ -2,6 +2,7 @@
 @Timeout(Duration(seconds: 60))
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -16,11 +17,15 @@ import 'package:lxbox/models/source_chain.dart';
 import 'package:lxbox/models/source_entry.dart';
 import 'package:lxbox/models/ui_msg.dart';
 import 'package:lxbox/screens/subscriptions_screen.dart';
+import 'package:lxbox/screens/home/widgets/dashboard_routes.dart';
 import 'package:lxbox/screens/subscriptions_screen/widgets/subscriptions_empty_state.dart';
+import 'package:lxbox/screens/subscriptions_screen/widgets/subscription_import_sheet.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/parser/uri_parsers.dart';
+import 'package:lxbox/services/payloads/request_redirects.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/subscription/auto_updater.dart';
+import 'package:lxbox/widgets/expressive/expressive_widgets.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
 
@@ -59,6 +64,59 @@ class _CountingSubController extends SubscriptionController {
   final orderCalls = <List<String>>[];
   bool loading = false;
   UiMsg? error;
+  Completer<SubscriptionUpdateOutcome>? refreshGate;
+  Completer<void>? addGate;
+  Completer<String?>? rebuildGate;
+  final refreshIds = <String>[];
+  final addedInputs = <String>[];
+
+  @override
+  Future<SubscriptionUpdateOutcome> updateAt(
+    int index, {
+    ConfirmSubscriptionRedirect? confirmRedirect,
+  }) async {
+    final gate = refreshGate;
+    if (gate == null) {
+      return super.updateAt(index, confirmRedirect: confirmRedirect);
+    }
+    // Same contract as the real controller: a single subscription refresh
+    // uses its own request lifetime, not the global controller busy flag.
+    refreshIds.add(entries[index].id);
+    return gate.future;
+  }
+
+  @override
+  Future<void> addFromInput(
+    String input, {
+    String? nameHint,
+    UserSource origin = UserSource.paste,
+    String subscriptionName = '',
+    String? payloadId,
+    bool forceSubscription = false,
+    ConfirmSubscriptionRedirect? confirmRedirect,
+  }) async {
+    final gate = addGate;
+    if (gate == null) {
+      return super.addFromInput(
+        input,
+        nameHint: nameHint,
+        origin: origin,
+        subscriptionName: subscriptionName,
+        payloadId: payloadId,
+        forceSubscription: forceSubscription,
+        confirmRedirect: confirmRedirect,
+      );
+    }
+    addedInputs.add(input);
+    loading = true;
+    notifyListeners();
+    try {
+      await gate.future;
+    } finally {
+      loading = false;
+      notifyListeners();
+    }
+  }
 
   void finishImportWith(UiMsg status) {
     loading = false;
@@ -76,7 +134,8 @@ class _CountingSubController extends SubscriptionController {
   List<SourceEntry> scene = const [];
 
   @override
-  Future<String?> generateConfig() async => '{"outbounds":[]}';
+  Future<String?> generateConfig() async =>
+      rebuildGate == null ? '{"outbounds":[]}' : await rebuildGate!.future;
 
   @override
   Future<List<SourceEntry>> sourceEntries() async => scene;
@@ -195,6 +254,291 @@ void main() {
       // ignore
     }
   });
+
+  testWidgets(
+    'embedded Servers separates nodes and source rows, and preserves search',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final home = HomeController()
+        ..debugSetConfigRaw(
+          '{"outbounds":[{"type":"vless","tag":"Tallinn"},{"type":"vless","tag":"Amsterdam"}]}',
+        );
+      addTearDown(home.dispose);
+      Widget screen(int request) => MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.7),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: SubscriptionsScreen(
+          subController: controller,
+          homeController: home,
+          autoUpdater: AutoUpdater(controller),
+          embedded: true,
+          addRequest: request,
+          serverSlivers: [
+            DashboardRouteSlivers(
+              listenable: home,
+              stateOf: () => home.state,
+              onSelect: (_) {},
+              onDetails: (_) {},
+              onManage: () {},
+            ),
+          ],
+        ),
+      );
+      await tester.pumpWidget(screen(0));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 250));
+      expect(find.text('Tallinn'), findsOneWidget);
+      expect(find.text('First'), findsNothing);
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byType(TextField), 'tallinn');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('servers-mode-sources')));
+      await tester.pumpAndSettle();
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Tallinn'), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('servers-mode-nodes')));
+      await tester.pumpAndSettle();
+      expect(find.text('tallinn'), findsOneWidget);
+      expect(find.text('Amsterdam'), findsNothing);
+      await tester.pumpWidget(screen(1));
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('servers-import-sheet')),
+        findsOneWidget,
+      );
+      expect(find.text('First'), findsOneWidget);
+      expect(find.text('Tallinn'), findsNothing);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('welcome direct link opens once and retains the external draft', (
+    tester,
+  ) async {
+    final home = HomeController();
+    final draft = TextEditingController();
+    addTearDown(home.dispose);
+    addTearDown(draft.dispose);
+    Widget screen(ServerImportAction? action) => MaterialApp(
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
+        child: child!,
+      ),
+      home: SubscriptionsScreen(
+        subController: controller,
+        homeController: home,
+        autoUpdater: AutoUpdater(controller),
+        onboardingImport: true,
+        initialImportAction: action,
+        importDraft: draft,
+      ),
+    );
+    await tester.pumpWidget(screen(ServerImportAction.link));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('server-import-link-form')),
+      findsOneWidget,
+    );
+    await tester.enterText(
+      find.byType(TextField),
+      'https://example.com/private',
+    );
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('servers-import-sheet')), findsNothing);
+    expect(draft.text, 'https://example.com/private');
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(screen(null));
+    await tester.pumpAndSettle();
+    expect(
+      find.byKey(const ValueKey('servers-import-sheet')),
+      findsNothing,
+      reason: 'review saved sources must not reopen an abandoned manual draft',
+    );
+    expect(find.byKey(const ValueKey('welcome-import-done')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('welcome source result excludes raw provider diagnostics', (
+    tester,
+  ) async {
+    final home = HomeController();
+    addTearDown(home.dispose);
+    const secret = 'private-token-in-error';
+    controller.finishImportWith(const RawMsg(secret));
+    await tester.pumpWidget(
+      MaterialApp(
+        home: SubscriptionsScreen(
+          subController: controller,
+          homeController: home,
+          autoUpdater: AutoUpdater(controller),
+          onboardingImport: true,
+        ),
+      ),
+    );
+    await tester.pump();
+    expect(find.text(secret), findsNothing);
+    expect(
+      find.text('Something went wrong. Please try again.'),
+      findsOneWidget,
+    );
+  });
+
+  testWidgets(
+    'welcome refresh keeps Done and Back blocked until same ID settles',
+    (tester) async {
+      final home = HomeController();
+      final draft = TextEditingController();
+      addTearDown(home.dispose);
+      addTearDown(draft.dispose);
+      final subscription = SubscriptionEntry(
+        list: SubscriptionServers(
+          id: 'happ-feed',
+          name: 'Saved feed',
+          enabled: true,
+          tagPrefix: '',
+          detourPolicy: DetourPolicy.defaults,
+          url: 'https://example.com/private',
+          payloadId: 'happ-android',
+          lastUpdateStatus: UpdateStatus.failed,
+        ),
+      );
+      controller.debugSetEntries([subscription]);
+      controller.scene = [ContainerEntry(subscription.list)];
+      controller.refreshGate = Completer<SubscriptionUpdateOutcome>();
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SubscriptionsScreen(
+                      subController: controller,
+                      homeController: home,
+                      autoUpdater: AutoUpdater(controller),
+                      onboardingImport: true,
+                      importDraft: draft,
+                    ),
+                  ),
+                ),
+                child: const Text('Open welcome sources'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open welcome sources'));
+      await tester.pumpAndSettle();
+      final refresh = find.byKey(
+        const ValueKey('refresh-subscription-happ-feed'),
+      );
+      final done = find.byKey(const ValueKey('welcome-import-done'));
+      await tester.ensureVisible(refresh);
+      await tester.tap(refresh);
+      await tester.pump();
+      expect(controller.refreshIds, ['happ-feed']);
+      expect(controller.busy, isFalse);
+      expect(tester.widget<ExpressiveIconButton>(done).onPressed, isNull);
+      await tester.tap(done);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(done, findsOneWidget);
+      expect(controller.refreshIds, ['happ-feed']);
+      controller.refreshGate!.complete(SubscriptionUpdateOutcome.unchanged);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ExpressiveIconButton>(done).onPressed, isNotNull);
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      expect(find.text('Open welcome sources'), findsOneWidget);
+      expect(controller.entries.single.id, 'happ-feed');
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'welcome manual submit remains blocked through config save even if sheet closes',
+    (tester) async {
+      final home = HomeController();
+      final draft = TextEditingController();
+      addTearDown(home.dispose);
+      addTearDown(draft.dispose);
+      controller.addGate = Completer<void>();
+      controller.rebuildGate = Completer<String?>();
+      await tester.pumpWidget(
+        MaterialApp(
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: true),
+            child: child!,
+          ),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: FilledButton(
+                onPressed: () => Navigator.of(context).push(
+                  MaterialPageRoute<void>(
+                    builder: (_) => SubscriptionsScreen(
+                      subController: controller,
+                      homeController: home,
+                      autoUpdater: AutoUpdater(controller),
+                      onboardingImport: true,
+                      initialImportAction: ServerImportAction.link,
+                      importDraft: draft,
+                    ),
+                  ),
+                ),
+                child: const Text('Open manual setup'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open manual setup'));
+      await tester.pumpAndSettle();
+      const input = 'https://example.com/private';
+      await tester.enterText(find.byType(TextField), input);
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(
+        find.byKey(const ValueKey('servers-submit-link')),
+      );
+      await tester.tap(find.byKey(const ValueKey('servers-submit-link')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.widgetWithText(FilledButton, 'Add'));
+      await tester.pumpAndSettle();
+      expect(controller.addedInputs, [input]);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('servers-import-sheet')), findsNothing);
+      controller.addGate!.complete();
+      await tester.pumpAndSettle();
+      expect(controller.busy, isFalse);
+      final done = find.byKey(const ValueKey('welcome-import-done'));
+      expect(tester.widget<ExpressiveIconButton>(done).onPressed, isNull);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(done, findsOneWidget);
+      controller.rebuildGate!.complete(null);
+      await tester.pumpAndSettle();
+      expect(tester.widget<ExpressiveIconButton>(done).onPressed, isNotNull);
+      expect(controller.addedInputs, [input]);
+      await tester.tap(done);
+      await tester.pumpAndSettle();
+      expect(find.text('Open manual setup'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
 
   testWidgets('empty Servers reports pending import and exposes its error', (
     tester,

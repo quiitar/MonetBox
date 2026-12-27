@@ -1948,9 +1948,6 @@
   "Step %1$d of %2$d": {
     "value": "第 %1$d 步，共 %2$d 步"
   },
-  "Welcome to %s": {
-    "value": "欢迎使用 %s"
-  },
   "Choose how your app looks, add your own servers, and connect when you are ready.": {
     "value": "选择应用外观，添加自己的服务器，准备好后再连接。"
   },
@@ -1959,21 +1956,6 @@
   },
   "Your appearance is saved when you finish. You can change it later.": {
     "value": "完成设置时保存外观，你之后仍可更改。"
-  },
-  "Bring your own servers": {
-    "value": "添加自己的服务器"
-  },
-  "Source added": {
-    "value": "来源已保存"
-  },
-  "Saved in Servers. Connection has not been tested.": {
-    "value": "已保存至服务器列表。尚未测试连接。"
-  },
-  "Review Send HWID and request headers before adding a subscription.": {
-    "value": "添加订阅前请检查发送 HWID 的设置及请求头。"
-  },
-  "You will review the import before saving. QR, files and community adapters are also available.": {
-    "value": "保存前可检查导入内容，也支持二维码、文件和社区适配器。"
   },
   "Other import methods": {
     "value": "其他导入方式"
@@ -4807,6 +4789,9 @@
   },
   "Select direction": {
     "value": "选择方向"
+  },
+  "Choose a server": {
+    "value": "选择服务器"
   },
   "Select server": {
     "value": "显示选中的服务器"
@@ -10341,9 +10326,6 @@
   "Testing…": {
     "value": "测试中…"
   },
-  "Timeout": {
-    "value": "超时"
-  },
   "Wait": {
     "value": "请稍候"
   },
@@ -10367,6 +10349,18 @@
   },
   "No verified beta APK has been published on GitHub": {
     "value": "GitHub 尚未发布经过验证的测试版 APK"
+  },
+  "Receive beta updates": {
+    "value": "接收测试版更新"
+  },
+  "Check preliminary releases instead of stable ones. Beta versions may be less reliable.": {
+    "value": "检查预发布版本而不是稳定版本。测试版可能不够稳定。"
+  },
+  "Could not load update preferences.": {
+    "value": "无法加载更新设置。"
+  },
+  "Could not save update preferences.": {
+    "value": "无法保存更新设置。"
   },
   "Downloading update…": {
     "value": "正在下载更新…"
@@ -10547,5 +10541,1416 @@
   },
   "With subscription requests": {
     "value": "随订阅请求发送"
+  },
+  "Not measured": {
+    "value": "未测量"
+  },
+  "No response": {
+    "value": "无响应"
+  },
+  "Approximate latency measured outside this direction": {
+    "value": "估计延迟：不是在当前方向测量的"
+  },
+  "Switching server…": {
+    "value": "正在切换服务器…"
+  },
+  "Switching to %s…": {
+    "value": "正在切换至 %s…"
+  },
+  "Route selection changed. Open the list again.": {
+    "value": "路由选择已更改，请重新打开列表。"
+  },
+  "Your route. Your rules.": {
+    "value": "你的路线，由你定义。"
+  },
+  "Subscription or server": {
+    "value": "订阅或服务器"
+  },
+  "Device profile": {
+    "value": "设备资料"
+  },
+  "%d servers saved": {
+    "value": {
+      "other": "已保存 %d 个服务器"
+    }
+  },
+  "Source saved, no servers loaded": {
+    "value": "已保存来源，但未加载服务器"
+  },
+  "Connection has not been tested.": {
+    "value": "尚未测试连接。"
+  },
+  "Review the saved source to retry.": {
+    "value": "查看已保存的来源并重试。"
+  },
+  "Some sources need attention.": {
+    "value": "部分来源需要处理。"
+  },
+  "Review saved sources": {
+    "value": "查看已保存的来源"
+  },
+  "Checking saved sources…": {
+    "value": "正在检查已保存的来源…"
+  },
+  "Enter link manually": {
+    "value": "手动输入链接"
+  },
+  "Set up": {
+    "value": "开始设置"
+  },
+  "I already have a subscription": {
+    "value": "我已有订阅"
+  },
+  "Keep current appearance": {
+    "value": "保留当前外观"
+  },
+  "Go to home": {
+    "value": "前往主页"
+  },
+  "Skip import": {
+    "value": "跳过导入"
+  },
+  "Check the link or enter it manually.": {
+    "value": "请检查链接或手动输入。"
+  },
+  "Show full address": {
+    "value": "显示完整地址"
+  },
+  "Hide full address": {
+    "value": "隐藏完整地址"
+  },
+  "Search settings": {
+    "value": "搜索设置"
+  },
+  "Stable channel": {
+    "value": "稳定版频道"
+  },
+  "Beta channel": {
+    "value": "测试版频道"
+  },
+  "Changelog": {
+    "value": "更新日志"
+  },
+  "Browse release history offline": {
+    "value": "离线浏览版本历史"
+  },
+  "Release history could not be opened.": {
+    "value": "无法打开版本历史。"
+  },
+  "Got it": {
+    "value": "知道了"
+  },
+  "Versions": {
+    "value": "版本"
+  },
+  "Revisions": {
+    "value": "修订版本"
+  },
+  "Version %s": {
+    "value": "版本 %s"
+  },
+  "Notes for the installed version are not included in this offline archive.": {
+    "value": "此离线存档不包含已安装版本的更新说明。"
+  },
+  "Archived upstream release. These notes describe the original project before MonetBox.": {
+    "value": "原始项目的归档版本。下文记录 MonetBox 出现之前的变更。"
+  },
+  "Stable": {
+    "value": "稳定版"
+  },
+  "Beta": {
+    "value": "测试版"
+  },
+  "Release candidate": {
+    "value": "候选版本"
+  },
+  "What's new": {
+    "value": "新变化"
+  },
+  "Installed": {
+    "value": "已安装"
+  },
+  "First launch and appearance": {
+    "value": "首次启动和外观"
+  },
+  "Subscriptions and device profile": {
+    "value": "订阅和设备资料"
+  },
+  "Reliability": {
+    "value": "可靠性"
+  },
+  "Improvements": {
+    "value": "改进"
+  },
+  "Fixes": {
+    "value": "修复"
+  },
+  "Show fewer changes": {
+    "value": "收起变更"
+  },
+  "%d changes": {
+    "value": {
+      "other": "%d 项变更"
+    }
+  },
+  "%d more changes": {
+    "value": {
+      "other": "还有 %d 项变更"
+    }
+  },
+  "User interface": {
+    "value": "界面"
+  },
+  "1 change": {
+    "value": "1 项变更"
+  },
+  "1 more change": {
+    "value": "还有 1 项变更"
+  },
+  "Sources": {
+    "value": "来源"
+  },
+  "Done": {
+    "value": "完成"
+  },
+  "No nodes available": {
+    "value": "没有可用节点"
+  },
+  "Direction changed. Close and reopen the picker.": {
+    "value": "路由方向已更改。请关闭选择器并重新打开。"
+  },
+  "A Studio theme is applied. The palette below is used by the standard appearance.": {
+    "value": "主题工作室的主题已应用。下方配色仅用于标准外观。"
+  },
+  "AMOLED uses the dark palette and a true black surface.": {
+    "value": "AMOLED 使用深色配色和纯黑表面。"
+  },
+  "Action details": {
+    "value": "动作详情"
+  },
+  "After": {
+    "value": "调整后"
+  },
+  "Amsterdam": {
+    "value": "阿姆斯特丹"
+  },
+  "Applied": {
+    "value": "已应用"
+  },
+  "Applied in this workspace": {
+    "value": "已应用到此工作区"
+  },
+  "Before": {
+    "value": "调整前"
+  },
+  "Bottom sheets": {
+    "value": "底部面板"
+  },
+  "Browse catalog": {
+    "value": "浏览目录"
+  },
+  "Browse themes verified against the MonetBox catalog. Preview any theme before deciding whether to save it.": {
+    "value": "浏览通过 MonetBox 目录验证的主题。保存前可先预览。"
+  },
+  "Card opacity": {
+    "value": "卡片不透明度"
+  },
+  "Cards": {
+    "value": "卡片"
+  },
+  "Catalog author: %s": {
+    "value": "目录作者：%s"
+  },
+  "Choose local image": {
+    "value": "选择本地图片"
+  },
+  "Choose save location": {
+    "value": "选择保存位置"
+  },
+  "Color": {
+    "value": "颜色"
+  },
+  "Color and wallpaper": {
+    "value": "颜色与壁纸"
+  },
+  "Color source": {
+    "value": "颜色来源"
+  },
+  "Colors need at least 4.5:1 contrast. Check all text and surfaces.": {
+    "value": "对比度至少为 4.5:1。请检查文字和表面。"
+  },
+  "Colors pass the readability check.": {
+    "value": "颜色已通过可读性检查。"
+  },
+  "Comfortable": {
+    "value": "舒适"
+  },
+  "Community theme": {
+    "value": "社区主题"
+  },
+  "Community themes": {
+    "value": "社区主题"
+  },
+  "Compact indicator": {
+    "value": "紧凑指示器"
+  },
+  "Component details": {
+    "value": "组件详情"
+  },
+  "Connected shape": {
+    "value": "连接时的形状"
+  },
+  "Connection button": {
+    "value": "连接按钮"
+  },
+  "Contrast: %s:1": {
+    "value": "对比度：%s:1"
+  },
+  "Cookie": {
+    "value": "花形圆"
+  },
+  "Cookie lobes": {
+    "value": "花瓣数量"
+  },
+  "Corner radius": {
+    "value": "圆角半径"
+  },
+  "Corners, spacing and navigation": {
+    "value": "圆角、间距与导航"
+  },
+  "Could not apply the theme. Try again.": {
+    "value": "无法应用主题。请重试。"
+  },
+  "Could not complete the file action. Try again.": {
+    "value": "无法完成文件操作。请重试。"
+  },
+  "Could not confirm the theme change. Reopen Theme Studio to check it.": {
+    "value": "无法确认主题更改。请重新打开主题工作室查看。"
+  },
+  "Could not open your themes.": {
+    "value": "无法打开已保存的主题。"
+  },
+  "Could not reach the theme catalog.": {
+    "value": "无法连接主题目录。"
+  },
+  "Create a profile, preview it, then choose whether to apply it.": {
+    "value": "创建主题，先预览，再决定是否应用。"
+  },
+  "Create and preview your own themes.": {
+    "value": "创建并预览自己的主题。"
+  },
+  "Create theme": {
+    "value": "创建主题"
+  },
+  "Current theme": {
+    "value": "当前主题"
+  },
+  "Custom label": {
+    "value": "自定义标签"
+  },
+  "Custom labels": {
+    "value": "自定义标签"
+  },
+  "Custom role colors for this variant will be cleared. Undo can restore them.": {
+    "value": "此模式的自定义颜色将被清除，可用撤销恢复。"
+  },
+  "Customize AMOLED separately": {
+    "value": "单独设置 AMOLED"
+  },
+  "Decrease": {
+    "value": "减少"
+  },
+  "Default appearance restored.": {
+    "value": "已恢复标准外观。"
+  },
+  "Default restored, but the theme could not be removed.": {
+    "value": "已恢复标准外观，但未能移除主题。"
+  },
+  "Demo data. No VPN connection.": {
+    "value": "演示数据，不会连接 VPN。"
+  },
+  "Density": {
+    "value": "密度"
+  },
+  "Device colors": {
+    "value": "设备配色"
+  },
+  "Device colors are unavailable. Showing the fallback color.": {
+    "value": "设备配色不可用，现显示备用颜色。"
+  },
+  "Device colors are unavailable. The seed color is used.": {
+    "value": "设备配色不可用，将使用种子颜色。"
+  },
+  "Discard draft?": {
+    "value": "舍弃草稿？"
+  },
+  "Disconnected shape": {
+    "value": "未连接时的形状"
+  },
+  "Drag a demo server to another position.": {
+    "value": "将演示服务器拖到其他位置。"
+  },
+  "Edit theme": {
+    "value": "编辑主题"
+  },
+  "Enable movement": {
+    "value": "启用动效"
+  },
+  "English": {
+    "value": "English"
+  },
+  "Enter a valid hexadecimal color.": {
+    "value": "请输入有效的十六进制颜色。"
+  },
+  "Example subscription": {
+    "value": "示例订阅"
+  },
+  "Expansion": {
+    "value": "展开"
+  },
+  "Export theme": {
+    "value": "导出主题"
+  },
+  "Expressive": {
+    "value": "表现力"
+  },
+  "Fallback color": {
+    "value": "备用颜色"
+  },
+  "Feedback and transitions": {
+    "value": "反馈与过渡"
+  },
+  "Finish the open file action first.": {
+    "value": "请先完成当前的文件操作。"
+  },
+  "Font": {
+    "value": "字体"
+  },
+  "Font, emphasis and custom labels": {
+    "value": "字体、字重与自定义标签"
+  },
+  "For advanced users": {
+    "value": "高级设置"
+  },
+  "Frankfurt": {
+    "value": "法兰克福"
+  },
+  "From current appearance": {
+    "value": "基于当前外观"
+  },
+  "From standard appearance": {
+    "value": "基于标准外观"
+  },
+  "High surface": {
+    "value": "较高层表面"
+  },
+  "Highest surface": {
+    "value": "最高层表面"
+  },
+  "Increase": {
+    "value": "增加"
+  },
+  "Individual controls may inherit the global appearance.": {
+    "value": "各组件可沿用全局外观设置。"
+  },
+  "Inherit dark palette": {
+    "value": "沿用深色配色"
+  },
+  "Inner corners": {
+    "value": "内角"
+  },
+  "Keep the appearance you already use.": {
+    "value": "保留您正在使用的外观。"
+  },
+  "Label language": {
+    "value": "标签语言"
+  },
+  "License: %s": {
+    "value": "许可证：%s"
+  },
+  "Load preview image": {
+    "value": "加载预览图片"
+  },
+  "Lobe depth": {
+    "value": "花瓣深度"
+  },
+  "Low surface": {
+    "value": "较低层表面"
+  },
+  "Lowest surface": {
+    "value": "最低层表面"
+  },
+  "Matte pill": {
+    "value": "哑光胶囊"
+  },
+  "Minimum row height": {
+    "value": "最小行高"
+  },
+  "Motion": {
+    "value": "动效"
+  },
+  "Movement intensity": {
+    "value": "动作幅度"
+  },
+  "Movement response": {
+    "value": "动作反馈"
+  },
+  "My themes": {
+    "value": "我的主题"
+  },
+  "Navigation": {
+    "value": "导航"
+  },
+  "Navigation bar": {
+    "value": "导航栏"
+  },
+  "Navigation indicator": {
+    "value": "导航指示器"
+  },
+  "New theme": {
+    "value": "新主题"
+  },
+  "No themes in this catalog yet.": {
+    "value": "目录中暂时没有主题。"
+  },
+  "Normal": {
+    "value": "标准"
+  },
+  "Older revision applied": {
+    "value": "已应用较早版本"
+  },
+  "Onest": {
+    "value": "Onest"
+  },
+  "Only these labels can change. Actions keep their original meaning.": {
+    "value": "仅可修改这些标签，操作含义不变。"
+  },
+  "Open and close a settings group.": {
+    "value": "展开或收起设置分组。"
+  },
+  "Open the example import sheet.": {
+    "value": "打开演示导入面板。"
+  },
+  "Outline": {
+    "value": "描边"
+  },
+  "Padding": {
+    "value": "内边距"
+  },
+  "Palette variant": {
+    "value": "配色模式"
+  },
+  "Palettes, surfaces and backgrounds": {
+    "value": "配色、表面与背景"
+  },
+  "Press feedback": {
+    "value": "按压反馈"
+  },
+  "Preview catalog": {
+    "value": "预览主题目录"
+  },
+  "Preview image is unavailable.": {
+    "value": "预览图片不可用。"
+  },
+  "Preview uses safe fallback colors.": {
+    "value": "预览正在使用安全的备用颜色。"
+  },
+  "Primary color": {
+    "value": "主色"
+  },
+  "Primary container": {
+    "value": "主色容器"
+  },
+  "Primary container text": {
+    "value": "主色容器文字"
+  },
+  "Primary text": {
+    "value": "主色文字"
+  },
+  "Reduced movement takes priority in the preview.": {
+    "value": "减少动态效果设置优先。"
+  },
+  "Relative duration": {
+    "value": "相对时长"
+  },
+  "Remove theme?": {
+    "value": "移除主题？"
+  },
+  "Remove this saved theme from your library?": {
+    "value": "从主题库移除这个已保存的主题？"
+  },
+  "Remove wallpaper": {
+    "value": "移除壁纸"
+  },
+  "Reordering": {
+    "value": "重新排序"
+  },
+  "Replay action": {
+    "value": "重播动作"
+  },
+  "Reset action": {
+    "value": "重置动作设置"
+  },
+  "Reset colors": {
+    "value": "重置颜色"
+  },
+  "Reset component": {
+    "value": "重置组件"
+  },
+  "Reset theme": {
+    "value": "重置主题"
+  },
+  "Reset this draft to the standard appearance? The applied theme and VPN settings are unchanged.": {
+    "value": "将草稿恢复为标准外观？已应用主题和 VPN 设置不会改变。"
+  },
+  "Resolve the color or wallpaper warnings before saving.": {
+    "value": "保存前请处理颜色或壁纸提示。"
+  },
+  "Retry": {
+    "value": "重试"
+  },
+  "Review opens an unsaved draft. It never applies a theme.": {
+    "value": "预览仅打开未保存的草稿，不会应用主题。"
+  },
+  "Review theme": {
+    "value": "预览主题"
+  },
+  "Rounded": {
+    "value": "圆润"
+  },
+  "Route card": {
+    "value": "路由卡片"
+  },
+  "Sample text": {
+    "value": "文字示例"
+  },
+  "Save as new": {
+    "value": "另存为新主题"
+  },
+  "Saved, not applied": {
+    "value": "已保存，未应用"
+  },
+  "Secondary color": {
+    "value": "辅色"
+  },
+  "Secondary container": {
+    "value": "辅色容器"
+  },
+  "Secondary container text": {
+    "value": "辅色容器文字"
+  },
+  "Secondary surface text": {
+    "value": "表面次要文字"
+  },
+  "Secondary text": {
+    "value": "辅色文字"
+  },
+  "Seed color": {
+    "value": "种子颜色"
+  },
+  "Semantic colors": {
+    "value": "语义颜色"
+  },
+  "Server rows": {
+    "value": "服务器行"
+  },
+  "Settings groups": {
+    "value": "设置分组"
+  },
+  "Settle": {
+    "value": "平稳收束"
+  },
+  "Shape": {
+    "value": "形状"
+  },
+  "Shapes and layout": {
+    "value": "形状与布局"
+  },
+  "Share file": {
+    "value": "分享文件"
+  },
+  "Showing the last verified catalog.": {
+    "value": "正在显示上次验证的目录。"
+  },
+  "Soft": {
+    "value": "柔和"
+  },
+  "Source card": {
+    "value": "来源卡片"
+  },
+  "Source: MonetBox community catalog": {
+    "value": "来源：MonetBox 社区目录"
+  },
+  "Spacing": {
+    "value": "间距"
+  },
+  "Spacious": {
+    "value": "宽松"
+  },
+  "Spring": {
+    "value": "弹簧"
+  },
+  "Squircle": {
+    "value": "超椭圆"
+  },
+  "Standard appearance": {
+    "value": "标准外观"
+  },
+  "Start from the original MonetBox design.": {
+    "value": "以 MonetBox 的原版外观为起点。"
+  },
+  "Strong": {
+    "value": "加粗"
+  },
+  "Subtle": {
+    "value": "轻柔"
+  },
+  "Suggest readable text": {
+    "value": "建议可读的文字颜色"
+  },
+  "Surface": {
+    "value": "表面"
+  },
+  "Surface colors": {
+    "value": "表面颜色"
+  },
+  "Surface container": {
+    "value": "表面容器"
+  },
+  "Surface text": {
+    "value": "表面文字"
+  },
+  "Switch tabs in the preview.": {
+    "value": "在预览中切换标签页。"
+  },
+  "Tap a control in the preview.": {
+    "value": "点击预览中的控件。"
+  },
+  "Tap refresh. Tap again to stop the demo.": {
+    "value": "点击刷新。再次点击可停止演示。"
+  },
+  "Tap the demo connection button. Tap again to interrupt.": {
+    "value": "点击演示连接按钮，再次点击可打断过渡。"
+  },
+  "Tertiary color": {
+    "value": "第三色"
+  },
+  "Tertiary container": {
+    "value": "第三色容器"
+  },
+  "Tertiary container text": {
+    "value": "第三色容器文字"
+  },
+  "Tertiary text": {
+    "value": "第三色文字"
+  },
+  "Text emphasis": {
+    "value": "文字字重"
+  },
+  "The .monettheme file contains only appearance settings and any wallpaper in this theme.": {
+    "value": ".monettheme 文件仅包含外观设置及主题中包含的壁纸。"
+  },
+  "The default appearance returns in this workspace. Other workspaces keep their applied copy.": {
+    "value": "此工作区将恢复标准外观，其他工作区会保留已应用的主题副本。"
+  },
+  "The original action stays visible and accessible.": {
+    "value": "原始操作仍可见并保持无障碍支持。"
+  },
+  "The selected theme is unavailable. Standard appearance is shown.": {
+    "value": "所选主题不可用，正在显示标准外观。"
+  },
+  "The share result could not be confirmed.": {
+    "value": "无法确认分享结果。"
+  },
+  "The theme change was saved in the previous workspace.": {
+    "value": "主题更改已保存到之前的工作区。"
+  },
+  "The theme library was recovered. Review your saved themes.": {
+    "value": "主题库已恢复，请检查已保存的主题。"
+  },
+  "Theme Studio": {
+    "value": "主题工作室"
+  },
+  "Theme applied to this workspace.": {
+    "value": "主题已应用到此工作区。"
+  },
+  "Theme file saved.": {
+    "value": "主题文件已保存。"
+  },
+  "Theme format: v%d": {
+    "value": "主题格式：v%d"
+  },
+  "Theme handed to the selected app.": {
+    "value": "主题已交给所选应用。"
+  },
+  "Theme is already applied.": {
+    "value": "主题已应用。"
+  },
+  "Theme name": {
+    "value": "主题名称"
+  },
+  "Theme removed.": {
+    "value": "主题已移除。"
+  },
+  "Theme saved. Apply it when ready.": {
+    "value": "主题已保存。准备好后即可应用。"
+  },
+  "This catalog file is too large to open safely.": {
+    "value": "目录文件过大，无法安全打开。"
+  },
+  "This file action is not available on this device.": {
+    "value": "此设备不支持该文件操作。"
+  },
+  "This file is invalid or unsupported.": {
+    "value": "文件无效或格式不受支持。"
+  },
+  "This file is too large to open safely.": {
+    "value": "文件过大，无法安全打开。"
+  },
+  "This theme catalog is invalid or unsupported.": {
+    "value": "主题目录无效或不受支持。"
+  },
+  "This theme did not pass verification.": {
+    "value": "主题未通过验证。"
+  },
+  "Title pill": {
+    "value": "标题胶囊"
+  },
+  "Try motion": {
+    "value": "体验动效"
+  },
+  "Typography and labels": {
+    "value": "字体与标签"
+  },
+  "Unsaved changes will be lost. The applied theme stays unchanged.": {
+    "value": "未保存的更改将丢失，已应用的主题保持不变。"
+  },
+  "Unsaved draft": {
+    "value": "未保存的草稿"
+  },
+  "Use default appearance": {
+    "value": "使用标准外观"
+  },
+  "Use device colors?": {
+    "value": "使用设备配色？"
+  },
+  "Use short plain text without links or control characters.": {
+    "value": "请输入不含链接或控制字符的简短纯文本。"
+  },
+  "Wallpaper": {
+    "value": "壁纸"
+  },
+  "Wallpaper is disabled in true black mode.": {
+    "value": "纯黑模式下不显示壁纸。"
+  },
+  "Wallpaper opacity": {
+    "value": "壁纸不透明度"
+  },
+  "Workspace changed. Reopen Theme Studio.": {
+    "value": "工作区已更改，请重新打开主题工作室。"
+  },
+  "Your themes live here.": {
+    "value": "您的主题会显示在这里。"
+  },
+  "Choose a PNG, JPEG or WebP photo.": {"value": "请选择 PNG、JPEG 或 WebP 格式的照片。"},
+  "Animated photos cannot be used as wallpaper. Choose a still photo.": {"value": "动态图片不能用作壁纸。请选择静态图片。"},
+  "This photo has too many pixels. Choose a smaller version.": {"value": "这张照片的像素过多。请选择较小的版本。"},
+  "This photo could not be prepared as wallpaper. Try another one.": {"value": "无法将这张照片处理为壁纸。请换一张试试。"},
+  "%1$d / %2$d characters": {
+    "value": "%1$d / %2$d 个字符"
+  },
+  "Preview notification. No settings changed.": {
+    "value": "通知预览。设置未更改。"
+  },
+  "Show demo toast": {
+    "value": "显示示例提示"
+  },
+  "Selected revision unavailable": {
+    "value": "选定的版本不可用"
+  },
+  "Retry applying": {
+    "value": "重试应用"
+  },
+  "Wallpaper is hidden to keep text readable. Lower its opacity or adjust the palette.": {
+    "value": "为保持文字清晰，已隐藏壁纸。请降低壁纸不透明度或调整配色。"
+  },
+  "Wallpaper is hidden in this palette to keep text readable.": {
+    "value": "为保持文字清晰，当前配色下已隐藏壁纸。"
+  },
+  "Cards stay opaque with these colors so text remains readable. Increase opacity or adjust the palette.": {
+    "value": "为保持文字清晰，使用这些颜色时卡片将保持不透明。请提高不透明度或调整配色。"
+  },
+  "Cards stay opaque in this palette to keep text readable.": {
+    "value": "为保持文字清晰，当前配色下卡片保持不透明。"
+  },
+  "Theme preview": {
+    "value": "主题预览"
+  },
+  "Other navigation controls": {
+    "value": "其他导航控件"
+  },
+  "Open Home tab": {
+    "value": "打开首页标签页"
+  },
+  "Open Servers tab": {
+    "value": "打开服务器标签页"
+  },
+  "Open Settings tab": {
+    "value": "打开设置标签页"
+  },
+  "Other Home controls": {
+    "value": "其他首页控件"
+  },
+  "Cancel connection": {
+    "value": "取消连接"
+  },
+  "Stop connection": {
+    "value": "停止连接"
+  },
+  "Connection established": {
+    "value": "连接已建立"
+  },
+  "Connection terminated": {
+    "value": "连接已结束"
+  },
+  "Open route picker": {
+    "value": "打开路由选择器"
+  },
+  "Select route": {
+    "value": "选择路由"
+  },
+  "Run ping test": {
+    "value": "运行延迟测试"
+  },
+  "Select routing mode": {
+    "value": "选择路由模式"
+  },
+  "Open traffic details": {
+    "value": "打开流量详情"
+  },
+  "Open connection tools": {
+    "value": "打开连接工具"
+  },
+  "Other server controls": {
+    "value": "其他服务器控件"
+  },
+  "Open Nodes tab": {
+    "value": "打开节点标签页"
+  },
+  "Open Sources tab": {
+    "value": "打开来源标签页"
+  },
+  "Search servers": {
+    "value": "搜索服务器"
+  },
+  "Filter servers": {
+    "value": "筛选服务器"
+  },
+  "Import subscription link": {
+    "value": "导入订阅链接"
+  },
+  "Import subscription from clipboard": {
+    "value": "从剪贴板导入订阅"
+  },
+  "Import subscription QR code": {
+    "value": "导入订阅二维码"
+  },
+  "Refresh one subscription": {
+    "value": "刷新单个订阅"
+  },
+  "Toggle subscription": {
+    "value": "切换订阅状态"
+  },
+  "Open subscription details": {
+    "value": "打开订阅详情"
+  },
+  "Open subscription menu": {
+    "value": "打开订阅菜单"
+  },
+  "Edit subscription": {
+    "value": "编辑订阅"
+  },
+  "Reorder subscriptions": {
+    "value": "重排订阅"
+  },
+  "Select node": {
+    "value": "选择节点"
+  },
+  "Auto-select node": {
+    "value": "自动选择节点"
+  },
+  "Open node details": {
+    "value": "打开节点详情"
+  },
+  "Test one node latency": {
+    "value": "测试单个节点延迟"
+  },
+  "Test all node latencies": {
+    "value": "测试所有节点延迟"
+  },
+  "Open node menu": {
+    "value": "打开节点菜单"
+  },
+  "Other settings controls": {
+    "value": "其他设置控件"
+  },
+  "Open appearance settings": {
+    "value": "打开外观设置"
+  },
+  "Open Theme Studio": {
+    "value": "打开主题工作室"
+  },
+  "Open device profile": {
+    "value": "打开设备资料"
+  },
+  "Open community adapters": {
+    "value": "打开社区适配器"
+  },
+  "Open connection settings": {
+    "value": "打开连接设置"
+  },
+  "Open routing settings": {
+    "value": "打开路由设置"
+  },
+  "Open advanced settings": {
+    "value": "打开高级设置"
+  },
+  "Open diagnostics": {
+    "value": "打开诊断"
+  },
+  "Select appearance mode": {
+    "value": "选择外观模式"
+  },
+  "Select accent color": {
+    "value": "选择强调色"
+  },
+  "Toggle device colors": {
+    "value": "切换设备颜色"
+  },
+  "Select update channel": {
+    "value": "选择更新渠道"
+  },
+  "Copy HWID": {
+    "value": "复制 HWID"
+  },
+  "Import HWID": {
+    "value": "导入 HWID"
+  },
+  "Regenerate HWID": {
+    "value": "重新生成 HWID"
+  },
+  "Expand device headers": {
+    "value": "展开设备请求头"
+  },
+  "Refresh adapter catalog": {
+    "value": "刷新适配器目录"
+  },
+  "Select adapter": {
+    "value": "选择适配器"
+  },
+  "Open adapter details": {
+    "value": "打开适配器详情"
+  },
+  "Select changelog version": {
+    "value": "选择更新日志版本"
+  },
+  "Other Studio controls": {
+    "value": "其他工作室控件"
+  },
+  "Import theme": {
+    "value": "导入主题"
+  },
+  "Apply theme": {
+    "value": "应用主题"
+  },
+  "Save theme": {
+    "value": "保存主题"
+  },
+  "Undo theme edit": {
+    "value": "撤销主题编辑"
+  },
+  "Redo theme edit": {
+    "value": "重做主题编辑"
+  },
+  "Open theme preview": {
+    "value": "打开主题预览"
+  },
+  "Compare theme appearance": {
+    "value": "比较主题外观"
+  },
+  "Select saved theme": {
+    "value": "选择已保存的主题"
+  },
+  "Select theme component": {
+    "value": "选择主题组件"
+  },
+  "Edit theme field": {
+    "value": "编辑主题参数"
+  },
+  "Browse community themes": {
+    "value": "浏览社区主题"
+  },
+  "Other overlay controls": {
+    "value": "其他弹层控件"
+  },
+  "Open bottom sheet": {
+    "value": "打开底部面板"
+  },
+  "Dismiss bottom sheet": {
+    "value": "关闭底部面板"
+  },
+  "Select bottom sheet tab": {
+    "value": "选择底部面板标签页"
+  },
+  "Choose menu item": {
+    "value": "选择菜单项"
+  },
+  "Cancel dialog": {
+    "value": "取消对话框"
+  },
+  "Other common controls": {
+    "value": "其他通用控件"
+  },
+  "Tap a control": {
+    "value": "点击控件"
+  },
+  "Long-press a control": {
+    "value": "长按控件"
+  },
+  "Toggle a switch": {
+    "value": "切换开关"
+  },
+  "Choose a radio option": {
+    "value": "选择单选项"
+  },
+  "Toggle a checkbox": {
+    "value": "切换复选框"
+  },
+  "Commit slider edit": {
+    "value": "完成滑块编辑"
+  },
+  "Expand or collapse": {
+    "value": "展开或折叠"
+  },
+  "Go back": {
+    "value": "返回"
+  },
+  "Copy value": {
+    "value": "复制数值"
+  },
+  "Open value picker": {
+    "value": "打开值选择器"
+  },
+  "Open a menu": {
+    "value": "打开菜单"
+  },
+  "Submit field": {
+    "value": "提交字段"
+  },
+  "Overlays and menus": {
+    "value": "弹层和菜单"
+  },
+  "Common controls": {
+    "value": "通用控件"
+  },
+  "%d ms · WAV": {
+    "value": "%d 毫秒 · WAV"
+  },
+  "Add pulse": {
+    "value": "添加脉冲"
+  },
+  "All categories": {
+    "value": "所有类别"
+  },
+  "Allow theme sounds": {
+    "value": "允许主题声音"
+  },
+  "Allow theme vibration": {
+    "value": "允许主题振动"
+  },
+  "App and device defaults": {
+    "value": "应用和设备默认设置"
+  },
+  "Built-in tone": {
+    "value": "内置提示音"
+  },
+  "Busy. Try again.": {
+    "value": "正忙，请重试。"
+  },
+  "Category defaults": {
+    "value": "类别默认设置"
+  },
+  "Choose a short PCM16 WAV file.": {
+    "value": "请选择短时 PCM16 WAV 文件。"
+  },
+  "Choose a sound lasting 20–500 ms.": {
+    "value": "请选择时长为 20–500 毫秒的声音。"
+  },
+  "Choose a starting point. Existing category and action edits stay intact.": {
+    "value": "选择起始预设。现有类别和操作设置将保留。"
+  },
+  "Clear references before removing this clip": {
+    "value": "移除此音频前请清除所有引用"
+  },
+  "Clip %d": {
+    "value": "音频 %d"
+  },
+  "Confirmation tone": {
+    "value": "确认提示音"
+  },
+  "Could not confirm changes. Reopen Theme Studio to check.": {
+    "value": "无法确认更改。请重新打开主题工作室检查。"
+  },
+  "Could not play this cue": {
+    "value": "无法播放此反馈"
+  },
+  "Could not prepare this sound.": {
+    "value": "无法处理此声音。"
+  },
+  "Cue sent": {
+    "value": "已发出反馈"
+  },
+  "Custom pulse pattern": {
+    "value": "自定义脉冲模式"
+  },
+  "Customize actions": {
+    "value": "自定义操作"
+  },
+  "Customize feedback": {
+    "value": "自定义交互反馈"
+  },
+  "Customize the sound and vibration of individual controls. Draft edits never play automatically.": {
+    "value": "自定义各控件的声音和振动。草稿中的更改绝不会自动播放。"
+  },
+  "Device feedback": {
+    "value": "设备反馈"
+  },
+  "Device status unavailable": {
+    "value": "无法获取设备状态"
+  },
+  "Disable theme feedback": {
+    "value": "关闭主题反馈"
+  },
+  "Edit by preview": {
+    "value": "通过预览编辑"
+  },
+  "Edit category defaults": {
+    "value": "编辑类别默认设置"
+  },
+  "Edited": {
+    "value": "已编辑"
+  },
+  "Edited scopes: %d": {
+    "value": "已编辑范围：%d"
+  },
+  "Effective sound": {
+    "value": "实际生效的声音"
+  },
+  "Effective vibration": {
+    "value": "实际生效的振动"
+  },
+  "Enable theme feedback": {
+    "value": "启用主题反馈"
+  },
+  "Feedback presets": {
+    "value": "反馈预设"
+  },
+  "Find an action": {
+    "value": "查找操作"
+  },
+  "Gap after pulse": {
+    "value": "脉冲后间隔"
+  },
+  "Heavy impact": {
+    "value": "强烈触感"
+  },
+  "Import WAV": {
+    "value": "导入 WAV"
+  },
+  "Included WAV clips: %d": {
+    "value": "包含 WAV 音频：%d"
+  },
+  "Inherit": {
+    "value": "继承"
+  },
+  "Inherited": {
+    "value": "已继承"
+  },
+  "Light impact": {
+    "value": "轻微触感"
+  },
+  "Limited by device settings": {
+    "value": "受设备设置限制"
+  },
+  "Local WAV": {
+    "value": "本地 WAV"
+  },
+  "Local audio clips": {
+    "value": "本地音频"
+  },
+  "Local controls apply only on this device. System volume, silent mode, Do Not Disturb and hardware limits always take priority.": {
+    "value": "这些设置仅对此设备生效。系统音量、静音模式、勿扰模式和硬件限制始终优先。"
+  },
+  "Manage local feedback": {
+    "value": "管理本地反馈"
+  },
+  "Medium impact": {
+    "value": "中等触感"
+  },
+  "No matching actions": {
+    "value": "没有匹配的操作"
+  },
+  "No theme feedback awaiting approval.": {
+    "value": "没有等待批准的主题反馈。"
+  },
+  "Not ready yet. Try again.": {
+    "value": "尚未就绪，请重试。"
+  },
+  "Not requested": {
+    "value": "未请求"
+  },
+  "Not supported on this device": {
+    "value": "此设备不支持"
+  },
+  "Nothing plays automatically. Testing respects local device controls.": {
+    "value": "不会自动播放任何内容。测试会遵循本地设备设置。"
+  },
+  "Other controls inherit their category feedback when no individual action is mapped.": {
+    "value": "未单独映射操作的其他控件会继承所属类别的反馈。"
+  },
+  "Pattern": {
+    "value": "模式"
+  },
+  "Play sound": {
+    "value": "播放声音"
+  },
+  "Pop": {
+    "value": "弹响"
+  },
+  "Pulse %d": {
+    "value": "脉冲 %d"
+  },
+  "Pulse duration": {
+    "value": "脉冲时长"
+  },
+  "Pulse intensity": {
+    "value": "脉冲强度"
+  },
+  "Remove all feedback overrides and imported sounds from this draft. Device settings will not change.": {
+    "value": "移除此草稿的所有反馈覆盖设置和导入的声音。设备设置不会更改。"
+  },
+  "Reset all feedback": {
+    "value": "重置所有反馈"
+  },
+  "Reset feedback?": {
+    "value": "重置反馈？"
+  },
+  "Reset to inherit": {
+    "value": "重置为继承"
+  },
+  "Review local feedback": {
+    "value": "查看本地反馈"
+  },
+  "Selection click": {
+    "value": "选择触感"
+  },
+  "Short PCM WAV only, 20–500 ms. Importing never plays or selects a clip.": {
+    "value": "仅支持 20–500 毫秒的 PCM WAV。导入不会播放或自动选择音频。"
+  },
+  "Silent": {
+    "value": "无反馈"
+  },
+  "Soft tone": {
+    "value": "柔和提示音"
+  },
+  "Sound": {
+    "value": "声音"
+  },
+  "Sound, vibration and action cues": {
+    "value": "声音、振动和操作反馈"
+  },
+  "Standard": {
+    "value": "标准"
+  },
+  "Tap a demo control to edit its feedback. This never performs a real action.": {
+    "value": "点击演示控件可编辑其反馈。这不会执行真实操作。"
+  },
+  "The appearance is already applied. Sounds and vibration stay unapproved until you explicitly enable this theme’s feedback.": {
+    "value": "外观已应用。主题声音和振动仍未获批准，直到您明确启用主题反馈。"
+  },
+  "Theme audio limit reached.": {
+    "value": "已达到主题音频上限。"
+  },
+  "Theme defaults": {
+    "value": "主题默认设置"
+  },
+  "These are local settings. System silence, Do Not Disturb and hardware limits always take priority.": {
+    "value": "这些是本地设置。系统静音、勿扰模式和硬件限制始终优先。"
+  },
+  "This action": {
+    "value": "此操作"
+  },
+  "This export includes the theme’s proposed feedback and its short audio clips. Your local approval and device settings are never exported.": {
+    "value": "本次导出包含主题的反馈配置及其短音频。本地批准状态和设备设置永远不会被导出。"
+  },
+  "Tick": {
+    "value": "轻响"
+  },
+  "Total: %d / 180 ms": {
+    "value": "总时长：%d / 180 毫秒"
+  },
+  "Try both": {
+    "value": "同时试听与试振"
+  },
+  "Try this feedback": {
+    "value": "试用此反馈"
+  },
+  "Vibrate": {
+    "value": "试振"
+  },
+  "Vibration": {
+    "value": "振动"
+  },
+  "Volume": {
+    "value": "音量"
+  },
+  "Preview only in this version": {
+    "value": "此版本仅支持预览"
+  },
+  "Preview only in this version. Real connection completion cannot yet be attributed safely to one user action.": {
+    "value": "此版本仅支持预览。目前还无法安全地将真实连接完成事件归因于某个用户操作。"
+  },
+  "This active theme is approved for local sound and vibration. You can turn its feedback off at any time.": {
+    "value": "此活动主题已获准在本地使用声音和振动。您可以随时关闭其反馈。"
+  },
+  "This device cannot reproduce adjustable custom pulses. Choose a vibration preset instead.": {
+    "value": "此设备无法重现可调强度的自定义脉冲。请选择振动预设。"
+  },
+  "Reset this draft’s appearance, feedback and imported sounds? The applied theme and VPN settings are unchanged.": {
+    "value": "重置此草稿的外观、反馈和导入的声音？已应用主题和 VPN 设置不会改变。"
+  },
+  "Gentle": {
+    "value": "轻柔"
+  },
+  "Edit default feedback": {
+    "value": "编辑默认反馈"
+  },
+  "%d existing overrides are kept.": {
+    "value": "保留 %d 项现有覆盖设置。"
+  },
+  "App defaults vary by control and device. An inherited cue uses a representative system sample when tested.": {
+    "value": "应用默认反馈因控件和设备而异。试听继承的反馈时使用代表性的系统示例。"
+  },
+  "Clip added. Select it below to use it.": {
+    "value": "音频已添加。请在下方选择它以使用。"
+  },
+  "Controls in this category inherit this cue where feedback is supported.": {
+    "value": "此类别中的控件在支持反馈时会继承此提示。"
+  },
+  "Preview only. This action is not individually connected to feedback yet.": {
+    "value": "仅支持预览。此操作尚未单独接入反馈。"
+  },
+  "Review the individual feedback settings below. You can turn approval off at any time.": {
+    "value": "请在下方查看各项反馈设置。您可以随时撤销批准。"
   }
 }

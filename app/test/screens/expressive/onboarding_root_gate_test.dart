@@ -267,7 +267,26 @@ void main() {
       of: find.byType(AlertDialog),
       matching: find.textContaining(url),
     );
-    expect(confirmation, findsOneWidget);
+    expect(
+      confirmation,
+      findsNothing,
+      reason: 'native URL is private until reveal',
+    );
+    expect(find.textContaining(Uri.parse(url).origin), findsOneWidget);
+    final reveal = find.byKey(const ValueKey('import-reveal-address'));
+    expect(reveal.hitTestable(), findsOneWidget);
+    await tester.tap(reveal);
+    await _idle(tester);
+    final revealed = find.descendant(
+      of: find.byType(AlertDialog),
+      matching: find.byType(SelectableText),
+    );
+    expect(revealed, findsOneWidget);
+    expect(tester.widget<SelectableText>(revealed).data, url);
+    expect(fetches, 0, reason: 'revealing an address is not import consent');
+    await tester.tap(reveal);
+    await _idle(tester);
+    expect(revealed, findsNothing);
     final cancel = find.descendant(
       of: find.byType(AlertDialog),
       matching: find.text('Cancel'),

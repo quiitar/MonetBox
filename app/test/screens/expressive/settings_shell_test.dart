@@ -13,6 +13,7 @@ import 'package:lxbox/screens/app_settings_screen/widgets/update_status_row.dart
 import 'package:lxbox/screens/payloads/device_identity_screen.dart';
 import 'package:lxbox/screens/payloads/payload_catalog_screen.dart';
 import 'package:lxbox/screens/settings_hub_screen.dart';
+import 'package:lxbox/screens/routing_screen.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/payloads/catalog.dart';
 import 'package:lxbox/services/payloads/device_profile.dart';
@@ -161,6 +162,48 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'settings search opens the same real route and restores the query',
+    (tester) async {
+      _smallPhone(tester);
+      final controller = HomeController();
+      final subscriptions = SubscriptionController();
+      final updater = AutoUpdater(subscriptions);
+      addTearDown(controller.dispose);
+      addTearDown(subscriptions.dispose);
+      addTearDown(updater.dispose);
+      await tester.pumpWidget(
+        _app(
+          ExpressiveSettingsScreen(
+            controller: controller,
+            subController: subscriptions,
+            autoUpdater: updater,
+            buildRouteScreen: (_) => null,
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('settings-search')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('settings-search-input'));
+      await tester.enterText(field, 'DNS');
+      await tester.pumpAndSettle();
+      final route = find.byKey(const ValueKey('settings-search-routing-dns'));
+      expect(route.hitTestable(), findsOneWidget);
+      expect(find.byKey(const ValueKey('settings-device')), findsNothing);
+      await tester.tap(route);
+      await tester.pump();
+      await tester.pump();
+      // The real destination performs asynchronous storage loading. Prove
+      // navigation without timing out waiting for a pending progress wheel.
+      expect(find.byType(RoutingScreen), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(field).controller!.text, 'DNS');
+      expect(route.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('Appearance keeps the four modes readable at large type', (
     tester,
   ) async {
@@ -209,16 +252,20 @@ void main() {
   ) async {
     _smallPhone(tester);
     final before = (themeNotifier.dynamicColor, themeNotifier.accentPreset);
-    await tester.pumpWidget(_app(Scaffold(
-      body: AppearanceTab(
-        loaded: true,
-        allowRotation: false,
-        nodeListTwoColumns: false,
-        padding: const EdgeInsets.all(12),
-        onAllowRotationChanged: (_) {},
-        onNodeListTwoColumnsChanged: (_) {},
+    await tester.pumpWidget(
+      _app(
+        Scaffold(
+          body: AppearanceTab(
+            loaded: true,
+            allowRotation: false,
+            nodeListTwoColumns: false,
+            padding: const EdgeInsets.all(12),
+            onAllowRotationChanged: (_) {},
+            onNodeListTwoColumnsChanged: (_) {},
+          ),
+        ),
       ),
-    )));
+    );
     for (final preset in AccentPreset.values) {
       final tile = find.byKey(ValueKey('accent-palette-${preset.name}'));
       await _reveal(tester, tile);
@@ -230,10 +277,15 @@ void main() {
     expect(picker.selectedPreset, before.$2);
     expect(picker.dynamicColor, before.$1);
     expect(picker.dynamicColorAvailable, themeNotifier.dynamicColorAvailable);
-    expect(find.byKey(const ValueKey('accent-palette-system')),
-      themeNotifier.dynamicColorAvailable ? findsOneWidget : findsNothing);
-    expect((themeNotifier.dynamicColor, themeNotifier.accentPreset), before,
-      reason: 'Opening/scrolling Settings does not persist a palette');
+    expect(
+      find.byKey(const ValueKey('accent-palette-system')),
+      themeNotifier.dynamicColorAvailable ? findsOneWidget : findsNothing,
+    );
+    expect(
+      (themeNotifier.dynamicColor, themeNotifier.accentPreset),
+      before,
+      reason: 'Opening/scrolling Settings does not persist a palette',
+    );
     expect(tester.takeException(), isNull);
   });
 
@@ -400,7 +452,16 @@ void main() {
       );
       expect(hwid.maxLines, 1);
       expect(hwid.data, longId);
-      expect(tester.getRect(copy).top, tester.getRect(import).top);
+      // Long translated labels reflow vertically instead of being shrunk.
+      expect(tester.getRect(import).top, greaterThan(tester.getRect(copy).top));
+      expect(
+        find.descendant(of: copy, matching: find.byType(FittedBox)),
+        findsNothing,
+      );
+      expect(
+        find.descendant(of: import, matching: find.byType(FittedBox)),
+        findsNothing,
+      );
       expect(tester.getSize(copy).width, tester.getSize(import).width);
       expect(tester.getSize(copy).height, tester.getSize(import).height);
       expect(hwid.style?.fontFamily, isNot('monospace'));
@@ -591,6 +652,10 @@ void main() {
         await tester.pumpAndSettle();
         final refresh = find.byKey(const ValueKey('catalog-refresh'));
         final idleSize = tester.getSize(refresh);
+        expect(
+          find.descendant(of: refresh, matching: find.byType(FittedBox)),
+          findsNothing,
+        );
         await tester.tap(refresh);
         await tester.pump();
         if (reduced) {

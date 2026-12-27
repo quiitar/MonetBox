@@ -30,6 +30,9 @@ class PlatformChannels {
   /// Утилитарный канал (url_launcher, showToast и пр.).
   static const utils = '$_ns/utils';
 
+  /// Foreground-only theme UI touch feedback and verified sound preload.
+  static const themeFeedback = '$_ns/theme_feedback';
+
   /// MainActivity's wake-up signal for the native pending-link queue.
   static const uiLaunch = '$_ns/ui_launch';
 

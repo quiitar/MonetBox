@@ -12,7 +12,8 @@ import 'settings_storage.dart';
 import 'subscription/user_agent.dart';
 
 /// Lightweight GitHub Releases polling, once a day per channel. Stable
-/// installs use latest, RC builds use the fork's published prerelease list.
+/// installs default to latest, RC builds default to the fork prerelease list.
+/// GitHub users can explicitly select either channel.
 /// Surfaces new versions via [latest] notifier. UI subscribes and shows
 /// a SnackBar or an update panel. Only a fresh, canonical fork release can
 /// supply verified OTA APKs; store builds retain their store destinations.
@@ -33,6 +34,7 @@ class UpdateChecker {
       'https://raw.githubusercontent.com/Leadaxe/LxBox/main/docs/latest.json';
   static const _forkCachePrefix = '$githubOtaRepository:';
   static const _betaCachePrefix = '$githubOtaRepository:beta:';
+  static const _betaPreferenceKey = 'ota_receive_beta';
   static const _betaCheckKey = 'ota_beta_last_check_at';
   static const _betaCacheKey = 'ota_beta_last_known_version';
   static const _betaDismissKey = 'ota_beta_dismissed_version';
@@ -49,7 +51,29 @@ class UpdateChecker {
   /// hides only for the dismissed tag, not forever).
   final ValueNotifier<UpdateInfo?> latest = ValueNotifier<UpdateInfo?>(null);
 
-  bool _inFlight = false;
+  /// Notify other open Settings/About panels after a successful local switch.
+  final ValueNotifier<int> channelChanges = ValueNotifier<int>(0);
+  int _channelGeneration = 0;
+  int _workspaceGeneration = SettingsStorage.nativePrefsGeneration.value;
+  int? _activeCheckGeneration;
+  bool _changingChannel = false;
+  bool get _inFlight => _activeCheckGeneration == _channelGeneration;
+
+  bool _current(int generation) =>
+      !_changingChannel &&
+      _channelGeneration == generation &&
+      _workspaceGeneration == SettingsStorage.nativePrefsGeneration.value;
+
+  /// Import/restore and workspace swaps remount Home. Invalidate both stale
+  /// metadata and the previous workspace's in-flight network response first.
+  void _syncWorkspace() {
+    final generation = SettingsStorage.nativePrefsGeneration.value;
+    if (_workspaceGeneration == generation) return;
+    _workspaceGeneration = generation;
+    _channelGeneration++;
+    latest.value = null;
+    channelChanges.value++;
+  }
 
   /// Гидратирует [latest] из cached `last_known_version` (если он newer
   /// чем [localVersion] и не dismissed). Вызывается одноразово при старте,
@@ -66,13 +90,59 @@ class UpdateChecker {
       version.contains('-dev') ||
       (version.startsWith('0.0.0') && !isGitHubOtaBetaVersion(version));
 
-  static bool _isBeta(String localVersion) =>
-      InstallSourceResolver.current == InstallSource.github &&
-      isGitHubOtaBetaVersion(localVersion);
+  /// Build-derived default is retained until the user explicitly chooses.
+  /// App-store installs never consult the GitHub prerelease feed.
+  Future<bool> betaUpdatesEnabled({required String localVersion}) async {
+    if (InstallSourceResolver.current != InstallSource.github) return false;
+    final saved = await SettingsStorage.getVar(_betaPreferenceKey, '');
+    return switch (saved) {
+      'true' => true,
+      'false' => false,
+      _ => isGitHubOtaBetaVersion(localVersion),
+    };
+  }
 
-  /// Local status and auto-throttle read the currently installed feed only.
+  /// Changing channels invalidates the displayed release immediately. A
+  /// response from a previous in-flight request cannot republish its APK.
+  /// This operation reads local cache only; network requires a separate check.
+  Future<void> setBetaUpdatesEnabled({
+    required String localVersion,
+    required bool enabled,
+  }) async {
+    if (InstallSourceResolver.current != InstallSource.github) return;
+    _syncWorkspace();
+    if (_changingChannel) throw StateError('update channel change in progress');
+    _changingChannel = true;
+    final workspace = _workspaceGeneration;
+    final generation = ++_channelGeneration;
+    latest.value = null;
+    try {
+      await SettingsStorage.saveBetaUpdatePreference(
+        generation: workspace,
+        enabled: enabled,
+      );
+      channelChanges.value++;
+    } catch (error, stack) {
+      _changingChannel = false;
+      if (_current(generation)) {
+        try {
+          await hydrate(localVersion: localVersion);
+        } catch (_) {
+          // Preserve the original storage error for the UI.
+        }
+      }
+      Error.throwWithStackTrace(error, stack);
+    } finally {
+      _changingChannel = false;
+    }
+    if (_current(generation)) await hydrate(localVersion: localVersion);
+  }
+
+  /// Local status and auto-throttle read the selected feed only.
   Future<DateTime?> lastCheckFor({required String localVersion}) async {
-    if (!_isBeta(localVersion)) return SettingsStorage.getLastUpdateCheck();
+    if (!await betaUpdatesEnabled(localVersion: localVersion)) {
+      return SettingsStorage.getLastUpdateCheck();
+    }
     return DateTime.tryParse(await SettingsStorage.getVar(_betaCheckKey, ''));
   }
 
@@ -88,9 +158,12 @@ class UpdateChecker {
   }
 
   Future<void> hydrate({required String localVersion}) async {
-    if (isDevBuild(localVersion)) return;
+    _syncWorkspace();
+    if (isDevBuild(localVersion) || _changingChannel || _inFlight) return;
+    final generation = _channelGeneration;
     final fork = InstallSourceResolver.current == InstallSource.github;
-    final beta = _isBeta(localVersion);
+    final beta = await betaUpdatesEnabled(localVersion: localVersion);
+    if (!_current(generation)) return;
     // Do not surface a previously loaded feed when entering the RC track,
     // nor retain its RC metadata when hydrating the stable feed.
     if (beta || (fork && isGitHubOtaBetaTag(latest.value?.tag ?? ''))) {
@@ -105,7 +178,11 @@ class UpdateChecker {
         : (cached.startsWith(_forkCachePrefix) ? '' : cached);
     if (tag.isEmpty) return;
     if (await isDismissed(tag)) return;
-    if (!_newer(tag, localVersion, fork)) return;
+    if (!_newer(tag, localVersion, fork, beta) ||
+        !_current(generation) ||
+        _inFlight) {
+      return;
+    }
     latest.value = UpdateInfo(
       tag: tag,
       name: tag,
@@ -120,8 +197,10 @@ class UpdateChecker {
   /// - последний успешный check был < 24h назад
   /// - сеть недоступна / GitHub вернул не-200
   Future<void> maybeCheck({required String localVersion}) async {
-    if (_inFlight) return;
+    _syncWorkspace();
+    if (_inFlight || _changingChannel) return;
     if (isDevBuild(localVersion)) return;
+    final generation = _channelGeneration;
     final enabled = await SettingsStorage.getAutoCheckUpdates();
     if (!enabled) return;
     final last = await lastCheckFor(localVersion: localVersion);
@@ -129,6 +208,7 @@ class UpdateChecker {
         DateTime.now().toUtc().difference(last) < _minCheckInterval) {
       return;
     }
+    if (!_current(generation)) return;
     await _check(localVersion: localVersion, source: 'auto');
   }
 
@@ -137,7 +217,10 @@ class UpdateChecker {
   /// (показать snackbar "you're up to date" / "checking..." и т.п.).
   /// На dev-build всё равно выполняется — юзер явно нажал кнопку.
   Future<UpdateCheckResult> forceCheck({required String localVersion}) async {
-    if (_inFlight) return UpdateCheckResult.skipped('check already in flight');
+    _syncWorkspace();
+    if (_inFlight || _changingChannel) {
+      return UpdateCheckResult.skipped('check already in flight');
+    }
     return _check(localVersion: localVersion, source: 'manual');
   }
 
@@ -145,59 +228,70 @@ class UpdateChecker {
     required String localVersion,
     required String source,
   }) async {
-    if (_inFlight) return UpdateCheckResult.skipped('check already in flight');
-    _inFlight = true;
+    if (_inFlight || _changingChannel) {
+      return UpdateCheckResult.skipped('check already in flight');
+    }
+    final generation = _channelGeneration;
+    _activeCheckGeneration = generation;
     final fork = InstallSourceResolver.current == InstallSource.github;
-    final beta = _isBeta(localVersion);
+    bool beta = false;
+    UpdateCheckResult channelChanged() =>
+        UpdateCheckResult.skipped('update channel changed');
+    Future<bool> channelIsCurrent() async =>
+        _current(generation) &&
+        beta == await betaUpdatesEnabled(localVersion: localVersion) &&
+        _current(generation);
     try {
-      if (beta) _keepBetaStatusOnly(localVersion);
-      // RC builds must never fall back to the stable endpoint or manifest.
-      // Other install channels keep their existing primary/fallback behavior.
+      beta = await betaUpdatesEnabled(localVersion: localVersion);
+      if (!_current(generation)) return channelChanged();
+      if (fork) _keepForkStatusOnly(localVersion, beta: beta);
+      // Selected RC feed never falls back to stable or an inherited manifest.
+      // Other install channels keep their original primary/fallback behavior.
       var info = beta
           ? await _fetchBeta(source)
           : await _fetchPrimary(source, fork);
+      if (!await channelIsCurrent()) return channelChanged();
       if (!beta) info ??= await _fetchFallback(source, fork);
+      if (!await channelIsCurrent()) return channelChanged();
       if (info == null) {
-        // Friendly message — оба источника недоступны. Конкретный HTTP/network
-        // error логирован в подметодах.
         return UpdateCheckResult.failed(
           "Couldn't reach GitHub — check network or try later",
         );
       }
 
-      // Persist throttle / cache regardless of newer-or-not.
+      // Each feed owns a separate cache/throttle; never show an old feed.
       await _recordCheck(info.tag, fork: fork, beta: beta);
-
+      if (!await channelIsCurrent()) return channelChanged();
       AppLog.I.info(
         'UpdateChecker[$source]: latest=${info.tag} local=$localVersion',
       );
-
-      if (!_newer(info.tag, localVersion, fork)) {
+      if (!_newer(info.tag, localVersion, fork, beta)) {
         latest.value = null;
         return UpdateCheckResult.upToDate(localVersion);
       }
-
       final dismissed = await isDismissed(info.tag);
+      if (!await channelIsCurrent()) return channelChanged();
       latest.value = info;
-      // §047 — outgoing lifecycle event (gated, default OFF).
       AutomationEventEmitter.I.emitUpdateAvailable(info.tag, info.htmlUrl);
       return UpdateCheckResult.newer(info, dismissed: dismissed);
     } on _NoGitHubRelease {
+      if (!await channelIsCurrent()) return channelChanged();
       await _recordCheck('', fork: fork, beta: beta);
+      if (!await channelIsCurrent()) return channelChanged();
       latest.value = null;
       return UpdateCheckResult.noRelease(beta: beta);
     } finally {
-      _inFlight = false;
+      if (_activeCheckGeneration == generation) _activeCheckGeneration = null;
     }
   }
 
   /// A failed/incomplete refresh cannot authorize a download from old JSON.
-  /// Preserve cached status for a real newer RC, but require a complete,
-  /// freshly validated scan before exposing its downloadable asset again.
-  void _keepBetaStatusOnly(String localVersion) {
+  /// Preserve cached status for a real newer release on the selected GitHub
+  /// feed, but require fresh canonical release metadata to expose its APK.
+  void _keepForkStatusOnly(String localVersion, {required bool beta}) {
     final previous = latest.value;
     if (previous == null) return;
-    if (!isNewerGitHubOtaBetaTag(previous.tag, localVersion) ||
+    if (!_newer(previous.tag, localVersion, true, beta) ||
         previous.htmlUrl != githubOtaReleasePage(previous.tag)) {
       latest.value = null;
     } else if (previous.ota != null) {
@@ -233,9 +327,9 @@ class UpdateChecker {
     );
   }
 
-  static bool _newer(String tag, String local, bool fork) {
+  static bool _newer(String tag, String local, bool fork, bool beta) {
     if (!fork) return isNewer(tag, local);
-    return isGitHubOtaBetaVersion(local)
+    return beta
         ? isNewerGitHubOtaBetaTag(tag, local)
         : isNewerGitHubOtaTag(tag, local);
   }

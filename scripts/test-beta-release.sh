@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Offline checks of the RC policy and publication sequencing. Never uses the
+# Offline checks of both GitHub release policies, publication and manifest. Never uses the
 # real GitHub CLI, HTTP client or repository remotes for publication tests.
 set -euo pipefail
 
@@ -43,16 +43,37 @@ done
 (TEST_NAME=filter; bad v2.27.3-rc.1)
 (CORE_RUN=123; bad v2.27.3-rc.1)
 
+# Stable requires the main branch and a final version strictly newer than
+# all published release/RC/hotfix codes.
+(
+  validate="$root/scripts/validate-github-release.sh"
+  RUN_MODE=stable-release
+  GITHUB_REF=refs/heads/main
+  ok v2.27.3 22703500 $'v2.27.2\nv2.27.3-rc.49'
+  bad v2.27.3 v2.27.3
+  bad v2.27.3 v2.27.3-hotfix1
+  bad v2.27.3 v2.27.4-rc.1
+  for tag in '' v2.27.3-rc.1 v2.27.3-hotfix1 v2.027.3 v2.27.03 v214.0.0 'v2.27.3$(bad)'; do
+    bad "$tag"
+  done
+  (GITHUB_REF=refs/heads/beta; bad v2.27.3)
+  (GITHUB_REF=refs/tags/v2.27.3; bad v2.27.3)
+  (GITHUB_EVENT_NAME=push; bad v2.27.3)
+  (TEST_PATH=test/foo.dart; bad v2.27.3)
+  (TEST_NAME=filter; bad v2.27.3)
+  (CORE_RUN=123; bad v2.27.3)
+)
+
 # Isolated fixture: git, gh and curl are replaced by strict argument-checking
 # executables. No calls can reach the real GitHub endpoint.
 tmp=$(mktemp -d)
 trap 'rm -rf -- "$tmp"' EXIT
 mkdir -p "$tmp/bin" "$tmp/repo/scripts"
-cp "$root/scripts/"{version-code,validate-beta-release,publish-beta-release}.sh "$tmp/repo/scripts/"
+cp "$root/scripts/"{version-code,validate-beta-release,publish-beta-release,validate-github-release,publish-github-release,generate-stable-manifest}.sh "$tmp/repo/scripts/"
 export MOCK_ROOT="$tmp/repo" MOCK_LOG="$tmp/actions.log"
 export GITHUB_SHA=1111111111111111111111111111111111111111
 export GITHUB_REPOSITORY=example/fixture
-export MOCK_TAG=v2.27.3-rc.1
+export MOCK_TAG=v2.27.3-rc.1 MOCK_PRE=true MOCK_LATEST=false
 cat > "$tmp/bin/git" <<'GIT'
 #!/usr/bin/env bash
 set -euo pipefail
@@ -77,7 +98,7 @@ case "$*" in
     printf 'create-ref\n' >> "$MOCK_LOG"
     [ "${MOCK_REF_FAIL:-0}" = 0 ] || exit 93
     ;;
-  "api --method POST repos/$GITHUB_REPOSITORY/releases -f tag_name=$MOCK_TAG -f target_commitish=$GITHUB_SHA -f name=MonetBox $MOCK_TAG -F body=@RELEASE_NOTES.md -F draft=true -F prerelease=true -f make_latest=false --jq .id")
+  "api --method POST repos/$GITHUB_REPOSITORY/releases -f tag_name=$MOCK_TAG -f target_commitish=$GITHUB_SHA -f name=MonetBox $MOCK_TAG -F body=@RELEASE_NOTES.md -F draft=true -F prerelease=$MOCK_PRE -f make_latest=false --jq .id")
     printf 'create-draft\n' >> "$MOCK_LOG"
     [ "${MOCK_DRAFT_FAIL:-0}" = 0 ] || exit 94
     printf '123\n'
@@ -90,8 +111,32 @@ case "$*" in
     [ "${MOCK_MISSING_ASSET:-0}" = 0 ] || exit 0
     printf 'checksums.txt\n'
     ;;
-  "api --method PATCH repos/$GITHUB_REPOSITORY/releases/123 -F draft=false -F prerelease=true -f make_latest=false --silent")
+  "api --method PATCH repos/$GITHUB_REPOSITORY/releases/123 -F draft=false -F prerelease=$MOCK_PRE -f make_latest=$MOCK_LATEST")
     printf 'publish\n' >> "$MOCK_LOG"
+    printf '{"id":123,"tag_name":"%s","draft":%s,"prerelease":%s,"html_url":"https://github.com/%s/releases/tag/%s","published_at":"2026-12-27T00:00:00Z"}\n' \
+      "$MOCK_TAG" "${MOCK_BAD_PUBLICATION:-false}" "$MOCK_PRE" "$GITHUB_REPOSITORY" "$MOCK_TAG"
+    ;;
+  "api repos/$GITHUB_REPOSITORY/git/ref/tags/$MOCK_TAG")
+    printf 'manifest-ref\n' >> "$MOCK_LOG"
+    printf '{"ref":"refs/tags/%s","object":{"type":"commit","sha":"%s"}}\n' \
+      "$MOCK_TAG" "${MOCK_MANIFEST_SHA:-$GITHUB_SHA}"
+    ;;
+  "api repos/$GITHUB_REPOSITORY/releases/latest")
+    printf 'manifest-latest\n' >> "$MOCK_LOG"
+    jq -n --arg tag "${MOCK_MANIFEST_TAG:-$MOCK_TAG}" --arg repo "$GITHUB_REPOSITORY" \
+      --argjson pre "${MOCK_MANIFEST_PRE:-false}" --argjson draft "${MOCK_MANIFEST_DRAFT:-false}" \
+      --argjson missing "${MOCK_MANIFEST_MISSING:-false}" --argjson badurl "${MOCK_MANIFEST_BADURL:-false}" '
+        {tag_name:$tag,draft:$draft,prerelease:$pre,
+         html_url:("https://github.com/"+$repo+"/releases/tag/"+$tag),
+         published_at:"2026-12-27T00:00:00Z",
+         assets:(["checksums.txt","LxBox-"+$tag+"-arm64-v8a.apk",
+                  "LxBox-"+$tag+"-armeabi-v7a.apk","LxBox-"+$tag+"-x86_64.apk",
+                  "LxBox-"+$tag+"-universal.apk"] |
+                  if $missing then .[:-1] else . end |
+                  map(. as $asset | {name:$asset,state:"uploaded",size:9,
+                    browser_download_url:((if $badurl then "https://example.invalid"
+                    else "https://github.com/"+$repo+"/releases/download/"+$tag end)+"/"+$asset)}))}
+      '
     ;;
   *) echo "unexpected mock gh call: $*" >&2; exit 96 ;;
 esac
@@ -131,7 +176,7 @@ done
 sha256sum LxBox-*.apk > checksums.txt
 printf 'Fixture release notes\n' > RELEASE_NOTES.md
 
-pub() { bash scripts/publish-beta-release.sh "$MOCK_TAG" >/dev/null 2>&1; }
+pub() { bash scripts/publish-github-release.sh "$MOCK_TAG" >/dev/null 2>&1; }
 expect_failure() {
   : > "$MOCK_LOG"
   if pub; then
@@ -180,4 +225,57 @@ expect_log "$uploaded_log"$'\nverify-assets\npublish'
 printf 'tampered\n' >> "LxBox-$MOCK_TAG-arm64-v8a.apk"
 expect_failure; expect_log ''
 
-echo "beta-release policy and offline publication tests passed"
+# Full stable publication uses the same immutable path but different release flags.
+(
+  export RUN_MODE=stable-release GITHUB_REF=refs/heads/main
+  export MOCK_TAG=v2.27.3 MOCK_PRE=false MOCK_LATEST=true
+  for variant in arm64-v8a armeabi-v7a x86_64 universal; do
+    printf '%s\n' "$variant" > "LxBox-$MOCK_TAG-$variant.apk"
+  done
+  # Stable glob would also match the earlier RC fixture; list exact ABI assets.
+  sha256sum "LxBox-$MOCK_TAG-"{arm64-v8a,armeabi-v7a,x86_64,universal}.apk > checksums.txt
+  : > "$MOCK_LOG"
+  pub
+  uploaded_log=$'fetch\nlist\ncreate-ref\ncreate-draft'
+  for asset in "LxBox-$MOCK_TAG-arm64-v8a.apk" "LxBox-$MOCK_TAG-armeabi-v7a.apk" \
+    "LxBox-$MOCK_TAG-x86_64.apk" "LxBox-$MOCK_TAG-universal.apk" checksums.txt; do
+    uploaded_log+=$'\n'"upload:$asset"
+  done
+  expect_log "$uploaded_log"$'\nverify-assets\npublish'
+  (MOCK_REMOTE_TAGS=$MOCK_TAG; export MOCK_REMOTE_TAGS
+   expect_failure; expect_log $'fetch\nlist')
+  (MOCK_REMOTE_TAGS=v2.27.4-rc.1; export MOCK_REMOTE_TAGS
+   expect_failure; expect_log $'fetch\nlist')
+  (MOCK_BAD_PUBLICATION=true; export MOCK_BAD_PUBLICATION
+   : > "$MOCK_LOG"
+   if pub; then echo 'unverified publication accepted'; exit 1; fi
+   expect_log "$uploaded_log"$'\nverify-assets\npublish')
+
+  # Manifest is only generated from exact tag SHA and a complete Latest.
+  mkdir -p docs
+  printf 'inherited manifest\n' > docs/latest.json
+  manifest() { bash scripts/generate-stable-manifest.sh "$MOCK_TAG" >/dev/null 2>&1; }
+  unchanged_manifest() {
+    printf 'inherited manifest\n' > docs/latest.json
+    if manifest; then echo 'invalid stable manifest generated'; exit 1; fi
+    [ "$(cat docs/latest.json)" = 'inherited manifest' ]
+  }
+  (MOCK_MANIFEST_SHA=2222222222222222222222222222222222222222; export MOCK_MANIFEST_SHA; unchanged_manifest)
+  (MOCK_MANIFEST_TAG=v2.27.2; export MOCK_MANIFEST_TAG; unchanged_manifest)
+  (MOCK_MANIFEST_PRE=true; export MOCK_MANIFEST_PRE; unchanged_manifest)
+  (MOCK_MANIFEST_DRAFT=true; export MOCK_MANIFEST_DRAFT; unchanged_manifest)
+  (MOCK_MANIFEST_MISSING=true; export MOCK_MANIFEST_MISSING; unchanged_manifest)
+  (MOCK_MANIFEST_BADURL=true; export MOCK_MANIFEST_BADURL; unchanged_manifest)
+  (RUN_MODE=beta-release; GITHUB_REF=refs/heads/beta; unchanged_manifest)
+  : > "$MOCK_LOG"
+  manifest
+  expect_log $'manifest-ref\nmanifest-latest'
+  jq -e --arg tag "$MOCK_TAG" --arg repo "$GITHUB_REPOSITORY" '
+    .tag == $tag and .name == ("MonetBox "+$tag)
+    and .html_url == ("https://github.com/"+$repo+"/releases/tag/"+$tag)
+    and .published_at == "2026-12-27T00:00:00Z"
+    and .apk_urls.universal == ("https://github.com/"+$repo+"/releases/download/"+$tag+"/LxBox-"+$tag+"-universal.apk")
+  ' docs/latest.json >/dev/null
+)
+
+echo "beta/stable release policy and offline publication/manifest tests passed"

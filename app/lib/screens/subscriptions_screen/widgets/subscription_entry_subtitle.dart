@@ -32,6 +32,7 @@ Widget? buildSubscriptionEntrySubtitle(
   bool showQuota = true,
   bool showUpdateTime = true,
   bool showFailureCount = true,
+  bool privacySafeStatus = false,
   List<Widget> leading = const [],
 }) {
   final scheme = Theme.of(context).colorScheme;
@@ -110,7 +111,19 @@ Widget? buildSubscriptionEntrySubtitle(
       origin,
     );
   } else if (entry.status != null) {
-    statusText = entry.status!.render();
+    final status = entry.status!;
+    statusText = privacySafeStatus
+        ? switch (status) {
+            // Only typed counters have no raw request/diagnostic text.
+            SubStatusZeroNodes() => const SubStatusZeroNodes().render(),
+            SubStatusNodes() ||
+            SubStatusUpdateFailed() ||
+            SubStatusFetching() ||
+            SubStatusBuildingConfig() ||
+            SubStatusJsonOutbound() => status.render(),
+            _ => getLocalText.s('Something went wrong. Please try again.'),
+          }
+        : status.render();
   } else {
     statusText = entry.nodeCount > 0
         ? countLabel(
@@ -138,12 +151,15 @@ Widget? buildSubscriptionEntrySubtitle(
       getLocalText.plural("%d nodes", previous),
       getLocalText.s("1 node"),
     );
-    parts.add(Text(
-      getLocalText.s('Last known: %s', previousLabel),
-      key: const ValueKey('entry-node-count-stale'),
-      style: textStyle,
-    ));
-    final liveStatus = entry.blockedRedirectOrigin != null ||
+    parts.add(
+      Text(
+        getLocalText.s('Last known: %s', previousLabel),
+        key: const ValueKey('entry-node-count-stale'),
+        style: textStyle,
+      ),
+    );
+    final liveStatus =
+        entry.blockedRedirectOrigin != null ||
         (entry.status != null && entry.status is! SubStatusNodes);
     if (liveStatus && statusText.isNotEmpty) {
       parts.add(Text(statusText, style: textStyle));

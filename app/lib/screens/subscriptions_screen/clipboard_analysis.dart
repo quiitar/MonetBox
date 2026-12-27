@@ -16,12 +16,16 @@ class ClipboardAnalysis {
     required this.type,
     required this.title,
     required this.subtitle,
+    this.privateAddress,
     this.notImported = const [],
     this.dropped = const [],
   });
   final String type;
   final String title;
   final String subtitle;
+
+  /// Full address for deliberate review only, never in default error text.
+  final String? privateAddress;
 
   /// §561 / задача 570 — записи вставки, которые не станут узлами, с
   /// причиной (`dropped[]` того же разбора, что сделает импорт). Пусто —
@@ -34,6 +38,7 @@ class ClipboardAnalysis {
           type: type,
           title: title,
           subtitle: subtitle,
+          privateAddress: privateAddress,
           notImported: notImported,
           dropped: d,
         );
@@ -65,8 +70,60 @@ List<NodeWarning> _droppedOf(DecodedBody decoded) {
   return dropped;
 }
 
-/// Задача 819 — превью ссылки `lxbox://sub/` или `lxbox://node/`. Адрес
-/// подписки показывается целиком: по нему человек решает, доверять ли ему.
+/// Safe origin for the ordinary preview; the complete subscription address
+/// can contain a private path or query and needs a deliberate reveal.
+String _previewOrigin(String text) {
+  final uri = Uri.tryParse(text);
+  if (uri == null || uri.host.isEmpty) return '';
+  return Uri(
+    scheme: uri.scheme,
+    host: uri.host,
+    port: uri.hasPort ? uri.port : null,
+  ).toString();
+}
+
+/// The single-file import can fall back from local node parsing to
+/// addFromInput, which may download subscriptions. Identify the actual
+/// remote destinations using its existing input classifiers, without
+/// changing the input, performing I/O or exposing private paths/queries.
+/// An all-proxy URL list and local configurations stay on the local path.
+ClipboardAnalysis? analyzeRemoteFileFallback(String text) {
+  List<String> addresses(String value) {
+    final input = proxyListOfBareUrls(value) ?? value.trim();
+    if (input.isEmpty) return const [];
+    final lines = [
+      for (final line in input.split('\n'))
+        if (line.trim().isNotEmpty) line.trim(),
+    ];
+    if (lines.length > 1 &&
+        lines.any(isSubscriptionUrl) &&
+        !isOpenVpnProfile(input)) {
+      // addFromInput requests each subscription URL, then parses the rest.
+      // The rest may itself be a typed subscription pointer.
+      return [
+        ...lines.where(isSubscriptionUrl),
+        ...addresses(
+          lines.where((line) => !isSubscriptionUrl(line)).join('\n'),
+        ),
+      ];
+    }
+    final target = subscriptionUrlOfLink(input) ?? input;
+    return isSubscriptionUrl(target) ? [target] : const [];
+  }
+
+  final targets = addresses(text);
+  if (targets.isEmpty) return null;
+  return ClipboardAnalysis(
+    type: 'subscription',
+    title: targets.length == 1
+        ? getLocalText.s('Subscription URL')
+        : getLocalText.s('Subscriptions'),
+    subtitle: targets.map(_previewOrigin).where((v) => v.isNotEmpty).join('\n'),
+    privateAddress: targets.join('\n'),
+  );
+}
+
+/// Задача 819 — превью ссылки `lxbox://sub/` или `lxbox://node/`.
 /// Несколько серверов — строкой на каждый.
 ClipboardAnalysis analyzeLxboxLink(LxboxLink link) {
   switch (link) {
@@ -74,7 +131,11 @@ ClipboardAnalysis analyzeLxboxLink(LxboxLink link) {
       return ClipboardAnalysis(
         type: 'subscription',
         title: getLocalText.s("Subscription URL"),
-        subtitle: name.isEmpty ? url : '$name\n$url',
+        subtitle: [
+          name,
+          _previewOrigin(url),
+        ].where((v) => v.isNotEmpty).join('\n'),
+        privateAddress: url,
       );
     case LxboxNodeLink(:final text):
       // Ссылка-указатель на подписку: скачиваться будет этот адрес.
@@ -97,9 +158,10 @@ ClipboardAnalysis analyzeLxboxLink(LxboxLink link) {
         title: getLocalText.plural("%d nodes", nodes.length),
         subtitle: [
           for (final n in nodes)
-            [n.label, addressText(n.server, n.port)]
-                .where((t) => t.isNotEmpty)
-                .join(' — '),
+            [
+              n.label,
+              addressText(n.server, n.port),
+            ].where((t) => t.isNotEmpty).join(' — '),
         ].join('\n'),
       ).withDropped(dropped);
   }
@@ -108,16 +170,19 @@ ClipboardAnalysis analyzeLxboxLink(LxboxLink link) {
 /// Задача 819 — текст отказа ссылки на языке приложения. Литералы здесь, а не
 /// в `lxbox_links.dart`: гейт словаря ищет ключи по вызовам `getLocalText`.
 String lxboxLinkErrorText(String message) => switch (message) {
-      kLxboxLinkDamaged => getLocalText.s("This link is empty or damaged"),
-      kLxboxLinkNoAddress =>
-        getLocalText.s("This link has no subscription address"),
-      kLxboxLinkNodeIsSub => getLocalText
-          .s("This link has a subscription address instead of a server"),
-      kLxboxLinkTooLarge => getLocalText.s("This link is too large"),
-      kLxboxLinkNotSupported =>
-        getLocalText.s("This link is not supported by this app version"),
-      _ => message,
-    };
+  kLxboxLinkDamaged => getLocalText.s("This link is empty or damaged"),
+  kLxboxLinkNoAddress => getLocalText.s(
+    "This link has no subscription address",
+  ),
+  kLxboxLinkNodeIsSub => getLocalText.s(
+    "This link has a subscription address instead of a server",
+  ),
+  kLxboxLinkTooLarge => getLocalText.s("This link is too large"),
+  kLxboxLinkNotSupported => getLocalText.s(
+    "This link is not supported by this app version",
+  ),
+  _ => message,
+};
 
 ClipboardAnalysis analyzeClipboard(String text) {
   // Задача 821 — список обычных `http(s)://`-прокси импорт добавит серверами.
@@ -127,19 +192,21 @@ ClipboardAnalysis analyzeClipboard(String text) {
   // импорт заведёт её по адресу из ссылки (`addFromInput`).
   text = subscriptionUrlOfLink(text) ?? text;
   if (isSubscriptionUrl(text)) {
-    final uri = Uri.tryParse(text);
     return ClipboardAnalysis(
       type: 'subscription',
       title: getLocalText.s("Subscription URL"),
-      subtitle: uri?.host ?? text,
+      subtitle: _previewOrigin(text),
+      privateAddress: text,
     );
   }
   if (isWireGuardConfig(text)) {
     final lines = text.split('\n');
-    final endpoint = lines
-        .where((l) => l.trim().toLowerCase().startsWith('endpoint'))
-        .map((l) => l.split('=').last.trim())
-        .firstOrNull ?? '';
+    final endpoint =
+        lines
+            .where((l) => l.trim().toLowerCase().startsWith('endpoint'))
+            .map((l) => l.split('=').last.trim())
+            .firstOrNull ??
+        '';
     return ClipboardAnalysis(
       type: 'wireguard_config',
       title: getLocalText.s("WireGuard config"),
@@ -163,20 +230,27 @@ ClipboardAnalysis analyzeClipboard(String text) {
   if (isAmneziaVpnLink(text)) {
     final decoded = decode(text);
     if (decoded is AmneziaConfig) {
-      final endpoint = decoded.iniTexts.first
-          .split('\n')
-          .where((l) => l.trim().toLowerCase().startsWith('endpoint'))
-          .map((l) => l.split('=').last.trim())
-          .firstOrNull ?? '';
+      final endpoint =
+          decoded.iniTexts.first
+              .split('\n')
+              .where((l) => l.trim().toLowerCase().startsWith('endpoint'))
+              .map((l) => l.split('=').last.trim())
+              .firstOrNull ??
+          '';
       final n = decoded.iniTexts.length;
       return ClipboardAnalysis(
         type: 'amnezia_vpn',
         title: getLocalText.s("Amnezia VPN config"),
-        subtitle: '${endpoint.isNotEmpty ? endpoint : "WG/AWG"}'
+        subtitle:
+            '${endpoint.isNotEmpty ? endpoint : "WG/AWG"}'
             '${n > 1 ? " × $n" : ""}',
       );
     }
-    return ClipboardAnalysis(type: 'unknown', title: getLocalText.s("Unknown"), subtitle: '');
+    return ClipboardAnalysis(
+      type: 'unknown',
+      title: getLocalText.s("Unknown"),
+      subtitle: '',
+    );
   }
   if (isDirectLink(text)) {
     final uri = Uri.tryParse(text);
@@ -208,7 +282,11 @@ ClipboardAnalysis analyzeClipboard(String text) {
   final printed = _containerAnalysis(text, decoded);
   if (printed != null) return printed;
 
-  return ClipboardAnalysis(type: 'unknown', title: getLocalText.s("Unknown"), subtitle: '');
+  return ClipboardAnalysis(
+    type: 'unknown',
+    title: getLocalText.s("Unknown"),
+    subtitle: '',
+  );
 }
 
 /// Превью списка прокси: сколько серверов и первый из них — список бывает на
@@ -219,13 +297,17 @@ ClipboardAnalysis _proxyListAnalysis(String links) {
   final first = nodes.isEmpty ? null : nodes.first;
   final subtitle = first == null
       ? ''
-      : [first.label, addressText(first.server, first.port)]
-          .where((t) => t.isNotEmpty)
-          .join('\n');
+      : [
+          first.label,
+          addressText(first.server, first.port),
+        ].where((t) => t.isNotEmpty).join('\n');
   return ClipboardAnalysis(
     type: 'direct',
-    title: countLabel(nodes.length,
-        getLocalText.plural("%d nodes", nodes.length), getLocalText.s("1 node")),
+    title: countLabel(
+      nodes.length,
+      getLocalText.plural("%d nodes", nodes.length),
+      getLocalText.s("1 node"),
+    ),
     subtitle: nodes.length > 1 ? '$subtitle …' : subtitle,
   ).withDropped(dropped);
 }
@@ -254,9 +336,10 @@ ClipboardAnalysis? _containerAnalysis(String text, DecodedBody decoded) {
   final n = nodes.length;
   final subtitle = first == null
       ? ''
-      : [first.label, addressText(first.server, first.port)]
-          .where((t) => t.isNotEmpty)
-          .join('\n');
+      : [
+          first.label,
+          addressText(first.server, first.port),
+        ].where((t) => t.isNotEmpty).join('\n');
   return ClipboardAnalysis(
     type: 'direct',
     title: getLocalText.s("%s link", scheme.toUpperCase()),
@@ -292,7 +375,10 @@ ClipboardAnalysis? _analyzeJson(JsonConfig j) {
         type: 'json_outbound',
         title: getLocalText.s("Outbound JSON"),
         subtitle: getLocalText.plural(
-            "%1\$d outbounds (%2\$s)", list.length, types.join(" + ")),
+          "%1\$d outbounds (%2\$s)",
+          list.length,
+          types.join(" + "),
+        ),
       );
 
     case SourceKind.singboxConfig:
@@ -303,8 +389,8 @@ ClipboardAnalysis? _analyzeJson(JsonConfig j) {
                 j.value as Map<String, dynamic>,
             ]
           : (j.value is List ? j.value as List : const [])
-              .whereType<Map<String, dynamic>>()
-              .toList();
+                .whereType<Map<String, dynamic>>()
+                .toList();
       final nodes = parseAll(j);
       final groups = nodes.where((n) => n.isGroup).length;
       final chained = nodes.where((n) => n.chained != null).length;

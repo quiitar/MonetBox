@@ -2,10 +2,12 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 
+import '../../models/theme_feedback.dart';
 import '../../services/haptic_service.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../../services/payloads/catalog.dart';
 import '../../ui/motion/expressive_motion.dart';
+import '../../ui/theme/theme_feedback_scope.dart';
 import '../../widgets/blocks.dart';
 import '../../widgets/expressive/expressive_widgets.dart';
 import '../../widgets/safe_bottom.dart';
@@ -45,6 +47,14 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
 
   Future<void> _load({required bool refresh}) async {
     if (_busy) return;
+    if (refresh) {
+      ThemeFeedbackScope.recordAccepted(
+        context,
+        ThemeFeedbackAction.adaptersRefresh,
+        stock: ThemeFeedbackStockCues.materialTap,
+        legacyMaterialTap: true,
+      );
+    }
     setState(() {
       _busy = true;
       _failed = false;
@@ -109,29 +119,29 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
     final textScaler = MediaQuery.textScalerOf(context);
     // Reserve room for either real state before the request starts. The
     // refresh action and adjacent metadata must not shift on completion.
-    double measureLabel(String value) {
+    Size measureLabel(String value, {double maxWidth = double.infinity}) {
       final painter = TextPainter(
         text: TextSpan(text: value, style: labelStyle),
         textDirection: Directionality.of(context),
         textScaler: textScaler,
-        maxLines: 1,
-      )..layout();
-      final width = painter.width;
+      )..layout(maxWidth: maxWidth);
+      final size = painter.size;
       painter.dispose();
-      return width;
+      return size;
     }
 
-    final labelWidth = [
-      idleLabel,
-      busyLabel,
-    ].map(measureLabel).reduce((first, next) => first > next ? first : next);
-    final labelHeight =
-        textScaler.scale(labelStyle.fontSize ?? 14) *
-        (labelStyle.height ?? 1.4);
+    final labelWidth = [idleLabel, busyLabel]
+        .map((value) => measureLabel(value).width)
+        .reduce((first, next) => first > next ? first : next);
     Widget refresh(double availableWidth) {
       final width = labelWidth
-          .clamp(0.0, (availableWidth - 64).clamp(0.0, double.infinity))
+          .ceilToDouble()
+          .clamp(1.0, (availableWidth - 64).clamp(1.0, double.infinity))
           .toDouble();
+      final labelHeight = [idleLabel, busyLabel]
+          .map((value) => measureLabel(value, maxWidth: width).height)
+          .reduce((first, next) => first > next ? first : next)
+          .ceilToDouble();
       final activeLabel = _busy ? busyLabel : idleLabel;
       final effects = ExpressiveMotion.duration(
         context,
@@ -151,8 +161,7 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
           child: SizedBox(
             width: width,
             height: labelHeight,
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
+            child: Center(
               child: AnimatedSwitcher(
                 duration: effects,
                 switchInCurve: Curves.linear,
@@ -172,7 +181,7 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                 child: Text(
                   activeLabel,
                   key: ValueKey(activeLabel),
-                  maxLines: 1,
+                  textAlign: TextAlign.center,
                   // This label is useful status text while the actual control
                   // is disabled; don't fade it to a low-contrast placeholder.
                   style: _busy
@@ -184,6 +193,9 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
           ),
         ),
         style: TextButton.styleFrom(
+          enableFeedback: ThemeFeedbackScope.maybeOf(context) == null
+              ? null
+              : false,
           minimumSize: const Size(48, 48),
           padding: const EdgeInsets.symmetric(horizontal: 10),
         ),
@@ -249,7 +261,28 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
           if (use != null) ...[
             FilledButton.tonal(
               key: ValueKey('catalog-use-${adapter.id}'),
-              onPressed: () => use(adapter.id),
+              style: FilledButton.styleFrom(
+                enableFeedback: ThemeFeedbackScope.maybeOf(context) == null
+                    ? null
+                    : false,
+              ),
+              onPressed: () {
+                if (!mounted ||
+                    _expandedId != adapter.id ||
+                    ModalRoute.of(context)?.isCurrent == false) {
+                  return;
+                }
+                // The former route opener's selection cue is now owned by
+                // this actual accepted catalog action, not emitted twice.
+                final binding = ThemeFeedbackScope.recordAccepted(
+                  context,
+                  ThemeFeedbackAction.adaptersSelect,
+                  stock: ThemeFeedbackStockCues.selectionWithClick,
+                  legacyMaterialTap: true,
+                );
+                if (!binding.owned) HapticService.I.onSelection();
+                use(adapter.id);
+              },
               child: Text(
                 getLocalText.s('Use this adapter'),
                 textAlign: TextAlign.center,
@@ -334,6 +367,7 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                 selected: inUse,
                 child: BlockRow(
                   key: ValueKey('catalog-adapter-${adapter.id}'),
+                  feedbackManagedByOwner: true,
                   title: adapter.name,
                   details: Wrap(
                     spacing: 8,
@@ -371,8 +405,22 @@ class _PayloadCatalogScreenState extends State<PayloadCatalogScreen> {
                     ),
                   ),
                   onTap: () {
-                    HapticService.I.onSelection();
-                    setState(() => _expandedId = expanded ? null : adapter.id);
+                    if (!mounted ||
+                        !_entries.any((entry) => entry.id == adapter.id)) {
+                      return;
+                    }
+                    final binding = ThemeFeedbackScope.recordAccepted(
+                      context,
+                      ThemeFeedbackAction.adaptersDetail,
+                      stock: ThemeFeedbackStockCues.selectionWithClick,
+                      legacyMaterialTap: true,
+                    );
+                    if (!binding.owned) HapticService.I.onSelection();
+                    setState(
+                      () => _expandedId = _expandedId == adapter.id
+                          ? null
+                          : adapter.id,
+                    );
                   },
                 ),
               ),

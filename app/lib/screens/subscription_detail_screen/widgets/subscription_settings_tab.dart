@@ -20,6 +20,8 @@ import '../../../widgets/tls_policy_tiles.dart';
 import '../../../widgets/dpad_radio_group.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import '../../../services/haptic_service.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 
 /// Settings tab: tag-prefix field, detour-mode radio group (+ sub-options) and
 /// the subscription-info block. Extracted verbatim from `_buildSettingsTab` /
@@ -481,13 +483,13 @@ class SubscriptionSettingsTab extends StatelessWidget {
     final cs = theme.colorScheme;
     final id = entry.identity; // null = Default
     return _islandRows(context, [
-      SwitchListTile(
+      _FeedbackSwitchTile(
         secondary: const Icon(Icons.badge_outlined),
         title: Text(getLocalText.s("Custom identity")),
         subtitle: Text(getLocalText.s(
             "Override global fetch identity for this subscription.")),
         value: entry.hasCustomIdentity,
-        onChanged: _hapticToggle(onToggleCustomIdentity),
+        onChanged: onToggleCustomIdentity,
       ),
       if (onCopyDeviceProfile != null || onImportDeviceProfile != null)
         Wrap(children: [
@@ -522,12 +524,12 @@ class SubscriptionSettingsTab extends StatelessWidget {
             style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
           ),
         ),
-        SwitchListTile(
+        _FeedbackSwitchTile(
           title: Text(getLocalText.s("Send HWID")),
           subtitle: Text(getLocalText.s("Send x-hwid + device headers on every subscription fetch — for panels with HWID device limits (Remnawave). On by default.")),
           secondary: const Icon(Icons.devices_outlined),
           value: id.sendHwid,
-          onChanged: _hapticToggle(onIdentitySendHwidChanged),
+          onChanged: onIdentitySendHwidChanged,
         ),
         if (id.sendHwid) ...[
           _editRow(
@@ -613,20 +615,20 @@ class SubscriptionSettingsTab extends StatelessWidget {
   Widget _registerToggles(BuildContext context) => Padding(
         padding: const EdgeInsets.only(left: 24),
         child: Column(children: [
-          SwitchListTile(
+          _FeedbackSwitchTile(
             title: Text(getLocalText.s("Register detour servers")),
             subtitle: Text(getLocalText.s("Add detour servers to proxy groups (visible in node list)")),
             value: entry.registerDetourServers,
-            onChanged: _hapticToggle(onRegisterDetourServersChanged),
+            onChanged: onRegisterDetourServersChanged,
           ),
-          SwitchListTile(
+          _FeedbackSwitchTile(
             title: Text(getLocalText.s("Register detour in auto group")),
             subtitle: Text(getLocalText.s("Include detour servers in the Direction's auto group")),
             value: entry.registerDetourInAuto,
             // §670 — в `-auto` звено идёт только из селектора: без первой
             // галки второй нечего добавлять.
             onChanged: entry.registerDetourServers
-                ? _hapticToggle(onRegisterDetourInAutoChanged)
+                ? onRegisterDetourInAutoChanged
                 : null,
           ),
         ]),
@@ -722,7 +724,18 @@ class SubscriptionSettingsTab extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 4, bottom: 8),
           child: OutlinedButton.icon(
-            onPressed: onRefreshNow,
+            style: OutlinedButton.styleFrom(
+              enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+            ),
+            onPressed: () {
+              ThemeFeedbackScope.recordAccepted(
+                context,
+                ThemeFeedbackAction.sourceRefreshOne,
+                stock: ThemeFeedbackStockCues.materialTap,
+                legacyMaterialTap: true,
+              );
+              onRefreshNow();
+            },
             icon: const Icon(Icons.refresh, size: 18),
             label: Text(getLocalText.s("Refresh now")),
           ),
@@ -732,11 +745,66 @@ class SubscriptionSettingsTab extends StatelessWidget {
   }
 }
 
-ValueChanged<bool>? _hapticToggle(ValueChanged<bool>? callback) =>
-    callback == null ? null : (value) {
-      HapticService.I.onSelection();
-      callback(value);
-    };
+/// The same ListTile/Switch composition as the standard leading/trailing
+/// SwitchListTile, but the actual accepted row and control share a guarded
+/// owner and retain their distinct stock cues.
+class _FeedbackSwitchTile extends StatelessWidget {
+  const _FeedbackSwitchTile({
+    this.secondary,
+    required this.title,
+    this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+  final Widget? secondary;
+  final Widget title;
+  final Widget? subtitle;
+  final bool value;
+  final ValueChanged<bool>? onChanged;
+
+  void _change(BuildContext context, bool next, {required bool row}) {
+    if (onChanged == null || next == value) return;
+    final binding = ThemeFeedbackScope.recordAccepted(
+      context,
+      ThemeFeedbackAction.serversGeneric,
+      stock: row
+          ? ThemeFeedbackStockCues.selectionWithClick
+          : ThemeFeedbackStockCues.selection,
+      legacyMaterialTap: row,
+    );
+    if (!binding.owned) HapticService.I.onSelection();
+    onChanged!(next);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Match the native SwitchListTile focus traversal, tap target and
+    // control affinity. Only its accepted callback ownership is different.
+    final control = ExcludeFocus(
+      child: Switch(
+        value: value,
+        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        onChanged: onChanged == null
+            ? null
+            : (next) => _change(context, next, row: false),
+      ),
+    );
+    final leadingControl = ListTileTheme.of(context).controlAffinity ==
+        ListTileControlAffinity.leading;
+    return MergeSemantics(
+      child: ListTile(
+        internalAddSemanticForOnTap: false,
+        leading: leadingControl ? control : secondary,
+        title: title,
+        subtitle: subtitle,
+        enabled: onChanged != null,
+        enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+        onTap: onChanged == null ? null : () => _change(context, !value, row: true),
+        trailing: leadingControl ? secondary : control,
+      ),
+    );
+  }
+}
 
 /// §752 — пустой [Listenable] для строки пути без источника итогов сборки.
 class _NoListenable implements Listenable {

@@ -20,8 +20,20 @@ Regenerate asset PNGs from this source with Inkscape CLI and Pillow:
 python3 docs/branding/generate_icons.py
 ```
 
-The script updates only existing launcher/catalog asset files and the new
-monochrome layer. Android 13+ themed-icon resources are declared in
+The script updates launcher/catalog asset files, the adaptive monochrome layer,
+and the notification glyph. Android 13+ themed-icon resources are declared in
 `mipmap-anydpi-v26/ic_launcher.xml` and in the `flutter_launcher_icons` settings
-in `app/pubspec.yaml`. Neither generation nor branding changes the Android
-application ID or any service/notification/quick-connect glyphs.
+in `app/pubspec.yaml`. Neither generation nor branding changes the Android application ID or the
+quick-connect tile glyph. All notification builders use the same branded
+`ic_monetbox_notification` small icon. It uses the original M silhouette and
+open terminals, on a transparent 24dp canvas. Android supplies the monochrome
+notification tint; the colored launcher artwork is not used as a small icon.
+To regenerate only the notification assets and validate all density sizes and
+notification-builder references:
+
+```sh
+python3 docs/branding/generate_icons.py --notification-only
+python3 docs/branding/test_notification_icon.py
+```
+
+The independently created [ecosystem illustration](ecosystem.svg) is distributed under [AGPL-3.0-only](../../LICENSES/AGPL-3.0-only.txt). The launcher assets and inherited application code retain their existing terms.

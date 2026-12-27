@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../../models/source_chain.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../services/haptic_service.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
@@ -31,14 +33,22 @@ class ChainEntryTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(24),
       onTap: onTap,
       onLongPress: onLongPress,
+      feedbackAction: ThemeFeedbackAction.sourceEdit,
+      feedbackLongPressAction: ThemeFeedbackAction.sourceMenu,
       child: ListTile(
         leading: const Icon(Icons.route_outlined),
         title: Text(chain.tag),
         subtitle: Text(getLocalText.plural('%d hops', chain.hops.length)),
         trailing: Switch(
           value: chain.enabled,
-          onChanged: (_) {
-            HapticService.I.onSelection();
+          onChanged: (next) {
+            if (next == chain.enabled) return;
+            final binding = ThemeFeedbackScope.recordAccepted(
+              context,
+              ThemeFeedbackAction.sourceToggle,
+              stock: ThemeFeedbackStockCues.selection,
+            );
+            if (!binding.owned) HapticService.I.onSelection();
             onToggle();
           },
         ),

@@ -1,13 +1,14 @@
 #!/usr/bin/env python3
-"""Render MonetBox's original SVG into the existing launcher asset paths.
+"""Render MonetBox's original SVG into launcher and notification asset paths.
 
 Development-only dependencies: Inkscape CLI and Pillow. Does not run Flutter,
-rewrite manifests, touch notification/QS icons, or change package identity.
+rewrite manifests, touch QS icons, or change package identity.
 """
 
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import subprocess
+import argparse
 import os
 import xml.etree.ElementTree as ET
 
@@ -34,11 +35,15 @@ def vector_variant(name, destination):
             background.set("rx", "17")
     elif name == "background":
         root.remove(mark)
-    elif name in {"foreground", "monochrome"}:
+    elif name in {"foreground", "monochrome", "notification"}:
         root.remove(background)
-        if name == "monochrome":
+        if name in {"monochrome", "notification"}:
             mark.set("fill", "#FFFFFF")
             mark.find(f"{NS}path").set("stroke", "#FFFFFF")
+        if name == "notification":
+            # The adaptive 108dp layer includes extra padding for masking.
+            # Center the same open-terminal M in a 24dp notification canvas.
+            root.set("viewBox", "22 22 64 64")
     ET.ElementTree(root).write(destination, encoding="utf-8", xml_declaration=True)
 
 
@@ -50,13 +55,36 @@ def save(image, path, size, opaque=False):
     image.save(path, format="PNG", optimize=True)
 
 
+DENSITIES = (("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2),
+             ("xxhdpi", 3), ("xxxhdpi", 4))
+
+
+def save_notifications(image):
+    # Android tints this alpha silhouette; an opaque launcher background would
+    # appear as a solid square in the status bar.
+    for density, multiplier in DENSITIES:
+        size = int(24 * multiplier)
+        alpha = image.getchannel("A").resize((size, size), Image.Resampling.LANCZOS)
+        # Suppress near-transparent Lanczos ringing at the canvas edge.
+        alpha = alpha.point(lambda value: value if value >= 8 else 0)
+        icon = Image.new("RGBA", (size, size), (255, 255, 255, 0))
+        icon.putalpha(alpha)
+        icon.save(ANDROID / f"drawable-{density}" / "ic_monetbox_notification.png",
+                  format="PNG", optimize=True)
+
+
 def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--notification-only", action="store_true", help="regenerate only the Android notification mark")
+    args = parser.parse_args()
     with TemporaryDirectory() as work:
         work = Path(work)
         env = os.environ.copy()
         env['XDG_CONFIG_HOME'] = str(work / 'config')
+        env['XDG_CACHE_HOME'] = str(work / 'cache')
         images = {}
-        for name in ("legacy", "opaque", "background", "foreground", "monochrome", "maskable"):
+        variants = ("notification",) if args.notification_only else ("legacy", "opaque", "background", "foreground", "monochrome", "maskable", "notification")
+        for name in variants:
             source = work / f"{name}.svg"
             target = work / f"{name}.png"
             vector_variant(name, source)
@@ -67,6 +95,10 @@ def main():
             with Image.open(target) as rendered:
                 images[name] = rendered.convert("RGBA")
 
+        save_notifications(images["notification"])
+        if args.notification_only:
+            return
+
         save(images["legacy"], ASSETS / "app_icon.png", 1024)
         save(images["legacy"], BRANDING / "monetbox-icon.png", 512)
         save(images["opaque"], ASSETS / "app_icon_ios.png", 1024, opaque=True)
@@ -74,8 +106,7 @@ def main():
             save(images[layer], ASSETS / f"ic_launcher_{layer}.png", 1024)
 
         # 48dp legacy and 108dp adaptive layers in every Android density.
-        for density, multiplier in (("mdpi", 1), ("hdpi", 1.5), ("xhdpi", 2),
-                                    ("xxhdpi", 3), ("xxxhdpi", 4)):
+        for density, multiplier in DENSITIES:
             save(images["legacy"], ANDROID / f"mipmap-{density}" / "ic_launcher.png", int(48 * multiplier))
             for layer in ("background", "foreground", "monochrome"):
                 save(images[layer], ANDROID / f"drawable-{density}" / f"ic_launcher_{layer}.png",

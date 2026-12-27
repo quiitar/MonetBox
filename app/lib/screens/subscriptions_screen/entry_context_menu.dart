@@ -8,6 +8,8 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../controllers/subscription_controller.dart';
 import '../../models/server_list.dart';
+import '../../models/theme_feedback.dart';
+import '../../ui/theme/theme_feedback_scope.dart';
 import '../../models/ui_msg.dart';
 import '../../services/copy_names.dart';
 import '../../services/subscription/auto_updater.dart';
@@ -19,6 +21,18 @@ import '../../services/file_import.dart';
 import '../../widgets/expressive/expressive_widgets.dart';
 import '../../widgets/dpad_radio_group.dart';
 import '../target_delete_confirm.dart';
+
+bool _nativeMenuFeedback(BuildContext context) =>
+    ThemeFeedbackScope.maybeOf(context, listen: true) == null;
+
+void _menuAccepted(BuildContext context, ThemeFeedbackAction action) {
+  ThemeFeedbackScope.recordAccepted(
+    context,
+    action,
+    stock: ThemeFeedbackStockCues.materialTap,
+    legacyMaterialTap: true,
+  );
+}
 
 /// Long-press bottom-sheet для записи подписки/сервера. Поведение 1:1 с
 /// прежним `_showContextMenu` — копировать URL, share, update,
@@ -48,6 +62,7 @@ void showEntryContextMenu(
           ListTile(
             leading: const Icon(Icons.copy),
             title: Text(getLocalText.s("Copy URL")),
+            enableFeedback: _nativeMenuFeedback(ctx),
             onTap: () {
               final url = entry.url.isNotEmpty
                   ? entry.url
@@ -55,6 +70,7 @@ void showEntryContextMenu(
                       ? entry.connections.first
                       : '';
               if (url.isNotEmpty) {
+                _menuAccepted(ctx, ThemeFeedbackAction.commonCopy);
                 Clipboard.setData(ClipboardData(text: url));
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(content: Text(getLocalText.s("URL copied"))),
@@ -70,7 +86,9 @@ void showEntryContextMenu(
             ListTile(
               leading: const Icon(Icons.ios_share),
               title: Text(getLocalText.s("Share URL…")),
+              enableFeedback: _nativeMenuFeedback(ctx),
               onTap: () async {
+                _menuAccepted(ctx, ThemeFeedbackAction.serversGeneric);
                 Navigator.pop(ctx);
                 await SharePlus.instance.share(ShareParams(
                     text: entry.url, subject: '$kAppName subscription'));
@@ -82,7 +100,11 @@ void showEntryContextMenu(
           ListTile(
             leading: const Icon(Icons.refresh),
             title: Text(getLocalText.s("Update")),
+            enableFeedback: _nativeMenuFeedback(ctx),
             onTap: () {
+              if (subController.entries.indexOf(entry) == index) {
+                _menuAccepted(ctx, ThemeFeedbackAction.sourceRefreshOne);
+              }
               Navigator.pop(ctx);
               unawaited(() async {
                 final outcome = await subController.updateAt(index,
@@ -101,7 +123,11 @@ void showEntryContextMenu(
           ListTile(
             leading: const Icon(Icons.edit_outlined),
             title: Text(getLocalText.s("Edit source…")),
+            enableFeedback: _nativeMenuFeedback(ctx),
             onTap: () async {
+              if (subController.entries.indexOf(entry) == index) {
+                _menuAccepted(ctx, ThemeFeedbackAction.sourceEdit);
+              }
               Navigator.pop(ctx);
               await showEditSourceDialog(context, index, entry, subController);
             },
@@ -113,7 +139,11 @@ void showEntryContextMenu(
             ListTile(
               leading: const Icon(Icons.restart_alt),
               title: Text(getLocalText.s("Reset fail count & retry")),
+              enableFeedback: _nativeMenuFeedback(ctx),
               onTap: () async {
+                if (subController.entries.indexOf(entry) == index) {
+                  _menuAccepted(ctx, ThemeFeedbackAction.sourceRefreshOne);
+                }
                 Navigator.pop(ctx);
                 autoUpdater.resetFailCount(entry.url);
                 final outcome = await subController.updateAt(index,
@@ -128,7 +158,11 @@ void showEntryContextMenu(
             ListTile(
               leading: const Icon(Icons.drive_file_move_outline),
               title: Text(getLocalText.s("Move to folder…")),
+              enableFeedback: _nativeMenuFeedback(ctx),
               onTap: () async {
+                if (subController.entries.contains(entry)) {
+                  _menuAccepted(ctx, ThemeFeedbackAction.serversGeneric);
+                }
                 Navigator.pop(ctx);
                 final folderIndex =
                     await showFolderPicker(context, subController);
@@ -150,7 +184,11 @@ void showEntryContextMenu(
             ListTile(
               leading: const Icon(Icons.copy_all_outlined),
               title: Text(getLocalText.s("Duplicate")),
+              enableFeedback: _nativeMenuFeedback(ctx),
               onTap: () async {
+                if (subController.entries.contains(entry)) {
+                  _menuAccepted(ctx, ThemeFeedbackAction.serversGeneric);
+                }
                 Navigator.pop(ctx);
                 final i = subController.entries.indexOf(entry);
                 if (i < 0) return;
@@ -209,7 +247,11 @@ void _showFolderContextMenu(
           ListTile(
             leading: const Icon(Icons.edit_outlined),
             title: Text(getLocalText.s("Rename…")),
+            enableFeedback: _nativeMenuFeedback(ctx),
             onTap: () async {
+              if (subController.entries.indexOf(entry) == index) {
+                _menuAccepted(ctx, ThemeFeedbackAction.sourceEdit);
+              }
               Navigator.pop(ctx);
               if (!context.mounted) return;
               final name = await showFolderNameDialog(context,
@@ -222,7 +264,11 @@ void _showFolderContextMenu(
           ListTile(
             leading: const Icon(Icons.copy_all_outlined),
             title: Text(getLocalText.s("Duplicate…")),
+            enableFeedback: _nativeMenuFeedback(ctx),
             onTap: () async {
+              if (subController.entries.indexOf(entry) == index) {
+                _menuAccepted(ctx, ThemeFeedbackAction.serversGeneric);
+              }
               Navigator.pop(ctx);
               if (!context.mounted) return;
               // Имя и префикс копии сами: «X» → «X #2», «X #4» → «X #5» (решение

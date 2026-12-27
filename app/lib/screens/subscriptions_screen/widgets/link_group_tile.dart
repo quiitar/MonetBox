@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 
 import '../../../models/direction.dart' show urltestModeEmoji;
 import '../../../models/link_group.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../services/haptic_service.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
@@ -30,6 +32,8 @@ class LinkGroupEntryTile extends StatelessWidget {
       borderRadius: BorderRadius.circular(24),
       onTap: onTap,
       onLongPress: onLongPress,
+      feedbackAction: ThemeFeedbackAction.sourceEdit,
+      feedbackLongPressAction: ThemeFeedbackAction.sourceMenu,
       child: ListTile(
         leading: const Icon(Icons.hub_outlined),
         title: Text(group.tag),
@@ -43,8 +47,14 @@ class LinkGroupEntryTile extends StatelessWidget {
         ),
         trailing: Switch(
           value: group.enabled,
-          onChanged: (_) {
-            HapticService.I.onSelection();
+          onChanged: (next) {
+            if (next == group.enabled) return;
+            final binding = ThemeFeedbackScope.recordAccepted(
+              context,
+              ThemeFeedbackAction.sourceToggle,
+              stock: ThemeFeedbackStockCues.selection,
+            );
+            if (!binding.owned) HapticService.I.onSelection();
             onToggle();
           },
         ),

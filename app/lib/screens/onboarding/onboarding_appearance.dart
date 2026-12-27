@@ -88,16 +88,11 @@ class OnboardingAppearanceStep extends StatelessWidget {
         );
         return LayoutBuilder(
           builder: (context, box) {
-            // The route itself is a live preview. On narrow screens and at
-            // large text sizes, don't let an ornamental specimen hide the
-            // actual appearance/palette controls below the first fold.
-            final controlsFirst =
-                box.maxWidth < 320 ||
-                MediaQuery.textScalerOf(context).scale(16) > 20;
+            // The whole route is the live preview; keep actionable controls
+            // first in every viewport, with the specimen below them.
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (!controlsFirst) specimen,
                 BlockTitle(getLocalText.s('Theme')),
                 DpadRadioGroup<ExpressiveAppearance>(
                   groupValue: draft.appearance,
@@ -114,7 +109,10 @@ class OnboardingAppearanceStep extends StatelessWidget {
                           key: ValueKey('onboarding-appearance-${mode.name}'),
                           value: mode,
                           controlAffinity: ListTileControlAffinity.trailing,
-                          title: Text(_label(mode)),
+                          title: Text(
+                            _label(mode),
+                            style: expressiveListTileInk(context),
+                          ),
                           secondary: _AppearanceModeMark(
                             schemes: switch (mode) {
                               ExpressiveAppearance.system => [light, dark],
@@ -141,7 +139,8 @@ class OnboardingAppearanceStep extends StatelessWidget {
                     );
                   },
                 ),
-                if (controlsFirst) ...[const SizedBox(height: 16), specimen],
+                const SizedBox(height: 16),
+                specimen,
               ],
             );
           },
@@ -190,8 +189,9 @@ class _AppearanceSpecimen extends StatelessWidget {
                           dimension: 92,
                           child: FittedBox(
                             child: MediaQuery(
-                              data: MediaQuery.of(context)
-                                  .copyWith(disableAnimations: true),
+                              data: MediaQuery.of(
+                                context,
+                              ).copyWith(disableAnimations: true),
                               child: ExpressiveVpnButton(
                                 label: getLocalText.s('Connect'),
                                 icon: Icons.power_settings_new_rounded,

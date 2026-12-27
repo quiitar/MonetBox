@@ -56,6 +56,7 @@ import 'home/widgets/errors_counter_row.dart';
 import 'home/widgets/traffic_bar.dart';
 import 'owner_navigation.dart';
 import 'subscriptions_screen.dart';
+import 'subscriptions_screen/widgets/subscription_import_sheet.dart' show ServerImportAction;
 import 'subscriptions_screen/clipboard_analysis.dart' show lxboxLinkErrorText;
 import 'home/widgets/nodes_header.dart';
 import 'home/widgets/node_list.dart';
@@ -74,6 +75,8 @@ import 'home/startup_wizard.dart';
 import '../services/debug/bootstrap.dart';
 import '../services/debug/debug_registry.dart';
 import '../services/haptic_service.dart';
+import '../models/theme_feedback.dart';
+import '../ui/theme/theme_feedback_scope.dart';
 import '../widgets/home_return_observer.dart';
 import '../services/settings_storage.dart';
 import '../services/lxbox_links.dart';
@@ -200,6 +203,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   int _destination = 0;
   int _serverAddRequest = 0;
   bool _startingFromHero = false;
+  bool _heroStopConfirming = false;
+  // Invalidates a stop warning if the actual tunnel transitions while it is
+  // open, even if a different session connects again before confirmation.
+  int _heroTunnelEpoch = 0;
+  UiMsg? _heroAttemptError;
+  ({String group, String tag})? _pendingRoute;
   final Set<int> _openedDestinations = {0};
 
   // New-user UI is rooted in this scene, not a second controller tree.
@@ -207,6 +216,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   late final Future<void> _launchBootstrap;
   late final OnboardingAppearanceDraft _welcomeInitialDraft;
   bool _onboardingChildOpen = false;
+  bool _welcomeSourcesReady = false;
+  bool _welcomeSourcesUncertain = false;
   bool _homeTimersStarted = false;
   bool _subscriptionUpdatesStarted = false;
   bool _startupUiRunning = false;
@@ -335,7 +346,11 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     unawaited(_controllerInit.then((_) => StartupTiming.I.mark('config'),
         onError: (_) {}));
     _launchBootstrap = _initSubsAndAutoUpdate();
-    unawaited(_launchBootstrap);
+    unawaited(_launchBootstrap.then((_) {
+      if (mounted && _welcomeVisible) {
+        setState(() => _welcomeSourcesReady = true);
+      }
+    }, onError: (Object _) {}));
     // Automatic fetch schedulers stay quiet until explicit setup dismissal.
     if (!_welcomeVisible) _startHomeTimers();
     unawaited(_loadHapticPref());
@@ -502,52 +517,110 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
   }
 
-  Future<bool> _importFromWelcome(String link) async {
-    if (_onboardingChildOpen) return false;
+  OnboardingSourceSummary? _welcomeSourceSummary({Set<String>? persistedIds}) {
+    if (!_welcomeSourcesReady || _welcomeSourcesUncertain ||
+        (_onboardingChildOpen && persistedIds == null) ||
+        _subController.stale || _subController.busy) {
+      return null;
+    }
+    // Folder members are actual stored nodes, not separate controller
+    // entries. Count a non-empty folder as one source without counting both
+    // its member nodes and the mirrored list.nodes/last_node_count.
+    final sources = _subController.entries.where((entry) {
+      final list = entry.list;
+      return (list is SubscriptionServers || list is UserServer ||
+              (list is FolderServers && list.members.isNotEmpty)) &&
+          (persistedIds == null || persistedIds.contains(entry.id));
+    }).toList();
+    if (sources.any((entry) =>
+        entry.lastUpdateStatus == UpdateStatus.inProgress)) {
+      return null;
+    }
+    return OnboardingSourceSummary(
+      sourceCount: sources.length,
+      // nodeCount can be the historical last_node_count until the body is
+      // hydrated. Only actual parsed nodes can prove a loaded server.
+      nodeCount: sources.fold(0, (n, entry) {
+        final list = entry.list;
+        return n + (list is FolderServers
+            ? list.members.where((member) => member.node?.isGroup == false).length
+            : list.nodes.where((node) => !node.isGroup).length);
+      }),
+      failedCount: sources.where((entry) =>
+          entry.list is SubscriptionServers &&
+          (entry.lastUpdateStatus == UpdateStatus.failed ||
+              entry.nodesNotLoaded || entry.fileNeedsRepick)).length,
+    );
+  }
+
+  Future<OnboardingSourceSummary?> _importFromWelcome(
+    WelcomeImportIntent intent,
+    TextEditingController draft,
+    ThemeData preview,
+  ) async {
+    if (_onboardingChildOpen) return null;
     _onboardingChildOpen = true;
     try {
       await _launchBootstrap;
-      if (!mounted || !_welcomeVisible || _subController.stale || _subController.busy || !_rootReadyForStartupUi) return false;
-      final before = (await SettingsStorage.getServerLists())
-          .map((source) => source.id)
-          .toSet();
-      if (!mounted || !_welcomeVisible || _subController.stale || _subController.busy || !_rootReadyForStartupUi) return false;
+      if (!mounted || !_welcomeVisible || _subController.stale ||
+          _subController.busy || !_rootReadyForStartupUi) {
+        return null;
+      }
+      final action = switch (intent) {
+        WelcomeImportIntent.clipboard => ServerImportAction.clipboard,
+        WelcomeImportIntent.link => ServerImportAction.link,
+        WelcomeImportIntent.qr => ServerImportAction.qr,
+        WelcomeImportIntent.file => ServerImportAction.file,
+        WelcomeImportIntent.adapter => ServerImportAction.adapter,
+        WelcomeImportIntent.review => null,
+      };
       await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => SubscriptionsScreen(
-          subController: _subController,
-          homeController: _controller,
-          autoUpdater: _autoUpdater,
-          initialInput: link.trim(),
-          addRequest: 1,
+        builder: (_) => Theme(
+          data: preview,
+          child: SubscriptionsScreen(
+            subController: _subController,
+            homeController: _controller,
+            autoUpdater: _autoUpdater,
+            onboardingImport: true,
+            initialImportAction: action,
+            importDraft: draft,
+          ),
         ),
       ));
       if (!mounted || !_welcomeVisible || _subController.stale ||
           _subController.busy) {
-        return false;
+        return null;
       }
-      final after = await SettingsStorage.getServerLists();
-      if (!mounted || _subController.stale ||
-          !after.any((source) => !before.contains(source.id))) {
-        return false;
+      final after = (await SettingsStorage.getServerLists())
+          .map((source) => source.id)
+          .toSet();
+      if (!mounted || _subController.stale) return null;
+      // Retry and adapter edits keep the same source ID, so a membership
+      // comparison cannot guarantee their latest state was written to disk.
+      // Flush before reporting the result, including a saved-but-failed feed.
+      try {
+        await SettingsStorage.flushToDisk();
+        if (mounted) setState(() => _welcomeSourcesUncertain = false);
+      } catch (_) {
+        if (mounted) setState(() => _welcomeSourcesUncertain = true);
+        rethrow;
       }
-      // A provider can fail to load while its source is already saved.
-      // Report a saved source (not a working connection), and make sure
-      // its existing settings have been written before clearing the draft.
-      await SettingsStorage.flushToDisk();
-      return mounted && !_subController.stale;
+      if (!mounted || _subController.stale) return null;
+      return _welcomeSourceSummary(persistedIds: after);
     } finally {
       _onboardingChildOpen = false;
+      if (mounted) setState(() {});
     }
   }
 
-  Future<void> _openWelcomePrivacy() async {
+  Future<void> _openWelcomePrivacy(ThemeData preview) async {
     if (_onboardingChildOpen || !mounted) return;
     _onboardingChildOpen = true;
     try {
       await _launchBootstrap;
       if (!mounted || !_welcomeVisible || _subController.stale || !_rootReadyForStartupUi) return;
       await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => DeviceIdentityScreen.global(),
+        builder: (_) => Theme(data: preview, child: DeviceIdentityScreen.global()),
       ));
     } finally {
       _onboardingChildOpen = false;
@@ -696,7 +769,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     final state = _controller.state;
     final now = state.tunnel;
+    if (now != _prevTunnel) _heroTunnelEpoch++;
     final nowError = state.lastError;
+    if (now == TunnelStatus.connected) _heroAttemptError = null;
     // Задача 772 — список узлов ядра на главной (только при поднятом
     // туннеле): первый кадр после его появления.
     if (!_startupListMarked && state.nodes.isNotEmpty) {
@@ -750,12 +825,20 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           CoreStopNotice.I.active &&
           msg is StopReasonMsg &&
           CoreStopNotice.I.message == msg.reason.message();
+      // The attempted start stays visible on Home. Guard check/retry errors
+      // are held until the actual attempt finishes, and are discarded on
+      // success or a clean cancellation. Other tabs still get their existing
+      // event notification so failures are not hidden from the user.
+      final heroFailure = _startingFromHero && !state.tunnelUp &&
+          !CoreStopNotice.I.active;
+      if (heroFailure) _heroAttemptError = msg;
+      final shownInline = heroFailure && _destination == 0;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
         // Прежнюю всплывашку гасим и тогда: после перезапуска, от которого
         // ядро отказалось, снизу висело бы «…VPN reloaded» рядом с плашкой.
         final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
-        if (shownOnTop) return;
+        if (shownOnTop || shownInline) return;
         messenger.showSnackBar(SnackBar(
           content: Text(msg.render()),
           behavior: SnackBarBehavior.floating,
@@ -1258,9 +1341,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         listenable: _subController,
         builder: (context, _) => MonetBoxOnboardingScreen(
           initialDraft: _welcomeInitialDraft,
-          hasSource: _subController.busy || _subController.stale || _subController.lastError != null
-              ? null
-              : _subController.entries.isNotEmpty,
+          sources: _welcomeSourceSummary(),
           sendHwid: SubscriptionIdentity.sendHwid,
           onImport: _importFromWelcome,
           onPrivacy: _openWelcomePrivacy,
@@ -1270,52 +1351,86 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     }
     return ExpressiveHomeTabs(
       selectedIndex: _destination,
-      onSelect: _selectDestination,
+      onSelect: (index) => _selectDestination(index, fromDock: true),
       pages: [
-        _buildDashboard(),
+        ThemeFeedbackRoleScope(
+          group: ThemeFeedbackGroup.home,
+          child: _buildDashboard(),
+        ),
         _openedDestinations.contains(1)
-            ? SubscriptionsScreen(
-                subController: _subController,
-                homeController: _controller,
-                autoUpdater: _autoUpdater,
-                embedded: true,
-                addRequest: _serverAddRequest,
-                serverSlivers: [
-                  DashboardRouteSlivers(
-                    listenable: _controller,
-                    stateOf: () => _controller.state,
-                    onSelect: (tag) => unawaited(_selectLiveRoute(tag)),
-                    onDetails: _openDashboardNodeDetails,
-                    onManage: _openConnectionTools,
-                    onLatency: () => _quickPing(_controller.state),
-                    isLatencyRunning: () => _controller.massPingRunning,
-                  ),
-                ],
+            ? ThemeFeedbackRoleScope(
+                group: ThemeFeedbackGroup.servers,
+                child: SubscriptionsScreen(
+                  subController: _subController,
+                  homeController: _controller,
+                  autoUpdater: _autoUpdater,
+                  embedded: true,
+                  addRequest: _serverAddRequest,
+                  serverSlivers: [
+                    DashboardRouteSlivers(
+                      listenable: _controller,
+                      stateOf: () => _controller.state,
+                      onSelect: (tag) => unawaited(_selectLiveRoute(tag)),
+                      onDetails: _openDashboardNodeDetails,
+                      onManage: _openConnectionTools,
+                      onLatency: () => _quickPing(_controller.state),
+                      isLatencyRunning: () => _controller.massPingRunning,
+                      selectionFeedbackManagedByOwner: true,
+                    ),
+                  ],
+                ),
               )
             : const SizedBox.shrink(),
         _openedDestinations.contains(2)
-            ? ExpressiveSettingsScreen(
-                controller: _controller,
-                subController: _subController,
-                autoUpdater: _autoUpdater,
-                buildRouteScreen: _buildNudgeScreen,
-                stopForWorkspaceSwitch: _stopForWorkspaceSwitch,
-                onOpenConnectionTools: _openConnectionTools,
+            ? ThemeFeedbackRoleScope(
+                group: ThemeFeedbackGroup.settings,
+                child: ExpressiveSettingsScreen(
+                  controller: _controller,
+                  subController: _subController,
+                  autoUpdater: _autoUpdater,
+                  buildRouteScreen: _buildNudgeScreen,
+                  stopForWorkspaceSwitch: _stopForWorkspaceSwitch,
+                  onOpenConnectionTools: _openConnectionTools,
+                ),
               )
             : const SizedBox.shrink(),
       ],
     );
   }
 
-  void _selectDestination(int index, {bool openAdd = false}) {
+  void _selectDestination(
+    int index, {
+    bool openAdd = false,
+    bool fromDock = false,
+    bool fromHeroAdd = false,
+    bool suppressFeedback = false,
+    bool fromRouteCard = false,
+  }) {
     if (index == _destination && !openAdd) return;
+    final surfaceChanged = index != _destination;
     FocusManager.instance.primaryFocus?.unfocus();
-    HapticService.I.onSelection();
+    final action = switch (index) {
+      0 => ThemeFeedbackAction.navHome,
+      1 => ThemeFeedbackAction.navServers,
+      _ => ThemeFeedbackAction.navSettings,
+    };
+    final binding = !fromHeroAdd && (fromDock || fromRouteCard)
+        ? ThemeFeedbackScope.recordAccepted(
+            context,
+            action,
+            stock: fromRouteCard
+                ? ThemeFeedbackStockCues.selectionWithClick
+                : ThemeFeedbackStockCues.selection,
+            legacyMaterialTap: fromRouteCard,
+          )
+        : const ThemeFeedbackBinding(owned: false);
+    if (!binding.owned && !suppressFeedback) HapticService.I.onSelection();
     setState(() {
       _destination = index;
       _openedDestinations.add(index);
       if (index == 1 && openAdd) _serverAddRequest++;
     });
+    if (surfaceChanged) ThemeFeedbackScope.routeSurfaceChanged(context);
     if (index == 0) _onReturnToHome();
   }
 
@@ -1339,18 +1454,19 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final checking = CoreRejectState.I.checking && !state.tunnelUp;
       final moving = state.tunnel == TunnelStatus.connecting ||
           state.tunnel == TunnelStatus.stopping;
-      final empty = _showEmptyGuide(state);
+      final empty = (_controller.previewEmpty && !state.tunnelUp) ||
+          _showEmptyGuide(state);
       final canToggle = !state.busy &&
           !moving &&
           !_startingFromHero &&
+          !_heroStopConfirming &&
           !CoreRejectState.I.guardActive;
-      final hasPing = state.tunnelUp && state.nodes.isNotEmpty;
+      final canRetry = canToggle && !state.tunnelUp && !empty;
 
       return VpnDashboardView(
         state: state,
         needsServer: empty,
-        preparing: _startingFromHero && !moving && !state.tunnelUp &&
-            !CoreRejectState.I.guardActive,
+        preparing: _startingFromHero && !moving && !state.tunnelUp && !checking,
         checkingLabel: checking
             ? getLocalText.plural(
                 'Checking servers… (%d disabled)',
@@ -1358,24 +1474,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               )
             : null,
         onToggle: checking || canToggle ? _toggleHero : null,
+        onHeroAction: (action, legacyPressAttempted) => _toggleHero(
+          expectedAction: action,
+          legacyPressAttempted: legacyPressAttempted,
+          recordFeedback: true,
+        ),
         headerAction: ExpressiveIconButton(
-          tooltip: hasPing
-              ? _controller.massPingRunning
-                    ? getLocalText.s('Cancel latency test')
-                    : getLocalText.s('Test latency')
-              : getLocalText.s('Routing mode'),
-          icon: Icon(
-            hasPing
-                ? _controller.massPingRunning
-                      ? Icons.stop_circle_outlined
-                      : Icons.speed_rounded
-                : Icons.alt_route_rounded,
-          ),
-          onPressed: hasPing
-              ? state.busy && !_controller.massPingRunning
-                    ? null
-                    : () => _quickPing(_controller.state)
-              : _openRoutingMode,
+          feedbackAction: ThemeFeedbackAction.homeRoutingMode,
+          tooltip: getLocalText.s('Routing mode'),
+          icon: const Icon(Icons.alt_route_rounded),
+          onPressed: _openRoutingMode,
         ),
         route: _activeRoute(state),
         traffic: state.tunnelUp
@@ -1391,32 +1499,142 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           subController: _subController,
           state: state,
           onRebuild: _rebuildAndClearDirty,
+          blockingOnly: true,
+          attemptFailure: _startingFromHero || CoreRejectState.I.guardActive
+              ? null
+              : _heroAttemptError,
+          onRetry: canRetry
+              ? (bannerContext) => _toggleHero(
+                    expectedAction: ThemeFeedbackAction.homeConnect,
+                    recordFeedback: true,
+                    retryContext: bannerContext,
+                  )
+              : null,
+        ),
+        secondaryNotices: HomeConnectionNotices(
+          controller: _controller,
+          subController: _subController,
+          state: state,
+          onRebuild: _rebuildAndClearDirty,
+          blockingOnly: false,
         ),
       );
     },
   );
 
-  void _toggleHero() {
+  void _toggleHero({
+    ThemeFeedbackAction? expectedAction,
+    bool legacyPressAttempted = false,
+    bool recordFeedback = false,
+    BuildContext? retryContext,
+  }) {
+    if (!mounted ||
+        _destination != 0 ||
+        _lifecycle != AppLifecycleState.resumed ||
+        _welcomeVisible) {
+      return;
+    }
+    if (retryContext != null &&
+        (!retryContext.mounted ||
+            ModalRoute.of(retryContext)?.isCurrent != true ||
+            _heroAttemptError == null ||
+            CoreStopNotice.I.active)) {
+      return;
+    }
     final current = _controller.state;
-    if (CoreRejectState.I.checking && !current.tunnelUp) {
+    final checking = CoreRejectState.I.checking && !current.tunnelUp;
+    final moving = current.tunnel == TunnelStatus.connecting ||
+        current.tunnel == TunnelStatus.stopping;
+    final accepted = dashboardHeroAction(
+      state: current,
+      checking: checking,
+      preparing: _startingFromHero && !moving && !current.tunnelUp && !checking,
+      needsServer: _controller.previewEmpty || _showEmptyGuide(current),
+      enabled: checking ||
+          (!_startingFromHero &&
+              !_heroStopConfirming &&
+              !current.busy &&
+              !moving &&
+              !CoreRejectState.I.guardActive),
+    );
+    if (accepted == null ||
+        (expectedAction != null && expectedAction != accepted)) {
+      return;
+    }
+
+    // The original pointer-down feedback is preserved for unowned actions.
+    // If consent changes mid-gesture, do not replay a new cue after that raw
+    // press. The accepted action itself must remain independent of feedback.
+    var feedbackOwned = false;
+    if (recordFeedback) {
+      feedbackOwned = legacyPressAttempted
+          ? ThemeFeedbackScope.ownsCurrent(
+              context,
+              accepted,
+              stock: vpnHeroStockFeedback,
+            )
+          : ThemeFeedbackScope.recordAccepted(
+              retryContext ?? context,
+              accepted,
+              stock: retryContext == null
+                  ? vpnHeroStockFeedback
+                  : ThemeFeedbackStockCues.materialTap,
+              legacyMaterialTap: retryContext != null,
+            ).owned;
+    }
+    if (accepted == ThemeFeedbackAction.homeCancel) {
       CoreRejectState.I.cancelRun();
       return;
     }
-    if (_startingFromHero ||
-        current.busy ||
-        current.tunnel == TunnelStatus.connecting ||
-        current.tunnel == TunnelStatus.stopping) {
+    if (accepted == ThemeFeedbackAction.homeDisconnect) {
+      final epoch = _heroTunnelEpoch;
+      bool stillConnected() => dashboardHeroStopCanConfirm(
+            state: _controller.state,
+            openedEpoch: epoch,
+            currentEpoch: _heroTunnelEpoch,
+            visible: mounted &&
+                _destination == 0 &&
+                _lifecycle == AppLifecycleState.resumed,
+          );
+      final needsConfirmation = current.traffic.activeConnections > 3;
+      if (needsConfirmation) setState(() => _heroStopConfirming = true);
+      unawaited(
+        confirmStop(
+          context,
+          _controller,
+          current,
+          canConfirm: stillConnected,
+          onConfirmed: recordFeedback
+              ? (dialog) => ThemeFeedbackScope.recordAccepted(
+                    dialog,
+                    ThemeFeedbackAction.homeStop,
+                    stock: vpnStopConfirmationStockFeedback,
+                    legacyMaterialTap: true,
+                  )
+              : null,
+        ).whenComplete(() {
+          if (mounted && needsConfirmation) {
+            setState(() => _heroStopConfirming = false);
+          }
+        }),
+      );
       return;
     }
-    if (current.tunnelUp) {
-      confirmStop(context, _controller, current);
+    if (accepted == ThemeFeedbackAction.sourceAdd) {
+      // One accepted Add action, not an accidental connect plus nav plus
+      // automatically opened source sheet. The explicit next choice is separate.
+      _selectDestination(
+        1,
+        openAdd: true,
+        fromHeroAdd: true,
+        suppressFeedback: feedbackOwned,
+      );
       return;
     }
-    if (_controller.previewEmpty || _showEmptyGuide(current)) {
-      _selectDestination(1, openAdd: true);
-      return;
-    }
-    setState(() => _startingFromHero = true);
+    setState(() {
+      _heroAttemptError = null;
+      _startingFromHero = true;
+    });
     unawaited(_startWithAutoRefresh().whenComplete(() {
       if (mounted) setState(() => _startingFromHero = false);
     }));
@@ -1460,15 +1678,24 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       return ActiveRouteCard(
         nodeName: empty
             ? getLocalText.s('No server selected')
-            : getLocalText.s('No active route'),
+            : state.tunnelUp
+            ? getLocalText.s('No active route')
+            : getLocalText.s('Browse servers'),
         subscriptionName: empty
             ? getLocalText.s(
                 'Connect a subscription or add a node manually to get started.',
               )
             : state.tunnelUp
             ? null
-            : getLocalText.s('Browse servers'),
-        onSelect: empty || state.tunnelUp ? null : () => _selectDestination(1),
+            : getLocalText.s('No active route'),
+        onSelect: empty
+            ? null
+            : state.tunnelUp
+            ? routes.canSwitch && routes.tags.isNotEmpty && _pendingRoute == null
+              ? () => unawaited(_chooseDashboardNode(state))
+              : null
+            : () => _selectDestination(1, fromRouteCard: true),
+        feedbackManagedByOwner: !empty && !state.tunnelUp,
       );
     }
     final tag = routes.winnerOf(selection) ?? selection;
@@ -1489,36 +1716,84 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       approximate: routes.delayIsApproximate(selection),
       testing: routes.testing(selection),
       automatic: routes.isAutomatic(selection),
-      onSelect: routes.canSwitch && routes.tags.isNotEmpty
+      showLatency: true,
+      pendingName: _pendingRoute != null &&
+              _pendingRoute!.group == state.selectedGroup &&
+              _pendingRoute!.tag != state.activeInGroup &&
+              state.nodeSet.contains(_pendingRoute!.tag)
+          ? routes.name(_pendingRoute!.tag)
+          : null,
+      onSelect: _pendingRoute == null &&
+              routes.canSwitch && routes.tags.isNotEmpty
           ? () => unawaited(_chooseDashboardNode(state))
           : null,
     );
   }
 
-  Future<void> _selectLiveRoute(String tag, {String? groupAtOpen}) async {
+  Future<void> _selectLiveRoute(
+    String tag, {
+    String? groupAtOpen,
+    bool fromPicker = false,
+    bool suppressLegacyFeedback = false,
+  }) async {
     final current = _controller.state;
+    final outdated = (groupAtOpen != null &&
+            current.selectedGroup != groupAtOpen) ||
+        !current.nodeSet.contains(tag);
     if (!current.tunnelUp ||
         current.busy ||
         current.selectedGroup == null ||
-        (groupAtOpen != null && current.selectedGroup != groupAtOpen) ||
-        !current.nodeSet.contains(tag)) {
+        outdated ||
+        _pendingRoute != null) {
+      if (groupAtOpen != null && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(SnackBar(
+          content: Text(outdated
+              ? getLocalText.s('Route selection changed. Open the list again.')
+              : getLocalText.s('VPN is not running or is restarting. Try again.')),
+          behavior: SnackBarBehavior.floating,
+        ));
+      }
       return;
     }
-    HapticService.I.onSelection();
-    await _controller.switchNode(tag);
+    final binding = fromPicker
+        ? ThemeFeedbackBinding(owned: suppressLegacyFeedback)
+        : ThemeFeedbackScope.recordAccepted(
+            context,
+            DashboardRoutes(current).isAutomatic(tag)
+                ? ThemeFeedbackAction.nodeAutoSelect
+                : ThemeFeedbackAction.nodeSelect,
+            stock: ThemeFeedbackStockCues.selectionWithClick,
+            legacyMaterialTap: true,
+          );
+    if (!binding.owned) HapticService.I.onSelection();
+    setState(() => _pendingRoute = (group: current.selectedGroup!, tag: tag));
+    try {
+      await _controller.switchNode(tag);
+    } finally {
+      if (mounted) setState(() => _pendingRoute = null);
+    }
   }
 
   Future<void> _chooseDashboardNode(HomeState state) async {
+    ThemeFeedbackBinding? selectedFeedback;
     final chosen = await showExpressiveBottomSheet<String>(
       context: context,
       isScrollControlled: true,
       builder: (context) => DashboardRoutePicker(
         listenable: _controller,
         stateOf: () => _controller.state,
+        onLatency: () => _quickPing(_controller.state),
+        isLatencyRunning: () => _controller.massPingRunning,
+        onPickFeedback: (binding) => selectedFeedback = binding,
       ),
     );
     if (!mounted || chosen == null) return;
-    await _selectLiveRoute(chosen, groupAtOpen: state.selectedGroup);
+    await _selectLiveRoute(
+      chosen,
+      groupAtOpen: state.selectedGroup,
+      fromPicker: true,
+      suppressLegacyFeedback: selectedFeedback?.owned ?? false,
+    );
   }
 
   void _openConnectionTools() {
@@ -1705,12 +1980,16 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Фича 478 — реальный старт ядра идёт через страховку: отказ, назвавший
     // узел, выключает его и запускает тихий цикл checkConfig. Успешный старт
     // не платит ничего: перед обычным стартом проверок нет.
-    await _runWithCoreRejectGuard();
-    // §219 — inline error-snackbar удалён: он был мёртвым кодом. start()
-    // эмитит lastError через _emit→notifyListeners→_onControllerChange, который
-    // СИНХРОННО показывает snackbar и зовёт clearError() до возврата сюда →
-    // lastError.isNotEmpty здесь всегда false. Ошибки централизованы в
-    // _onControllerChange (см. коммент §166 выше).
+    final result = await _runWithCoreRejectGuard();
+    if (!mounted || !_startingFromHero) return;
+    if (result != null &&
+        (result.started ||
+            (result.outcome == CoreRejectOutcome.stoppedByUser &&
+                result.error.isEmpty))) {
+      _heroAttemptError = null;
+    }
+    // Other failures are captured as typed UiMsg by the existing controller
+    // listener, before its normal one-shot clearError.
   }
 
   /// Фича 478 — прогон страховки на одно нажатие Start. Дерево ветвлений —
@@ -1721,8 +2000,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   /// же зовёт `POST /action/start-vpn-headless?guard=true`, где экрана нет.
   /// Здесь остаётся ровно то, что без экрана невозможно: тихая пересборка со
   /// своими `mounted`-проверками и диалог предела кругов.
-  Future<void> _runWithCoreRejectGuard() async {
-    await runCoreRejectGuard(
+  Future<CoreRejectRun?> _runWithCoreRejectGuard() {
+    return runCoreRejectGuard(
       home: _controller,
       sub: _subController,
       rebuildAndSave: _coreRejectRebuild,

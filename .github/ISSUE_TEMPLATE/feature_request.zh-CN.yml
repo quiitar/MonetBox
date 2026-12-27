@@ -1,0 +1,34 @@
+name: 功能建议（简体中文）
+description: 为 MonetBox 提出改进建议。
+title: '[Feature] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        请先描述问题或目标，而不仅是实现方案。提交前请搜索已有建议。
+        请勿附上机密信息、个人数据或真实订阅链接。
+        安全漏洞请按[安全政策](https://github.com/quiitar/MonetBox/security/policy)私下报告。
+  - type: textarea
+    id: goal
+    attributes:
+      label: 你想实现什么？
+      description: 描述使用场景和目前遇到的困难。
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: 改进建议
+      description: 描述希望实现的行为或交互，以及它为何有帮助。
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: 替代方案或临时措施
+      description: 目前如何完成该任务？是否接受其他方案？
+  - type: textarea
+    id: context
+    attributes:
+      label: 补充信息
+      description: 可选：应用版本、设备情况或脱敏设计图。不要提供真实订阅链接、凭据或个人标识。

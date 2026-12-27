@@ -7,6 +7,7 @@ import '../../../services/core_reject/core_reject_state.dart';
 import '../core_reject_ui.dart';
 
 import '../../../models/home_state.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../services/chains/chain_trouble_state.dart' show ChainTrouble;
 import '../../../services/l10n/count_label.dart';
 import '../../../services/l10n/locale_controller.dart';
@@ -48,6 +49,7 @@ class AppBanner {
     this.title = '',
     this.actionLabel = '',
     this.onAction,
+    this.onGuardedAction,
     this.autoDismiss,
     this.onTap,
     this.onDismiss,
@@ -60,6 +62,11 @@ class AppBanner {
   /// Фича 478 — подпись кнопки действия; пусто = кнопки нет.
   final String actionLabel;
   final VoidCallback? onAction;
+
+  /// A specific action owner may validate live state and provide its own
+  /// Material feedback at the accepted callback. Other banners keep their
+  /// original stock behavior; a missing scope keeps the framework click.
+  final ValueChanged<BuildContext>? onGuardedAction;
 
   final String key;
   final String message;
@@ -358,7 +365,7 @@ class _BannerStackState extends State<BannerStack> {
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: c.bg,
-        borderRadius: BorderRadius.circular(8),
+        borderRadius: BorderRadius.circular(24),
       ),
       child: Row(
         crossAxisAlignment: b.title.isEmpty
@@ -384,10 +391,20 @@ class _BannerStackState extends State<BannerStack> {
                   Align(
                     alignment: Alignment.centerRight,
                     child: TextButton(
-                      onPressed: b.onAction,
+                      onPressed: b.onGuardedAction == null
+                          ? b.onAction
+                          : () => b.onGuardedAction!(context),
                       style: TextButton.styleFrom(
+                        enableFeedback: b.onGuardedAction != null &&
+                                ThemeFeedbackScope.maybeOf(
+                                  context,
+                                  listen: true,
+                                ) != null
+                            ? false
+                            : null,
                         foregroundColor: c.fg,
-                        visualDensity: VisualDensity.compact,
+                        minimumSize: const Size(48, 48),
+                        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                       ),
                       child: Text(b.actionLabel),
                     ),
@@ -398,16 +415,20 @@ class _BannerStackState extends State<BannerStack> {
           if (b.onDismiss != null)
             IconButton(
               tooltip: getLocalText.s("Dismiss"),
-              visualDensity: VisualDensity.compact,
               padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(),
+              constraints: const BoxConstraints.tightFor(width: 48, height: 48),
               icon: Icon(Icons.close, size: 18, color: c.fg),
               onPressed: b.onDismiss,
             ),
         ],
       ),
     );
-    if (b.onTap == null) return content;
+    if (b.onTap == null) {
+      return Semantics(
+        liveRegion: b.key == 'hero_start_failed',
+        child: content,
+      );
+    }
     // §163 — `behavior: opaque`: ловить тап по ВСЕЙ площади плашки, включая
     // padding и пустую зону справа от короткого текста. Дефолтный
     // `deferToChild` регистрирует тап лишь при попадании точно в непрозрачный

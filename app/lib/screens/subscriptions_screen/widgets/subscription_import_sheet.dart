@@ -1,13 +1,22 @@
 import 'package:flutter/material.dart';
 
 import '../../../controllers/subscription_controller.dart';
+import '../../../models/ui_msg.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../services/lxbox_links.dart';
+import '../../../services/payloads/happ_link.dart';
+import '../../../services/rule_links.dart';
+import '../clipboard_analysis.dart';
+import '../paste_dialogs.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/motion/expressive_motion.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import 'parse_input_error_banner.dart';
 
 /// The picker selects a presentation flow, never a request/adapter policy.
 enum ServerImportAction {
+  link,
   clipboard,
   qr,
   adapter,
@@ -32,6 +41,7 @@ class SubscriptionImportSheet extends StatefulWidget {
     required this.hasPublicServers,
     required this.autoUpdateEnabled,
     this.startWithLink = false,
+    this.onboarding = false,
   });
 
   final SubscriptionController controller;
@@ -41,6 +51,7 @@ class SubscriptionImportSheet extends StatefulWidget {
   final bool hasPublicServers;
   final bool autoUpdateEnabled;
   final bool startWithLink;
+  final bool onboarding;
 
   @override
   State<SubscriptionImportSheet> createState() =>
@@ -52,15 +63,61 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
   bool _submitting = false;
   bool _more = false;
 
-  Future<void> _submit() async {
+  Future<void> _submit({bool stockClick = false}) async {
     if (_submitting ||
         widget.controller.busy ||
         widget.draft.text.trim().isEmpty) {
       return;
     }
+    if (!widget.onboarding) {
+      ThemeFeedbackScope.recordAccepted(
+        context,
+        ThemeFeedbackAction.sourceImportLink,
+        stock: stockClick
+            ? ThemeFeedbackStockCues.materialTap
+            : ThemeFeedbackStockCues.silent,
+        legacyMaterialTap: stockClick,
+      );
+    }
     FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
     try {
+      if (widget.onboarding) {
+        final input = widget.draft.text.trim();
+        // These two native link families open their own deliberate review
+        // in the existing importer. Other input gets the same dry preview
+        // as clipboard or QR, before onSubmit can access the network.
+        if (!isHappLink(input) &&
+            !isLxboxServerLink(input) &&
+            !isRulesLink(input)) {
+          ClipboardAnalysis analysis;
+          try {
+            analysis = analyzeClipboard(input);
+          } catch (_) {
+            // Preview errors must not echo the draft or prevent the normal
+            // importer from reporting its own typed failure after approval.
+            analysis = ClipboardAnalysis(
+              type: 'unknown',
+              title: getLocalText.s('Unknown'),
+              subtitle: '',
+            );
+          }
+          // The manual path accepts formats its local preview does not
+          // recognize. Keep the existing parser authoritative even then:
+          // show the type (never the raw input) and let Add attempt it.
+          final confirmed = await showConfirmAddDialog(
+            context,
+            analysis,
+            title: getLocalText.s('Review subscription'),
+          );
+          if (confirmed != true ||
+              !mounted ||
+              widget.controller.busy ||
+              widget.draft.text.trim() != input) {
+            return;
+          }
+        }
+      }
       final success = await widget.onSubmit();
       if (success && mounted && (ModalRoute.of(context)?.isCurrent ?? false)) {
         Navigator.of(context).pop();
@@ -95,6 +152,8 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
               const SizedBox(height: 10),
               ExpressivePressable(
                 borderRadius: BorderRadius.circular(20),
+                feedbackAction: ThemeFeedbackAction.commonExpand,
+                allowCustomFeedback: !widget.onboarding,
                 color: colors.surfaceContainerHigh,
                 onTap: () => setState(() => _more = !_more),
                 child: ListTile(
@@ -121,7 +180,12 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
     final reduced = duration == Duration.zero;
     return SingleChildScrollView(
       key: const ValueKey('servers-import-sheet'),
-      padding: const EdgeInsets.fromLTRB(20, 4, 20, 20), // bottom-inset: handled — always presented by showExpressiveBottomSheet.
+      padding: const EdgeInsets.fromLTRB(
+        20,
+        4,
+        20,
+        20,
+      ), // bottom-inset: handled — always presented by showExpressiveBottomSheet.
       child: reduced
           ? page
           : AnimatedSize(
@@ -180,6 +244,8 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
               ExpressiveIconButton(
                 icon: const BackButtonIcon(),
                 tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                feedbackAction: ThemeFeedbackAction.overlaysSheetTab,
+                allowCustomFeedback: !widget.onboarding,
                 onPressed: _submitting
                     ? null
                     : () => setState(() => _link = false),
@@ -225,7 +291,18 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
           ),
           if (widget.controller.lastError case final error?) ...[
             const SizedBox(height: 10),
-            ParseInputErrorBanner(error),
+            if (widget.onboarding &&
+                error is! ParseInputRejectedMsg &&
+                error is! ErrMsg &&
+                error is! HttpStatusMsg &&
+                error is! TimedOutAfter &&
+                error is! TimeoutError)
+              Text(
+                getLocalText.s('Something went wrong. Please try again.'),
+                style: TextStyle(color: colors.error),
+              )
+            else
+              ParseInputErrorBanner(error),
           ],
           // Submitting may be parked in a link/redirect confirmation rather
           // than performing a request. Don't keep an obscured progress ticker
@@ -244,13 +321,22 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
             valueListenable: widget.draft,
             builder: (context, value, _) => FilledButton(
               key: const ValueKey('servers-submit-link'),
+              style: ButtonStyle(
+                enableFeedback:
+                    widget.onboarding ||
+                    ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              ),
               onPressed:
                   _submitting ||
                       widget.controller.busy ||
                       value.text.trim().isEmpty
                   ? null
-                  : _submit,
-              child: Text(getLocalText.s('Add')),
+                  : () => _submit(stockClick: true),
+              child: Text(
+                widget.onboarding
+                    ? getLocalText.s('Review subscription')
+                    : getLocalText.s('Add'),
+              ),
             ),
           ),
         ],
@@ -262,12 +348,14 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
     return _methodGroup([
       _Method(
         key: const ValueKey('servers-link-method'),
+        feedbackAction: ThemeFeedbackAction.overlaysSheetTab,
         icon: Icons.link,
         title: getLocalText.s('From link'),
         onTap: () => setState(() => _link = true),
       ),
       _Method(
         key: const ValueKey('servers-clipboard-method'),
+        feedbackAction: ThemeFeedbackAction.sourceImportClipboard,
         icon: Icons.content_paste_rounded,
         title: getLocalText.s('Paste from clipboard'),
         onTap: () => _open(ServerImportAction.clipboard),
@@ -275,6 +363,7 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
       if (widget.hasCamera)
         _Method(
           icon: Icons.qr_code_scanner_rounded,
+          feedbackAction: ThemeFeedbackAction.sourceImportQr,
           title: getLocalText.s('Scan QR code'),
           onTap: () => _open(ServerImportAction.qr),
         ),
@@ -293,51 +382,66 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
         title: getLocalText.s('Import from file…'),
         onTap: () => _open(ServerImportAction.file),
       ),
-      _Method(
-        icon: Icons.add_circle_outline,
-        title: getLocalText.s('Add server…'),
-        onTap: () => _open(ServerImportAction.manual),
-      ),
-      _Method(
-        icon: Icons.route_outlined,
-        title: getLocalText.s('Add hop chain…'),
-        onTap: () => _open(ServerImportAction.chain),
-      ),
-      _Method(
-        icon: Icons.hub_outlined,
-        title: getLocalText.s('Add auto group…'),
-        onTap: () => _open(ServerImportAction.group),
-      ),
-      _Method(
-        icon: Icons.create_new_folder_outlined,
-        title: getLocalText.s('New folder…'),
-        onTap: () => _open(ServerImportAction.folder),
-      ),
-      _Method(
-        icon: Icons.cloud_outlined,
-        title: getLocalText.s('Get WARP'),
-        onTap: () => _open(ServerImportAction.warp),
-      ),
-      if (widget.hasPublicServers)
+      if (!widget.onboarding)
+        _Method(
+          icon: Icons.add_circle_outline,
+          title: getLocalText.s('Add server…'),
+          onTap: () => _open(ServerImportAction.manual),
+        ),
+      if (!widget.onboarding)
+        _Method(
+          icon: Icons.route_outlined,
+          title: getLocalText.s('Add hop chain…'),
+          onTap: () => _open(ServerImportAction.chain),
+        ),
+      if (!widget.onboarding)
+        _Method(
+          icon: Icons.hub_outlined,
+          title: getLocalText.s('Add auto group…'),
+          onTap: () => _open(ServerImportAction.group),
+        ),
+      if (!widget.onboarding)
+        _Method(
+          icon: Icons.create_new_folder_outlined,
+          title: getLocalText.s('New folder…'),
+          onTap: () => _open(ServerImportAction.folder),
+        ),
+      if (!widget.onboarding)
+        _Method(
+          icon: Icons.cloud_outlined,
+          title: getLocalText.s('Get WARP'),
+          onTap: () => _open(ServerImportAction.warp),
+        ),
+      if (!widget.onboarding && widget.hasPublicServers)
         _Method(
           icon: Icons.bolt_outlined,
           title: getLocalText.s('Get Public Test Servers'),
           onTap: () => _open(ServerImportAction.publicServers),
         ),
-      _Method(
-        icon: widget.autoUpdateEnabled ? Icons.sync : Icons.sync_disabled,
-        title: getLocalText.s('Auto-update subscriptions'),
-        onTap: () => _open(ServerImportAction.autoUpdate),
-        trailing: Switch(
-          value: widget.autoUpdateEnabled,
-          onChanged: (_) => _open(ServerImportAction.autoUpdate),
+      if (!widget.onboarding)
+        _Method(
+          icon: widget.autoUpdateEnabled ? Icons.sync : Icons.sync_disabled,
+          title: getLocalText.s('Auto-update subscriptions'),
+          onTap: () => _open(ServerImportAction.autoUpdate),
+          trailing: Switch(
+            value: widget.autoUpdateEnabled,
+            onChanged: (next) {
+              if (next == widget.autoUpdateEnabled) return;
+              ThemeFeedbackScope.recordAccepted(
+                context,
+                ThemeFeedbackAction.serversGeneric,
+                stock: ThemeFeedbackStockCues.silent,
+              );
+              _open(ServerImportAction.autoUpdate);
+            },
+          ),
         ),
-      ),
-      _Method(
-        icon: Icons.tune_rounded,
-        title: getLocalText.s('Subscription settings…'),
-        onTap: () => _open(ServerImportAction.settings),
-      ),
+      if (!widget.onboarding)
+        _Method(
+          icon: Icons.tune_rounded,
+          title: getLocalText.s('Subscription settings…'),
+          onTap: () => _open(ServerImportAction.settings),
+        ),
     ]);
   }
 
@@ -349,6 +453,10 @@ class _SubscriptionImportSheetState extends State<SubscriptionImportSheet> {
           padding: EdgeInsets.only(bottom: index == methods.length - 1 ? 0 : 3),
           child: ExpressivePressable(
             key: methods[index].key,
+            feedbackAction:
+                methods[index].feedbackAction ??
+                ThemeFeedbackAction.serversGeneric,
+            allowCustomFeedback: !widget.onboarding,
             borderRadius: expressiveIslandRadius(index, methods.length),
             color: Theme.of(context).colorScheme.surfaceContainerLow,
             onTap: methods[index].onTap,
@@ -371,9 +479,11 @@ class _Method {
     required this.title,
     required this.onTap,
     this.trailing,
+    this.feedbackAction,
   });
 
   final Key? key;
+  final ThemeFeedbackAction? feedbackAction;
   final IconData icon;
   final String title;
   final VoidCallback onTap;

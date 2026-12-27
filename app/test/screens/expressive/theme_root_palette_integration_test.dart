@@ -15,6 +15,7 @@ import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/usage_stats/usage_identity.dart';
 import 'package:lxbox/services/workspaces/workspace_controller.dart';
+import 'package:lxbox/services/workspaces/workspace_store.dart';
 import 'package:lxbox/vpn/platform_channels.dart';
 import 'package:lxbox/widgets/app_theme_seed.dart';
 import 'package:lxbox/widgets/expressive/expressive_theme.dart';
@@ -178,55 +179,32 @@ void main() {
         tester.platformDispatcher.clearAccessibilityFeaturesTestValue,
       );
       addTearDown(() async {
-        try {
-          // Restore the singleton while the fixture's paths and channel mocks
-          // still exist. Never dispose the application-wide real notifier.
-          wallpaper = originalPalette;
-          accent = originalDynamic ? originalSeed.toARGB32() : null;
-          await SettingsStorage.setVar(
-            'amoled_dark',
-            originalAmoled.toString(),
-            flush: false,
-          );
-          await SettingsStorage.setVar(
-            'dynamic_color',
-            originalDynamic.toString(),
-            flush: false,
-          );
-          await SettingsStorage.setVar(
-            'theme_accent_preset',
-            originalAccent.name,
-            flush: false,
-          );
-          await SettingsStorage.setNativeThemeMode(originalMode.name);
-          await themeNotifier.load();
-        } finally {
-          themeNotifier.detachForTesting();
-          WidgetsApp.debugAllowBannerOverride = oldBanner;
-          PathProviderPlatform.instance = oldPaths;
-          UsageStatsStore.debugOverride = oldUsageOverride;
-          SettingsStorage.resetCacheForTesting();
-          WorkspaceController.I.resetForTesting();
-          FirstRunWelcomeStore.resetForTesting();
-          SharedPreferences.setMockInitialValues({});
-          LocaleController.I.resetForTesting();
-          DebugRegistry.I
-            ..home = null
-            ..sub = null
-            ..autoUpdater = null
-            ..ruleSetAutoUpdater = null;
-          for (final channel in [methods, utils, ...streams]) {
-            messenger.setMockMethodCallHandler(channel, null);
-          }
-          temp.deleteSync(recursive: true);
+        // Never await a theme reload from package:test's teardown zone. V2
+        // reads a real workspace sidecar via a serial Future; a continuation
+        // from the widget test's FakeAsync clock can otherwise park forever.
+        themeNotifier.detachForTesting();
+        WidgetsApp.debugAllowBannerOverride = oldBanner;
+        PathProviderPlatform.instance = oldPaths;
+        UsageStatsStore.debugOverride = oldUsageOverride;
+        SettingsStorage.resetCacheForTesting();
+        WorkspaceController.I.resetForTesting();
+        WorkspaceStore.I.resetForTesting();
+        FirstRunWelcomeStore.resetForTesting();
+        SharedPreferences.setMockInitialValues({});
+        LocaleController.I.resetForTesting();
+        DebugRegistry.I
+          ..home = null
+          ..sub = null
+          ..autoUpdater = null
+          ..ruleSetAutoUpdater = null;
+        for (final channel in [methods, utils, ...streams]) {
+          messenger.setMockMethodCallHandler(channel, null);
         }
+        temp.deleteSync(recursive: true);
       });
 
       PathProviderPlatform.instance = _LocalPaths(root);
       UsageStatsStore.debugOverride = usage;
-      WorkspaceController.I.resetForTesting();
-      SettingsStorage.resetCacheForTesting();
-      FirstRunWelcomeStore.resetForTesting();
       SharedPreferences.setMockInitialValues({
         FirstRunWelcomeStore.markerKey: FirstRunWelcomeStore.pending,
       });
@@ -258,6 +236,12 @@ void main() {
       WidgetsApp.debugAllowBannerOverride = false;
       await tester.pump();
       await tester.runAsync(() async {
+        // The workspace lock is a serial Future. Initialize it in the real
+        // I/O zone, just like the V2 root acceptance fixture, not FakeAsync.
+        WorkspaceStore.I.resetForTesting();
+        WorkspaceController.I.resetForTesting();
+        SettingsStorage.resetCacheForTesting();
+        FirstRunWelcomeStore.resetForTesting();
         await usage.write(const UsageStatsState(asked: true));
         await SettingsStorage.setVar(
           SettingsStorage.updateCheckPromptVar,
@@ -338,7 +322,7 @@ void main() {
       expect(irisPreview.colorScheme.surface, Colors.black);
       await _frame(tester, 'onboarding-iris-narrow');
       await _tap(tester, setupNext);
-      expect(_key('onboarding-link'), findsOneWidget);
+      expect(_key('onboarding-manual-link'), findsOneWidget);
       await _tap(tester, _key('onboarding-finish'));
       await _until(
         tester,
@@ -405,8 +389,26 @@ void main() {
       await tester.runAsync(
         () => themeNotifier.setAppearanceMode(ExpressiveAppearance.system),
       );
+      // With motion enabled, both polarity and role pairs must stay legible
+      // in every intermediate frame, not merely after pumpAndSettle.
+      tester.platformDispatcher.accessibilityFeaturesTestValue =
+          const FakeAccessibilityFeatures(disableAnimations: false);
       for (final brightness in Brightness.values) {
         tester.platformDispatcher.platformBrightnessTestValue = brightness;
+        await tester.pump();
+        for (var sample = 0; sample <= 4; sample++) {
+          if (sample > 0) await tester.pump(const Duration(milliseconds: 42));
+          final scheme = Theme.of(tester.element(hero)).colorScheme;
+          expect(
+            _contrast(scheme.surface, scheme.onSurface),
+            greaterThanOrEqualTo(4.5),
+            reason: 'surface/content pair at frame $sample',
+          );
+          expect(
+            _contrast(scheme.primary, scheme.onPrimary),
+            greaterThanOrEqualTo(4.5),
+          );
+        }
         await _idle(tester);
         _rootMatches(
           tester,
@@ -565,6 +567,41 @@ void main() {
 
       await tester.pumpWidget(const SizedBox.shrink());
       await _idle(tester);
+
+      // Restore the singleton while the fixture's paths and channel mocks
+      // still exist, within the widget test's real I/O zone. All tested UI
+      // is gone; invalidate any pending cosmetic reload and reset only the
+      // fixture's workspace queue before restoring. A bounded timeout keeps
+      // cleanup regressions visible rather than hanging the entire suite.
+      final restored = await tester.runAsync(() async {
+        themeNotifier.detachForTesting();
+        WorkspaceStore.I.resetForTesting();
+        wallpaper = originalPalette;
+        accent = originalDynamic ? originalSeed.toARGB32() : null;
+        await SettingsStorage.setVar(
+          'amoled_dark',
+          originalAmoled.toString(),
+          flush: false,
+        );
+        await SettingsStorage.setVar(
+          'dynamic_color',
+          originalDynamic.toString(),
+          flush: false,
+        );
+        await SettingsStorage.setVar(
+          'theme_accent_preset',
+          originalAccent.name,
+          flush: false,
+        );
+        await SettingsStorage.setNativeThemeMode(originalMode.name);
+        await themeNotifier.load().timeout(const Duration(seconds: 10));
+        return true;
+      });
+      expect(restored, isTrue, reason: 'theme fixture cleanup must finish');
+      expect(themeNotifier.mode, originalMode);
+      expect(themeNotifier.amoled, originalAmoled);
+      expect(themeNotifier.dynamicColor, originalDynamic);
+      expect(themeNotifier.accentPreset, originalAccent);
     },
   );
 }

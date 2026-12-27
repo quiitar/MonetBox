@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -369,4 +370,158 @@ void main() {
     );
     expect(log.single.path, '/repos/Leadaxe/LxBox/releases/latest');
   });
+  test('stable GitHub install opts in to newer RCs only', () async {
+    await SettingsStorage.setVar('ota_receive_beta', 'true');
+    final result = await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: '2.28.0'),
+      (_) => [_release('v2.28.0-rc.49'), _release('v2.28.1-rc.1')],
+    );
+    expect(log.single.path, _repoPath);
+    expect(result.kind, UpdateCheckKind.newer);
+    expect(result.info?.tag, 'v2.28.1-rc.1');
+    expect(isNewerGitHubOtaBetaTag('v2.28.0-rc.49', '2.28.0'), isFalse);
+    expect(isNewerGitHubOtaBetaTag('v2.28.1-rc.1', '2.28.0-hotfix1'), isTrue);
+  });
+
+  test('RC user can opt out to stable without downgrading', () async {
+    await SettingsStorage.setVar('ota_receive_beta', 'false');
+    final result = await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: _installed),
+      (_) => _release('v2.28.0', prerelease: false),
+    );
+    expect(log.single.path, '$_repoPath/latest');
+    expect(result.kind, UpdateCheckKind.newer);
+    expect(result.info?.tag, 'v2.28.0');
+  });
+
+  test('store channel ignores an imported beta preference', () async {
+    await SettingsStorage.setVar('ota_receive_beta', 'true');
+    InstallSourceResolver.setForTest(InstallSource.play);
+    await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: _installed),
+      (_) => _release('v2.29.0', prerelease: false),
+    );
+    expect(log.single.path, '/repos/Leadaxe/LxBox/releases/latest');
+  });
+  test('explicit channel preference is persisted without HTTP', () async {
+    final checker = UpdateChecker.I;
+    expect(await checker.betaUpdatesEnabled(localVersion: _installed), isTrue);
+    expect(await checker.betaUpdatesEnabled(localVersion: '2.28.0'), isFalse);
+    expect(
+      await checker.betaUpdatesEnabled(localVersion: '2.28.0-dev.1'),
+      isFalse,
+    );
+    final before = checker.channelChanges.value;
+    await withNet(
+      () =>
+          checker.setBetaUpdatesEnabled(localVersion: '2.28.0', enabled: true),
+      (_) => [],
+    );
+    expect(log, isEmpty);
+    expect(await SettingsStorage.getVar('ota_receive_beta', ''), 'true');
+    expect(checker.channelChanges.value, before + 1);
+    expect(await checker.betaUpdatesEnabled(localVersion: '2.28.1'), isTrue);
+    InstallSourceResolver.setForTest(InstallSource.fdroid);
+    expect(await checker.betaUpdatesEnabled(localVersion: _installed), isFalse);
+  });
+
+  test('late RC response cannot replace stable after channel switch', () async {
+    final checker = UpdateChecker.I;
+    final arrived = Completer<void>();
+    final delayed = Completer<http.Response>();
+    await http.runWithClient(
+      () async {
+        final old = checker.forceCheck(localVersion: _installed);
+        await arrived.future;
+        await checker.setBetaUpdatesEnabled(
+          localVersion: _installed,
+          enabled: false,
+        );
+        expect(checker.latest.value, isNull);
+        final stable = await checker.forceCheck(localVersion: _installed);
+        expect(stable.kind, UpdateCheckKind.newer);
+        expect(stable.info?.tag, 'v2.28.0');
+        delayed.complete(
+          http.Response(jsonEncode([_release('v2.28.1-rc.1')]), 200),
+        );
+        expect((await old).kind, UpdateCheckKind.skipped);
+        expect(checker.latest.value?.tag, 'v2.28.0');
+        expect(await SettingsStorage.getVar(_betaCacheKey, ''), '');
+      },
+      () => MockClient((req) async {
+        if (req.url.path == _repoPath) {
+          arrived.complete();
+          return delayed.future;
+        }
+        return http.Response(
+          jsonEncode(_release('v2.28.0', prerelease: false)),
+          200,
+        );
+      }),
+    );
+  });
+  test(
+    'failed preference save restores the previous effective channel',
+    () async {
+      final checker = UpdateChecker.I;
+      await SettingsStorage.setVar('ota_receive_beta', 'false');
+      final before = checker.channelChanges.value;
+      SettingsStorage.saveObserver = (_) =>
+          throw StateError('injected save failure');
+      try {
+        await expectLater(
+          checker.setBetaUpdatesEnabled(
+            localVersion: _installed,
+            enabled: true,
+          ),
+          throwsStateError,
+        );
+        expect(
+          await checker.betaUpdatesEnabled(localVersion: _installed),
+          isFalse,
+        );
+        expect(checker.channelChanges.value, before);
+        expect(log, isEmpty);
+      } finally {
+        SettingsStorage.saveObserver = null;
+      }
+    },
+  );
+
+  test(
+    'workspace replacement invalidates pending checks and old APK metadata',
+    () async {
+      final checker = UpdateChecker.I;
+      await SettingsStorage.setVar('ota_receive_beta', 'false');
+      await withNet(
+        () => checker.forceCheck(localVersion: _installed),
+        (_) => _release('v2.28.0', prerelease: false),
+      );
+      expect(checker.latest.value?.ota, isNotNull);
+      final arrived = Completer<void>();
+      final delayed = Completer<http.Response>();
+      await http.runWithClient(
+        () async {
+          final old = checker.forceCheck(localVersion: _installed);
+          await arrived.future;
+          await SettingsStorage.setVar('ota_receive_beta', 'true');
+          SettingsStorage.nativePrefsGeneration.value++;
+          await checker.hydrate(localVersion: _installed);
+          expect(checker.latest.value, isNull);
+          delayed.complete(
+            http.Response(
+              jsonEncode(_release('v2.28.2', prerelease: false)),
+              200,
+            ),
+          );
+          expect((await old).kind, UpdateCheckKind.skipped);
+          expect(checker.latest.value, isNull);
+        },
+        () => MockClient((req) async {
+          arrived.complete();
+          return delayed.future;
+        }),
+      );
+    },
+  );
 }

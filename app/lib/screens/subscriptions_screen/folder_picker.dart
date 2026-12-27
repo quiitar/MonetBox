@@ -88,32 +88,34 @@ Future<int?> showFolderPicker(
 /// [title] == null → локализованный заголовок по умолчанию («New folder»).
 Future<String?> showFolderNameDialog(BuildContext context,
     {String initial = '', String? title}) async {
-  final ctl = TextEditingController(text: initial);
+  var draft = initial;
   final name = await showDialog<String>(
     context: context,
     builder: (ctx) => AlertDialog(
       title: Text(title ?? getLocalText.s("New folder")),
-      content: TextField(
-        controller: ctl,
+      // The dialog remains mounted during its exit animation. Let the form
+      // field own the controller rather than disposing it at Navigator.pop.
+      content: TextFormField(
+        initialValue: initial,
         autofocus: true,
         decoration: InputDecoration(
           labelText: getLocalText.s("Folder name"),
           border: const OutlineInputBorder(),
         ),
-        onSubmitted: (v) => Navigator.pop(ctx, v.trim()),
+        onChanged: (value) => draft = value,
+        onFieldSubmitted: (v) => Navigator.pop(ctx, v.trim()),
       ),
       actions: [
         TextButton(
             onPressed: () => Navigator.pop(ctx),
             child: Text(getLocalText.s("Cancel"))),
         FilledButton(
-          onPressed: () => Navigator.pop(ctx, ctl.text.trim()),
+          onPressed: () => Navigator.pop(ctx, draft.trim()),
           child: Text(getLocalText.s("Save")),
         ),
       ],
     ),
   );
-  ctl.dispose();
   return (name == null || name.isEmpty) ? null : name;
 }
 

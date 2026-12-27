@@ -2,8 +2,12 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
+import '../../../models/theme_personalization.dart';
+import '../../../models/theme_feedback.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/motion/expressive_motion.dart';
+import '../../../ui/theme/expressive_theme_extension.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 
@@ -26,9 +30,8 @@ final _leadingFlagPattern = RegExp(
   return (flag: match.group(1), name: clean.substring(match.end));
 }
 
-/// Preserve word boundaries when an accessibility font creates an unusually
-/// narrow label column. Use the full requested scale when words naturally fit;
-/// only scale down if a single word is wider than the whole available column.
+/// Measure whole words to choose a roomier layout. The final text always
+/// respects the user's scaler, even for an exceptionally long provider tag.
 class WholeWordLabel extends StatelessWidget {
   const WholeWordLabel(this.value, {super.key, this.style, this.textAlign});
 
@@ -56,27 +59,8 @@ class WholeWordLabel extends StatelessWidget {
   }
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, limits) {
-      final text = Text(value, style: style, textAlign: textAlign);
-      final wordWidth = longestWordWidth(context, value, style);
-      if (limits.maxWidth <= 0 ||
-          !limits.maxWidth.isFinite ||
-          wordWidth <= limits.maxWidth) {
-        return text;
-      }
-      return FittedBox(
-        fit: BoxFit.scaleDown,
-        alignment: textAlign == TextAlign.center
-            ? Alignment.center
-            : AlignmentDirectional.centerStart,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: wordWidth + 1),
-          child: text,
-        ),
-      );
-    },
-  );
+  Widget build(BuildContext context) =>
+      Text(value, style: style, textAlign: textAlign);
 }
 
 class ActiveRouteCard extends StatelessWidget {
@@ -88,8 +72,11 @@ class ActiveRouteCard extends StatelessWidget {
     this.testing = false,
     this.approximate = false,
     this.automatic = false,
+    this.showLatency = false,
+    this.pendingName,
     this.onSelect,
     this.onPing,
+    this.feedbackManagedByOwner = false,
   });
 
   final String nodeName;
@@ -98,22 +85,28 @@ class ActiveRouteCard extends StatelessWidget {
   final bool testing;
   final bool approximate;
   final bool automatic;
+  final bool showLatency;
+  final String? pendingName;
   final VoidCallback? onSelect;
   final VoidCallback? onPing;
+  final bool feedbackManagedByOwner;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final style = ExpressiveThemeExtension.of(context);
     final label = splitRouteLabel(nodeName);
+    final routeGap =
+        style.component(ThemeComponentId.routeCard)?.gapDp?.toDouble() ?? 8;
     final subscription = subscriptionName?.trim();
     final titleStyle = theme.textTheme.titleMedium?.copyWith(
-      fontWeight: FontWeight.w600,
+      fontWeight: style.weight(FontWeight.w600),
     );
     final detailStyle = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
     );
-    final hasDelay = latency != null || testing;
+    final hasDelay = showLatency || latency != null || testing;
     final hasAccessory = onPing != null || onSelect != null;
     final title = WholeWordLabel(label.name, style: titleStyle);
     final details = <Widget>[
@@ -125,10 +118,29 @@ class ActiveRouteCard extends StatelessWidget {
           style: detailStyle?.copyWith(fontWeight: FontWeight.w600),
         ),
     ];
+    final pending = pendingName == null
+        ? null
+        : Semantics(
+            liveRegion: true,
+            child: WholeWordLabel(
+              getLocalText.s('Switching to %s…', pendingName!),
+              style: detailStyle,
+            ),
+          );
+    final scoped = ThemeFeedbackScope.maybeOf(context, listen: true) != null;
     final accessory = onPing != null
         ? IconButton(
             tooltip: getLocalText.s('Test latency'),
-            onPressed: onPing,
+            enableFeedback: !scoped,
+            onPressed: () {
+              ThemeFeedbackScope.recordAccepted(
+                context,
+                ThemeFeedbackAction.homePingTest,
+                stock: ThemeFeedbackStockCues.materialTap,
+                legacyMaterialTap: true,
+              );
+              onPing!();
+            },
             icon: const Icon(Icons.speed),
           )
         : Icon(
@@ -139,11 +151,27 @@ class ActiveRouteCard extends StatelessWidget {
           );
     return ExpressivePressable(
       key: const ValueKey('active-route-card'),
+      component: ThemeComponentId.routeCard,
       color: colors.surfaceContainerHigh,
       borderRadius: BorderRadius.circular(24),
       onTap: onSelect,
+      feedbackAction: ThemeFeedbackAction.homeRoutePicker,
+      feedbackManagedByOwner: feedbackManagedByOwner,
       child: Padding(
-        padding: const EdgeInsetsDirectional.fromSTEB(16, 14, 12, 14),
+        padding: EdgeInsetsDirectional.fromSTEB(
+          style.padding(12, max: 24, component: ThemeComponentId.routeCard),
+          style.verticalPadding(
+            12,
+            max: 24,
+            component: ThemeComponentId.routeCard,
+          ),
+          style.padding(12, max: 24, component: ThemeComponentId.routeCard),
+          style.verticalPadding(
+            12,
+            max: 24,
+            component: ThemeComponentId.routeCard,
+          ),
+        ),
         child: LayoutBuilder(
           builder: (context, constraints) {
             // Reserve the fixed action and route mark. Move the measurement
@@ -152,8 +180,8 @@ class ActiveRouteCard extends StatelessWidget {
             final labelWidth =
                 constraints.maxWidth -
                 38 -
-                (hasAccessory ? actionWidth + 8 : 0) -
-                (hasDelay ? _DelaySlot.widthOf(context) + 8 : 0);
+                (hasAccessory ? actionWidth + routeGap : 0) -
+                (hasDelay ? _DelaySlot.widthOf(context) + routeGap : 0);
             final reflow =
                 hasDelay &&
                 (labelWidth < 136 ||
@@ -170,16 +198,74 @@ class ActiveRouteCard extends StatelessWidget {
                               detailStyle,
                             ) >
                             labelWidth));
-            return Row(
-              crossAxisAlignment: reflow
-                  ? CrossAxisAlignment.start
-                  : CrossAxisAlignment.center,
-              children: [
-                _RouteMark(
-                  flag: label.flag,
-                  automatic: automatic,
-                  fallback: true,
+            final mark = _RouteMark(
+              flag: label.flag,
+              automatic: automatic,
+              fallback: true,
+            );
+            final metadata = <Widget>[
+              ...details,
+              if (hasDelay && reflow)
+                ExpressiveDelayBadge(
+                  latency: latency,
+                  testing: testing,
+                  approximate: approximate,
                 ),
+            ];
+            final metadataRow = Wrap(
+              spacing: 10,
+              runSpacing: 2,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: metadata,
+            );
+            if (reflow ||
+                constraints.maxWidth < 264 ||
+                MediaQuery.textScalerOf(context).scale(16) > 22) {
+              // Reserve the chevron or ping action only on the first row. At
+              // large text, metadata can use the full card width instead of a
+              // narrow text column squeezed between icon and latency.
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      mark,
+                      SizedBox(width: routeGap),
+                      Expanded(child: title),
+                      if (hasAccessory) ...[
+                        const SizedBox(width: 4),
+                        accessory,
+                      ],
+                    ],
+                  ),
+                  if (details.isNotEmpty || hasDelay) ...[
+                    const SizedBox(height: 4),
+                    if (reflow)
+                      metadataRow
+                    else
+                      Wrap(
+                        spacing: 10,
+                        runSpacing: 2,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        children: [
+                          ...details,
+                          if (hasDelay)
+                            ExpressiveDelayBadge(
+                              latency: latency,
+                              testing: testing,
+                              approximate: approximate,
+                            ),
+                        ],
+                      ),
+                  ],
+                  if (pending != null) ...[const SizedBox(height: 4), pending],
+                ],
+              );
+            }
+            return Row(
+              children: [
+                mark,
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(
@@ -189,33 +275,24 @@ class ActiveRouteCard extends StatelessWidget {
                       title,
                       if (details.isNotEmpty) ...[
                         const SizedBox(height: 4),
-                        Wrap(
-                          spacing: 10,
-                          runSpacing: 4,
-                          crossAxisAlignment: WrapCrossAlignment.center,
-                          children: details,
-                        ),
+                        metadataRow,
                       ],
-                      if (reflow) ...[
-                        const SizedBox(height: 6),
-                        ExpressiveDelayBadge(
-                          latency: latency,
-                          testing: testing,
-                          approximate: approximate,
-                        ),
+                      if (pending != null) ...[
+                        const SizedBox(height: 4),
+                        pending,
                       ],
                     ],
                   ),
                 ),
-                if (hasDelay && !reflow) ...[
-                  const SizedBox(width: 8),
+                if (hasDelay) ...[
+                  SizedBox(width: routeGap),
                   _DelaySlot(
                     latency: latency,
                     testing: testing,
                     approximate: approximate,
                   ),
                 ],
-                if (hasAccessory) ...[const SizedBox(width: 8), accessory],
+                if (hasAccessory) ...[SizedBox(width: routeGap), accessory],
               ],
             );
           },
@@ -278,7 +355,7 @@ class _DelaySlot extends StatelessWidget {
   final bool approximate;
 
   static double widthOf(BuildContext context) =>
-      MediaQuery.textScalerOf(context).scale(64).clamp(64.0, 100.0);
+      MediaQuery.textScalerOf(context).scale(76).clamp(76.0, 112.0);
 
   @override
   Widget build(BuildContext context) {
@@ -324,11 +401,11 @@ class ExpressiveDelayBadge extends StatelessWidget {
     final label = testing
         ? getLocalText.s('Testing…')
         : value > 0
-        ? '${approximate ? '~' : ''}${getLocalText.s('%d ms', value)}'
+        ? '${approximate ? '≈' : ''}${getLocalText.s('%d ms', value)}'
         : value < 0
-        ? getLocalText.s('Timeout')
-        : '—'; // l10n-exempt: empty latency placeholder
-    final tone = value < 0 && !testing
+        ? '${approximate ? '≈ ' : ''}${getLocalText.s('No response')}'
+        : getLocalText.s('Not measured');
+    final tone = value < 0 && !testing && !approximate
         ? colors.error
         : foreground ??
               (selected ? colors.onPrimaryContainer : colors.onSurfaceVariant);
@@ -340,7 +417,15 @@ class ExpressiveDelayBadge extends StatelessWidget {
       style: (metricStyle(theme.textTheme.labelLarge) ?? const TextStyle())
           .copyWith(fontWeight: FontWeight.w500, color: tone),
     );
-    if (ExpressiveMotion.reduce(context)) return text;
+    Widget explain(Widget child) => approximate && latency != null && !testing
+        ? Tooltip(
+            message: getLocalText.s(
+              'Approximate latency measured outside this direction',
+            ),
+            child: child,
+          )
+        : child;
+    if (ExpressiveMotion.reduce(context)) return explain(text);
     final metric = AnimatedSwitcher(
       duration: time,
       switchInCurve: const Interval(
@@ -363,14 +448,16 @@ class ExpressiveDelayBadge extends StatelessWidget {
       ),
       child: text,
     );
-    return TweenAnimationBuilder<double>(
-      tween: Tween(begin: 0, end: testing ? 1 : 0),
-      duration: testing ? ExpressiveMotion.refreshTurn * 2 : Duration.zero,
-      builder: (context, phase, child) => Opacity(
-        opacity: testing ? 1 - .20 * math.sin(2 * math.pi * phase).abs() : 1,
-        child: child,
+    return explain(
+      TweenAnimationBuilder<double>(
+        tween: Tween(begin: 0, end: testing ? 1 : 0),
+        duration: testing ? ExpressiveMotion.refreshTurn * 2 : Duration.zero,
+        builder: (context, phase, child) => Opacity(
+          opacity: testing ? 1 - .20 * math.sin(2 * math.pi * phase).abs() : 1,
+          child: child,
+        ),
+        child: metric,
       ),
-      child: metric,
     );
   }
 }
@@ -388,8 +475,13 @@ class ExpressiveRouteRow extends StatelessWidget {
     this.testing = false,
     this.showDetails = false,
     this.approximate = false,
+    this.pending = false,
+    this.onDetails,
     this.onTap,
     this.onLongPress,
+    this.feedbackAction,
+    this.feedbackManagedByOwner = false,
+    this.feedbackLongPressAction,
   });
 
   final String name;
@@ -400,61 +492,122 @@ class ExpressiveRouteRow extends StatelessWidget {
   final bool testing;
   final bool showDetails;
   final bool approximate;
+  final bool pending;
+  final VoidCallback? onDetails;
   final BorderRadius borderRadius;
   final VoidCallback? onTap;
   final VoidCallback? onLongPress;
+  final ThemeFeedbackAction? feedbackAction;
+  final bool feedbackManagedByOwner;
+  final ThemeFeedbackAction? feedbackLongPressAction;
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final style = ExpressiveThemeExtension.of(context);
     final label = splitRouteLabel(name);
+    final nodeGap =
+        style.component(ThemeComponentId.nodeRow)?.gapDp?.toDouble() ?? 4;
     final duration = ExpressiveMotion.duration(
       context,
       ExpressiveMotion.quickSpatial,
     );
     final showMark = label.flag != null || automatic;
     Widget buildRow(double t) {
-      final foreground = Color.lerp(
+      final base = colors.surfaceContainerLow;
+      final active = colors.primaryContainer;
+      // Custom palettes can reverse ink polarity across these two surfaces.
+      // Paint such semantic role changes atomically while radius/check
+      // movement remains independent. Also guard the actual painted frame.
+      final customProfile = theme.extension<ExpressiveThemeExtension>() != null;
+      final toneT =
+          !customProfile ||
+              (ExpressiveMotion.canBlendTones(
+                    base,
+                    colors.onSurface,
+                    active,
+                    colors.onPrimaryContainer,
+                  ) &&
+                  ExpressiveMotion.canBlendTones(
+                    base,
+                    colors.onSurfaceVariant,
+                    active,
+                    colors.onPrimaryContainer,
+                  ))
+          ? t
+          : (selected ? 1.0 : 0.0);
+      Color background = Color.lerp(base, active, toneT)!;
+      Color foreground = Color.lerp(
         colors.onSurface,
         colors.onPrimaryContainer,
-        t,
+        toneT,
       )!;
-      final detailTone = Color.lerp(
+      Color detailTone = Color.lerp(
         colors.onSurfaceVariant,
         colors.onPrimaryContainer,
-        t,
+        toneT,
       )!;
+      if (customProfile &&
+          (ExpressiveMotion.contrastRatio(background, foreground) < 4.5 ||
+              ExpressiveMotion.contrastRatio(background, detailTone) < 4.5)) {
+        background = selected ? active : base;
+        foreground = selected ? colors.onPrimaryContainer : colors.onSurface;
+        detailTone = selected
+            ? colors.onPrimaryContainer
+            : colors.onSurfaceVariant;
+      }
       return ExpressivePressable(
         surfaceAnimationDuration: Duration.zero,
+        component: ThemeComponentId.nodeRow,
         onTap: onTap,
         onLongPress: onLongPress,
+        feedbackAction: feedbackAction,
+        feedbackManagedByOwner: feedbackManagedByOwner,
+        feedbackLongPressAction: feedbackLongPressAction,
         borderRadius: BorderRadius.lerp(
           borderRadius,
           BorderRadius.circular(24),
           t,
         )!,
-        color: Color.lerp(
-          colors.surfaceContainerLow,
-          colors.primaryContainer,
-          t,
-        ),
+        color: background,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 56),
+          constraints: BoxConstraints(
+            minHeight: style.rowMinHeight(
+              56,
+              component: ThemeComponentId.nodeRow,
+            ),
+          ),
           child: Padding(
-            padding: const EdgeInsetsDirectional.fromSTEB(16, 8, 14, 8),
+            padding: EdgeInsetsDirectional.fromSTEB(
+              style.padding(16, max: 24, component: ThemeComponentId.nodeRow),
+              style.verticalPadding(
+                8,
+                max: 24,
+                component: ThemeComponentId.nodeRow,
+              ),
+              style.padding(14, max: 24, component: ThemeComponentId.nodeRow),
+              style.verticalPadding(
+                8,
+                max: 24,
+                component: ThemeComponentId.nodeRow,
+              ),
+            ),
             child: LayoutBuilder(
               builder: (context, limits) {
                 final labelStyle = theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.w500,
+                  fontWeight: style.weight(FontWeight.w500),
                   color: foreground,
                 );
                 final detailStyle = theme.textTheme.bodySmall?.copyWith(
                   color: detailTone,
                 );
                 final hasDelay = !showDetails || latency != null || testing;
-                final hasAccessory = showDetails || t > 0;
-                final accessoryWidth = showDetails ? 20.0 : 16.0;
+                // Keep the check slot at every animation frame. An optional
+                // details button is an independent 48dp target, never a
+                // fallback for a disabled live selection.
+                const accessoryWidth = 20.0;
+                final detailsWidth = onDetails == null ? 0.0 : 48.0;
                 final detailName = subtitle == null
                     ? null
                     : splitRouteLabel(subtitle!).name;
@@ -462,22 +615,23 @@ class ExpressiveRouteRow extends StatelessWidget {
                     limits.maxWidth -
                     (showMark ? 34 : 0) -
                     (accessoryWidth + 8) -
+                    detailsWidth -
                     (hasDelay ? _DelaySlot.widthOf(context) + 4 : 0);
+                final titleWordWidth = WholeWordLabel.longestWordWidth(
+                  context,
+                  label.name,
+                  labelStyle,
+                );
+                final detailWordWidth = detailName == null
+                    ? 0.0
+                    : WholeWordLabel.longestWordWidth(
+                        context,
+                        detailName,
+                        detailStyle,
+                      );
                 final reflow =
-                    hasDelay &&
-                    (WholeWordLabel.longestWordWidth(
-                              context,
-                              label.name,
-                              labelStyle,
-                            ) >
-                            spareWidth ||
-                        (detailName != null &&
-                            WholeWordLabel.longestWordWidth(
-                                  context,
-                                  detailName,
-                                  detailStyle,
-                                ) >
-                                spareWidth));
+                    titleWordWidth + 1 > spareWidth ||
+                    detailWordWidth + 1 > spareWidth;
                 final mark = _RouteMark(
                   flag: label.flag,
                   automatic: automatic,
@@ -489,58 +643,126 @@ class ExpressiveRouteRow extends StatelessWidget {
                   approximate: approximate,
                   foreground: detailTone,
                 );
-                final accessory = hasAccessory
-                    ? SizedBox.square(
-                        dimension: accessoryWidth,
-                        child: showDetails
-                            ? Icon(
-                                Icons.chevron_right,
-                                color: detailTone,
+                final accessory = SizedBox.square(
+                  dimension: accessoryWidth,
+                  child: showDetails
+                      ? Icon(
+                          Icons.chevron_right,
+                          textDirection: Directionality.of(context),
+                          color: detailTone,
+                          size: accessoryWidth,
+                        )
+                      : pending && !selected
+                      ? Tooltip(
+                          message: getLocalText.s('Switching server…'),
+                          child: Icon(
+                            Icons.hourglass_top_rounded,
+                            color: colors.onSurfaceVariant,
+                            size: accessoryWidth,
+                          ),
+                        )
+                      : ExcludeSemantics(
+                          child: Transform.scale(
+                            scale: .72 + .28 * t,
+                            child: Opacity(
+                              opacity: t,
+                              child: Icon(
+                                Icons.check_rounded,
+                                color: foreground,
                                 size: accessoryWidth,
-                              )
-                            : ExcludeSemantics(
-                                child: Transform.scale(
-                                  scale: .72 + .28 * t,
-                                  child: Opacity(
-                                    opacity: t,
-                                    child: Icon(
-                                      Icons.check_rounded,
-                                      color: foreground,
-                                      size: accessoryWidth,
-                                    ),
-                                  ),
-                                ),
                               ),
-                      )
-                    : null;
+                            ),
+                          ),
+                        ),
+                );
+                final detailsAction = onDetails == null
+                    ? null
+                    : IconButton(
+                        enableFeedback:
+                            ThemeFeedbackScope.maybeOf(context, listen: true) ==
+                            null,
+                        onPressed: () {
+                          ThemeFeedbackScope.recordAccepted(
+                            context,
+                            ThemeFeedbackAction.nodeDetail,
+                            stock: ThemeFeedbackStockCues.materialTap,
+                            legacyMaterialTap: true,
+                          );
+                          onDetails!();
+                        },
+                        tooltip: getLocalText.s('Details'),
+                        icon: Icon(Icons.more_horiz_rounded, color: detailTone),
+                        constraints: const BoxConstraints.tightFor(
+                          width: 48,
+                          height: 48,
+                        ),
+                      );
                 final title = WholeWordLabel(label.name, style: labelStyle);
                 final details = detailName?.isNotEmpty == true
                     ? WholeWordLabel(detailName!, style: detailStyle)
                     : null;
                 if (reflow) {
+                  // Once the title needs more room, do not keep squeezing it
+                  // between the confirmed-selection slot and details button.
+                  // Move all those controls to a footer; keep the leading
+                  // mark only when it still leaves the longest word intact.
+                  final markInTitle =
+                      showMark && titleWordWidth + 1 <= limits.maxWidth - 34;
+                  final markInFooter = showMark && !markInTitle;
+                  final footerGap = nodeGap;
+                  final controlWidths = <double>[
+                    if (markInFooter) 26,
+                    if (hasDelay) _DelaySlot.widthOf(context),
+                    accessoryWidth,
+                    if (detailsAction != null) detailsWidth,
+                  ];
+                  final footerWidth =
+                      controlWidths.fold<double>(
+                        0,
+                        (total, width) => total + width,
+                      ) +
+                      footerGap * (controlWidths.length - 1);
+                  final detailsFitBesideControls =
+                      details != null &&
+                      detailWordWidth + 1 <= limits.maxWidth - footerWidth - 8;
+                  final controls = Wrap(
+                    alignment: WrapAlignment.end,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    spacing: footerGap,
+                    runSpacing: footerGap,
+                    children: [
+                      if (markInFooter) mark,
+                      if (hasDelay) delay,
+                      accessory,
+                      ?detailsAction,
+                    ],
+                  );
                   return Column(
                     mainAxisSize: MainAxisSize.min,
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
                         children: [
-                          if (showMark) ...[mark, const SizedBox(width: 8)],
+                          if (markInTitle) ...[mark, const SizedBox(width: 8)],
                           Expanded(child: title),
-                          if (accessory != null) ...[
-                            const SizedBox(width: 8),
-                            accessory,
-                          ],
                         ],
                       ),
                       const SizedBox(height: 4),
-                      Row(
-                        children: [
-                          if (showMark) const SizedBox(width: 34),
-                          Expanded(child: details ?? const SizedBox.shrink()),
-                          const SizedBox(width: 4),
-                          delay,
-                        ],
-                      ),
+                      if (detailsFitBesideControls)
+                        Row(
+                          children: [
+                            Expanded(child: details),
+                            const SizedBox(width: 8),
+                            SizedBox(width: footerWidth, child: controls),
+                          ],
+                        )
+                      else ...[
+                        ?details,
+                        Align(
+                          alignment: AlignmentDirectional.centerEnd,
+                          child: controls,
+                        ),
+                      ],
                     ],
                   );
                 }
@@ -560,11 +782,10 @@ class ExpressiveRouteRow extends StatelessWidget {
                         ],
                       ),
                     ),
-                    if (accessory != null) ...[
-                      const SizedBox(width: 8),
-                      accessory,
-                    ],
+                    const SizedBox(width: 8),
+                    accessory,
                     if (hasDelay) ...[const SizedBox(width: 4), delay],
+                    ?detailsAction,
                   ],
                 );
               },

@@ -5,10 +5,12 @@ import 'package:flutter/material.dart';
 import '../../../controllers/home_controller.dart';
 import '../../../controllers/subscription_controller.dart';
 import '../../../models/home_state.dart';
+import '../../../models/theme_feedback.dart';
 import '../../../services/format_utils.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/traffic_profiler.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
 import '../../stats_screen.dart';
 
@@ -68,13 +70,43 @@ class _TrafficBarState extends State<TrafficBar> {
     final controller = widget.controller;
     final subController = widget.subController;
     final cs = Theme.of(context).colorScheme;
+    final compact = !widget.showDetails;
+    final scoped = ThemeFeedbackScope.maybeOf(context, listen: true) != null;
+    bool visible() => mounted && ModalRoute.of(context)?.isCurrent != false;
+    void toggleMode() {
+      if (!visible()) return;
+      // Changing the readout is not opening its details. It inherits the
+      // Home controls cue, without masquerading as a navigation action.
+      ThemeFeedbackScope.recordAccepted(
+        context,
+        ThemeFeedbackAction.homeGeneric,
+        stock: compact
+            ? ThemeFeedbackStockCues.materialTap
+            : ThemeFeedbackStockCues.silent,
+        legacyMaterialTap: compact && scoped,
+      );
+      _toggleMode();
+    }
+
     final uptime = state.connectedSince != null
         ? formatDuration(
             DateTime.now().difference(state.connectedSince!),
             daysRollup: true,
           )
         : '';
-    void openStats() {
+    void openStats({bool longPress = false}) {
+      if (!visible()) return;
+      ThemeFeedbackScope.recordAccepted(
+        context,
+        ThemeFeedbackAction.homeTrafficDetails,
+        stock: !compact
+            ? ThemeFeedbackStockCues.silent
+            : longPress
+            ? ThemeFeedbackStockCues.materialLongPress
+            : ThemeFeedbackStockCues.materialTap,
+        legacyMaterialTap: compact && scoped && !longPress,
+        legacyMaterialLongPress: compact && scoped && longPress,
+      );
       // §288 — вкладка Per-app удалена; всегда открываем Overview.
       Navigator.push(
         context,
@@ -126,8 +158,9 @@ class _TrafficBarState extends State<TrafficBar> {
                       hint: nextMode,
                       child: InkWell(
                         key: const ValueKey('traffic-bar-mode-zone'),
-                        onTap: _toggleMode,
-                        onLongPress: openStats,
+                        enableFeedback: !scoped,
+                        onTap: toggleMode,
+                        onLongPress: () => openStats(longPress: true),
                         child: ExcludeSemantics(
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
@@ -215,7 +248,8 @@ class _TrafficBarState extends State<TrafficBar> {
                   IconButton(
                     key: const ValueKey('traffic-bar-stats-zone'),
                     tooltip: getLocalText.s('Statistics'),
-                    onPressed: openStats,
+                    enableFeedback: !scoped,
+                    onPressed: () => openStats(),
                     icon: Icon(
                       TrafficProfiler.I.isGlobalRecording
                           ? Icons.podcasts
@@ -240,7 +274,7 @@ class _TrafficBarState extends State<TrafficBar> {
     // Отступы полосы разнесены по зонам, вид не меняется.
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
-      onLongPress: openStats,
+      onLongPress: () => openStats(longPress: true),
       child: AnimatedBuilder(
         animation: TrafficProfiler.I,
         builder: (_, _) {
@@ -258,7 +292,7 @@ class _TrafficBarState extends State<TrafficBar> {
                   child: GestureDetector(
                     key: const ValueKey('traffic-bar-mode-zone'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: _toggleMode,
+                    onTap: toggleMode,
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 48),
                       alignment: AlignmentDirectional.centerStart,
@@ -292,7 +326,7 @@ class _TrafficBarState extends State<TrafficBar> {
                   child: GestureDetector(
                     key: const ValueKey('traffic-bar-stats-zone'),
                     behavior: HitTestBehavior.opaque,
-                    onTap: openStats,
+                    onTap: () => openStats(),
                     child: Container(
                       constraints: const BoxConstraints(minHeight: 48),
                       alignment: AlignmentDirectional.centerEnd,
@@ -356,17 +390,13 @@ class _TrafficBarState extends State<TrafficBar> {
       size: 16,
       color: theme.colorScheme.onSurfaceVariant,
     );
-    final number = FittedBox(
-      fit: BoxFit.scaleDown,
-      child: Text(
-        value,
-        maxLines: 1,
-        style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
-          color: theme.colorScheme.onSurface,
-          fontWeight: FontWeight.w500,
-        ),
-        textAlign: stacked ? TextAlign.end : TextAlign.center,
+    final number = Text(
+      value,
+      style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
+        color: theme.colorScheme.onSurface,
+        fontWeight: FontWeight.w500,
       ),
+      textAlign: stacked ? TextAlign.end : TextAlign.center,
     );
     return ConstrainedBox(
       constraints: const BoxConstraints(minHeight: 34),

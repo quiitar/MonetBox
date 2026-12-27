@@ -3,6 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
+import 'package:lxbox/models/theme_feedback.dart';
+import 'package:lxbox/ui/theme/theme_feedback_scope.dart';
+
+import '../services/theme_studio/theme_feedback_dispatcher_cases.dart'
+    show Harness, feedback, tick, pulse;
 import 'package:lxbox/screens/subscription_detail_screen/detour_mode.dart';
 import 'package:lxbox/screens/subscription_detail_screen/widgets/subscription_settings_tab.dart';
 
@@ -17,54 +22,117 @@ import 'package:lxbox/screens/subscription_detail_screen/widgets/subscription_se
 /// Тест закрепляет именно это разделение.
 void main() {
   SubscriptionEntry makeEntry(String prefix) => SubscriptionEntry(
-        list: SubscriptionServers(
-          id: 'sub-1',
-          name: 'Sub',
-          enabled: true,
-          tagPrefix: prefix,
-          detourPolicy: DetourPolicy.defaults,
-          url: 'https://example.com/sub',
-        ),
-      );
+    list: SubscriptionServers(
+      id: 'sub-1',
+      name: 'Sub',
+      enabled: true,
+      tagPrefix: prefix,
+      detourPolicy: DetourPolicy.defaults,
+      url: 'https://example.com/sub',
+    ),
+  );
 
   Widget host(
     SubscriptionEntry entry, {
     required ValueChanged<String> onChanged,
     required ValueChanged<String> onCommitted,
-  }) =>
-      MaterialApp(
-        home: Scaffold(
-          body: SubscriptionSettingsTab(
-            entry: entry,
-            hasDetour: false,
-            detourMode: DetourMode.use,
-            onTagPrefixChanged: onChanged,
-            onTagPrefixCommitted: onCommitted,
-            onSetDetourMode: (_) {},
-            onRegisterDetourServersChanged: (_) {},
-            onRegisterDetourInAutoChanged: (_) {},
-            onShowOverrideDetourPicker: () {},
-            onDetourChainModeChanged: (_) {},
-            onCopyUrl: () {},
-            onShowIntervalPicker: () {},
-            onShowOnUpdateActionPicker: () {},
-            onRefreshNow: () {},
-            onEditSource: () {},
+    ValueChanged<bool>? onToggleCustomIdentity,
+  }) => MaterialApp(
+    home: Scaffold(
+      body: SubscriptionSettingsTab(
+        entry: entry,
+        hasDetour: false,
+        detourMode: DetourMode.use,
+        onTagPrefixChanged: onChanged,
+        onTagPrefixCommitted: onCommitted,
+        onSetDetourMode: (_) {},
+        onRegisterDetourServersChanged: (_) {},
+        onRegisterDetourInAutoChanged: (_) {},
+        onShowOverrideDetourPicker: () {},
+        onDetourChainModeChanged: (_) {},
+        onCopyUrl: () {},
+        onShowIntervalPicker: () {},
+        onShowOnUpdateActionPicker: () {},
+        onRefreshNow: () {},
+        onEditSource: () {},
+        onToggleCustomIdentity: onToggleCustomIdentity,
+      ),
+    ),
+  );
+
+  testWidgets(
+    'actual fetch identity row and switch each emit one scoped accepted action',
+    (tester) async {
+      final entry = makeEntry('RU:');
+      final events = <bool>[];
+      final h = Harness();
+      h.configure(feedback(ThemeFeedbackCue(sound: tick, haptic: pulse)));
+      await tester.pumpWidget(
+        ThemeFeedbackScope(
+          dispatcher: h.dispatcher,
+          refresh: (_) {},
+          child: StatefulBuilder(
+            builder: (context, setState) => host(
+              entry,
+              onChanged: (_) {},
+              onCommitted: (_) {},
+              onToggleCustomIdentity: (enabled) => setState(() {
+                events.add(enabled);
+                if (enabled) {
+                  entry.enableCustomIdentity();
+                } else {
+                  entry.disableCustomIdentity();
+                }
+              }),
+            ),
           ),
         ),
       );
+      final label = find.text('Custom identity');
+      await tester.scrollUntilVisible(
+        label,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.tap(label);
+      await tester.pumpAndSettle();
+      expect(events, [true]);
+      expect(h.driver.calls.single.action, ThemeFeedbackAction.serversGeneric);
+      h.clock.advance(110);
+      final row = find.ancestor(of: label, matching: find.byType(ListTile));
+      final control = find.descendant(of: row, matching: find.byType(Switch));
+      expect(
+        tester.widget<Switch>(control).materialTapTargetSize,
+        MaterialTapTargetSize.shrinkWrap,
+      );
+      await tester.ensureVisible(control);
+      await tester.tap(control);
+      await tester.pumpAndSettle();
+      expect(events, [true, false]);
+      expect(h.driver.calls.map((c) => c.action), [
+        ThemeFeedbackAction.serversGeneric,
+        ThemeFeedbackAction.serversGeneric,
+      ]);
+    },
+    variant: TargetPlatformVariant.only(TargetPlatform.android),
+  );
 
-  testWidgets('набор символов НЕ коммитит префикс (каскад молчит)',
-      (tester) async {
+  testWidgets('набор символов НЕ коммитит префикс (каскад молчит)', (
+    tester,
+  ) async {
     final entry = makeEntry('RU:');
     final changed = <String>[];
     final committed = <String>[];
-    await tester.pumpWidget(host(entry,
+    await tester.pumpWidget(
+      host(
+        entry,
         onChanged: (v) {
           changed.add(v);
           entry.tagPrefix = v.trim();
         },
-        onCommitted: committed.add));
+        onCommitted: committed.add,
+      ),
+    );
 
     final field = find.byType(TextFormField);
     await tester.enterText(field, 'D');
@@ -73,17 +141,25 @@ void main() {
     await tester.pump();
 
     expect(changed, ['D', 'DE', 'DE:'], reason: 'onChanged — на клавишу');
-    expect(committed, isEmpty,
-        reason: 'промежуточные огрызки не должны запускать каскад');
+    expect(
+      committed,
+      isEmpty,
+      reason: 'промежуточные огрызки не должны запускать каскад',
+    );
   });
 
-  testWidgets('уход фокуса коммитит один раз, финальным значением',
-      (tester) async {
+  testWidgets('уход фокуса коммитит один раз, финальным значением', (
+    tester,
+  ) async {
     final entry = makeEntry('RU:');
     final committed = <String>[];
-    await tester.pumpWidget(host(entry,
+    await tester.pumpWidget(
+      host(
+        entry,
         onChanged: (v) => entry.tagPrefix = v.trim(),
-        onCommitted: committed.add));
+        onCommitted: committed.add,
+      ),
+    );
 
     final field = find.byType(TextFormField);
     await tester.enterText(field, 'D');
@@ -101,9 +177,13 @@ void main() {
     // прогон по всем Направлениям на каждый submit — не бесплатен.
     final entry = makeEntry('RU:');
     final committed = <String>[];
-    await tester.pumpWidget(host(entry,
+    await tester.pumpWidget(
+      host(
+        entry,
         onChanged: (v) => entry.tagPrefix = v.trim(),
-        onCommitted: committed.add));
+        onCommitted: committed.add,
+      ),
+    );
 
     await tester.enterText(find.byType(TextFormField), 'DE: ');
     await tester.testTextInput.receiveAction(TextInputAction.done);

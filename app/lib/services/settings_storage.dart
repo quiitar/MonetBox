@@ -369,6 +369,7 @@ class SettingsStorage {
     'last_known_version',
     'dismissed_update_version',
     // GitHub prerelease feed has a separate cache, dismissal and throttle.
+    'ota_receive_beta', // Explicit GitHub release channel; absent = build default.
     'ota_beta_last_check_at',
     'ota_beta_last_known_version',
     'ota_beta_dismissed_version',
@@ -1365,6 +1366,60 @@ class SettingsStorage {
 
   static Future<void> setAutoCheckUpdates(bool enabled) =>
       setVar('auto_check_updates', enabled ? 'true' : 'false');
+
+  /// Persist only the selected update channel, preserving the previous raw
+  /// value if the JSON write fails. The workspace guard prevents an old
+  /// Settings screen from writing its choice into a replacement workspace.
+  static Future<void> saveBetaUpdatePreference({
+    required int generation,
+    required bool enabled,
+  }) async {
+    void checkWorkspace() {
+      if (_writesHeld || generation != nativePrefsGeneration.value) {
+        throw StateError('Update channel belongs to a different workspace');
+      }
+    }
+
+    const key = 'ota_receive_beta';
+    checkWorkspace();
+    final data = await _load();
+    checkWorkspace();
+    final old = data['vars'];
+    final vars = <String, dynamic>{if (old is Map<String, dynamic>) ...old};
+    final next = enabled.toString();
+    vars[key] = next;
+    data['vars'] = vars;
+    _cache = data;
+    try {
+      await _save();
+      checkWorkspace();
+    } catch (error, stack) {
+      if (!_writesHeld &&
+          generation == nativePrefsGeneration.value &&
+          identical(_cache, data)) {
+        final current = data['vars'];
+        if (current is Map<String, dynamic> && current[key] == next) {
+          final restored = Map<String, dynamic>.from(current);
+          if (old is Map<String, dynamic> && old.containsKey(key)) {
+            restored[key] = old[key];
+          } else {
+            restored.remove(key);
+          }
+          if (restored.isEmpty && old == null) {
+            data.remove('vars');
+          } else {
+            data['vars'] = restored;
+          }
+          try {
+            await _save();
+          } catch (_) {
+            AppLog.I.warning('Could not restore update channel after failed save');
+          }
+        }
+      }
+      Error.throwWithStackTrace(error, stack);
+    }
+  }
 
   static Future<DateTime?> getLastUpdateCheck() async {
     final raw = await getVar('last_update_check_at', '');

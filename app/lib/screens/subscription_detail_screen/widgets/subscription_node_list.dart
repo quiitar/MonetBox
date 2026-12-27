@@ -14,6 +14,8 @@ import '../node_inspect_screen.dart';
 import '../../../services/l10n/count_label.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/haptic_service.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 
 /// Обратная карта сборки «тег в конфиге → узел» (`lastEmittedTagMap`
@@ -322,6 +324,8 @@ class SubscriptionNodeList extends StatelessWidget {
           ),
         ),
         onLongPress: () => _showNodeMenu(context, node),
+        feedbackAction: ThemeFeedbackAction.nodeDetail,
+        feedbackLongPressAction: ThemeFeedbackAction.nodeMenu,
         child: Row(
           children: [
             Expanded(
@@ -393,8 +397,14 @@ class SubscriptionNodeList extends StatelessWidget {
                     if (togglable)
                       Switch(
                         value: !disabled,
-                        onChanged: (_) {
-                          HapticService.I.onSelection();
+                        onChanged: (next) {
+                          if (next == !disabled) return;
+                          final binding = ThemeFeedbackScope.recordAccepted(
+                            context,
+                            ThemeFeedbackAction.serversGeneric,
+                            stock: ThemeFeedbackStockCues.selection,
+                          );
+                          if (!binding.owned) HapticService.I.onSelection();
                           onToggleNode!(node);
                         },
                       ),
@@ -430,7 +440,14 @@ class SubscriptionNodeList extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 style: const TextStyle(fontSize: 11),
               ),
+              enableFeedback: ThemeFeedbackScope.maybeOf(ctx, listen: true) == null,
               onTap: () {
+                ThemeFeedbackScope.recordAccepted(
+                  ctx,
+                  ThemeFeedbackAction.commonCopy,
+                  stock: ThemeFeedbackStockCues.materialTap,
+                  legacyMaterialTap: true,
+                );
                 Clipboard.setData(ClipboardData(text: info));
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -442,7 +459,14 @@ class SubscriptionNodeList extends StatelessWidget {
               leading: const Icon(Icons.label_outline),
               title: Text(getLocalText.s("Copy tag")),
               subtitle: Text(tag, style: const TextStyle(fontSize: 11)),
+              enableFeedback: ThemeFeedbackScope.maybeOf(ctx, listen: true) == null,
               onTap: () {
+                ThemeFeedbackScope.recordAccepted(
+                  ctx,
+                  ThemeFeedbackAction.commonCopy,
+                  stock: ThemeFeedbackStockCues.materialTap,
+                  legacyMaterialTap: true,
+                );
                 Clipboard.setData(ClipboardData(text: tag));
                 Navigator.pop(ctx);
                 ScaffoldMessenger.of(context).showSnackBar(
@@ -454,7 +478,14 @@ class SubscriptionNodeList extends StatelessWidget {
               ListTile(
                 leading: const Icon(Icons.copy_all_outlined),
                 title: Text(getLocalText.s("Duplicate to servers")),
+                enableFeedback: ThemeFeedbackScope.maybeOf(ctx, listen: true) == null,
                 onTap: () {
+                  ThemeFeedbackScope.recordAccepted(
+                    ctx,
+                    ThemeFeedbackAction.serversGeneric,
+                    stock: ThemeFeedbackStockCues.materialTap,
+                    legacyMaterialTap: true,
+                  );
                   Navigator.pop(ctx);
                   onDuplicateNode!(node);
                 },
@@ -471,7 +502,14 @@ class SubscriptionNodeList extends StatelessWidget {
                 getLocalText.s("JSON, source and replacements"),
                 style: const TextStyle(fontSize: 11),
               ),
+              enableFeedback: ThemeFeedbackScope.maybeOf(ctx, listen: true) == null,
               onTap: () {
+                ThemeFeedbackScope.recordAccepted(
+                  ctx,
+                  ThemeFeedbackAction.nodeDetail,
+                  stock: ThemeFeedbackStockCues.materialTap,
+                  legacyMaterialTap: true,
+                );
                 Navigator.pop(ctx);
                 Navigator.of(context).push(
                   MaterialPageRoute<void>(

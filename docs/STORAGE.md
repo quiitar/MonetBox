@@ -537,6 +537,7 @@ A flat `Map<String, String>` (values are stringified on read). It serves both **
 | `last_known_version` | `''` | [§036] | The cached latest tag. |
 | `home_direction` | `''` | task 724 | The tag of the Direction picked last on the home screen. Restored at launch if such a Direction exists, otherwise the first one is shown. Does not go into the core config. |
 | `dismissed_update_version` | `''` | [§036], §390 | The tag the user dismissed with **Ignore** — the snackbar is not shown for it again. |
+| `ota_receive_beta` | absent | [§036] | Explicit GitHub beta-channel opt-in/out (`true`/`false`); absent defaults to enabled for RC builds only. Store installs ignore it. |
 | `ota_beta_last_check_at` | `''` | [§036] | UTC timestamp of the last successful GitHub RC feed check; independent of the stable feed. |
 | `ota_beta_last_known_version` | `''` | [§036] | Cached canonical GitHub RC tag with repository and beta feed prefix; never authorizes an APK. |
 | `ota_beta_dismissed_version` | `''` | [§036] | Ignored GitHub RC tag, independent of the stable dismissal. |

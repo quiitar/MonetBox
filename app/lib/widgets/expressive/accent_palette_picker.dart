@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/haptic_service.dart';
+import '../../models/theme_feedback.dart';
+import '../../ui/theme/theme_feedback_scope.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../app_theme_seed.dart';
 import '../dpad_radio_group.dart';
@@ -38,7 +40,7 @@ class AccentPalettePicker extends StatelessWidget {
 
   bool get _usesWallpaper => dynamicColor && dynamicColorAvailable;
 
-  void _select(String? selection) {
+  void _select(BuildContext context, String? selection) {
     // When the remembered wallpaper preference is temporarily unavailable,
     // the fallback is checked but tapping that very tile means choosing it
     // manually. Normal radio choices cannot be deselected.
@@ -48,7 +50,14 @@ class AccentPalettePicker extends StatelessWidget {
         ? selectedPreset
         : AccentPreset.fromWire(chosen);
     if (nextDynamic == dynamicColor && nextPreset == selectedPreset) return;
-    HapticService.I.onSelection();
+    final feedback = ThemeFeedbackScope.recordAccepted(
+      context,
+      nextDynamic
+          ? ThemeFeedbackAction.settingsDynamicColor
+          : ThemeFeedbackAction.settingsAccent,
+      stock: ThemeFeedbackStockCues.selection,
+    );
+    if (!feedback.owned) HapticService.I.onSelection();
     onChanged(nextDynamic, nextPreset);
   }
 
@@ -61,7 +70,7 @@ class AccentPalettePicker extends StatelessWidget {
         theme.textTheme.titleSmall ?? const TextStyle(fontSize: 14);
     return DpadRadioGroup<String>(
       groupValue: selection,
-      onChanged: _select,
+      onChanged: (value) => _select(context, value),
       child: LayoutBuilder(
         builder: (context, box) {
           // Use two columns only when every translated, scaled label fits;
@@ -205,7 +214,8 @@ class _PaletteTile extends StatelessWidget {
     final colors = theme.colorScheme;
     final ink = checked ? colors.onSecondaryContainer : colors.onSurface;
     return Material(
-      color: checked ? colors.secondaryContainer : colors.surfaceContainer,
+      animationDuration: Duration.zero,
+      color: checked ? colors.secondaryContainer : colors.surfaceContainerLow,
       borderRadius: borderRadius,
       clipBehavior: Clip.antiAlias,
       child: RadioListTile<String>(

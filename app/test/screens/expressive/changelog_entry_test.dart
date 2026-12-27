@@ -1,0 +1,141 @@
+import 'dart:io';
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:http/http.dart' as http;
+import 'package:http/testing.dart';
+import 'package:lxbox/screens/about_screen.dart';
+import 'package:lxbox/screens/app_settings_screen/widgets/update_status_sheet.dart';
+import 'package:lxbox/screens/changelog_screen.dart';
+import 'package:lxbox/services/install_source.dart';
+import 'package:lxbox/services/settings_storage.dart';
+import 'package:lxbox/services/update_checker.dart';
+import 'package:lxbox/services/version_info.dart';
+import 'package:lxbox/vpn/platform_channels.dart';
+import 'package:package_info_plus/package_info_plus.dart';
+
+void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  late Directory tmp;
+  const channel = MethodChannel('plugins.flutter.io/path_provider');
+  const methods = MethodChannel(PlatformChannels.methods);
+  final messenger =
+      TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
+
+  setUpAll(() async {
+    PackageInfo.setMockInitialValues(
+      appName: 'MonetBox',
+      packageName: 'com.leadaxe.lxbox',
+      version: '2.27.3',
+      buildNumber: '22703502',
+      buildSignature: '',
+    );
+    await VersionInfo.I.init();
+  });
+
+  setUp(() async {
+    tmp = await Directory.systemTemp.createTemp('monetbox_changelog_');
+    messenger.setMockMethodCallHandler(channel, (_) async => tmp.path);
+    messenger.setMockMethodCallHandler(
+      methods,
+      (call) async => call.method == 'getCoreVersion' ? '1.15.0' : null,
+    );
+    SettingsStorage.resetCacheForTesting();
+    InstallSourceResolver.setForTest(InstallSource.github);
+    UpdateChecker.I.latest.value = null;
+    await UpdateChecker.I.lastCheckFor(localVersion: VersionInfo.I.version);
+  });
+
+  tearDown(() async {
+    await SettingsStorage.settleSavesForTesting();
+    SettingsStorage.resetCacheForTesting();
+    InstallSourceResolver.resetForTest();
+    UpdateChecker.I.latest.value = null;
+    messenger.setMockMethodCallHandler(channel, null);
+    messenger.setMockMethodCallHandler(methods, null);
+    await tmp.delete(recursive: true);
+  });
+
+  testWidgets(
+    'offline update sheet exposes and opens the bundled changelog without checking for releases',
+    (tester) async {
+      final requests = <Uri>[];
+      await http.runWithClient(
+        () async {
+          await tester.pumpWidget(
+            MaterialApp(
+              home: Scaffold(
+                body: Builder(
+                  builder: (context) => TextButton(
+                    onPressed: () => showUpdateStatusSheet(context),
+                    child: const Text('Open'),
+                  ),
+                ),
+              ),
+            ),
+          );
+          await tester.tap(find.text('Open'));
+          await tester.pumpAndSettle();
+          final entry = find.byKey(const ValueKey('update-changelog-entry'));
+          await tester.ensureVisible(entry);
+          await tester.pumpAndSettle();
+          expect(entry.hitTestable(), findsOneWidget);
+          await tester.tap(entry);
+          await tester.pumpAndSettle();
+          expect(find.byType(ChangelogScreen), findsOneWidget);
+          // Load the actual asset on the live test runner, not a fabricated release.
+          for (
+            var i = 0;
+            i < 30 &&
+                find
+                    .byKey(const ValueKey('changelog-selected-tag'))
+                    .evaluate()
+                    .isEmpty;
+            i++
+          ) {
+            await tester.runAsync(
+              () async => rootBundle.loadString('assets/changelog.json'),
+            );
+            await tester.pump();
+          }
+          await tester.pumpAndSettle();
+          final tag = find.byKey(const ValueKey('changelog-selected-tag'));
+          expect(tag, findsOneWidget);
+          expect(tester.widget<Text>(tag).data, contains('v2.27.3'));
+          await tester.tap(find.byKey(const ValueKey('changelog-done')));
+          await tester.pumpAndSettle();
+          expect(entry.hitTestable(), findsOneWidget);
+          expect(requests, isEmpty);
+          expect(tester.takeException(), isNull);
+        },
+        () => MockClient((req) async {
+          requests.add(req.url);
+          return http.Response('', 503);
+        }),
+      );
+    },
+  );
+
+  testWidgets('About exposes history even without an available update', (
+    tester,
+  ) async {
+    final requests = <Uri>[];
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(const MaterialApp(home: AboutScreen()));
+        await tester.pumpAndSettle();
+        final entry = find.byKey(const ValueKey('about-changelog-entry'));
+        await tester.ensureVisible(entry);
+        await tester.pumpAndSettle();
+        expect(entry.hitTestable(), findsOneWidget);
+        expect(requests, isEmpty);
+        expect(tester.takeException(), isNull);
+      },
+      () => MockClient((req) async {
+        requests.add(req.url);
+        return http.Response('', 503);
+      }),
+    );
+  });
+}

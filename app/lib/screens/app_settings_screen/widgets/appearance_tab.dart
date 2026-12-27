@@ -3,6 +3,10 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../main.dart';
+import '../../../models/theme_personalization.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
+import '../../theme_studio/app_theme_studio_services.dart';
 import '../../../services/haptic_service.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/blocks.dart';
@@ -33,19 +37,21 @@ class AppearanceTab extends StatelessWidget {
   final ValueChanged<bool> onAllowRotationChanged;
   final ValueChanged<bool> onNodeListTwoColumnsChanged;
 
-  void _switch(bool value, ValueChanged<bool> apply) {
-    HapticService.I.onSelection();
+  void _switch(BuildContext context, bool value, ValueChanged<bool> apply) {
+    _selection(context, ThemeFeedbackAction.settingsGeneric);
     apply(value);
   }
 
   @override
   Widget build(BuildContext context) {
-    ColorScheme preview(ExpressiveAppearance mode) => themeNotifier.previewTheme(
-      appearance: mode,
-      dynamicColor: themeNotifier.dynamicColor,
-      platformBrightness: MediaQuery.platformBrightnessOf(context),
-      accentPreset: themeNotifier.accentPreset,
-    ).colorScheme;
+    ColorScheme preview(ExpressiveAppearance mode) => themeNotifier
+        .previewTheme(
+          appearance: mode,
+          dynamicColor: themeNotifier.dynamicColor,
+          platformBrightness: MediaQuery.platformBrightnessOf(context),
+          accentPreset: themeNotifier.accentPreset,
+        )
+        .colorScheme;
     return _buildList(
       context,
       preview(ExpressiveAppearance.light),
@@ -54,7 +60,12 @@ class AppearanceTab extends StatelessWidget {
     );
   }
 
-  Widget _buildList(BuildContext context, ColorScheme light, ColorScheme dark, ColorScheme amoled) => ListView(
+  Widget _buildList(
+    BuildContext context,
+    ColorScheme light,
+    ColorScheme dark,
+    ColorScheme amoled,
+  ) => ListView(
     padding: padding,
     children: [
       BlockTitle(getLocalText.s('Theme')),
@@ -62,7 +73,7 @@ class AppearanceTab extends StatelessWidget {
         groupValue: themeNotifier.appearanceMode,
         onChanged: (mode) async {
           if (mode == null || mode == themeNotifier.appearanceMode) return;
-          HapticService.I.onSelection();
+          _selection(context, ThemeFeedbackAction.settingsAppearanceMode);
           try {
             await themeNotifier.setAppearanceMode(mode);
           } catch (_) {
@@ -79,14 +90,30 @@ class AppearanceTab extends StatelessWidget {
           children: [
             for (final mode in ExpressiveAppearance.values)
               RadioListTile<ExpressiveAppearance>(
+                enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
                 value: mode,
+                selected: themeNotifier.appearanceMode == mode,
+                selectedTileColor: Theme.of(
+                  context,
+                ).colorScheme.secondaryContainer,
+                activeColor: themeNotifier.appearanceMode == mode
+                    ? Theme.of(context).colorScheme.onSecondaryContainer
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
                 controlAffinity: ListTileControlAffinity.trailing,
-                title: Text(switch (mode) {
-                  ExpressiveAppearance.system => getLocalText.s('System'),
-                  ExpressiveAppearance.light => getLocalText.s('Light'),
-                  ExpressiveAppearance.dark => getLocalText.s('Dark'),
-                  ExpressiveAppearance.amoled => getLocalText.s('AMOLED black'),
-                }),
+                title: Text(
+                  switch (mode) {
+                    ExpressiveAppearance.system => getLocalText.s('System'),
+                    ExpressiveAppearance.light => getLocalText.s('Light'),
+                    ExpressiveAppearance.dark => getLocalText.s('Dark'),
+                    ExpressiveAppearance.amoled => getLocalText.s(
+                      'AMOLED black',
+                    ),
+                  },
+                  style: expressiveListTileInk(
+                    context,
+                    onSecondaryContainer: themeNotifier.appearanceMode == mode,
+                  ),
+                ),
                 secondary: _ThemeSwatch(
                   samples: switch (mode) {
                     ExpressiveAppearance.system => [
@@ -105,6 +132,32 @@ class AppearanceTab extends StatelessWidget {
               ),
           ],
         ),
+      ),
+      const SizedBox(height: 10),
+      Block(
+        margin: EdgeInsets.zero,
+        children: [
+          BlockRow(
+            key: const ValueKey('open-theme-studio'),
+            feedbackAction: ThemeFeedbackAction.settingsStudio,
+            title: getLocalText.s('Theme Studio'),
+            aliasId: ThemeLabelId.settingsStudio,
+            leading: const Icon(Icons.dashboard_customize_outlined),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push<void>(
+              MaterialPageRoute(
+                builder: (_) => AppThemeStudioScreen(notifier: themeNotifier),
+              ),
+            ),
+          ),
+        ],
+      ),
+      BlockNote(
+        themeNotifier.activeProfile == null
+            ? getLocalText.s('Create and preview your own themes.')
+            : getLocalText.s(
+                'A Studio theme is applied. The palette below is used by the standard appearance.',
+              ),
       ),
       // Accent choice is independent of brightness mode. Manual presets
       // stay available when system colors cannot currently be chosen.
@@ -141,29 +194,39 @@ class AppearanceTab extends StatelessWidget {
         children: [
           if (showAllowRotation)
             SwitchListTile(
-              title: Text(getLocalText.s('Allow rotation')),
+              enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
+              title: Text(
+                getLocalText.s('Allow rotation'),
+                style: expressiveListTileInk(context, supporting: !loaded),
+              ),
               subtitle: Text(
                 getLocalText.s(
                   'Rotate to landscape when the device turns — handy on tablets. Follows the system auto-rotate setting.',
                 ),
+                style: expressiveListTileInk(context, supporting: true),
               ),
               secondary: const Icon(Icons.screen_rotation),
               value: allowRotation,
               onChanged: loaded
-                  ? (next) => _switch(next, onAllowRotationChanged)
+                  ? (next) => _switch(context, next, onAllowRotationChanged)
                   : null,
             ),
           SwitchListTile(
-            title: Text(getLocalText.s('Two columns on wide screens')),
+            enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
+            title: Text(
+              getLocalText.s('Two columns on wide screens'),
+              style: expressiveListTileInk(context, supporting: !loaded),
+            ),
             subtitle: Text(
               getLocalText.s(
                 'Show the node list in two columns when the window is at least 600 dp wide (tablets, landscape, split-screen).',
               ),
+              style: expressiveListTileInk(context, supporting: true),
             ),
             secondary: const Icon(Icons.view_column_outlined),
             value: nodeListTwoColumns,
             onChanged: loaded
-                ? (next) => _switch(next, onNodeListTwoColumnsChanged)
+                ? (next) => _switch(context, next, onNodeListTwoColumnsChanged)
                 : null,
           ),
         ],
@@ -173,33 +236,49 @@ class AppearanceTab extends StatelessWidget {
         groupValue: LocaleController.I.setting,
         onChanged: (locale) {
           if (locale == null || locale == LocaleController.I.setting) return;
-          HapticService.I.onSelection();
+          _selection(context, ThemeFeedbackAction.settingsGeneric);
           unawaited(LocaleController.I.set(locale));
         },
         child: Block(
           margin: EdgeInsets.zero,
           children: [
             RadioListTile<String>(
+              enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
               value: 'system',
               controlAffinity: ListTileControlAffinity.trailing,
-              title: Text(getLocalText.s('System default')),
+              title: Text(
+                getLocalText.s('System default'),
+                style: expressiveListTileInk(context),
+              ),
               secondary: const Icon(Icons.language),
             ),
             // Endonyms are intentionally rendered in their own language.
-            const RadioListTile<String>(
+            RadioListTile<String>(
+              enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
               value: 'en',
               controlAffinity: ListTileControlAffinity.trailing,
-              title: Text('English'), // l10n-exempt: endonym
+              title: Text(
+                'English', // l10n-exempt: endonym
+                style: expressiveListTileInk(context),
+              ),
             ),
-            const RadioListTile<String>(
+            RadioListTile<String>(
+              enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
               value: 'ru',
               controlAffinity: ListTileControlAffinity.trailing,
-              title: Text('Русский'), // l10n-exempt: endonym
+              title: Text(
+                'Русский', // l10n-exempt: endonym
+                style: expressiveListTileInk(context),
+              ),
             ),
-            const RadioListTile<String>(
+            RadioListTile<String>(
+              enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
               value: 'zh',
               controlAffinity: ListTileControlAffinity.trailing,
-              title: Text('中文（简体）'), // l10n-exempt: endonym
+              title: Text(
+                '中文（简体）', // l10n-exempt: endonym
+                style: expressiveListTileInk(context),
+              ),
             ),
           ],
         ),
@@ -257,4 +336,14 @@ class _ThemeSwatch extends StatelessWidget {
       ),
     );
   }
+}
+
+void _selection(BuildContext context, ThemeFeedbackAction action) {
+  final feedback = ThemeFeedbackScope.recordAccepted(
+    context,
+    action,
+    stock: ThemeFeedbackStockCues.selectionWithClick,
+    legacyMaterialTap: true,
+  );
+  if (!feedback.owned) HapticService.I.onSelection();
 }

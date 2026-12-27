@@ -101,8 +101,9 @@ class _DownloadMeter extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final end = progress.isFinite ? progress.clamp(0.0, 1.0) : 0.0;
-    final percent = NumberFormat.percentPattern(LocaleController.I.effectiveTag)
-        .format(end);
+    final percent = NumberFormat.percentPattern(
+      LocaleController.I.effectiveTag,
+    ).format(end);
     Widget meter(double value) => LinearProgressIndicator(
       value: value,
       semanticsValue: percent,
@@ -191,12 +192,14 @@ class ReleaseUpdateActions extends StatelessWidget {
     required this.info,
     this.onCheckAgain,
     this.checking = false,
+    this.checkEnabled = true,
     this.controller,
   });
 
   final UpdateInfo? info;
   final VoidCallback? onCheckAgain;
   final bool checking;
+  final bool checkEnabled;
   final GitHubOtaController? controller;
 
   String get _checkLabel =>
@@ -206,11 +209,11 @@ class ReleaseUpdateActions extends StatelessWidget {
     label: _checkLabel,
     icon: Icons.refresh,
     rotating: checking,
-    onPressed: checking ? null : onCheckAgain,
+    onPressed: checking || !checkEnabled ? null : onCheckAgain,
   );
 
   Widget _checkSecondary() => TextButton(
-    onPressed: checking ? null : onCheckAgain,
+    onPressed: checking || !checkEnabled ? null : onCheckAgain,
     child: Text(_checkLabel),
   );
 

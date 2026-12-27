@@ -1,19 +1,25 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 import 'package:lxbox/widgets/expressive/expressive_widgets.dart';
 
 void main() {
-  Widget wrap(Widget child, {bool reduce = false}) => MaterialApp(
-    theme: expressiveTheme(brightness: Brightness.light),
-    builder: (context, navigator) => MediaQuery(
-      data: MediaQuery.of(
-        context,
-      ).copyWith(textScaler: TextScaler.linear(1.7), disableAnimations: reduce),
-      child: navigator!,
-    ),
-    home: child,
-  );
+  Widget wrap(Widget child, {bool reduce = false, double textScale = 1.7}) =>
+      MaterialApp(
+        theme: expressiveTheme(brightness: Brightness.light),
+        builder: (context, navigator) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: TextScaler.linear(textScale),
+            disableAnimations: reduce,
+          ),
+          child: navigator!,
+        ),
+        home: child,
+      );
 
   test(
     'shared visual roles use accessible brand colors and deliberate type weights',
@@ -139,7 +145,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('unknown action builders get a full row; main two stay inline', (
+  testWidgets('unknown actions reflow; fitting toolbar stays inline', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 680);
@@ -182,33 +188,81 @@ void main() {
     await tester.pumpAndSettle();
     expect(calls, 2);
     expect(tester.takeException(), isNull);
-    await tester.pumpWidget(
-      wrap(
-        Scaffold(
-          appBar: ExpressiveTopBar(
-            title: const Text('Servers'),
-            automaticallyImplyLeading: false,
-            actions: [
-              ExpressiveIconButton(
-                tooltip: 'Add',
-                icon: const Icon(Icons.add),
-                onPressed: () {},
-              ),
-              ExpressiveIconButton(
-                tooltip: 'Refresh',
-                icon: const Icon(Icons.refresh),
-                onPressed: () {},
-              ),
-            ],
+    // Flutter's test-only Ahem fallback uses square glyphs: at 320dp / 1.7×,
+    // the old blanket inline assertion already failed on the unchanged base
+    // toolbar. Load the real bundled typeface so the ordinary compact toolbar
+    // is checked against its actual production typography.
+    await tester.runAsync(() async {
+      final font = FontLoader('Onest');
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        font.addFont(
+          Future.value(
+            ByteData.sublistView(
+              File('assets/fonts/Onest-$weight.ttf').readAsBytesSync(),
+            ),
           ),
+        );
+      }
+      await font.load();
+    });
+    Widget toolbar(String heading, double scale) => wrap(
+      Scaffold(
+        appBar: ExpressiveTopBar(
+          title: Text(heading),
+          automaticallyImplyLeading: false,
+          actions: [
+            ExpressiveIconButton(
+              tooltip: 'Add',
+              icon: const Icon(Icons.add),
+              onPressed: () => calls++,
+            ),
+            ExpressiveIconButton(
+              tooltip: 'Refresh',
+              icon: const Icon(Icons.refresh),
+              onPressed: () => calls++,
+            ),
+          ],
         ),
       ),
+      textScale: scale,
     );
+    await tester.pumpWidget(toolbar('Servers', 1));
+    await tester.pumpAndSettle();
     final title = tester.getCenter(find.text('Servers'));
     for (final finder in [find.byTooltip('Add'), find.byTooltip('Refresh')]) {
       expect(tester.getCenter(finder).dy, closeTo(title.dy, 2));
+      expect(tester.getSize(finder).width, greaterThanOrEqualTo(48));
+      await tester.tap(finder);
     }
+    await tester.pumpAndSettle();
+    expect(calls, 4);
+    expect(tester.takeException(), isNull);
+
+    // A longer canonical word at the user's 1.7× text scale must get the
+    // heading row to itself, rather than clipping or shrinking the text so
+    // that two otherwise accessible actions stay artificially inline.
+    const longTitle = 'Configuration';
+    await tester.pumpWidget(toolbar(longTitle, 1.7));
+    await tester.pumpAndSettle();
+    final heading = tester.getRect(find.text(longTitle));
+    final paragraph = tester.renderObject<RenderParagraph>(
+      find.text(longTitle),
+    );
+    final word = paragraph.getBoxesForSelection(
+      TextSelection(baseOffset: 0, extentOffset: longTitle.length),
+    );
+    expect(word, isNotEmpty);
+    expect(word.map((part) => part.top.round()).toSet(), hasLength(1));
+    for (final finder in [find.byTooltip('Add'), find.byTooltip('Refresh')]) {
+      expect(tester.getRect(finder).top, greaterThanOrEqualTo(heading.bottom));
+      expect(tester.getSize(finder).width, greaterThanOrEqualTo(48));
+      expect(finder.hitTestable(), findsOneWidget);
+      await tester.tap(finder);
+    }
+    await tester.pumpAndSettle();
+    expect(calls, 6);
     expect(find.byType(Scrollable), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('the refresh wheel finishes the turn and becomes idle', (

@@ -16,6 +16,8 @@ import android.util.Log
 import android.view.WindowManager
 import android.widget.Toast
 import com.leadaxe.lxbox.ota.OtaInstallerPlugin
+import com.leadaxe.lxbox.theme.ThemeDocumentIo
+import com.leadaxe.lxbox.theme.ThemeFeedbackAndroid
 import com.leadaxe.lxbox.vpn.BgClient
 import com.leadaxe.lxbox.vpn.BgEvents
 import com.leadaxe.lxbox.vpn.BoxApplication
@@ -127,6 +129,11 @@ class MainActivity : FlutterActivity() {
     /// пик уже идёт: второй запрос отклоняем, чтобы не потерять первый result
     /// (Flutter падает на повторном ответе в один и тот же Result).
     private var pendingPickResult: MethodChannel.Result? = null
+    private var themeDocumentIo: ThemeDocumentIo? = null
+    private var themeFeedbackAndroid: ThemeFeedbackAndroid? = null
+
+    private fun themeIo(): ThemeDocumentIo = themeDocumentIo
+        ?: ThemeDocumentIo(this, ::filePickerAction).also { themeDocumentIo = it }
 
     /// 027F — канал будильника обновления этого окна.
     private var bgUpdateChannel: MethodChannel? = null
@@ -201,6 +208,11 @@ class MainActivity : FlutterActivity() {
             com.leadaxe.lxbox.editor.SoraEditorFactory(flutterEngine.dartExecutor.binaryMessenger),
         )
 
+        themeFeedbackAndroid?.close()
+        themeFeedbackAndroid = ThemeFeedbackAndroid(
+            this, MethodChannel(flutterEngine.dartExecutor.binaryMessenger, ThemeFeedbackAndroid.CHANNEL),
+        )
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "com.leadaxe.lxbox/utils")
             .setMethodCallHandler { call, result ->
                 when (call.method) {
@@ -245,6 +257,21 @@ class MainActivity : FlutterActivity() {
                         // "android.intent.action.OPEN_DOCUMENT" (штатный путь
                         // через плагин), "…GET_CONTENT" (свой пик) или null.
                         result.success(filePickerAction())
+                    }
+                    "pickThemeDocument" -> {
+                        if (pendingPickResult != null) {
+                            result.success(mapOf("status" to "busy"))
+                        } else {
+                            themeIo().pick((call.arguments as? Map<*, *>)?.get("kind") as? String, result)
+                        }
+                    }
+                    "saveThemeDocumentToDownloads" -> {
+                        val args = call.arguments as? Map<*, *>
+                        themeIo().saveDownloads(
+                            args?.get("fileName") as? String,
+                            args?.get("bytes") as? ByteArray,
+                            result,
+                        )
                     }
                     "pickFileViaGetContent" -> {
                         // §383 — свой GET_CONTENT-пик для устройств, где
@@ -436,6 +463,10 @@ class MainActivity : FlutterActivity() {
         bgUpdateChannel?.let { com.leadaxe.lxbox.bgupdate.BackgroundUpdate.detachWindow(it) }
         bgUpdateChannel = null
         uiLaunchChannel = null
+        themeDocumentIo?.close()
+        themeDocumentIo = null
+        themeFeedbackAndroid?.close()
+        themeFeedbackAndroid = null
         super.onDestroy()
         liveWindows--
         if (finishing) {
@@ -453,10 +484,21 @@ class MainActivity : FlutterActivity() {
 
     override fun onResume() {
         super.onResume()
+        themeFeedbackAndroid?.onResume()
         // §279 — гарантированный retry relabel'а shortcuts, отложенного из-за
         // rate-limit'а (смена языка в background): foreground-вызовы
         // ShortcutManager rate-limit не применяет. No-op без pending-флага.
         bg("retryShortcutRelabel")
+    }
+
+    override fun onPause() {
+        themeFeedbackAndroid?.onPause()
+        super.onPause()
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        themeFeedbackAndroid?.onWindowFocusChanged(hasFocus)
     }
 
     private fun handleQuickAction(intent: Intent?) {
@@ -601,11 +643,11 @@ class MainActivity : FlutterActivity() {
     /// Фильтр заглушек применяется к ОБОИМ спискам: TV-framework подкладывает
     /// `frameworkpackagestubs` и на GET_CONTENT (`Stubs$MediaStub`), без
     /// фильтра §372 сломался бы.
-    private fun filePickerAction(): String? {
+    private fun filePickerAction(mimeType: String = "*/*"): String? {
         for (action in listOf(Intent.ACTION_OPEN_DOCUMENT, Intent.ACTION_GET_CONTENT)) {
             val intent = Intent(action)
                 .addCategory(Intent.CATEGORY_OPENABLE)
-                .setType("*/*")
+                .setType(mimeType)
             val candidates = packageManager.queryIntentActivities(intent, 0)
             if (candidates.any { !isStubHandler(it.activityInfo?.packageName) }) {
                 return action
@@ -625,7 +667,7 @@ class MainActivity : FlutterActivity() {
     /// Читаем именно БАЙТЫ — у `content://` Uri реального пути, как правило,
     /// нет, а все наши call-site'ы и так зовут пик с `withData: true`.
     private fun startGetContentPick(allowMultiple: Boolean, result: MethodChannel.Result) {
-        if (pendingPickResult != null) {
+        if (pendingPickResult != null || themeDocumentIo?.busy == true) {
             result.error("PICK_IN_PROGRESS", "Another pick is already running", null)
             return
         }
@@ -864,6 +906,10 @@ class MainActivity : FlutterActivity() {
 
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == ThemeDocumentIo.REQUEST_CODE) {
+            themeDocumentIo?.onActivityResult(resultCode, data)
+            return
+        }
         if (requestCode == GET_CONTENT_REQUEST_CODE) {
             // §383 — результат своего GET_CONTENT-пика. Result забираем ДО
             // ветвлений и обнуляем поле: любой выход обязан ответить ровно раз.

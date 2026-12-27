@@ -23,6 +23,7 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   static const _singleRowHeight = 72.0;
   static const _largeTextHeight = 92.0;
+  static const _maxTitleHeight = 320.0;
   static const _gutter = 16.0;
   static const _actionGap = 8.0;
   static const _normalActionHeight = 56.0;
@@ -92,18 +93,41 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
   // selected below from width and text scale; main destinations stay compact.
   @override
   Size get preferredSize => Size.fromHeight(
-    _largeTextHeight + actions.length * _wideActionHeight + _bottomHeight,
+    // Reserve room for a long translated heading before layout chooses the
+    // actual height. The constraint below keeps ordinary headers compact.
+    _maxTitleHeight + actions.length * _wideActionHeight + _bottomHeight,
   );
 
   @override
   Widget build(BuildContext context) => LayoutBuilder(
     builder: (context, box) {
       final route = ModalRoute.of(context);
+      final scoped = ThemeFeedbackScope.maybeOf(context) != null;
+      void dismiss() {
+        ThemeFeedbackScope.recordAccepted(
+          context,
+          ThemeFeedbackAction.commonBack,
+          stock: ThemeFeedbackStockCues.materialTap,
+          legacyMaterialTap: true,
+        );
+        Navigator.maybePop(context);
+      }
+
       final implied =
           automaticallyImplyLeading && (route?.impliesAppBarDismissal ?? false)
           ? route is PageRoute<dynamic> && route.fullscreenDialog
-                ? const CloseButton()
-                : const BackButton()
+                ? CloseButton(
+                    style: scoped
+                        ? const ButtonStyle(enableFeedback: false)
+                        : null,
+                    onPressed: scoped ? dismiss : null,
+                  )
+                : BackButton(
+                    style: scoped
+                        ? const ButtonStyle(enableFeedback: false)
+                        : null,
+                    onPressed: scoped ? dismiss : null,
+                  )
           : null;
       final back = leading ?? implied;
       final backGap = (titleSpacing ?? _actionGap).clamp(_actionGap, 24.0);
@@ -112,9 +136,6 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
         double.infinity,
       );
       final scaler = MediaQuery.textScalerOf(context);
-      final titleHeight = scaler.scale(22) > 31
-          ? _largeTextHeight
-          : _singleRowHeight;
       final estimates = [
         for (final action in actions) _actionWidth(context, action),
       ];
@@ -135,7 +156,12 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
           actions.isNotEmpty &&
           (hasUnknown ||
               actionsWidth > contentWidth * .5 ||
-              widthForTitle < titleTarget);
+              widthForTitle < titleTarget ||
+              widthForTitle < _titleWordWidth(context));
+      final headingWidth = stack
+          ? contentWidth - (back == null ? 0 : 48 + backGap)
+          : widthForTitle;
+      final titleHeight = _titleHeight(context, headingWidth);
       final rowHeight = hasUnknown || actionWidths.any((width) => width > 64)
           ? _wideActionHeight
           : _normalActionHeight;
@@ -154,53 +180,128 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
           titleSpacing: 0,
           backgroundColor: Theme.of(context).colorScheme.surface,
           bottom: bottom,
-          title: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: _gutter),
-            child: LayoutBuilder(
-              builder: (context, inner) {
-                final content = Row(
-                  children: [
-                    if (back != null) ...[
-                      _tonalAction(context, back),
-                      SizedBox(width: backGap),
-                    ],
-                    Expanded(
-                      child: Align(
-                        alignment: AlignmentDirectional.centerStart,
-                        child: _titlePill(context, titleHeight),
+          // Flutter's stock AppBar clamps title text scaling to 1.34. Our
+          // measured, reflowable toolbar has room for the actual system scale.
+          title: Builder(
+            builder: (barContext) => MediaQuery(
+              data: MediaQuery.of(barContext).copyWith(textScaler: scaler),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: _gutter),
+                child: LayoutBuilder(
+                  builder: (context, inner) {
+                    final content = Row(
+                      children: [
+                        if (back != null) ...[
+                          _tonalAction(context, back),
+                          SizedBox(width: backGap),
+                        ],
+                        Expanded(
+                          child: Align(
+                            alignment: AlignmentDirectional.centerStart,
+                            child: _titlePill(context, titleHeight),
+                          ),
+                        ),
+                        if (actions.isNotEmpty && !stack) ...[
+                          const SizedBox(width: _actionGap),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(maxWidth: actionsWidth),
+                            child: _actionStrip(context),
+                          ),
+                        ],
+                      ],
+                    );
+                    if (!stack) return SizedBox(height: height, child: content);
+                    return SizedBox(
+                      height: height,
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          SizedBox(height: titleHeight - 8, child: content),
+                          Align(
+                            alignment: AlignmentDirectional.centerEnd,
+                            child: _actionStrip(context),
+                          ),
+                        ],
                       ),
-                    ),
-                    if (actions.isNotEmpty && !stack) ...[
-                      const SizedBox(width: _actionGap),
-                      ConstrainedBox(
-                        constraints: BoxConstraints(maxWidth: actionsWidth),
-                        child: _actionStrip(context),
-                      ),
-                    ],
-                  ],
-                );
-                if (!stack) return SizedBox(height: height, child: content);
-                return SizedBox(
-                  height: height,
-                  child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      SizedBox(height: titleHeight - 8, child: content),
-                      Align(
-                        alignment: AlignmentDirectional.centerEnd,
-                        child: _actionStrip(context),
-                      ),
-                    ],
-                  ),
-                );
-              },
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
       );
     },
   );
+
+  /// A title's longest naturally unbreakable word must fit inside the
+  /// pill's padding at the requested text scale. If it cannot, reserve the
+  /// entire row for the heading and put actions underneath.
+  double _titleInset(BuildContext context) =>
+      ExpressiveThemeExtension.of(
+        context,
+      ).component(ThemeComponentId.titlePill)?.paddingDp?.toDouble() ??
+      16;
+  double _titleVerticalInset(BuildContext context) =>
+      ExpressiveThemeExtension.of(
+        context,
+      ).component(ThemeComponentId.titlePill)?.gapDp?.toDouble() ??
+      6;
+
+  double _titleWordWidth(BuildContext context) {
+    final text = title;
+    if (text is! Text || text.data == null) return 0;
+    final style =
+        (Theme.of(context).textTheme.titleLarge ??
+                const TextStyle(fontSize: 22))
+            .merge(text.style);
+    final painter = TextPainter(
+      text: TextSpan(text: text.data, style: style),
+      textDirection: text.textDirection ?? Directionality.of(context),
+      textScaler: text.textScaler ?? MediaQuery.textScalerOf(context),
+      locale: text.locale ?? Localizations.maybeLocaleOf(context),
+    )..layout();
+    final width =
+        painter.minIntrinsicWidth.ceilToDouble() + _titleInset(context) * 2 + 2;
+    painter.dispose();
+    return width;
+  }
+
+  double _titleHeight(BuildContext context, double availableWidth) {
+    final scale = MediaQuery.textScalerOf(context);
+    final minimum = _singleRowHeight;
+    final text = title;
+    if (text is! Text || text.data == null) {
+      return scale.scale(22) > 31 ? _largeTextHeight : minimum;
+    }
+    final style =
+        (Theme.of(context).textTheme.titleLarge ??
+                const TextStyle(fontSize: 22))
+            .merge(text.style);
+    final painter =
+        TextPainter(
+          text: TextSpan(text: text.data, style: style),
+          textDirection: text.textDirection ?? Directionality.of(context),
+          textScaler: text.textScaler ?? scale,
+          locale: text.locale ?? Localizations.maybeLocaleOf(context),
+          maxLines: text.maxLines,
+        )..layout(
+          maxWidth: (availableWidth - _titleInset(context) * 2).clamp(
+            1.0,
+            double.infinity,
+          ),
+        );
+    // 12dp label padding, 8dp gap around the pill. Prefer more height over
+    // altering the requested text size. Unusually long editable names still
+    // have their full semantic title even if visually clipped by the viewport.
+    final height =
+        (painter.height.ceil() + _titleVerticalInset(context) * 2 + 8)
+            .clamp(minimum, _maxTitleHeight)
+            .toDouble();
+    painter.dispose();
+    return height;
+  }
 
   Widget _titlePill(BuildContext context, double rowHeight) {
     final theme = Theme.of(context);
@@ -211,13 +312,25 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
     return Semantics(
       header: true,
       child: Material(
+        animationDuration: Duration.zero,
         color: theme.colorScheme.surfaceContainerHigh,
-        borderRadius: _pillRadius,
+        // A tall multiline pill turns into an expressive rounded block.
+        // A 999dp radius on a narrow six-line heading masks the ink at its
+        // top and bottom corners even if the paragraph itself fits.
+        borderRadius: rowHeight > _singleRowHeight
+            ? ExpressiveThemeExtension.of(context).radius(
+                BorderRadius.circular(28),
+                component: ThemeComponentId.titlePill,
+              )
+            : _pillRadius,
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: 48, maxHeight: rowHeight - 8),
           child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+            padding: EdgeInsets.symmetric(
+              horizontal: _titleInset(context),
+              vertical: _titleVerticalInset(context),
+            ),
             child: Align(
               alignment: AlignmentDirectional.centerStart,
               widthFactor: 1,
@@ -265,6 +378,7 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
         child: SizedBox.square(
           dimension: 48,
           child: Material(
+            animationDuration: Duration.zero,
             color: scheme.surfaceContainerHigh,
             shape: const CircleBorder(),
             clipBehavior: Clip.antiAlias,
@@ -290,59 +404,25 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// Keep a title in system-scaled type whenever it fits in one or two lines.
-/// If a particularly long translation cannot fit, scale its full text down
-/// instead of making it ambiguous with ellipses or clipping the toolbar.
+/// Allow a long title to wrap at the system text scale. The parent measured
+/// the same scaled paragraph; never transform the text down to fit a lozenge.
 class _AdaptivePillTitle extends StatelessWidget {
   const _AdaptivePillTitle({required this.text});
 
   final Text text;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, box) {
-      final style = DefaultTextStyle.of(context).style.merge(text.style);
-      final scaler = text.textScaler ?? MediaQuery.textScalerOf(context);
-      final direction = text.textDirection ?? Directionality.of(context);
-      final locale = text.locale ?? Localizations.maybeLocaleOf(context);
-      final painter = TextPainter(
-        text: TextSpan(text: text.data, style: style),
-        textDirection: direction,
-        textScaler: scaler,
-        locale: locale,
-        maxLines: 2,
-      );
-      var width = box.maxWidth;
-      if (width <= 0) {
-        painter.dispose();
-        return Text(text.data!);
-      }
-      if (width.isFinite) {
-        painter.layout(maxWidth: width);
-        final limit = width * 3;
-        while (painter.didExceedMaxLines && width < limit) {
-          width *= 1.2;
-          painter.layout(maxWidth: width);
-        }
-      }
-      painter.dispose();
-      return FittedBox(
-        alignment: AlignmentDirectional.centerStart,
-        fit: BoxFit.scaleDown,
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxWidth: width),
-          child: Text(
-            text.data!,
-            key: text.key,
-            style: style,
-            textScaler: scaler,
-            textDirection: direction,
-            locale: locale,
-            semanticsLabel: text.semanticsLabel,
-            textAlign: text.textAlign,
-          ),
-        ),
-      );
-    },
+  Widget build(BuildContext context) => Text(
+    text.data!,
+    key: text.key,
+    style: text.style,
+    textScaler: text.textScaler,
+    textDirection: text.textDirection,
+    locale: text.locale,
+    semanticsLabel: text.semanticsLabel,
+    textAlign: text.textAlign,
+    maxLines: text.maxLines,
+    overflow: text.overflow,
+    softWrap: text.softWrap,
   );
 }

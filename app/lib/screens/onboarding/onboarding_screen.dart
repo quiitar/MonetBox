@@ -6,14 +6,15 @@ import 'package:flutter/material.dart';
 import '../../main.dart';
 import '../../services/haptic_service.dart';
 import '../../services/l10n/locale_controller.dart';
+import '../../services/url_launcher.dart';
 import '../../ui/app_brand.dart';
 import '../../ui/motion/expressive_motion.dart';
 import '../../widgets/expressive/expressive_widgets.dart';
 import 'onboarding_appearance.dart';
 
 /// Device-local presentation only. The owner applies appearance on completion
-/// and invokes the existing importer and device-profile routes. A true import
-/// result means a source was stored, never that a VPN connection was tested.
+/// and invokes the existing importer and device-profile routes. The import
+/// result describes saved sources, never that a VPN connection was tested.
 ///
 /// The full-screen, staged layout takes inspiration from Rooni's GPLv3 Zefir
 /// onboarding (Onboarding.kt at 4bf5f5a9f2211ee407fafd808e7fb41a7265988e).
@@ -24,23 +25,50 @@ class MonetBoxOnboardingScreen extends StatefulWidget {
     required this.initialDraft,
     required this.onImport,
     required this.onComplete,
-    this.hasSource,
+    this.sources = const OnboardingSourceSummary.empty(),
     this.onPrivacy,
     this.sendHwid,
   });
 
   final OnboardingAppearanceDraft initialDraft;
-  final Future<bool> Function(String link) onImport;
+  final Future<OnboardingSourceSummary?> Function(
+    WelcomeImportIntent intent,
+    TextEditingController draft,
+    ThemeData preview,
+  )
+  onImport;
   final Future<void> Function(OnboardingAppearanceDraft? choice) onComplete;
 
-  /// Null means that the source list is temporarily unavailable.
-  final bool? hasSource;
-  final Future<void> Function()? onPrivacy;
+  /// Null means the source list is temporarily unavailable, not empty.
+  final OnboardingSourceSummary? sources;
+  final Future<void> Function(ThemeData preview)? onPrivacy;
   final bool? sendHwid;
 
   @override
   State<MonetBoxOnboardingScreen> createState() =>
       _MonetBoxOnboardingScreenState();
+}
+
+/// Method selection is presentation-only; the ordinary importer owns consent,
+/// parsing and persistence. Review opens saved sources without any new request.
+enum WelcomeImportIntent { clipboard, link, qr, file, adapter, review }
+
+@immutable
+class OnboardingSourceSummary {
+  const OnboardingSourceSummary({
+    required this.sourceCount,
+    required this.nodeCount,
+    required this.failedCount,
+  });
+
+  const OnboardingSourceSummary.empty()
+    : sourceCount = 0,
+      nodeCount = 0,
+      failedCount = 0;
+
+  final int sourceCount;
+  final int nodeCount;
+  final int failedCount;
 }
 
 enum _Operation { importing, privacy, completing }
@@ -49,7 +77,10 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
     with SingleTickerProviderStateMixin {
   static const _steps = 3;
   late OnboardingAppearanceDraft _draft = widget.initialDraft;
-  late bool _hasSource = widget.hasSource ?? false;
+  late OnboardingSourceSummary? _sources = widget.sources;
+  bool? _hasCamera;
+  bool _shortcut = false;
+  bool _moreMethods = false;
   final _link = TextEditingController();
   final _sourceConfirmation = GlobalKey();
   late final _motion = AnimationController(
@@ -67,6 +98,17 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
   bool get _blocked => _busy != null || _completionDelivered;
 
   @override
+  void initState() {
+    super.initState();
+    // Hardware capability check only; no permission or live camera starts.
+    unawaited(
+      UrlLauncher.hasCamera().then((hasCamera) {
+        if (mounted) setState(() => _hasCamera = hasCamera);
+      }),
+    );
+  }
+
+  @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final reduce = ExpressiveMotion.reduce(context);
@@ -81,9 +123,7 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
   @override
   void didUpdateWidget(MonetBoxOnboardingScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (widget.hasSource != null && widget.hasSource != oldWidget.hasSource) {
-      _hasSource = widget.hasSource!;
-    }
+    if (widget.sources != oldWidget.sources) _sources = widget.sources;
   }
 
   @override
@@ -93,12 +133,15 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
     super.dispose();
   }
 
-  void _go(int step) {
+  void _previousStep() => _go(_step == 2 && _shortcut ? 0 : _step - 1);
+
+  void _go(int step, {bool shortcut = false}) {
     if (_blocked || step < 0 || step >= _steps || step == _step) return;
     FocusManager.instance.primaryFocus?.unfocus();
     HapticService.I.onSelection();
     setState(() {
       _direction = step > _step ? 1 : -1;
+      if (_step == 0) _shortcut = shortcut;
       _step = step;
       _failed = false;
     });
@@ -130,15 +173,20 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
     }
   }
 
-  Future<void> _import({bool useDraft = true}) => _perform(
-    _Operation.importing,
-    () async {
-      final result = await widget.onImport(useDraft ? _link.text.trim() : '');
-      if (result && mounted) {
-        setState(() {
-          _hasSource = true;
-          if (useDraft) _link.clear();
-        });
+  Future<void> _import(WelcomeImportIntent intent) =>
+      _perform(_Operation.importing, () async {
+        final result = await widget.onImport(intent, _link, _previewTheme());
+        if (result == null || !mounted) return;
+        // The child owns draft clearing on actual addition; cancel and Back
+        // preserve exactly what was entered there in this in-memory controller.
+        final prior = _sources;
+        setState(() => _sources = result);
+        if (result.sourceCount == 0 ||
+            (prior?.sourceCount == result.sourceCount &&
+                prior?.nodeCount == result.nodeCount &&
+                prior?.failedCount == result.failedCount)) {
+          return;
+        }
         HapticService.I.onSelection();
         WidgetsBinding.instance.addPostFrameCallback((_) {
           final target = _sourceConfirmation.currentContext;
@@ -155,12 +203,10 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
             ),
           );
         });
-      }
-    },
-  );
+      });
 
   Future<void> _openPrivacy() => _perform(_Operation.privacy, () async {
-    await widget.onPrivacy?.call();
+    await widget.onPrivacy?.call(_previewTheme());
   });
 
   Future<void> _complete({required bool skip}) =>
@@ -173,23 +219,25 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
         }
       });
 
+  ThemeData _previewTheme() => themeNotifier.previewTheme(
+    appearance: _draft.appearance,
+    dynamicColor: _draft.dynamicColor,
+    accentPreset: _draft.accentPreset,
+    platformBrightness: MediaQuery.platformBrightnessOf(context),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final preview = themeNotifier.previewTheme(
-      appearance: _draft.appearance,
-      dynamicColor: _draft.dynamicColor,
-      accentPreset: _draft.accentPreset,
-      platformBrightness: MediaQuery.platformBrightnessOf(context),
-    );
-    return AnimatedTheme(
+    final preview = _previewTheme();
+    // ThemeData interpolation can pass through unreadable foreground/background
+    // pairs when brightness or wallpaper colors change. Apply the pair atomically.
+    return Theme(
       data: preview,
-      duration: ExpressiveMotion.duration(context, ExpressiveMotion.effects),
-      curve: ExpressiveMotion.effectsCurve,
       child: Builder(
         builder: (context) => PopScope<Object?>(
           canPop: _step == 0 && !_blocked,
           onPopInvokedWithResult: (didPop, _) {
-            if (!didPop && _step > 0) _go(_step - 1);
+            if (!didPop && _step > 0) _previousStep();
           },
           child: Scaffold(
             body: SafeArea(
@@ -280,7 +328,7 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
             key: const ValueKey('onboarding-back'),
             icon: const BackButtonIcon(),
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onPressed: _blocked ? null : () => _go(_step - 1),
+            onPressed: _blocked ? null : _previousStep,
           )
         else
           const SizedBox(width: 48, height: 48),
@@ -329,39 +377,44 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
     );
   }
 
-  Widget _body(BuildContext context, {required bool wide, Widget? inline}) =>
-      LayoutBuilder(
-        builder: (context, viewport) {
-          final children = <Widget>[
-            switch (_step) {
-              0 => _welcome(context, wide: wide),
-              1 => _appearance(context),
-              _ => _source(context),
-            },
-            if (inline != null) ...[const SizedBox(height: 20), inline],
-          ];
-          return SingleChildScrollView(
-            key: ValueKey('onboarding-page-$_step'),
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.symmetric(vertical: 16), // bottom-inset: handled — outer SafeArea and footer reserve the system inset.
-            child: ConstrainedBox(
-              constraints: BoxConstraints(
-                minHeight: math.max(0.0, viewport.maxHeight - 32),
-              ),
-              child: Align(
-                alignment: _step == 0
-                    ? Alignment.center
-                    : AlignmentDirectional.topCenter,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: children,
-                ),
-              ),
-            ),
-          );
+  Widget _body(
+    BuildContext context, {
+    required bool wide,
+    Widget? inline,
+  }) => LayoutBuilder(
+    builder: (context, viewport) {
+      final children = <Widget>[
+        switch (_step) {
+          0 => _welcome(context, wide: wide),
+          1 => _appearance(context),
+          _ => _source(context),
         },
+        if (inline != null) ...[const SizedBox(height: 20), inline],
+      ];
+      return SingleChildScrollView(
+        key: ValueKey('onboarding-page-$_step'),
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+        padding: const EdgeInsets.symmetric(
+          vertical: 16,
+        ), // bottom-inset: handled — outer SafeArea and footer reserve the system inset.
+        child: ConstrainedBox(
+          constraints: BoxConstraints(
+            minHeight: math.max(0.0, viewport.maxHeight - 32),
+          ),
+          child: Align(
+            alignment: _step == 0
+                ? Alignment.center
+                : AlignmentDirectional.topCenter,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: children,
+            ),
+          ),
+        ),
       );
+    },
+  );
 
   // Use smaller *base* display roles on a narrow, enlarged-text viewport.
   // The operating system's TextScaler remains intact for every text element.
@@ -371,13 +424,25 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
 
   Widget _welcome(BuildContext context, {required bool wide}) {
     final narrowLargeText = _narrowLargeText(context);
-    final text = _heading(
-      context,
-      title: getLocalText.s('Welcome to %s', kAppName),
-      subtitle: getLocalText.s(
-        'Choose how your app looks, add your own servers, and connect when you are ready.',
-      ),
-      large: true,
+    final text = Column(
+      children: [
+        _heading(
+          context,
+          title: kAppName,
+          subtitle: getLocalText.s('Your route. Your rules.'),
+          large: true,
+        ),
+        const SizedBox(height: 12),
+        Text(
+          getLocalText.s(
+            'Choose how your app looks, add your own servers, and connect when you are ready.',
+          ),
+          textAlign: TextAlign.center,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+            color: Theme.of(context).colorScheme.onSurfaceVariant,
+          ),
+        ),
+      ],
     );
     final emblem = Center(
       child: RepaintBoundary(
@@ -435,188 +500,248 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
 
   Widget _source(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
+    final summary = _sources;
+    final ready = (summary?.nodeCount ?? 0) > 0;
+    final hasSources = (summary?.sourceCount ?? 0) > 0;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (!_narrowLargeText(context)) ...[
-          Center(
-            child: ExcludeSemantics(
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  color: cs.primaryContainer,
-                  borderRadius: BorderRadius.circular(26),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Icon(
-                    Icons.link_rounded,
-                    size: 32,
-                    color: cs.onPrimaryContainer,
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 14),
-        ],
         _heading(
           context,
-          title: getLocalText.s('Bring your own servers'),
-          subtitle: getLocalText.s(
-            'Add a subscription or a direct server link to get online.',
-          ),
+          title: getLocalText.s('Servers'),
+          subtitle: getLocalText.s('Subscription or server'),
         ),
-        const SizedBox(height: 20),
-        if (_hasSource) ...[
+        const SizedBox(height: 16),
+        if (hasSources) ...[
           Semantics(
             key: _sourceConfirmation,
             liveRegion: true,
-            child: Container(
-              padding: const EdgeInsets.all(14),
-              decoration: BoxDecoration(
-                color: cs.secondaryContainer,
-                borderRadius: BorderRadius.circular(20),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    Icons.check_circle_outline,
-                    color: cs.onSecondaryContainer,
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+            child: Material(
+              color: ready ? cs.primaryContainer : cs.surfaceContainerHigh,
+              borderRadius: BorderRadius.circular(24),
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.center,
                       children: [
-                        Text(
-                          getLocalText.s('Source added'),
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(color: cs.onSecondaryContainer),
+                        Icon(
+                          ready
+                              ? Icons.check_circle_outline
+                              : Icons.info_outline,
+                          color: ready
+                              ? cs.onPrimaryContainer
+                              : cs.onSurfaceVariant,
                         ),
-                        Text(
-                          getLocalText.s(
-                            'Saved in Servers. Connection has not been tested.',
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            ready
+                                ? getLocalText.plural(
+                                    '%d servers saved',
+                                    summary?.nodeCount ?? 0,
+                                  )
+                                : getLocalText.s(
+                                    'Source saved, no servers loaded',
+                                  ),
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  color: ready
+                                      ? cs.onPrimaryContainer
+                                      : cs.onSurface,
+                                ),
                           ),
-                          style: Theme.of(context).textTheme.bodySmall
-                              ?.copyWith(color: cs.onSecondaryContainer),
                         ),
                       ],
                     ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 12),
-        ],
-        // Identity is opt-in/out using the existing profile, not a second HWID
-        // toggle. Show this before the link; never alter request headers here.
-        ExpressivePressable(
-          key: const ValueKey('onboarding-privacy'),
-          onTap: widget.onPrivacy == null || _blocked ? null : _openPrivacy,
-          color: cs.surfaceContainerLow,
-          padding: const EdgeInsets.all(14),
-          child: Row(
-            children: [
-              Icon(Icons.fingerprint_rounded, color: cs.onSurfaceVariant),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+                    const SizedBox(height: 6),
                     Text(
-                      getLocalText.s('Device profile (HWID)'),
-                      style: Theme.of(context).textTheme.titleMedium,
+                      ready
+                          ? getLocalText.s('Connection has not been tested.')
+                          : getLocalText.s('Review the saved source to retry.'),
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        color: ready
+                            ? cs.onPrimaryContainer
+                            : cs.onSurfaceVariant,
+                      ),
                     ),
-                    const SizedBox(height: 4),
-                    if (widget.sendHwid != null) ...[
-                      Text(
-                        widget.sendHwid!
-                            ? getLocalText.s('Send HWID: On')
-                            : getLocalText.s('Send HWID: Off'),
-                        style: Theme.of(context).textTheme.labelLarge,
+                    if (ready && (summary?.failedCount ?? 0) > 0)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Text(
+                          getLocalText.s('Some sources need attention.'),
+                          style: Theme.of(context).textTheme.bodyMedium
+                              ?.copyWith(color: cs.onPrimaryContainer),
+                        ),
                       ),
-                      const SizedBox(height: 4),
-                    ],
-                    Text(
-                      getLocalText.s(
-                        'Review Send HWID and request headers before adding a subscription.',
+                    const SizedBox(height: 6),
+                    Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: TextButton(
+                        key: const ValueKey('onboarding-review-sources'),
+                        style: TextButton.styleFrom(
+                          minimumSize: const Size(48, 48),
+                          foregroundColor: ready
+                              ? cs.onPrimaryContainer
+                              : cs.primary,
+                        ),
+                        onPressed: _blocked
+                            ? null
+                            : () => _import(WelcomeImportIntent.review),
+                        child: Text(getLocalText.s('Review saved sources')),
                       ),
-                      style: Theme.of(context).textTheme.bodySmall
-                          ?.copyWith(color: cs.onSurfaceVariant),
                     ),
                   ],
                 ),
               ),
-              if (widget.onPrivacy != null)
-                const Icon(Icons.chevron_right_rounded),
-            ],
+            ),
           ),
-        ),
-        const SizedBox(height: 12),
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: cs.surfaceContainer,
-            borderRadius: BorderRadius.circular(24),
+          const SizedBox(height: 12),
+        ] else if (summary == null) ...[
+          Semantics(
+            liveRegion: true,
+            child: Text(
+              getLocalText.s('Checking saved sources…'),
+              style: Theme.of(
+                context,
+              ).textTheme.bodySmall?.copyWith(color: cs.onSurfaceVariant),
+            ),
           ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ExcludeSemantics(
-                child: Text(
-                  getLocalText.s('Subscription URL or proxy link'),
-                  style: Theme.of(context).textTheme.titleSmall,
-                ),
-              ),
-              const SizedBox(height: 8),
-              Semantics(
-                label: getLocalText.s('Subscription URL or proxy link'),
-                child: TextField(
-                  key: const ValueKey('onboarding-link'),
-                  controller: _link,
-                  readOnly: _blocked,
-                  canRequestFocus: !_blocked,
-                  keyboardType: TextInputType.url,
-                  textInputAction: TextInputAction.done,
-                  maxLines: 2,
-                  minLines: 1,
-                  autocorrect: false,
-                  enableSuggestions: false,
-                  decoration: InputDecoration(
-                    prefixIcon: const Icon(Icons.link),
-                    filled: true,
-                    fillColor: cs.surfaceContainerLowest,
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(16),
-                      borderSide: BorderSide(color: cs.outlineVariant),
-                    ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton(
+              key: const ValueKey('onboarding-review-sources'),
+              style: TextButton.styleFrom(minimumSize: const Size(48, 48)),
+              onPressed: _blocked
+                  ? null
+                  : () => _import(WelcomeImportIntent.review),
+              child: Text(getLocalText.s('Review saved sources')),
+            ),
+          ),
+          const SizedBox(height: 8),
+        ],
+        // Existing global profile, not a separate onboarding toggle. Its
+        // settings may be reviewed before any of the import methods is opened.
+        ExpressivePressable(
+          key: const ValueKey('onboarding-privacy'),
+          onTap: widget.onPrivacy == null || _blocked ? null : _openPrivacy,
+          color: cs.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(22),
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(minHeight: 48),
+            child: Row(
+              children: [
+                Icon(Icons.fingerprint_rounded, color: cs.onSurfaceVariant),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.sendHwid == null
+                            ? getLocalText.s('Device profile (HWID)')
+                            : getLocalText.s('Device profile'),
+                        style: Theme.of(context).textTheme.titleSmall,
+                      ),
+                      if (widget.sendHwid != null)
+                        Text(
+                          widget.sendHwid!
+                              ? getLocalText.s('Send HWID: On')
+                              : getLocalText.s('Send HWID: Off'),
+                          style: Theme.of(context).textTheme.bodySmall
+                              ?.copyWith(color: cs.onSurfaceVariant),
+                        ),
+                    ],
                   ),
                 ),
+                if (widget.onPrivacy != null)
+                  const Icon(Icons.chevron_right_rounded),
+              ],
+            ),
+          ),
+        ),
+        const SizedBox(height: 16),
+        FilledButton.icon(
+          key: const ValueKey('onboarding-clipboard'),
+          icon: const Icon(Icons.content_paste_rounded),
+          style: FilledButton.styleFrom(
+            minimumSize: const Size(0, 56),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+            backgroundColor: hasSources ? cs.secondaryContainer : null,
+            foregroundColor: hasSources ? cs.onSecondaryContainer : null,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(26),
+            ),
+          ),
+          onPressed: _blocked
+              ? null
+              : () => _import(WelcomeImportIntent.clipboard),
+          label: Text(
+            getLocalText.s('Paste from clipboard'),
+            textAlign: TextAlign.center,
+          ),
+        ),
+        const SizedBox(height: 8),
+        _importMethod(
+          context,
+          key: 'manual-link',
+          label: getLocalText.s('Enter link manually'),
+          icon: Icons.link_rounded,
+          action: WelcomeImportIntent.link,
+          radius: expressiveIslandRadius(0, _hasCamera == true ? 2 : 1),
+        ),
+        if (_hasCamera == true) ...[
+          const SizedBox(height: 3),
+          _importMethod(
+            context,
+            key: 'qr',
+            label: getLocalText.s('Scan QR code'),
+            icon: Icons.qr_code_scanner_rounded,
+            action: WelcomeImportIntent.qr,
+            radius: expressiveIslandRadius(1, 2),
+          ),
+        ],
+        const SizedBox(height: 8),
+        TextButton.icon(
+          key: const ValueKey('onboarding-other-methods'),
+          style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+          onPressed: _blocked
+              ? null
+              : () => setState(() => _moreMethods = !_moreMethods),
+          icon: AnimatedRotation(
+            turns: _moreMethods ? .5 : 0,
+            duration: ExpressiveMotion.duration(
+              context,
+              ExpressiveMotion.effects,
+            ),
+            child: const Icon(Icons.expand_more_rounded),
+          ),
+          label: Text(getLocalText.s('Other import methods')),
+        ),
+        ExpressiveExpansion(
+          expanded: _moreMethods,
+          child: Column(
+            children: [
+              _importMethod(
+                context,
+                key: 'file',
+                label: getLocalText.s('Import from file…'),
+                icon: Icons.upload_file_outlined,
+                action: WelcomeImportIntent.file,
+                radius: expressiveIslandRadius(0, 2),
               ),
-              const SizedBox(height: 8),
-              Text(
-                getLocalText.s(
-                  'You will review the import before saving. QR, files and community adapters are also available.',
-                ),
-                style: Theme.of(context).textTheme.bodySmall
-                    ?.copyWith(color: cs.onSurfaceVariant),
-              ),
-              ValueListenableBuilder<TextEditingValue>(
-                valueListenable: _link,
-                builder: (context, input, _) {
-                  if (input.text.trim().isEmpty) return const SizedBox.shrink();
-                  return Align(
-                    alignment: AlignmentDirectional.centerStart,
-                    child: TextButton(
-                      key: const ValueKey('onboarding-other-methods'),
-                      onPressed: _blocked
-                          ? null
-                          : () => _import(useDraft: false),
-                      child: Text(getLocalText.s('Other import methods')),
-                    ),
-                  );
-                },
+              const SizedBox(height: 3),
+              _importMethod(
+                context,
+                key: 'adapter',
+                label: getLocalText.s('Community adapters'),
+                icon: Icons.extension_outlined,
+                action: WelcomeImportIntent.adapter,
+                radius: expressiveIslandRadius(1, 2),
               ),
             ],
           ),
@@ -624,6 +749,32 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
       ],
     );
   }
+
+  Widget _importMethod(
+    BuildContext context, {
+    required String key,
+    required String label,
+    required IconData icon,
+    required WelcomeImportIntent action,
+    required BorderRadius radius,
+  }) => ExpressivePressable(
+    key: ValueKey('onboarding-$key'),
+    color: Theme.of(context).colorScheme.surfaceContainerLow,
+    borderRadius: radius,
+    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    onTap: _blocked ? null : () => _import(action),
+    child: ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: 48),
+      child: Row(
+        children: [
+          Icon(icon),
+          const SizedBox(width: 12),
+          Expanded(child: Text(label)),
+          const Icon(Icons.chevron_right_rounded),
+        ],
+      ),
+    ),
+  );
 
   Widget _heading(
     BuildContext context, {
@@ -711,38 +862,49 @@ class _MonetBoxOnboardingScreenState extends State<MonetBoxOnboardingScreen>
                 ),
               ),
             ),
-          if (_step < 2)
+          if (_step == 0) ...[
+            primary(
+              'next',
+              getLocalText.s('Set up'),
+              _blocked ? null : () => _go(1),
+            ),
+            const SizedBox(height: 6),
+            secondary(
+              'quick-subscription',
+              getLocalText.s('I already have a subscription'),
+              _blocked ? null : () => _go(2, shortcut: true),
+            ),
+          ] else if (_step == 1) ...[
             primary(
               'next',
               getLocalText.s('Continue'),
-              _blocked ? null : () => _go(_step + 1),
+              _blocked ? null : () => _go(2),
+            ),
+            const SizedBox(height: 6),
+            TextButton(
+              key: const ValueKey('onboarding-keep-appearance'),
+              style: TextButton.styleFrom(minimumSize: const Size(0, 48)),
+              onPressed: _blocked
+                  ? null
+                  : () {
+                      setState(() => _draft = widget.initialDraft);
+                      _go(2);
+                    },
+              child: Text(getLocalText.s('Keep current appearance')),
+            ),
+          ] else if ((_sources?.sourceCount ?? 0) > 0)
+            primary(
+              'finish',
+              getLocalText.s('Go to home'),
+              _blocked ? null : () => _complete(skip: false),
             )
           else
-            ValueListenableBuilder<TextEditingValue>(
-              valueListenable: _link,
-              builder: (context, input, _) {
-                final importLabel = input.text.trim().isEmpty
-                    ? getLocalText.s('Add servers')
-                    : getLocalText.s('Review subscription');
-                final finish = getLocalText.s('Finish setup');
-                final doImport = _blocked ? null : () => _import();
-                final complete = _blocked ? null : () => _complete(skip: false);
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    if (_hasSource) ...[
-                      primary('finish', finish, complete),
-                      const SizedBox(height: 6),
-                      secondary('import', importLabel, doImport),
-                    ] else ...[
-                      primary('import', importLabel, doImport),
-                      const SizedBox(height: 6),
-                      secondary('finish', finish, complete),
-                    ],
-                  ],
-                );
-              },
+            secondary(
+              'finish',
+              _sources == null
+                  ? getLocalText.s('Finish setup')
+                  : getLocalText.s('Skip import'),
+              _blocked ? null : () => _complete(skip: false),
             ),
         ],
       ),

@@ -41,9 +41,14 @@ Future<void> _tap(WidgetTester tester, String name) async {
 
 Future<void> _open(
   WidgetTester tester, {
-  required Future<bool> Function(String) onImport,
+  required Future<OnboardingSourceSummary?> Function(
+    WelcomeImportIntent,
+    TextEditingController,
+    ThemeData,
+  )
+  onImport,
   required Future<void> Function(OnboardingAppearanceDraft?) onComplete,
-  Future<void> Function()? onPrivacy,
+  Future<void> Function(ThemeData)? onPrivacy,
   bool narrow = false,
 }) async {
   tester.view.physicalSize = narrow
@@ -74,107 +79,178 @@ Future<void> _open(
   await _idle(tester);
 }
 
-String _draftText(WidgetTester tester) =>
-    tester.widget<TextField>(_control('link')).controller!.text;
-
-Future<void> _enterLink(WidgetTester tester) async {
-  await _visible(tester, 'link');
-  await tester.enterText(_control('link'), _link);
-  await _idle(tester);
-  expect(_draftText(tester), _link);
-}
-
 Future<void> _chooseAppearanceAndOpenImport(WidgetTester tester) async {
   await _tap(tester, 'next');
   await _tap(tester, 'appearance-amoled');
   await _tap(tester, 'next');
-  expect(_control('link'), findsOneWidget);
+  expect(_control('manual-link'), findsOneWidget);
+  expect(find.byType(TextField), findsNothing);
 }
 
 void main() {
-  testWidgets('Back retains both drafts; only explicit import submits', (
+  testWidgets(
+    'quick subscription access opens methods without a second input',
+    (tester) async {
+      final imported = <WelcomeImportIntent>[];
+      final completed = <OnboardingAppearanceDraft?>[];
+      await _open(
+        tester,
+        onImport: (intent, _, _) async {
+          imported.add(intent);
+          return null;
+        },
+        onComplete: (draft) async => completed.add(draft),
+      );
+      await _tap(tester, 'quick-subscription');
+      expect(find.byType(TextField), findsNothing);
+      expect(_control('clipboard'), findsOneWidget);
+      expect(_control('manual-link'), findsOneWidget);
+      expect(imported, isEmpty);
+      expect(completed, isEmpty);
+      await _tap(tester, 'back');
+      expect(_control('quick-subscription'), findsOneWidget);
+    },
+  );
+
+  testWidgets(
+    'Back and cancellation retain in-memory draft until explicit import',
+    (tester) async {
+      final imported = <WelcomeImportIntent>[];
+      final completed = <OnboardingAppearanceDraft?>[];
+      String? lastDraft;
+      TextEditingController? firstDraft;
+      var succeed = false;
+      var privacyOpens = 0;
+      await _open(
+        tester,
+        onImport: (intent, draft, _) async {
+          imported.add(intent);
+          lastDraft = draft.text;
+          if (firstDraft == null) {
+            firstDraft = draft;
+            // Simulate input typed in the existing child import form.
+            draft.text = _link;
+          } else {
+            expect(identical(firstDraft, draft), isTrue);
+          }
+          return succeed
+              ? const OnboardingSourceSummary(
+                  sourceCount: 1,
+                  nodeCount: 3,
+                  failedCount: 0,
+                )
+              : null;
+        },
+        onComplete: (draft) async => completed.add(draft),
+        onPrivacy: (_) async {
+          privacyOpens++;
+        },
+      );
+
+      await _chooseAppearanceAndOpenImport(tester);
+      await _tap(tester, 'privacy');
+      expect(privacyOpens, 1);
+      expect(imported, isEmpty);
+      expect(completed, isEmpty);
+
+      await _tap(tester, 'manual-link');
+      expect(imported, [WelcomeImportIntent.link]);
+      expect(lastDraft, '');
+      expect(firstDraft!.text, _link);
+      // System Back goes to appearance, not another import.
+      await tester.binding.handlePopRoute();
+      await _idle(tester);
+      expect(_control('appearance-amoled'), findsOneWidget);
+      expect(completed, isEmpty);
+      await _tap(tester, 'next');
+
+      await _tap(tester, 'manual-link');
+      expect(lastDraft, _link);
+      expect(imported, [WelcomeImportIntent.link, WelcomeImportIntent.link]);
+      expect(completed, isEmpty);
+      expect(
+        find.byKey(const ValueKey('onboarding-review-sources')),
+        findsNothing,
+      );
+
+      await _tap(tester, 'other-methods');
+      await _tap(tester, 'file');
+      expect(imported.last, WelcomeImportIntent.file);
+      expect(lastDraft, _link);
+
+      succeed = true;
+      await _tap(tester, 'clipboard');
+      expect(imported.last, WelcomeImportIntent.clipboard);
+      expect(completed, isEmpty);
+      expect(_control('review-sources'), findsOneWidget);
+      await _tap(tester, 'finish');
+      expect(completed, hasLength(1));
+      expect(completed.single!.appearance, ExpressiveAppearance.amoled);
+      expect(completed.single!.dynamicColor, isFalse);
+    },
+  );
+
+  testWidgets('saved failed source has review action but no connected claim', (
     tester,
   ) async {
-    final imported = <String>[];
-    final completed = <OnboardingAppearanceDraft?>[];
-    var succeed = false;
-    var privacyOpens = 0;
+    final intents = <WelcomeImportIntent>[];
     await _open(
       tester,
-      onImport: (link) async {
-        imported.add(link);
-        return succeed;
+      onImport: (intent, _, _) async {
+        intents.add(intent);
+        return const OnboardingSourceSummary(
+          sourceCount: 1,
+          nodeCount: 0,
+          failedCount: 1,
+        );
       },
-      onComplete: (draft) async => completed.add(draft),
-      onPrivacy: () async {
-        privacyOpens++;
-      },
+      onComplete: (_) async {},
     );
+    await _tap(tester, 'quick-subscription');
+    await _tap(tester, 'clipboard');
+    expect(find.text('Source saved, no servers loaded'), findsOneWidget);
+    await _tap(tester, 'review-sources');
+    expect(intents, [
+      WelcomeImportIntent.clipboard,
+      WelcomeImportIntent.review,
+    ]);
+    expect(find.textContaining('VPN connected'), findsNothing);
+  });
 
-    await _chooseAppearanceAndOpenImport(tester);
-    await _enterLink(tester);
-    await _tap(tester, 'privacy');
-    expect(privacyOpens, 1);
-    expect(_draftText(tester), _link);
-    expect(imported, isEmpty);
-    expect(completed, isEmpty);
-
-    // Remove the keyboard first so Android Back exercises the wizard, not the
-    // platform input method. Both appearance and unsubmitted link are drafts.
-    FocusManager.instance.primaryFocus?.unfocus();
-    await _idle(tester);
-    await tester.binding.handlePopRoute();
-    await _idle(tester);
-    expect(_control('appearance-amoled'), findsOneWidget);
-    expect(imported, isEmpty);
-    expect(completed, isEmpty);
-    await _tap(tester, 'next');
-    expect(_draftText(tester), _link);
-
-    // A canceled import is not a successful source and does not erase the URL.
-    await _tap(tester, 'import');
-    expect(imported, [_link]);
-    expect(_draftText(tester), _link);
-    expect(completed, isEmpty);
-
-    // The alternate import workflow is also explicitly invoked and may cancel.
-    await _tap(tester, 'other-methods');
-    expect(imported, [_link, '']);
-    expect(_draftText(tester), _link);
-    expect(completed, isEmpty);
-
-    succeed = true;
-    await _tap(tester, 'import');
-    expect(imported, [_link, '', _link]);
-    expect(completed, isEmpty);
-    await _tap(tester, 'finish');
-    expect(completed, hasLength(1));
-    expect(completed.single!.appearance, ExpressiveAppearance.amoled);
-    expect(completed.single!.dynamicColor, isFalse);
-    expect(imported, [_link, '', _link]);
+  testWidgets('mixed source status keeps saved nodes and offers review', (
+    tester,
+  ) async {
+    await _open(
+      tester,
+      onImport: (_, _, _) async => const OnboardingSourceSummary(
+        sourceCount: 2,
+        nodeCount: 3,
+        failedCount: 1,
+      ),
+      onComplete: (_) async {},
+    );
+    await _tap(tester, 'quick-subscription');
+    await _tap(tester, 'clipboard');
+    expect(find.text('3 servers saved'), findsOneWidget);
+    expect(find.text('Some sources need attention.'), findsOneWidget);
+    expect(find.text('Source saved, no servers loaded'), findsNothing);
+    expect(_control('review-sources'), findsOneWidget);
   });
 
   testWidgets('explicit Skip does not commit a changed theme or fetch a link', (
     tester,
   ) async {
     final completed = <OnboardingAppearanceDraft?>[];
-    final imported = <String>[];
+    final imported = <WelcomeImportIntent>[];
     await _open(
       tester,
-      onImport: (link) async {
-        imported.add(link);
-        return false;
+      onImport: (intent, _, _) async {
+        imported.add(intent);
+        return null;
       },
       onComplete: (draft) async => completed.add(draft),
     );
     await _chooseAppearanceAndOpenImport(tester);
-    await _enterLink(tester);
-    FocusManager.instance.primaryFocus?.unfocus();
-    await _idle(tester);
-    expect(completed, isEmpty);
-    expect(imported, isEmpty);
-
-    // Skip abandons both uncommitted choices, even after personalization.
     await _tap(tester, 'skip');
     expect(completed, [null]);
     expect(imported, isEmpty);
@@ -184,13 +260,13 @@ void main() {
     tester,
   ) async {
     final choices = <OnboardingAppearanceDraft?>[];
-    final imported = <String>[];
+    final imported = <WelcomeImportIntent>[];
     final storage = Completer<void>();
     await _open(
       tester,
-      onImport: (link) async {
-        imported.add(link);
-        return false;
+      onImport: (intent, _, _) async {
+        imported.add(intent);
+        return null;
       },
       onComplete: (draft) {
         choices.add(draft);
@@ -202,35 +278,24 @@ void main() {
       narrow: true,
     );
     await _chooseAppearanceAndOpenImport(tester);
-    await _enterLink(tester);
-
-    // Even with the IME occupying part of a 320dp / 1.7x viewport, the active
-    // controls must be reachable and must not overflow.
     tester.view.viewInsets = const FakeViewPadding(bottom: 260);
     await tester.pump();
     await _idle(tester);
     await _visible(tester, 'finish');
     tester.view.resetViewInsets();
-    FocusManager.instance.primaryFocus?.unfocus();
     await _idle(tester);
 
-    // Finishing with a URL typed but never explicitly submitted must not
-    // trigger a fetch. A failed storage write does not mark the flow finished.
     await _tap(tester, 'finish');
     expect(choices, hasLength(1));
     expect(choices.single!.appearance, ExpressiveAppearance.amoled);
     expect(imported, isEmpty);
-    expect(_draftText(tester), _link);
     await _visible(tester, 'finish');
-
-    // Keep the second persistence attempt unresolved. No two commits can be
-    // in flight, even if the user taps the same button again immediately.
     await tester.tap(_control('finish'));
     await tester.pump();
-    expect(choices, hasLength(2));
+    expect(choices.length, 2);
     await tester.tap(_control('finish'), warnIfMissed: false);
     await tester.pump();
-    expect(choices, hasLength(2));
+    expect(choices.length, 2);
     expect(choices.last!.appearance, ExpressiveAppearance.amoled);
     expect(imported, isEmpty);
     storage.complete();

@@ -124,7 +124,7 @@ is contract 1.1.260, BACKUP.md section 13; shared cases are in
   call the app, `lxbox://X/…` does, and `//`, `#`, `&`, `%`, `+` arrive intact.
   The earlier check with `adb VIEW` went past the browser and did not show it.
 - **From outside:** the Servers screen and the usual add confirmation, titled
-  "Add servers", with the full address or a line per server. From the clipboard,
+  "Add servers", with a privacy-masked subscription address (explicit reveal for the full address) or a line per server. From the clipboard,
   the input field and a QR code the same confirmation opens. `lxbox://rules/`
   from the clipboard or a QR code opens the rules preview.
 - Nothing is added or downloaded before "Add". The name goes to the

@@ -9,6 +9,7 @@ import 'package:path_provider/path_provider.dart';
 import '../app_log.dart';
 import '../settings_storage_keys.dart' show kStorageVersionKey;
 import '../tailscale_state/state_store.dart';
+import '../theme_studio/theme_selection_pointer.dart';
 
 /// §417 — Workspaces: именованные копии состояния приложения.
 ///
@@ -41,6 +42,8 @@ class WorkspaceStore {
   static const defaultName = 'Default';
   static const manifestVersion = 1;
   static const nameMaxLength = 64;
+  static const themeSelectionFileName = 'monetbox_theme_selection.json';
+  static const themeSelectionMaxBytes = 512;
 
   /// Состав слота. Порядок = порядок копирования.
   ///
@@ -53,11 +56,13 @@ class WorkspaceStore {
   /// НЕ в слоте (спека §417 п. 2.1): `singbox_config.json` (пересобирается
   /// после загрузки всегда), `cache.db` ядра (открыт под живым VPN, копия
   /// может быть битой), `.bak`/`.v0.bak`/`.tmp` io-слоя, `nudges_state.json`,
-  /// логи, crash/oom-репорты, тема. §445: каталоги состояния Tailscale
+  /// логи, crash/oom-репорты, глобальная библиотека тем. Только локальная
+  /// ссылка на неизменяемую ревизию темы входит в слот. §445: каталоги состояния Tailscale
   /// (`tailscale/`, `tailscale_state.json`) тоже не копируются — у слота свой
   /// набор записей индекса, его ведут [saveAs]/[rename]/[delete].
   static const List<SlotEntry> kSlotEntries = [
     SlotEntry(SlotRoot.documents, 'lxbox_settings.json', isDir: false),
+    SlotEntry(SlotRoot.documents, themeSelectionFileName, isDir: false),
     SlotEntry(SlotRoot.documents, 'rule_sets', isDir: true),
     SlotEntry(SlotRoot.support, 'sub_cache', isDir: true),
   ];
@@ -71,11 +76,18 @@ class WorkspaceStore {
   Future<void> _lock = Future<void>.value();
   int _tmpSeq = 0;
 
+  /// Process-local scene lease epoch. A rename/Save as round trip can return
+  /// to the same name without bumping the controller's scene generation.
+  /// Increment under the same lock whenever a manifest or scene is replaced.
+  int _manifestEpoch = 0;
+  int get manifestEpoch => _manifestEpoch;
+
   /// Сброс замка: операция прошлого теста (fake-async зона) могла его не
   /// отпустить — следующая ждала бы вечно.
   @visibleForTesting
   void resetForTesting() {
     _lock = Future<void>.value();
+    _manifestEpoch = 0;
     debugAfterSlotToScene = null;
   }
 
@@ -133,6 +145,41 @@ class WorkspaceStore {
 
   Future<bool> manifestExists() async => (await _manifestFile()).exists();
 
+  /// Appearance leases must not use the tolerant manifest reader: a malformed
+  /// or pending manifest cannot safely identify a writable scene. No logs,
+  /// repair, or filesystem writes. Call while holding [exclusive].
+  Future<String?> settledSceneName() async {
+    RandomAccessFile? handle;
+    try {
+      final file = await _manifestFile();
+      final type = await FileSystemEntity.type(file.path, followLinks: false);
+      if (type == FileSystemEntityType.notFound) return defaultName;
+      if (type != FileSystemEntityType.file) return null;
+      const limit = 1024 * 1024;
+      handle = await file.open();
+      final bytes = await handle.read(limit + 1);
+      if (bytes.length > limit) return null;
+      final raw = jsonDecode(utf8.decode(bytes));
+      if (raw is! Map ||
+          raw['version'] is! int ||
+          raw['version'] != manifestVersion ||
+          raw['pending'] != null ||
+          raw['current'] is! String) {
+        return null;
+      }
+      final current = raw['current'] as String;
+      return validateName(current) == null && current == current.trim()
+          ? current
+          : null;
+    } catch (_) {
+      return null;
+    } finally {
+      try {
+        await handle?.close();
+      } catch (_) {}
+    }
+  }
+
   Future<List<WorkspaceSlot>> listSlots() async =>
       (await readManifest()).slots;
 
@@ -142,6 +189,7 @@ class WorkspaceStore {
     final f = await _manifestFile();
     await _writeStringAtomic(
         f, const JsonEncoder.withIndent('  ').convert(m.toJson()));
+    _manifestEpoch++;
   }
 
   // ---------------------------------------------------------------------------
@@ -160,6 +208,7 @@ class WorkspaceStore {
         // копируются в набор [name] до записи справочника.
         await _tailscale('save as', (root) => TailscaleStateStore.I.forkSlot(
             root: root, from: m.current, to: name, slotNames: next.names));
+        if (m.current != name) await _invalidateLiveThemeActivation();
         m = next;
         await _writeManifest(m);
         AppLog.I.info('workspaces: saved scene as "$name"');
@@ -273,7 +322,10 @@ class WorkspaceStore {
           await dir.rename((await _slotDir(newName)).path);
         }
         m = m.withSlotRenamed(oldName, newName);
-        if (m.current == oldName) m = m.copyWith(current: newName);
+        if (m.current == oldName) {
+          await _invalidateLiveThemeActivation();
+          m = m.copyWith(current: newName);
+        }
         await _tailscale('rename', (root) => TailscaleStateStore.I
             .renameSlot(root: root, from: oldName, to: newName));
         await _writeManifest(m);
@@ -337,6 +389,8 @@ class WorkspaceStore {
       final dst = '${slot.path}/${e.name}';
       if (e.isDir) {
         await _replaceDir(Directory(src), Directory(dst));
+      } else if (e.name == themeSelectionFileName) {
+        await _replaceThemeSelection(File(src), File(dst));
       } else {
         await _replaceFile(File(src), File(dst));
       }
@@ -351,11 +405,14 @@ class WorkspaceStore {
 
   /// Папка [slot] (слот или снапшот) → сцена. Звать под замком.
   Future<void> copyToScene(Directory slot) async {
+    _manifestEpoch++;
     for (final e in kSlotEntries) {
       final src = '${slot.path}/${e.name}';
       final dst = await _scenePath(e);
       if (e.isDir) {
         await _replaceDir(Directory(src), Directory(dst));
+      } else if (e.name == themeSelectionFileName) {
+        await _replaceThemeSelection(File(src), File(dst));
       } else {
         await _replaceFile(File(src), File(dst));
       }
@@ -409,6 +466,60 @@ class WorkspaceStore {
     final tmp = File('${dst.path}.${_tmpSeq++}$_tmpSuffix');
     await tmp.writeAsBytes(await src.readAsBytes(), flush: true);
     await tmp.rename(dst.path);
+  }
+
+  /// Theme pointers are tiny local documents, not arbitrary user data.
+  /// Preserve every byte of legacy/invalid bounded pointers; strip only an
+  /// explicitly valid local feedback activation before any copy. If corruption
+  /// exceeds the limit, copy an invalid over-limit prefix (never read the
+  /// entire file or turn it into a valid/default pointer). This keeps
+  /// workspace operations functional and the destination explicitly invalid.
+  Future<void> _replaceThemeSelection(File src, File dst) async {
+    final type = await FileSystemEntity.type(src.path, followLinks: false);
+    if (type == FileSystemEntityType.notFound) {
+      if (await dst.exists()) await dst.delete();
+      return;
+    }
+    Uint8List bytes;
+    if (type != FileSystemEntityType.file) {
+      bytes = Uint8List(themeSelectionMaxBytes + 1);
+    } else {
+      final handle = await src.open();
+      try {
+        bytes = await handle.read(themeSelectionMaxBytes + 1);
+      } finally {
+        await handle.close();
+      }
+    }
+    await dst.parent.create(recursive: true);
+    final tmp = File('${dst.path}.${_tmpSeq++}$_tmpSuffix');
+    // Activation is local to the live scene. Copies preserve the exact
+    // revision ref, but cannot carry user consent or restore it later.
+    await tmp.writeAsBytes(
+        ThemeSelectionPointer.withoutActivation(bytes), flush: true);
+    await tmp.rename(dst.path);
+  }
+
+  Future<void> _invalidateLiveThemeActivation() async {
+    final path = '${(await _docs()).path}/$themeSelectionFileName';
+    final file = File(path);
+    if (await FileSystemEntity.type(path, followLinks: false) !=
+        FileSystemEntityType.file) {
+      return;
+    }
+    final handle = await file.open();
+    Uint8List bytes;
+    try {
+      bytes = await handle.read(themeSelectionMaxBytes + 1);
+    } finally {
+      await handle.close();
+    }
+    final stripped = ThemeSelectionPointer.withoutActivation(bytes);
+    if (identical(bytes, stripped)) return;
+    final tmp = File('$path.${_tmpSeq++}$_tmpSuffix');
+    await tmp.writeAsBytes(stripped, flush: true);
+    await tmp.rename(path);
+    _manifestEpoch++;
   }
 
   /// Папка: цель становится равна источнику. Одинаковые по содержимому файлы
@@ -519,6 +630,7 @@ class WorkspaceStore {
     final m = await readManifest();
     if (m.current == name) return;
     await _copySceneToSlot(m.current);
+    await _invalidateLiveThemeActivation();
     await _writeManifest(
         m.withSlotSaved(m.current, DateTime.now()).copyWith(current: name));
   }

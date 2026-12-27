@@ -1,5 +1,82 @@
 import 'package:flutter/material.dart';
 
+import '../models/theme_personalization.dart';
+import '../models/theme_feedback.dart';
+import '../ui/theme/theme_feedback_scope.dart';
+import '../models/theme_appearance.dart';
+import '../ui/motion/expressive_motion.dart';
+import '../ui/theme/expressive_theme_extension.dart';
+
+/// Flutter's native modal defaults (the pinned SDK). Ordinary routes still
+/// use these when customized, rather than inheriting the Expressive wrapper's
+/// longer composition. With no preference we leave the native default null.
+const _nativeSheetEnter = Duration(milliseconds: 250);
+const _nativeSheetExit = Duration(milliseconds: 200);
+
+AnimationStyle? _sheetMotion(BuildContext context, AnimationStyle? baseline) {
+  const group = ThemeMotionGroup.sheets;
+  if (ExpressiveMotion.reduce(context, group: group)) {
+    return AnimationStyle.noAnimation;
+  }
+  final customization = ExpressiveThemeExtension.of(context).motion(group);
+  if (customization == null &&
+      ExpressiveMotion.modeOf(context) == ThemeMotion.normal) {
+    return baseline;
+  }
+  return AnimationStyle(
+    duration: ExpressiveMotion.duration(
+      context,
+      baseline?.duration ?? _nativeSheetEnter,
+      group: group,
+    ),
+    reverseDuration: ExpressiveMotion.duration(
+      context,
+      baseline?.reverseDuration ?? _nativeSheetExit,
+      group: group,
+    ),
+    curve: ExpressiveMotion.spatialCurveFor(
+      context,
+      group,
+      baseline: baseline?.curve ?? Easing.legacyDecelerate,
+    ),
+    reverseCurve: baseline?.reverseCurve ?? Easing.legacyDecelerate,
+  );
+}
+
+/// Apply only sparse V2 sheet overrides. Existing content owns its internal
+/// layout; this adds one outer inset, independent of keyboard and system bars.
+Widget _sheetGeometry(BuildContext context, Widget child) {
+  final override = ExpressiveThemeExtension.of(
+    context,
+  ).component(ThemeComponentId.sheet);
+  final padding = override?.paddingDp?.toDouble() ?? 0;
+  final gap = override?.gapDp?.toDouble() ?? 0;
+  if (padding == 0 && gap == 0) return child;
+  return LayoutBuilder(
+    builder: (context, bounds) {
+      // Space for at least one 48dp target remains even in a tiny window.
+      // At narrow widths and large text, avoid squeezing internal controls
+      // just to retain decorative insets. Never alter the user's text scaler.
+      final compact =
+          bounds.maxWidth < 360 &&
+          MediaQuery.textScalerOf(context).scale(16) > 22;
+      final maxHorizontal = ((bounds.maxWidth - 48) / 2)
+          .clamp(0.0, compact ? 16.0 : 24.0)
+          .toDouble();
+      final maxVertical = ((bounds.maxHeight - 48) / 2)
+          .clamp(0.0, 16.0)
+          .toDouble();
+      return Padding(
+        padding: EdgeInsets.symmetric(
+          horizontal: padding.clamp(0.0, maxHorizontal).toDouble(),
+          vertical: gap.clamp(0.0, maxVertical).toDouble(),
+        ),
+        child: child,
+      );
+    },
+  );
+}
+
 /// §429 — единственная точка показа модальных шторок.
 ///
 /// Android рисует edge-to-edge: системная панель навигации (жесты или три
@@ -56,12 +133,21 @@ Future<T?> showAppBottomSheet<T>({
     useSafeArea: useSafeArea,
     backgroundColor: backgroundColor,
     barrierColor: barrierColor,
-    sheetAnimationStyle: sheetAnimationStyle,
+    sheetAnimationStyle: _sheetMotion(context, sheetAnimationStyle),
     shape: shape,
     clipBehavior: clipBehavior,
     constraints: constraints,
     builder: (ctx) {
-      Widget child = builder(ctx);
+      // This only supplies a role to actual accepted shared controls inside
+      // the modal. Opening, dismissing or rendering a route is never itself
+      // a feedback action; explicit owners continue to win.
+      Widget child = _sheetGeometry(
+        ctx,
+        ThemeFeedbackRoleScope(
+          group: ThemeFeedbackGroup.overlays,
+          child: builder(ctx),
+        ),
+      );
       if (safeBottom) child = SafeArea(top: false, child: child);
       if (keyboardInset) {
         // Контент видит viewInsets.bottom == 0: подъём над клавиатурой уже

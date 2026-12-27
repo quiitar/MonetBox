@@ -1,8 +1,13 @@
-# Release protocol (L×Box)
+# Release protocol (MonetBox / upstream L×Box)
 
 This document describes how to ship a **stable release** `vX.Y.Z`. It is the
 canonical source for the procedure: if another document contradicts it, fix it
 here and bring the rest into line.
+
+**MonetBox publishes signed GitHub releases only, using the explicit
+`stable-release` / `beta-release` modes described below.** The inherited
+upstream L×Box tag-push and Google Play procedures are retained for upstream
+reference only; they are disabled on the MonetBox fork.
 
 Related documents:
 - **`.github/workflows/ci.yml`** — the CI mechanics: triggers, jobs, versioning, publishing the release and `docs/latest.json`.
@@ -19,15 +24,16 @@ CI (`.github/workflows/ci.yml`) triggers on:
 
 | Event | What runs |
 |---|---|
-| push of a `v*` tag | `meta` + `checks` + `android` + `release` + `google-play` + `publish-manifest` (a full release) |
-| push of a `vX.Y.Z-rc.N` tag | `meta` + `checks` + `android` + `release` as a **pre-release** + `google-play` to **Open testing** (track `beta`, §619); `publish-manifest` is skipped |
+| push of a `v*` tag (upstream Leadaxe/LxBox only) | `meta` + `checks` + `android` + `release` + `google-play` + `publish-manifest` (a full release) |
+| push of a `vX.Y.Z-rc.N` tag (upstream only) | `meta` + `checks` + `android` + `release` as a **pre-release** + `google-play` to **Open testing** (track `beta`, §619); `publish-manifest` is skipped |
 | push to `develop` / `main` | `checks` (analyze and tests only) |
 | PR into `develop` / `main` | `checks` |
 | `workflow_dispatch` + `run_mode=checks` | `checks` |
 | `workflow_dispatch` + `run_mode=build` | `checks` + `android` (APK in artifacts, no release) |
 | `workflow_dispatch` + `run_mode=build-fast` | `android` only: one APK (input `abi`, default arm64-v8a), no checks, no AAB, no release |
-| `workflow_dispatch` + `run_mode=release` | a full release (CI does not create the tag — used for emergency re-issues) |
+| `workflow_dispatch` + `run_mode=release` (upstream only) | a full release (CI does not create the tag — used for emergency re-issues) |
 | `workflow_dispatch` on `beta` + `run_mode=beta-release` + explicit `beta_tag=vX.Y.Z-rc.N` | full checks + all signed APKs + new GitHub prerelease only; no AAB, Play upload or stable manifest |
+| `workflow_dispatch` on `main` + `run_mode=stable-release` + explicit `stable_tag=vX.Y.Z` | full checks + all signed APKs + new GitHub stable release + verified stable manifest; no AAB or Play upload |
 
 CI takes the release body from `RELEASE_NOTES.md` (sparse checkout, the
 `Create GitHub Release` step, `body_path: RELEASE_NOTES.md`). Before tagging,
@@ -44,7 +50,60 @@ stable. `docs/latest.json` is not updated. In Google Play the candidate goes to
 Open testing (track `beta`, §619), not to production: it passes Google's review
 and is then offered only to those who joined the open test. The APKs are on the
 release page for testers. A hotfix `vX.Y.Z-hotfixN` is a
-full release.
+full release in the upstream workflow.
+
+### MonetBox stable — signed GitHub release only
+
+Prepare the approved release commit on **main**, including final bilingual
+`RELEASE_NOTES.md`, the workflow and release version in `app/pubspec.yaml`.
+Review the exact commit and the existing GitHub tags/releases. Do not tag
+manually. The stable version must be canonical `vX.Y.Z`, not a release
+candidate, hotfix or dev version, and its Android versionCode must be strictly
+greater than every valid existing release/RC/hotfix tag. After `v2.27.2`
+or RCs of 2.27.3, `v2.27.3` has universal code `22703500` and arm64
+`22703502`; choose it only if no equal or higher tag/release exists.
+
+Use the same persistent Android key and four Actions secrets described in
+the beta section. Both GitHub modes pin the approved public certificate
+SHA-256 `4e11501ff3b0f54760ee28063c3b633fe22d92ef330308e4077aa11f84452dfe`;
+a different signer, debug certificate, missing key or incorrect actual APK
+manifest blocks publication. The fingerprint is public; the private key
+remains solely in the owner's secrets/secure backup.
+
+With explicit release authorization, dispatch on the main branch:
+
+```bash
+gh workflow run ci.yml --repo quiitar/MonetBox --ref main \
+  -f run_mode=stable-release -f stable_tag=v2.27.3
+```
+
+Leave test filters and alternate core input empty. The workflow runs full
+Flutter checks and Kotlin unit tests, uses the pinned core, builds all four
+APK variants, independently checks their packaged application ID,
+versionName, per-ABI code and actual signer, then stages the four legacy
+`LxBox-vX.Y.Z-<variant>.apk` names plus `checksums.txt`. It atomically
+creates a new tag at the exact dispatch commit, then its own draft and
+uploads each asset to that draft ID. It verifies uploaded names, sizes,
+receipt state and server digest where present, and publishes only the complete
+release as non-draft, non-prerelease, `make_latest=true`. No AAB or Google
+Play publication occurs. Both explicit GitHub modes share one publication
+lock; neither cancels an active publication.
+
+Only after successful publication does the manifest job check the canonical
+GitHub Latest response (including the four uploaded APKs and checksums)
+and the tag's exact dispatch SHA, then write the real published timestamp
+and MonetBox URLs to `docs/latest.json` on main. The inherited upstream
+manifest is not replaced before the first verified stable release. The
+manifest is status/release-page fallback; verified in-app APK download
+requires fresh release API metadata. No Play or beta publication updates it.
+
+An occupied tag, incomplete upload, failed publication verification, or
+unexpected Latest response fails closed; no automatic deletion/overwrite.
+If the release succeeds but the non-force manifest push fails because
+main advanced, inspect the verified release and update only the manifest
+after owner approval; never re-publish or rewrite the existing tag. CI
+artifact checks are not a physical-device upgrade: test stable OTA on
+Android with a compatible previously signed APK.
 
 ### MonetBox beta — signed GitHub prerelease only
 
@@ -87,7 +146,7 @@ branch, and the selected beta ref must contain this mode. If the Actions
 UI shows the older default-branch input schema, use the explicit
 `--ref beta` invocation and confirm the dispatched commit from the run.
 Do **not** substitute a manual tag push or the ordinary `release` mode:
-those follow the existing release/Play policy.
+those are disabled on MonetBox; the legacy release/Play policy is upstream-only.
 
 The beta mode refuses non-beta refs, test filtering, alternate core,
 nonmonotonic versions, existing tags and existing releases (including
@@ -127,7 +186,10 @@ After every release, `main` is merged back into `develop` (§2.6); otherwise the
 
 ---
 
-## 2. A stable release — `vX.Y.Z`
+## 2. A stable release — `vX.Y.Z` (upstream L×Box reference)
+
+For MonetBox use the explicit stable GitHub mode in section 0 instead of
+the following legacy tag-push/Play procedure.
 
 ### 2.1. Pre-flight
 

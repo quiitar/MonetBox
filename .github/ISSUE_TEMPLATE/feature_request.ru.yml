@@ -1,0 +1,34 @@
+name: Предложить улучшение (RU)
+description: Предложить улучшение MonetBox.
+title: '[Feature] '
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Сначала опишите проблему или задачу, а не только реализацию. Перед отправкой поищите похожие предложения.
+        Не прикладывайте секреты, личные данные и настоящие ссылки на подписки.
+        Об уязвимостях сообщайте по [политике безопасности](https://github.com/quiitar/MonetBox/security/policy).
+  - type: textarea
+    id: goal
+    attributes:
+      label: Какую задачу нужно решить?
+      description: Опишите сценарий и текущие сложности.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Предлагаемое улучшение
+      description: Опишите желаемое поведение или взаимодействие и его пользу.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Альтернативы или обходные решения
+      description: Как решаете задачу сейчас? Подходят ли другие варианты?
+  - type: textarea
+    id: context
+    attributes:
+      label: Дополнительная информация
+      description: При желании укажите версию приложения, сведения об устройстве или обезличенный макет. Не публикуйте настоящие ссылки подписок, данные доступа или персональные идентификаторы.

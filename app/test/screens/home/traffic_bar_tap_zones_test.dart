@@ -11,12 +11,17 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/models/home_state.dart';
+import 'package:lxbox/models/theme_feedback.dart';
+import 'package:lxbox/ui/theme/theme_feedback_scope.dart';
 import 'package:lxbox/screens/home/widgets/traffic_bar.dart';
 import 'package:lxbox/screens/stats_screen.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
+
+import '../../services/theme_studio/theme_feedback_dispatcher_cases.dart'
+    show Harness, feedback, tick, pulse;
 
 // §800 — полоса трафика на главном: короткий тап по ↑/↓ переключает объём ↔
 // скорость и Statistics не открывает; короткий тап по правой части
@@ -79,41 +84,49 @@ void main() {
     WidgetTester tester,
     HomeController home, {
     bool compact = false,
+    Harness? feedbackHarness,
   }) async {
     final observer = _PushCounter();
-    await tester.pumpWidget(
-      MaterialApp(
-        localizationsDelegates: const [
-          GlobalMaterialLocalizations.delegate,
-          GlobalWidgetsLocalizations.delegate,
-          GlobalCupertinoLocalizations.delegate,
-        ],
-        supportedLocales: LocaleController.supportedLocales,
-        navigatorObservers: [observer],
-        builder: (context, child) => !compact
-            ? child!
-            : MediaQuery(
-                data: MediaQuery.of(
-                  context,
-                ).copyWith(textScaler: TextScaler.linear(1.7)),
-                child: child!,
-              ),
-        home: Scaffold(
-          body: TrafficBar(
-            state: HomeState(
-              traffic: const TrafficSnapshot(
-                uploadTotal: 2048,
-                uploadSpeed: 512,
-                activeConnections: 5,
-                connectionsIn: 3,
-                connectionsOut: 2,
-              ),
+    final app = MaterialApp(
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      supportedLocales: LocaleController.supportedLocales,
+      navigatorObservers: [observer],
+      builder: (context, child) => !compact
+          ? child!
+          : MediaQuery(
+              data: MediaQuery.of(
+                context,
+              ).copyWith(textScaler: TextScaler.linear(1.7)),
+              child: child!,
             ),
-            controller: home,
-            showDetails: !compact,
+      home: Scaffold(
+        body: TrafficBar(
+          state: HomeState(
+            traffic: const TrafficSnapshot(
+              uploadTotal: 2048,
+              uploadSpeed: 512,
+              activeConnections: 5,
+              connectionsIn: 3,
+              connectionsOut: 2,
+            ),
           ),
+          controller: home,
+          showDetails: !compact,
         ),
       ),
+    );
+    await tester.pumpWidget(
+      feedbackHarness == null
+          ? app
+          : ThemeFeedbackScope(
+              dispatcher: feedbackHarness.dispatcher,
+              refresh: (_) {},
+              child: app,
+            ),
     );
     await tester.pump();
     observer.pushes = 0; // начальный маршрут home не считаем
@@ -245,4 +258,119 @@ void main() {
     expect(find.text('2.0KB'), findsOneWidget);
     await closeAll(tester);
   });
+
+  for (final compact in [true, false]) {
+    for (final longPress in [true, false]) {
+      testWidgets(
+        'traffic feedback compact=$compact longPress=$longPress is accepted once',
+        (tester) async {
+          final harness = Harness()
+            ..configure(feedback(ThemeFeedbackCue(sound: tick, haptic: pulse)));
+          addTearDown(harness.dispatcher.dispose);
+          final home = HomeController();
+          addTearDown(home.dispose);
+          final platformCalls = <MethodCall>[];
+          messenger.setMockMethodCallHandler(SystemChannels.platform, (
+            call,
+          ) async {
+            platformCalls.add(call);
+            return null;
+          });
+          addTearDown(
+            () => messenger.setMockMethodCallHandler(
+              SystemChannels.platform,
+              null,
+            ),
+          );
+          final observer = await pumpBar(
+            tester,
+            home,
+            compact: compact,
+            feedbackHarness: harness,
+          );
+          final modeZone = find.byKey(const ValueKey('traffic-bar-mode-zone'));
+          final gesture = await tester.startGesture(tester.getCenter(modeZone));
+          await tester.pump();
+          expect(harness.driver.calls, isEmpty);
+          await gesture.cancel();
+          await tester.pump();
+          expect(harness.driver.calls, isEmpty);
+          expect(observer.pushes, 0);
+
+          await tester.tap(modeZone);
+          await tester.pump();
+          expect(find.text('512 B/s'), findsOneWidget);
+          expect(observer.pushes, 0);
+          expect(harness.driver.calls.map((d) => d.action), [
+            ThemeFeedbackAction.homeGeneric,
+          ]);
+          harness.clock.advance(1000);
+          if (longPress) {
+            await tester.longPress(modeZone);
+          } else {
+            await tester.tap(
+              find.byKey(const ValueKey('traffic-bar-stats-zone')),
+            );
+          }
+          await tester.pump();
+          await tester.pump(const Duration(milliseconds: 500));
+          expect(observer.pushes, 1);
+          expect(find.byType(StatsScreen), findsOneWidget);
+          expect(harness.driver.calls.map((d) => d.action), [
+            ThemeFeedbackAction.homeGeneric,
+            ThemeFeedbackAction.homeTrafficDetails,
+          ]);
+          expect(
+            platformCalls.where(
+              (c) =>
+                  c.method == 'SystemSound.play' ||
+                  c.method == 'HapticFeedback.vibrate',
+            ),
+            isEmpty,
+            reason:
+                'theme-owned traffic controls cannot also play framework cues',
+          );
+          await closeAll(tester);
+        },
+        variant: const TargetPlatformVariant({TargetPlatform.android}),
+      );
+    }
+  }
+
+  testWidgets('unapproved compact traffic keeps one legacy Material click', (
+    tester,
+  ) async {
+    final harness = Harness()
+      ..configure(
+        feedback(ThemeFeedbackCue(sound: tick, haptic: pulse)),
+        approved: false,
+      );
+    addTearDown(harness.dispatcher.dispose);
+    final home = HomeController();
+    addTearDown(home.dispose);
+    final platformCalls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      platformCalls.add(call);
+      return null;
+    });
+    addTearDown(
+      () => messenger.setMockMethodCallHandler(SystemChannels.platform, null),
+    );
+    final observer = await pumpBar(
+      tester,
+      home,
+      compact: true,
+      feedbackHarness: harness,
+    );
+    await tester.tap(find.byKey(const ValueKey('traffic-bar-mode-zone')));
+    await tester.pump();
+    expect(observer.pushes, 0);
+    expect(harness.driver.calls, isEmpty);
+    expect(
+      platformCalls.where((c) => c.method == 'SystemSound.play'),
+      hasLength(1),
+    );
+    expect(find.text('512 B/s'), findsOneWidget);
+    await closeAll(tester);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android}));
 }

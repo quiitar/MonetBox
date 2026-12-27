@@ -23,7 +23,7 @@ class SubscriptionValueTransition extends StatelessWidget {
     // duration retarget during layout is not supported on every Flutter SDK.
     if (ExpressiveMotion.reduce(context)) return child;
     final switched = AnimatedSwitcher(
-      duration: ExpressiveMotion.effects,
+      duration: ExpressiveMotion.duration(context, ExpressiveMotion.effects),
       switchInCurve: const Interval(
         .24,
         1,
@@ -59,7 +59,9 @@ class SubscriptionValueTransition extends StatelessWidget {
         alwaysIncludeSemantics: true,
         child: SlideTransition(
           position: Tween<Offset>(
-            begin: const Offset(0, .08),
+            begin: ExpressiveMotion.decorative(context)
+                ? const Offset(0, .08)
+                : Offset.zero,
             end: Offset.zero,
           ).animate(animation),
           transformHitTests: false,
@@ -71,7 +73,10 @@ class SubscriptionValueTransition extends StatelessWidget {
     return ClipRect(
       child: animateSize
           ? AnimatedSize(
-              duration: ExpressiveMotion.quickSpatial,
+              duration: ExpressiveMotion.duration(
+                context,
+                ExpressiveMotion.quickSpatial,
+              ),
               curve: ExpressiveMotion.spatialCurve,
               alignment: AlignmentDirectional.topStart,
               child: switched,

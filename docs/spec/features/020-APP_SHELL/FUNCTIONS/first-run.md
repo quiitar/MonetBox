@@ -27,7 +27,7 @@ separate and appear one at a time, never on top of the welcome or import flow.
 |------|------------|----------------|
 | Welcome | first launch of a fresh installation, or interrupted setup | Begin / Skip |
 | Appearance | optional setup | System / Light / Dark / AMOLED; system colors where supported; live draft preview; confirm or skip |
-| First subscription | optional setup | Enter a link or open the ordinary import sheet for its supported methods; review device identity; import explicitly or skip |
+| First subscription | optional setup | Open the ordinary shared import flow through paste, manual link, QR, file or adapter; review device identity and a masked address before explicit import, or skip |
 | Provider adapter | response metadata explicitly identifies Happ-only support | review and apply the corresponding adapter; retry the existing subscription explicitly |
 | Notifications | permission absent and not asked yet | explanation, then system request; Skip / Allow |
 | Background activity | battery optimization exemption absent and not asked yet | Later / Allow → system settings → vendor-specific advice if applicable |
@@ -62,6 +62,9 @@ completion marker; independent permission requests, choices and prompt flags.
 - Typing a subscription link or previewing a theme does not fetch it. Clipboard
   or QR actions occur only when explicitly selected. The ordinary parser,
   import, redirect review and subscription controller remain authoritative.
+  A shared in-memory input draft survives returning to the welcome step; the
+  welcome does not duplicate the import field. Address previews mask sensitive
+  data by default; the full address is revealed only by explicit action.
 - Before a subscription request, the user can review whether HWID and device
   profile metadata will be sent and use the existing controls. The setup does
   not silently change a saved device identity or bypass redirect approval.

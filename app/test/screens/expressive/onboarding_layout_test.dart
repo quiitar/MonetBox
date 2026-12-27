@@ -35,8 +35,13 @@ void main() {
               appearance: ExpressiveAppearance.light,
               dynamicColor: false,
             ),
-            onImport: (_) async => true,
-            onPrivacy: () async {},
+            onImport: (_, _, _) async => const OnboardingSourceSummary(
+              sourceCount: 1,
+              nodeCount: 3,
+              failedCount: 0,
+            ),
+            onPrivacy: (_) async {},
+            sendHwid: false,
             onComplete: (_) async {
               completions++;
             },
@@ -65,7 +70,7 @@ void main() {
       await idle();
       expect(_control('skip'), findsOneWidget);
       if (size.width < 360) {
-        final title = find.text('Welcome to MonetBox');
+        final title = find.text('MonetBox');
         expect(title, findsOneWidget);
         // Keep the system font scale while choosing a narrower base headline
         // so the brand can fit without an arbitrary break inside its name.
@@ -78,14 +83,31 @@ void main() {
       }
       await tap('next');
       await tap('next');
-      final link = _control('link');
-      await tester.ensureVisible(link);
-      await tester.enterText(link, 'https://example.invalid/sub');
+      expect(find.byType(TextField), findsNothing);
+      if (size.width < 360) {
+        // Do not scroll to the primary action for the first-fold assertion.
+        final primary = tester.getRect(_control('clipboard'));
+        final privacy = tester.getRect(_control('privacy'));
+        final viewport = tester.getRect(
+          find.byKey(const ValueKey('onboarding-page-2')),
+        );
+        expect(
+          _control('clipboard').hitTestable(),
+          findsOneWidget,
+          reason:
+              'Primary action: $primary; '
+              'HWID: $privacy; '
+              'Scroll viewport: $viewport; '
+              'Finish: ${tester.getRect(_control('finish'))}',
+        );
+        expect(privacy.top, greaterThanOrEqualTo(viewport.top));
+        expect(privacy.bottom, lessThanOrEqualTo(primary.top));
+        expect(primary.bottom, lessThanOrEqualTo(viewport.bottom));
+      }
+      await tap('clipboard');
+      await tester.ensureVisible(_control('review-sources'));
       await idle();
-      tester.testTextInput.hide();
-      await tester.pump();
-      await tap('import');
-      expect(find.text('Source added').hitTestable(), findsOneWidget);
+      expect(_control('review-sources').hitTestable(), findsOneWidget);
       await tap('finish');
       expect(completions, 1);
     });

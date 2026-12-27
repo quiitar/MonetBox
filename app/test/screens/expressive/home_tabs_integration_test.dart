@@ -64,6 +64,30 @@ class _PageState extends State<_Page> {
 }
 
 void main() {
+  testWidgets(
+    'dock selection gives one restrained icon settle, not a moving hit target',
+    (tester) async {
+      await tester.pumpWidget(_app(reduceMotion: false));
+      final tab = _tab(1);
+      final rect = tester.getRect(tab);
+      final visual = find.byKey(const ValueKey('home-dock-icon-1'));
+      await tester.tap(tab);
+      await tester.pump();
+      var maxScale = 1.0;
+      for (var i = 0; i < 25; i++) {
+        await tester.pump(const Duration(milliseconds: 16));
+        final scale = tester.widget<Transform>(visual).transform.storage[0];
+        if (scale > maxScale) maxScale = scale;
+        expect(scale, lessThanOrEqualTo(1.06));
+        expect(tester.getRect(tab), rect);
+      }
+      expect(maxScale, greaterThan(1.01));
+      await tester.pumpAndSettle();
+      expect(tester.widget<Transform>(visual).transform.storage[0], 1);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    },
+  );
+
   const fixture = Size(320, 640);
 
   for (final (width, direction) in [

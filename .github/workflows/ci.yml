@@ -8,7 +8,8 @@
 # 1) Tag push (v*):            checks → build → GitHub Release + Google Play (§436) → publish-manifest
 # 2) push develop / main:      checks (+ kotlin, если дифф трогает app/android/**)
 # 3) PR → develop / main:      то же, что push
-# 4) workflow_dispatch:        checks | build | build-fast | release | beta-release (ручной)
+# 4) workflow_dispatch:        checks | build | build-fast | release | beta-release | stable-release
+#    MonetBox fork publication is explicit GitHub-only; legacy tag/Play release is upstream-only.
 
 name: CI
 
@@ -22,13 +23,18 @@ on:
   workflow_dispatch:
     inputs:
       run_mode:
-        description: "checks | build | build-fast (one APK, no checks/AAB) | release | beta-release (signed GitHub RC)"
+        description: "checks | build | build-fast | release (upstream) | beta-release | stable-release (signed GitHub)"
         required: true
         default: "checks"
         type: choice
-        options: [checks, build, build-fast, release, beta-release]
+        options: [checks, build, build-fast, release, beta-release, stable-release]
       beta_tag:
         description: "beta-release only: explicit new vX.Y.Z-rc.N tag; branch beta, full checks, persistent release keystore"
+        required: false
+        default: ""
+        type: string
+      stable_tag:
+        description: "stable-release only: explicit new vX.Y.Z tag; branch main, full checks, persistent release keystore"
         required: false
         default: ""
         type: string
@@ -60,9 +66,9 @@ permissions:
 concurrency:
   # build-fast — своя группа: сборку можно запускать прямо на develop, она не
   # отменяет push-проверки той же ветки и не отменяется ими.
-  # Beta publications are serialized and never canceled mid-upload by a new dispatch.
-  group: ci-${{ github.workflow }}-${{ github.ref }}${{ github.event.inputs.run_mode == 'build-fast' && '-fast' || github.event.inputs.run_mode == 'beta-release' && '-beta-release' || '' }}
-  cancel-in-progress: ${{ github.event.inputs.run_mode != 'beta-release' }}
+  # Both explicit GitHub publication channels share one lock, including manifest publication.
+  group: ${{ (github.event.inputs.run_mode == 'beta-release' || github.event.inputs.run_mode == 'stable-release') && format('monetbox-github-release-{0}', github.repository) || format('ci-{0}-{1}{2}', github.workflow, github.ref, github.event.inputs.run_mode == 'build-fast' && '-fast' || '') }}
+  cancel-in-progress: ${{ github.event.inputs.run_mode != 'beta-release' && github.event.inputs.run_mode != 'stable-release' }}
 
 jobs:
   meta:
@@ -86,19 +92,28 @@ jobs:
         env:
           RUN_MODE: ${{ github.event.inputs.run_mode }}
           BETA_TAG: ${{ github.event.inputs.beta_tag }}
+          STABLE_TAG: ${{ github.event.inputs.stable_tag }}
           TEST_PATH: ${{ github.event.inputs.test_path }}
           TEST_NAME: ${{ github.event.inputs.test_name }}
           CORE_RUN: ${{ github.event.inputs.core_run }}
         run: |
           set -euo pipefail
-          if [[ "${RUN_MODE:-}" == beta-release ]]; then
-            # Explicit, fresh RC on beta only. No filtered checks or alternate core.
+          if [[ "${RUN_MODE:-}" == beta-release || "${RUN_MODE:-}" == stable-release ]]; then
+            # Explicit, fresh release on the correct branch only. Full checks and pinned core.
             # Tags from all branches are fetched by checkout, not just HEAD ancestry.
-            git tag --list 'v*' | bash scripts/validate-beta-release.sh "$BETA_TAG"
-            VERSION="$BETA_TAG"
+            if [[ "${RUN_MODE:-}" == stable-release ]]; then
+              VERSION="${STABLE_TAG:-}"
+            else
+              VERSION="${BETA_TAG:-}"
+            fi
+            git tag --list 'v*' | bash scripts/validate-github-release.sh "$VERSION"
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
             echo "tag=$VERSION" >> "$GITHUB_OUTPUT"
             echo "is_release=true" >> "$GITHUB_OUTPUT"
+          elif [[ "${GITHUB_REPOSITORY,,}" != leadaxe/lxbox &&
+                  ( "${GITHUB_REF}" == refs/tags/v* || "${RUN_MODE:-}" == release ) ]]; then
+            echo "::error::MonetBox uses explicit beta-release/stable-release on beta/main; legacy tag/Play publishing is disabled here."
+            exit 1
           elif [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
             VERSION="${GITHUB_REF#refs/tags/}"
             echo "version=$VERSION" >> "$GITHUB_OUTPUT"
@@ -163,9 +178,11 @@ jobs:
     # push-прогон той же головы), android стартует сразу после meta.
     if: >-
       github.event.inputs.run_mode != 'build-fast' &&
-      (github.event.inputs.run_mode != 'beta-release' ||
-       (github.ref == 'refs/heads/beta' && github.event.inputs.test_path == '' &&
-        github.event.inputs.test_name == '' && github.event.inputs.core_run == ''))
+      ((github.event.inputs.run_mode != 'beta-release' && github.event.inputs.run_mode != 'stable-release') ||
+       (((github.event.inputs.run_mode == 'beta-release' && github.ref == 'refs/heads/beta') ||
+         (github.event.inputs.run_mode == 'stable-release' && github.ref == 'refs/heads/main')) &&
+        github.event.inputs.test_path == '' && github.event.inputs.test_name == '' &&
+        github.event.inputs.core_run == ''))
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -174,9 +191,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
-      - name: Beta release policy tests (offline)
+      - name: GitHub release policy tests (offline)
         working-directory: .
-        run: bash scripts/test-beta-release.sh
+        run: |
+          bash scripts/test-beta-release.sh
+          python3 scripts/test-apk-signer.py
 
       - name: Flutter version pin
         id: flutter_pin
@@ -301,31 +320,88 @@ jobs:
         run: dart run tool/check_contract_lock.dart
 
       - name: Test
+        # A hung runner must fail closed, not leave release checks pending for hours.
+        # The command deadline leaves time for diagnostics upload after failure.
+        timeout-minutes: 50
         env:
           TEST_PATH: ${{ github.event.inputs.test_path }}
           TEST_NAME: ${{ github.event.inputs.test_name }}
         run: |
+          set -euo pipefail
+          mkdir -p test-reports
+          REPORT=test-reports/flutter-tests.jsonl
+          LOG=test-reports/flutter.log
           if [ -n "$TEST_PATH" ]; then
-            # Точечный прогон: -r expanded печатает каждый тест по ходу (живой
-            # прогресс в логе), --name <substr> сужает до конкретной группы/теста.
-            # §219 — аргументы через массив (без eval): пути/имена с пробелами
-            # не разбиваются, нет shell re-parsing интерполированных inputs.
-            ARGS=(test -r expanded "$TEST_PATH")
+            # Focused runs keep the existing path/name semantics without eval.
+            ARGS=(test -r expanded --file-reporter "json:$REPORT" "$TEST_PATH")
             if [ -n "$TEST_NAME" ]; then
               ARGS+=(--name "$TEST_NAME")
               echo "::notice::Name filter: $TEST_NAME"
             fi
             echo "::notice::Pinpoint test run: $TEST_PATH"
-            flutter "${ARGS[@]}"
           else
-            # Полный прогон — сборками: K точек входа вместо одной на файл
-            # (компиляция и старт каждого файла съедали бóльшую часть
-            # времени шага). Файлы из kExcluded генератора идут отдельно.
-            # Сброс глобального состояния между файлами —
-            # test/support/test_globals.dart (DEVELOPMENT_GUIDE → Testing).
+            # Same full suite, including every individually isolated test file.
             dart run tool/gen_test_bundles.dart
-            flutter test test_bundle $(cat test_bundle/excluded.txt)
+            mapfile -t EXCLUDED < test_bundle/excluded.txt
+            ARGS=(test -r failures-only --file-reporter "json:$REPORT" test_bundle "${EXCLUDED[@]}")
           fi
+
+          # Flutter's default GitHub reporter emits a line for every successful
+          # test and can exhaust the live log. Keep the complete raw/JSON logs
+          # as an artifact; report counts and active cases every 45 seconds.
+          python3 -u - "$REPORT" <<'PY' &
+          import json, pathlib, sys, time
+          report = pathlib.Path(sys.argv[1])
+          began = time.monotonic()
+          while True:
+              active, completed = {}, {}
+              if report.is_file():
+                  with report.open(encoding='utf-8', errors='replace') as events:
+                      for line in events:
+                          try:
+                              event = json.loads(line)
+                          except json.JSONDecodeError:
+                              continue  # Tail may be a partially written event.
+                          if event.get('type') == 'testStart':
+                              test = event['test']
+                              active[test['id']] = test['name']
+                          elif event.get('type') == 'testDone':
+                              test_id = event['testID']
+                              active.pop(test_id, None)
+                              if not event.get('hidden'):
+                                  completed[test_id] = ('skipped' if event.get('skipped')
+                                                        else event.get('result'))
+              passed = sum(result == 'success' for result in completed.values())
+              skipped = sum(result == 'skipped' for result in completed.values())
+              failed = len(completed) - passed - skipped
+              print(f'Tests [{int(time.monotonic() - began)}s]: '
+                    f'{passed} passed, {skipped} skipped, {failed} failed, '
+                    f'{len(active)} currently reported')
+              for name in list(active.values())[:10]:
+                  print(f'  Running: {name[:250]}')
+              time.sleep(45)
+          PY
+          HEARTBEAT=$!
+          trap 'kill "$HEARTBEAT" 2>/dev/null || true; wait "$HEARTBEAT" 2>/dev/null || true' EXIT
+
+          STATUS=0
+          timeout --signal=TERM --kill-after=30s 45m flutter "${ARGS[@]}" > "$LOG" 2>&1 || STATUS=$?
+          if [ "$STATUS" -ne 0 ]; then
+            echo "::error::Flutter tests exited with status $STATUS (124 means the 45-minute deadline elapsed). See the diagnostic artifact."
+            tail -n 120 "$LOG"
+          else
+            tail -n 20 "$LOG"
+          fi
+          exit "$STATUS"
+
+      - name: Upload Flutter test diagnostics
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: flutter-test-diagnostics
+          path: app/test-reports/
+          if-no-files-found: ignore
+          retention-days: 7
 
   # §525 — корпус публичных подписок: прогон конвейера разбора по 68 снимкам
   # реальных списков. ОТДЕЛЬНЫМ job'ом и НЕ блокирующий: красный корпус значит
@@ -697,11 +773,13 @@ jobs:
           fi
           ls -la "$OUT"/app-*-release.apk
 
-      - name: Verify beta APK signing and version
-        if: github.event.inputs.run_mode == 'beta-release'
+      - name: Verify GitHub APK signing and version
+        if: github.event.inputs.run_mode == 'beta-release' || github.event.inputs.run_mode == 'stable-release'
         env:
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          # Public certificate pin of the approved persistent MonetBox key.
+          EXPECTED_SIGNER_SHA256: "4e11501ff3b0f54760ee28063c3b633fe22d92ef330308e4077aa11f84452dfe"
         run: |
           set -euo pipefail
           # Actual APK signatures must match the configured persistent keystore.
@@ -713,12 +791,18 @@ jobs:
             -storepass:env ANDROID_KEYSTORE_PASSWORD > "$cert"
           subject="$(openssl x509 -inform DER -in "$cert" -noout -subject -nameopt RFC2253)"
           if [[ "$subject" == *"CN=Android Debug"* ]]; then
-            echo "::error::Debug signing certificate cannot publish a beta release."
+            echo "::error::Debug signing certificate cannot publish a GitHub release."
             exit 1
           fi
           expected="$(sha256sum "$cert" | cut -d' ' -f1)"
+          if [ "$expected" != "$EXPECTED_SIGNER_SHA256" ]; then
+            echo "::error::Configured release key does not match the approved MonetBox certificate."
+            exit 1
+          fi
           apksigner="$(find "$ANDROID_HOME/build-tools" -type f -name apksigner | sort -V | tail -1)"
           test -x "$apksigner"
+          echo "Android Build Tools: $(basename "$(dirname "$apksigner")")"
+          "$apksigner" --version
           aapt="$(dirname "$apksigner")/aapt"
           test -x "$aapt"
           for variant in arm64-v8a armeabi-v7a x86_64 universal; do
@@ -730,14 +814,15 @@ jobs:
             if [[ "$package_line" != *"name='com.leadaxe.lxbox'"* ||
                   "$package_line" != *"versionCode='$expected_code'"* ||
                   "$package_line" != *"versionName='$VERSION_NAME'"* ]]; then
-              echo "::error::Packaged identity/version mismatch for $variant; beta publication blocked."
+              echo "::error::Packaged identity/version mismatch for $variant; publication blocked."
               exit 1
             fi
-            report="$("$apksigner" verify --print-certs "$apk")"
-            actual="$(printf '%s\n' "$report" | sed -n 's/^Signer #1 certificate SHA-256 digest: //p' | tr '[:upper:]' '[:lower:]')"
-            signers="$(printf '%s\n' "$report" | grep -c '^Signer #[0-9][0-9]* certificate SHA-256 digest: ' || true)"
-            if [ "$signers" != 1 ] || [ "$actual" != "$expected" ]; then
-              echo "::error::APK signer mismatch for $variant; beta publication blocked."
+            # First verify actual APK signatures; the parser independently checks
+            # the single verified application signer against the pinned DER SHA-256.
+            echo "Verifying APK signer for $variant"
+            report="$("$apksigner" verify --verbose --print-certs "$apk")"
+            if ! printf '%s\n' "$report" | python3 ../scripts/verify-apk-signer.py "$expected"; then
+              echo "::error::APK signer mismatch for $variant; publication blocked."
               exit 1
             fi
           done
@@ -752,7 +837,7 @@ jobs:
           retention-days: ${{ startsWith(github.ref, 'refs/tags/') && 1 || 30 }}
 
       - name: Build AAB (Google Play)
-        if: github.event.inputs.run_mode != 'build-fast' && github.event.inputs.run_mode != 'beta-release'
+        if: github.event.inputs.run_mode != 'build-fast' && github.event.inputs.run_mode != 'beta-release' && github.event.inputs.run_mode != 'stable-release'
         # Play принимает только AAB. Отдельный формат, отдельный канал:
         # в GitHub Releases по-прежнему уходят APK (шаги выше), сюда не
         # попадают — бандл забирает job google-play (§436) и отдаёт в Play API;
@@ -785,7 +870,7 @@ jobs:
           ls -la build/app/outputs/bundle/release/app-release.aab
 
       - name: Upload AAB (release)
-        if: github.event.inputs.run_mode != 'build-fast' && github.event.inputs.run_mode != 'beta-release'
+        if: github.event.inputs.run_mode != 'build-fast' && github.event.inputs.run_mode != 'beta-release' && github.event.inputs.run_mode != 'stable-release'
         uses: actions/upload-artifact@v7
         with:
           name: android-aab-release
@@ -799,7 +884,7 @@ jobs:
     runs-on: ubuntu-latest
     # §619 — релиз-кандидаты (-rc.N) тоже идут в Play, но на свой трек
     # (открытое тестирование), см. шаг target.
-    if: needs.meta.outputs.is_release == 'true' && github.event.inputs.run_mode != 'beta-release'
+    if: needs.meta.outputs.is_release == 'true' && github.repository == 'Leadaxe/LxBox' && github.event.inputs.run_mode != 'beta-release' && github.event.inputs.run_mode != 'stable-release'
     # §436 — AAB из job android уезжает в Play Console через Google Play
     # Developer API от имени сервисного аккаунта (секрет
     # PLAY_SERVICE_ACCOUNT_JSON = JSON-ключ целиком; права в Play Console —
@@ -952,9 +1037,9 @@ jobs:
           fetch-depth: 0
           sparse-checkout: |
             RELEASE_NOTES.md
-            scripts/validate-beta-release.sh
+            scripts/validate-github-release.sh
             scripts/version-code.sh
-            scripts/publish-beta-release.sh
+            scripts/publish-github-release.sh
           sparse-checkout-cone-mode: false
 
       - name: Download APKs
@@ -986,19 +1071,19 @@ jobs:
           sha256sum LxBox-*.apk > checksums.txt
           cat checksums.txt
 
-      - name: Create GitHub Beta Release (new tag, immutable)
-        if: github.event.inputs.run_mode == 'beta-release'
+      - name: Create immutable GitHub release (new tag)
+        if: github.event.inputs.run_mode == 'beta-release' || github.event.inputs.run_mode == 'stable-release'
         env:
           GH_TOKEN: ${{ github.token }}
           RUN_MODE: ${{ github.event.inputs.run_mode }}
-          BETA_TAG: ${{ needs.meta.outputs.tag }}
+          RELEASE_TAG: ${{ needs.meta.outputs.tag }}
           TEST_PATH: ${{ github.event.inputs.test_path }}
           TEST_NAME: ${{ github.event.inputs.test_name }}
           CORE_RUN: ${{ github.event.inputs.core_run }}
-        run: bash scripts/publish-beta-release.sh "$BETA_TAG"
+        run: bash scripts/publish-github-release.sh "$RELEASE_TAG"
 
       - name: Create GitHub Release
-        if: github.event.inputs.run_mode != 'beta-release'
+        if: github.repository == 'Leadaxe/LxBox' && github.event.inputs.run_mode != 'beta-release' && github.event.inputs.run_mode != 'stable-release'
         uses: softprops/action-gh-release@v3
         with:
           tag_name: ${{ needs.meta.outputs.tag }}
@@ -1023,7 +1108,10 @@ jobs:
       contents: write
     # §436 — rc не трогает latest.json: это фоллбэк UpdateChecker'а, и кандидат
     # в нём предложился бы всем GitHub-пользователям.
-    if: needs.meta.outputs.is_release == 'true' && needs.meta.outputs.is_prerelease != 'true' && github.event.inputs.run_mode != 'beta-release'
+    if: >-
+      needs.meta.outputs.is_release == 'true' && needs.meta.outputs.is_prerelease != 'true' &&
+      (github.event.inputs.run_mode == 'stable-release' ||
+       (github.repository == 'Leadaxe/LxBox' && github.event.inputs.run_mode != 'beta-release'))
     steps:
       - name: Checkout main
         uses: actions/checkout@v7
@@ -1032,7 +1120,19 @@ jobs:
           fetch-depth: 0
           token: ${{ secrets.GITHUB_TOKEN }}
 
+      - name: Generate verified MonetBox stable manifest
+        if: github.event.inputs.run_mode == 'stable-release'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_MODE: ${{ github.event.inputs.run_mode }}
+          RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          # Use the exact release commit's generator, not a later change on main.
+          git show "$GITHUB_SHA:scripts/generate-stable-manifest.sh" | bash -s -- "$RELEASE_TAG"
+
       - name: Update docs/latest.json
+        if: github.repository == 'Leadaxe/LxBox' && github.event.inputs.run_mode != 'stable-release'
         env:
           TAG: ${{ needs.meta.outputs.tag }}
           VERSION: ${{ needs.meta.outputs.version }}
@@ -1062,7 +1162,10 @@ jobs:
           cat docs/latest.json
 
       - name: Commit & push (main)
+        env:
+          TAG: ${{ needs.meta.outputs.tag }}
         run: |
+          set -euo pipefail
           git config user.name  "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git diff --quiet docs/latest.json; then
@@ -1071,5 +1174,5 @@ jobs:
           fi
           git add docs/latest.json
           # [skip ci] чтобы не триггерить новый CI run на собственный коммит
-          git commit -m "chore(release): update docs/latest.json → ${{ needs.meta.outputs.tag }} [skip ci]"
+          git commit -m "chore(release): update docs/latest.json → $TAG [skip ci]"
           git push origin HEAD:main

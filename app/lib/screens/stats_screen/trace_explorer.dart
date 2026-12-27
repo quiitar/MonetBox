@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../models/theme_feedback.dart';
+import '../../ui/theme/theme_feedback_scope.dart';
+
 import '../../services/traffic_profiler.dart';
 import '../per_app_trace_tab/widgets/aggregate_axis.dart';
 import '../per_app_trace_tab/widgets/aggregated_view.dart';
@@ -382,7 +385,18 @@ class _TraceExplorerState extends State<TraceExplorer> {
                   : getLocalText.s("Filter"),
               style:
                   TextStyle(fontSize: 12, color: active ? cs.primary : null)),
-          onPressed: () => _openFilterSheet(context),
+          style: ThemeFeedbackScope.maybeOf(context) == null
+              ? null
+              : const ButtonStyle(enableFeedback: false),
+          onPressed: () {
+            ThemeFeedbackScope.recordAccepted(
+              context,
+              ThemeFeedbackAction.overlaysSheetOpen,
+              stock: ThemeFeedbackStockCues.materialTap,
+              legacyMaterialTap: true,
+            );
+            _openFilterSheet(context);
+          },
         ),
         if (active)
           Positioned(

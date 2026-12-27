@@ -1,6 +1,9 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/theme_personalization.dart';
 import '../../../services/l10n/locale_controller.dart';
+import '../../../ui/theme/theme_labels.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 
 /// A short path to getting online without a persistent input field.
 class SubscriptionsEmptyState extends StatelessWidget {
@@ -10,9 +13,13 @@ class SubscriptionsEmptyState extends StatelessWidget {
     required this.onAdd,
     this.onPickPublicTestServer,
     this.onGetWarp,
+    this.showThemeAlias = false,
+    this.feedbackManagedByOwner = false,
   });
 
   final bool busy;
+  final bool showThemeAlias;
+  final bool feedbackManagedByOwner;
   final VoidCallback onAdd;
   final VoidCallback? onPickPublicTestServer;
   final VoidCallback? onGetWarp;
@@ -51,12 +58,22 @@ class SubscriptionsEmptyState extends StatelessWidget {
               child: FilledButton.icon(
                 key: const ValueKey('servers-empty-add'),
                 onPressed: busy ? null : onAdd,
-                style: FilledButton.styleFrom(minimumSize: const Size(64, 48)),
-                icon: const Icon(Icons.add_rounded),
-                label: Text(
-                  getLocalText.s('Add servers'),
-                  textAlign: TextAlign.center,
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(64, 48),
+                  enableFeedback:
+                      !feedbackManagedByOwner ||
+                      ThemeFeedbackScope.maybeOf(context, listen: true) == null,
                 ),
+                icon: const Icon(Icons.add_rounded),
+                label: showThemeAlias
+                    ? ThemeActionLabel(
+                        canonical: getLocalText.s('Add servers'),
+                        id: ThemeLabelId.sourceAddAlias,
+                      )
+                    : Text(
+                        getLocalText.s('Add servers'),
+                        textAlign: TextAlign.center,
+                      ),
               ),
             ),
             if (onPickPublicTestServer != null || onGetWarp != null)

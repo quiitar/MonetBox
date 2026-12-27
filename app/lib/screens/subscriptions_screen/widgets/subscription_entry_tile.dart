@@ -2,11 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../../controllers/subscription_controller.dart';
 import '../../../models/server_list.dart';
+import '../../../models/theme_feedback.dart';
 import '../../../services/haptic_service.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/telegram_link.dart';
 import '../../../ui/motion/expressive_motion.dart';
+import '../../../ui/theme/expressive_theme_extension.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
+import '../../../models/theme_personalization.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import '../../../widgets/new_entry_highlight.dart';
 import '../../subscription_detail_screen/subscription_detail_format.dart';
@@ -35,8 +39,10 @@ class SubscriptionEntryTile extends StatelessWidget {
     this.onAddAsProxy,
     this.payloadName,
     this.onRefresh,
+    this.refreshFeedbackManagedByOwner = false,
     this.onIncreaseLimit,
     this.onReviewHappAdapter,
+    this.privacySafeStatus = false,
   });
 
   final SubscriptionEntry entry;
@@ -54,8 +60,10 @@ class SubscriptionEntryTile extends StatelessWidget {
   final VoidCallback? onAddAsProxy;
   final String? payloadName;
   final VoidCallback? onRefresh;
+  final bool refreshFeedbackManagedByOwner;
   final VoidCallback? onIncreaseLimit;
   final VoidCallback? onReviewHappAdapter;
+  final bool privacySafeStatus;
 
   Widget? _warning(BuildContext context) {
     // The individual-server warning already lives in its subtitle.
@@ -67,10 +75,18 @@ class SubscriptionEntryTile extends StatelessWidget {
     return summary == null ? null : EntryWarningBadge(summary);
   }
 
-  Widget _switch() => Switch(
+  Widget _switch(BuildContext context) => Switch(
     value: entry.enabled,
-    onChanged: (_) {
-      HapticService.I.onSelection();
+    onChanged: (next) {
+      if (next == entry.enabled) return;
+      final binding = privacySafeStatus
+          ? const ThemeFeedbackBinding(owned: false)
+          : ThemeFeedbackScope.recordAccepted(
+              context,
+              ThemeFeedbackAction.sourceToggle,
+              stock: ThemeFeedbackStockCues.selection,
+            );
+      if (!binding.owned) HapticService.I.onSelection();
       onToggle();
     },
   );
@@ -90,24 +106,53 @@ class SubscriptionEntryTile extends StatelessWidget {
     final list = entry.list;
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
+    final style = ExpressiveThemeExtension.of(context);
     final radius = BorderRadius.circular(24);
     // Availability belongs to the switch and readable status; reserving a
     // stronger container for the actual selected route keeps feeds quiet.
     final base = colors.surfaceContainerLow;
-    final tint = Color.lerp(base, colors.primaryContainer, highlight * 0.6)!;
-
-    return AnimatedContainer(
+    // Animate only the highlight amount, never a previous palette's tint.
+    // The new theme's foreground and background must change in the same frame.
+    return TweenAnimationBuilder<double>(
       key: list is SubscriptionServers
           ? ValueKey('subscription-card-${entry.id}')
           : null,
+      tween: Tween(end: highlight),
       duration: ExpressiveMotion.duration(context, ExpressiveMotion.effects),
       curve: ExpressiveMotion.effectsCurve,
-      decoration: BoxDecoration(color: tint, borderRadius: radius),
+      builder: (context, amount, child) {
+        final blended = Color.lerp(base, colors.primaryContainer, amount * .6)!;
+        final readable = [
+          colors.onSurface,
+          colors.onSurfaceVariant,
+          if (theme.extension<ExpressiveThemeExtension>() != null) ...[
+            colors.primary,
+            colors.error,
+          ],
+        ].every((ink) => ExpressiveMotion.contrastRatio(blended, ink) >= 4.5);
+        return DecoratedBox(
+          decoration: BoxDecoration(
+            color: readable && amount != 0
+                ? blended
+                : style.cardSurface(colors, base),
+            borderRadius: style.radius(
+              radius,
+              component: ThemeComponentId.sourceCard,
+            ),
+          ),
+          child: child!,
+        );
+      },
       child: ExpressivePressable(
+        surfaceAnimationDuration: Duration.zero,
+        component: ThemeComponentId.sourceCard,
         borderRadius: radius,
         color: Colors.transparent,
         onTap: () => onTap(context),
         onLongPress: () => onLongPress(context),
+        feedbackAction: ThemeFeedbackAction.sourceDetail,
+        feedbackLongPressAction: ThemeFeedbackAction.sourceMenu,
+        allowCustomFeedback: !privacySafeStatus,
         child: list is SubscriptionServers
             ? _subscriptionCard(context, list)
             : _sourceTile(context),
@@ -117,16 +162,31 @@ class SubscriptionEntryTile extends StatelessWidget {
 
   Widget _sourceTile(BuildContext context) {
     final theme = Theme.of(context);
+    final style = ExpressiveThemeExtension.of(context);
     final warning = _warning(context);
     final subtitle = buildSubscriptionEntrySubtitle(
       context,
       entry,
       subController,
+      privacySafeStatus: privacySafeStatus,
       folderChains: folderChains,
       onAddAsProxy: onAddAsProxy,
     );
     return ListTile(
-      contentPadding: const EdgeInsetsDirectional.fromSTEB(16, 4, 8, 4),
+      contentPadding: EdgeInsetsDirectional.fromSTEB(
+        style.padding(16, max: 24, component: ThemeComponentId.sourceCard),
+        style.verticalPadding(
+          4,
+          max: 24,
+          component: ThemeComponentId.sourceCard,
+        ),
+        style.padding(8, max: 24, component: ThemeComponentId.sourceCard),
+        style.verticalPadding(
+          4,
+          max: 24,
+          component: ThemeComponentId.sourceCard,
+        ),
+      ),
       leading: Icon(
         entry.list is FolderServers
             ? Icons.folder_outlined
@@ -163,7 +223,7 @@ class SubscriptionEntryTile extends StatelessWidget {
                   ),
               ],
             ),
-      trailing: _switch(),
+      trailing: _switch(context),
     );
   }
 
@@ -177,6 +237,7 @@ class SubscriptionEntryTile extends StatelessWidget {
       context,
       entry,
       subController,
+      privacySafeStatus: privacySafeStatus,
       onAddAsProxy: onAddAsProxy,
       showQuota: false,
       showUpdateTime: false,
@@ -207,6 +268,10 @@ class SubscriptionEntryTile extends StatelessWidget {
       if (onRefresh != null || refreshing)
         ExpressiveIconButton(
           key: ValueKey('refresh-subscription-${entry.id}'),
+          feedbackAction: ThemeFeedbackAction.sourceRefreshOne,
+          feedbackManagedByOwner:
+              refreshFeedbackManagedByOwner && !privacySafeStatus,
+          allowCustomFeedback: !privacySafeStatus,
           tonal: false,
           tooltip: refreshing
               ? getLocalText.s('Refreshing…')
@@ -220,14 +285,32 @@ class SubscriptionEntryTile extends StatelessWidget {
           onPressed: refreshing ? null : onRefresh,
         ),
       ExpressiveIconButton(
+        feedbackAction: ThemeFeedbackAction.sourceMenu,
+        allowCustomFeedback: !privacySafeStatus,
         tonal: false,
         tooltip: getLocalText.s('More options'),
         icon: const Icon(Icons.more_vert, size: 20),
         onPressed: () => onLongPress(context),
       ),
     ];
+    final style = ExpressiveThemeExtension.of(context);
+    final sourceGap =
+        style.component(ThemeComponentId.sourceCard)?.gapDp?.toDouble() ?? 4;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 4, 8, 4),
+      padding: EdgeInsets.fromLTRB(
+        style.padding(14, max: 24, component: ThemeComponentId.sourceCard),
+        style.verticalPadding(
+          4,
+          max: 24,
+          component: ThemeComponentId.sourceCard,
+        ),
+        style.padding(8, max: 24, component: ThemeComponentId.sourceCard),
+        style.verticalPadding(
+          4,
+          max: 24,
+          component: ThemeComponentId.sourceCard,
+        ),
+      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
@@ -245,7 +328,7 @@ class SubscriptionEntryTile extends StatelessWidget {
                 ),
               ),
               const SizedBox(width: 8),
-              _switch(),
+              _switch(context),
             ],
           ),
           SubscriptionValueTransition(
@@ -318,7 +401,7 @@ class SubscriptionEntryTile extends StatelessWidget {
               onIncrease: onIncreaseLimit,
             ),
           ],
-          const SizedBox(height: 4),
+          SizedBox(height: sourceGap),
           LayoutBuilder(
             builder: (context, constraints) {
               final status = _updateStatus(context, list);

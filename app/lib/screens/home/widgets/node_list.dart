@@ -11,6 +11,8 @@ import '../../../services/pending_group_picks.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/tag_resolver.dart';
 import '../../../services/haptic_service.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../services/networks_direction.dart';
 import '../../../services/openconnect_auth.dart';
 import '../../../services/subscription/auto_updater.dart';
@@ -215,9 +217,22 @@ class HomeNodeList extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 32),
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
+              enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
               onTap: canStart
                   ? () {
-                      HapticService.I.onConnectTap();
+                      final actual = controller.state;
+                      if (actual.busy ||
+                          actual.tunnel == TunnelStatus.connecting ||
+                          actual.tunnel == TunnelStatus.stopping) {
+                        return;
+                      }
+                      final binding = ThemeFeedbackScope.recordAccepted(
+                        context,
+                        ThemeFeedbackAction.homeConnect,
+                        stock: ThemeFeedbackStockCues.selectionWithClick,
+                        legacyMaterialTap: true,
+                      );
+                      if (!binding.owned) HapticService.I.onConnectTap();
                       onTapToConnect();
                     }
                   : null,
@@ -743,10 +758,8 @@ class HomeNodeList extends StatelessWidget {
         isSickRoot: state.sickRoots.containsKey(tag),
       ),
       onHighlight: () => controller.setHighlightedNode(tag),
-      onActivate: () {
-        HapticService.I.onSelection();
-        unawaited(controller.switchNode(tag));
-      },
+      activationHasLegacyHaptic: true,
+      onActivate: () => unawaited(controller.switchNode(tag)),
       onPing: () => unawaited(controller.runNodeUrltest(tag)),
       // §466 — copyNodeUri стал async (диалог подтверждения у узла с
       // приватным ключом в ссылке); пункт меню — VoidCallback.

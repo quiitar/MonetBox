@@ -12,9 +12,13 @@ installations keep opening their respective store pages.
 The update feed is the public `quiitar/MonetBox` repository. A fork's inherited git
 tags and `docs/latest.json` are not releases of the fork. The in-app check
 reports that no release exists for the selected channel until a compatible GitHub Release is
-published. Stable installs use the stable feed; signed release candidates
-(`vX.Y.Z-rc.N`, RC 1–49) use the beta feed. Dev Actions artifacts are not OTA
-releases. The updater never uses releases or APKs from `Leadaxe/LxBox` for
+published. Stable GitHub installs default to the stable feed; signed release
+candidates (`vX.Y.Z-rc.N`, RC 1–49) default to the beta feed. In Settings →
+Updates, **Receive beta updates** switches between those feeds and remembers
+the selection. Beta is an explicit opt-in on stable installations, not a
+downgrade. Turning it off on RC permits updating to a later stable release.
+Changing the preference does not trigger a network check. Store installations
+ignore it; dev Actions artifacts are not OTA releases. The updater never uses releases or APKs from `Leadaxe/LxBox` for
 GitHub installs of this fork.
 
 1. Configure the repository's existing `ANDROID_KEYSTORE_*` secrets with the

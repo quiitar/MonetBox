@@ -1,13 +1,19 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+
+import 'home/widgets/dashboard_routes.dart';
+import '../services/haptic_service.dart';
 
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
 import '../models/auto_select.dart';
 import '../models/direction.dart';
 import '../models/server_list.dart';
+import '../models/theme_personalization.dart';
+import '../models/theme_feedback.dart';
 import '../models/ui_msg.dart';
 import '../services/community_servers_loader.dart';
 import '../services/error_format.dart';
@@ -44,6 +50,9 @@ import 'chain_edit/new_chain_dialog.dart';
 import 'link_group/link_group_edit_flow.dart';
 import 'link_group/new_link_group_dialog.dart';
 import '../ui/motion/expressive_motion.dart';
+import '../ui/theme/expressive_theme_extension.dart';
+import '../ui/theme/theme_labels.dart';
+import '../ui/theme/theme_feedback_scope.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'subscriptions_screen/widgets/subscription_import_sheet.dart';
 import '../widgets/new_entry_highlight.dart';
@@ -70,6 +79,9 @@ class SubscriptionsScreen extends StatefulWidget {
     this.embedded = false,
     this.serverSlivers = const [],
     this.addRequest = 0,
+    this.initialImportAction,
+    this.onboardingImport = false,
+    this.importDraft,
   });
 
   final SubscriptionController subController;
@@ -91,24 +103,106 @@ class SubscriptionsScreen extends StatefulWidget {
   final String? initialPayloadId;
   final bool embedded;
 
+  /// One-shot presentation intent. The existing import path still owns all
+  /// validation, confirmation, persistence and requests.
+  final ServerImportAction? initialImportAction;
+  final bool onboardingImport;
+
+  /// The welcome flow can retain unsaved text across navigation in memory.
+  /// It owns and disposes its draft; standalone screens own their own.
+  final TextEditingController? importDraft;
+
   /// A one-shot navigation request from the dashboard's primary add action.
   /// A changed positive token opens the exact same picker as the toolbar.
   final int addRequest;
 
   /// Live route/node slivers from the dashboard's existing controller.
-  /// Co-locating them in this scroll view keeps only its visible rows mounted.
+  /// A separate viewport preserves the source and route scroll positions.
   final List<Widget> serverSlivers;
 
   @override
   State<SubscriptionsScreen> createState() => _SubscriptionsScreenState();
 }
 
+enum _ServersMode { nodes, sources }
+
 class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
-  final _inputController = TextEditingController();
+  late final _inputController = widget.importDraft ?? TextEditingController();
+  final _sourceSearchController = TextEditingController();
+  final _nodesScrollController = ScrollController();
+  bool _sourceSearchOpen = false;
+  String _sourceQuery = '';
+  _ServersMode? _modeIntent;
+  bool _hasRoutes = false;
+
+  bool get _split => widget.embedded && widget.serverSlivers.isNotEmpty;
+  _ServersMode get _mode => !_split
+      ? _ServersMode.sources
+      : _modeIntent ?? (_hasRoutes ? _ServersMode.nodes : _ServersMode.sources);
+  bool get _showingSources => _mode == _ServersMode.sources;
+
+  void _onHomeRoutesChanged() {
+    if (!_split) return;
+    final available = DashboardRoutes.hasAvailable(widget.homeController.state);
+    if (available != _hasRoutes && mounted) {
+      setState(() => _hasRoutes = available);
+    }
+  }
+
+  void _selectMode(_ServersMode mode) {
+    if (_mode == mode) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    final binding = ThemeFeedbackScope.recordAccepted(
+      context,
+      mode == _ServersMode.nodes
+          ? ThemeFeedbackAction.serversNodesTab
+          : ThemeFeedbackAction.serversSourcesTab,
+      stock: ThemeFeedbackStockCues.selectionWithClick,
+      legacyMaterialTap: true,
+    );
+    if (!binding.owned) HapticService.I.onSelection();
+    setState(() {
+      _modeIntent = mode;
+      _arranging = false;
+    });
+  }
+
+  void _clearSourceSearch() {
+    _sourceSearchController.clear();
+    _sourceQuery = '';
+    _sourceSearchOpen = false;
+  }
+
   bool _autoUpdateEnabled = true;
   bool _refreshingAll = false;
   bool _addSheetOpen = false;
+  int _importOperations = 0;
   bool _adapterReviewOpen = false;
+
+  /// The onboarding owner may only report a settled import/source result.
+  /// Per-entry fetches do not set the controller's global busy flag, and
+  /// submit/save can outlive a dismissed bottom sheet.
+  bool get _welcomeOperationInFlight =>
+      widget.onboardingImport &&
+      (widget.subController.busy ||
+          _addSheetOpen ||
+          _importOperations != 0 ||
+          _refreshingAll ||
+          _adapterReviewOpen ||
+          widget.subController.entries.any(
+            (entry) => entry.lastUpdateStatus == UpdateStatus.inProgress,
+          ));
+
+  Future<T> _holdWelcomeOperation<T>(Future<T> Function() operation) async {
+    if (!widget.onboardingImport) return operation();
+    setState(() => _importOperations++);
+    try {
+      return await operation();
+    } finally {
+      if (mounted) setState(() => _importOperations--);
+    }
+  }
+
   bool _arranging = false;
   Map<String, CommunityPayload> _payloads = const {};
 
@@ -169,6 +263,17 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   @override
   void initState() {
     super.initState();
+    _hasRoutes =
+        _split && DashboardRoutes.hasAvailable(widget.homeController.state);
+    if (widget.focusEntryId != null ||
+        widget.initialInput != null ||
+        widget.link != null ||
+        widget.initialPayloadId != null ||
+        widget.initialImportAction != null ||
+        widget.addRequest > 0) {
+      _modeIntent = _ServersMode.sources;
+    }
+    widget.homeController.addListener(_onHomeRoutesChanged);
     unawaited(_loadAutoUpdateFlag());
     unawaited(_loadCameraAvailability());
     unawaited(_loadSourceOrder());
@@ -196,7 +301,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) unawaited(_addCommunitySubscription(selectedId: id));
       });
-    } else if (_inputController.text.isNotEmpty || widget.addRequest > 0) {
+    } else if (widget.initialImportAction case final action?) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) unawaited(_dispatchImportAction(action));
+      });
+    } else if ((!widget.onboardingImport && _inputController.text.isNotEmpty) ||
+        widget.addRequest > 0) {
       _scheduleAddSheet();
     }
     final focus = widget.focusEntryId;
@@ -210,12 +320,20 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   @override
   void didUpdateWidget(covariant SubscriptionsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.homeController != widget.homeController) {
+      oldWidget.homeController.removeListener(_onHomeRoutesChanged);
+      widget.homeController.addListener(_onHomeRoutesChanged);
+      _hasRoutes =
+          _split && DashboardRoutes.hasAvailable(widget.homeController.state);
+    }
     if (widget.addRequest > 0 && widget.addRequest != oldWidget.addRequest) {
       _scheduleAddSheet();
     }
   }
 
   void _scheduleAddSheet() {
+    _modeIntent = _ServersMode.sources;
+    FocusManager.instance.primaryFocus?.unfocus();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) unawaited(_openAddSheet());
     });
@@ -281,6 +399,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       _highlightTimer?.cancel();
       _highlightFadeTimer?.cancel();
       setState(() {
+        _modeIntent = _ServersMode.sources;
+        _clearSourceSearch();
         _highlightedEntryId = id;
         _highlightMode = _HighlightMode.focus;
         _highlightOpacity = 1;
@@ -318,6 +438,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     _highlightTimer?.cancel();
     _highlightFadeTimer?.cancel();
     setState(() {
+      _modeIntent = _ServersMode.sources;
+      _clearSourceSearch();
       _highlightedEntryId = id;
       _highlightMode = _HighlightMode.newEntry;
       _highlightOpacity = 1;
@@ -387,7 +509,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   Future<void> _loadSourceOrder() async {
     final sources = await widget.subController.sourceEntries();
     if (!mounted) return;
-    setState(() => _sources = sources);
+    setState(() {
+      _sources = sources;
+      if (sources.isEmpty && widget.subController.entries.isEmpty) {
+        _clearSourceSearch();
+      }
+    });
   }
 
   void _onControllerForSourceOrder() {
@@ -691,11 +818,14 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   @override
   void dispose() {
+    widget.homeController.removeListener(_onHomeRoutesChanged);
     widget.subController.removeListener(_onControllerForSourceOrder);
     _inputController.removeListener(_onInputForHighlightDismiss);
     _scrollController.removeListener(_onScrollForHighlightDismiss);
-    _inputController.dispose();
+    if (widget.importDraft == null) _inputController.dispose();
     _scrollController.dispose();
+    _nodesScrollController.dispose();
+    _sourceSearchController.dispose();
     _highlightTimer?.cancel();
     _highlightFadeTimer?.cancel();
     super.dispose();
@@ -706,13 +836,18 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     // уходит со screen без сабмита — подтверждаем, чтобы не терять URL
     // / proxy-link, который он только что вставил.
     final pending = _inputController.text.trim();
+    if (widget.importDraft != null) return true;
     if (pending.isEmpty) return true;
     if (!mounted) return true;
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: Text(getLocalText.s("Discard input?")),
-        content: Text(getLocalText.s("You have unsaved text in the input field. Leave and discard it?")),
+        content: Text(
+          getLocalText.s(
+            "You have unsaved text in the input field. Leave and discard it?",
+          ),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(ctx, false),
@@ -733,37 +868,50 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   /// делает `_regenerateAndSave` тут.
   void _openAddServerWizard() {
     final baseline = _entryIds(widget.subController);
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => AddServerWizardScreen(
-        subController: widget.subController,
-        onAdded: () => _regenerateAndSave(entryBaseline: baseline),
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => AddServerWizardScreen(
+          subController: widget.subController,
+          onAdded: () => _regenerateAndSave(entryBaseline: baseline),
+        ),
       ),
-    ));
+    );
   }
 
   /// Открыть App Settings сразу на табе «Subscriptions» (initialTab: 2).
   void _openSubscriptionSettings() {
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => const AppSettingsScreen(initialTab: 2),
-    ));
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => const AppSettingsScreen(initialTab: 2),
+      ),
+    );
   }
 
   /// §025 — открыть full-screen визард Cloudflare WARP (вкладка `Auto`).
   /// [autoStart] — кнопка пустого экрана: быстрый старт запускается сразу.
   void _openWarpWizard({bool autoStart = false}) {
     final baseline = _entryIds(widget.subController);
-    Navigator.of(context).push(MaterialPageRoute<void>(
-      builder: (_) => WarpWizardScreen(
-        subController: widget.subController,
-        onAdded: () => _regenerateAndSave(entryBaseline: baseline),
-        autoStart: autoStart,
-        onConnect: widget.homeController.start,
+    Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => WarpWizardScreen(
+          subController: widget.subController,
+          onAdded: () => _regenerateAndSave(entryBaseline: baseline),
+          autoStart: autoStart,
+          onConnect: widget.homeController.start,
+        ),
       ),
-    ));
+    );
   }
 
   /// §500 — при отказе с известной причиной открыть шторку сразу после add.
+  // During first-run the provider/parser can echo arbitrary input. Keep the
+  // diagnostic detail in its existing backend object, not a status/toast.
+  String _importErrorText(UiMsg error) => widget.onboardingImport
+      ? getLocalText.s('Something went wrong. Please try again.')
+      : error.render();
+
   void _presentParseRejectSheetIfNeeded() {
+    if (widget.onboardingImport) return;
     final err = widget.subController.lastError;
     if (err is! ParseInputRejectedMsg || !err.hasDropped || !mounted) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -776,14 +924,36 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   /// §741 — комментарии вставленного JSON хранятся, о них сообщения нет.
   void _snackExtrasDropped() {
     if (!mounted || !widget.subController.lastExtrasDropped) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        content: Text(getLocalText.s(
-            "Only the nodes are saved. The rest of the input is not kept."))));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          getLocalText.s(
+            "Only the nodes are saved. The rest of the input is not kept.",
+          ),
+        ),
+      ),
+    );
   }
 
-  Future<void> _openAddSheet({bool startWithLink = false}) async {
+  Future<void> _openAddSheet({
+    bool startWithLink = false,
+    bool userInitiated = false,
+  }) async {
     if (_addSheetOpen || widget.subController.busy) return;
+    if (userInitiated &&
+        (_importOperations != 0 || _welcomeOperationInFlight)) {
+      return;
+    }
+    if (userInitiated && !widget.onboardingImport) {
+      ThemeFeedbackScope.recordAccepted(
+        context,
+        ThemeFeedbackAction.sourceAdd,
+        stock: ThemeFeedbackStockCues.materialTap,
+        legacyMaterialTap: true,
+      );
+    }
     setState(() {
+      _modeIntent = _ServersMode.sources;
       _addSheetOpen = true;
       _arranging = false;
     });
@@ -799,6 +969,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           hasCamera: _hasCamera ?? true,
           hasPublicServers: CommunityServersLoader.enabled,
           autoUpdateEnabled: _autoUpdateEnabled,
+          onboarding: widget.onboardingImport,
           startWithLink:
               startWithLink || _inputController.text.trim().isNotEmpty,
         ),
@@ -807,37 +978,62 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (mounted) setState(() => _addSheetOpen = false);
     }
     if (!mounted) return;
-    switch (action) {
-      case ServerImportAction.clipboard:
-        await _pasteFromClipboard();
-      case ServerImportAction.qr:
-        await _scanQrCode();
-      case ServerImportAction.adapter:
-        await _addCommunitySubscription();
-      case ServerImportAction.file:
-        await _importFromFile();
-      case ServerImportAction.manual:
-        _openAddServerWizard();
-      case ServerImportAction.chain:
-        await _addChain();
-      case ServerImportAction.group:
-        await _addLinkGroup();
-      case ServerImportAction.folder:
-        await _createFolder();
-      case ServerImportAction.warp:
-        _openWarpWizard();
-      case ServerImportAction.publicServers:
-        await _pickPublicTestServer();
-      case ServerImportAction.autoUpdate:
-        await _toggleAutoUpdate();
-      case ServerImportAction.settings:
-        _openSubscriptionSettings();
-      case null:
-        break;
+    await _dispatchImportAction(action);
+  }
+
+  Future<void> _dispatchImportAction(ServerImportAction? action) async {
+    if (action == null) return;
+    if (widget.onboardingImport &&
+        !const {
+          ServerImportAction.link,
+          ServerImportAction.clipboard,
+          ServerImportAction.qr,
+          ServerImportAction.adapter,
+          ServerImportAction.file,
+          ServerImportAction.manual,
+        }.contains(action)) {
+      return;
+    }
+    if (widget.onboardingImport) setState(() => _importOperations++);
+    try {
+      switch (action) {
+        case ServerImportAction.link:
+          await _openAddSheet(startWithLink: true);
+        case ServerImportAction.clipboard:
+          await _pasteFromClipboard();
+        case ServerImportAction.qr:
+          await _scanQrCode();
+        case ServerImportAction.adapter:
+          await _addCommunitySubscription();
+        case ServerImportAction.file:
+          await _importFromFile();
+        case ServerImportAction.manual:
+          _openAddServerWizard();
+        case ServerImportAction.chain:
+          await _addChain();
+        case ServerImportAction.group:
+          await _addLinkGroup();
+        case ServerImportAction.folder:
+          await _createFolder();
+        case ServerImportAction.warp:
+          _openWarpWizard();
+        case ServerImportAction.publicServers:
+          await _pickPublicTestServer();
+        case ServerImportAction.autoUpdate:
+          await _toggleAutoUpdate();
+        case ServerImportAction.settings:
+          _openSubscriptionSettings();
+      }
+    } finally {
+      if (mounted && widget.onboardingImport) {
+        setState(() => _importOperations--);
+      }
     }
   }
 
-  Future<bool> _add() async {
+  Future<bool> _add() => _holdWelcomeOperation(_addInput);
+
+  Future<bool> _addInput() async {
     final text = _inputController.text.trim();
     if (text.isEmpty) return false;
     if (isHappLink(text)) {
@@ -950,10 +1146,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   Future<void> _reviewHappAdapter(SubscriptionEntry entry) async {
     final controller = widget.subController;
     if (_adapterReviewOpen || controller.busy || controller.stale ||
+        _welcomeOperationInFlight ||
         !controller.entries.contains(entry) || !recommendHappAdapter(entry)) {
       return;
     }
     _adapterReviewOpen = true;
+    if (widget.onboardingImport) setState(() {});
     final original = entry.list;
     try {
       // The provider text only suggests this built-in adapter. The choice,
@@ -1002,25 +1200,40 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       }
     } finally {
       _adapterReviewOpen = false;
+      if (mounted && widget.onboardingImport) setState(() {});
     }
   }
 
   Future<void> _refreshEntry(SubscriptionEntry entry) async {
+    if (_welcomeOperationInFlight ||
+        entry.lastUpdateStatus == UpdateStatus.inProgress) {
+      return;
+    }
     final index = widget.subController.entries.indexOf(entry);
     if (index < 0) return;
-    final result = await widget.subController.updateAt(
-      index,
-      confirmRedirect: (origin) => confirmPayloadRedirect(context, origin),
-    );
-    if (mounted) {
-      showSubscriptionUpdateSnack(
+    if (!widget.onboardingImport) {
+      ThemeFeedbackScope.recordAccepted(
         context,
-        single: true,
-        changed: result == SubscriptionUpdateOutcome.changed ? 1 : 0,
-        failed: result == SubscriptionUpdateOutcome.failed ? 1 : 0,
-        servers: entry.nodeCount,
+        ThemeFeedbackAction.sourceRefreshOne,
+        stock: ThemeFeedbackStockCues.materialTap,
+        legacyMaterialTap: true,
       );
     }
+    await _holdWelcomeOperation(() async {
+      final result = await widget.subController.updateAt(
+        index,
+        confirmRedirect: (origin) => confirmPayloadRedirect(context, origin),
+      );
+      if (mounted) {
+        showSubscriptionUpdateSnack(
+          context,
+          single: true,
+          changed: result == SubscriptionUpdateOutcome.changed ? 1 : 0,
+          failed: result == SubscriptionUpdateOutcome.failed ? 1 : 0,
+          servers: entry.nodeCount,
+        );
+      }
+    });
   }
 
   Future<void> _increaseNodeBudget() async {
@@ -1108,25 +1321,32 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   /// Задача 819 — ссылка `lxbox://` снаружи, из буфера, поля ввода или
   /// QR-кода. До «Add» ничего не добавляется и не скачивается. Правила уходят
   /// в свой предпросмотр. `true` — добавлено.
-  Future<bool> _addFromLxboxLink(String text,
-      {UserSource origin = UserSource.paste}) async {
+  Future<bool> _addFromLxboxLink(
+    String text, {
+    UserSource origin = UserSource.paste,
+  }) async {
     if (isRulesLink(text)) {
-      await Navigator.of(context).push(MaterialPageRoute<void>(
-        builder: (_) => RoutingScreen(
-          subController: widget.subController,
-          homeController: widget.homeController,
-          initialTab: RoutingTab.rules,
-          rulesLink: text,
+      await Navigator.of(context).push(
+        MaterialPageRoute<void>(
+          builder: (_) => RoutingScreen(
+            subController: widget.subController,
+            homeController: widget.homeController,
+            initialTab: RoutingTab.rules,
+            rulesLink: text,
+          ),
         ),
-      ));
+      );
       return false;
     }
     final LxboxLink link;
     try {
       link = parseLxboxLink(text);
     } on LxboxLinkException catch (e) {
-      ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(lxboxLinkErrorText(e.message))));
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(widget.onboardingImport
+              ? _importErrorText(RawMsg(e.message))
+              : lxboxLinkErrorText(e.message))));
       return false;
     }
     final title = getLocalText.s("Add servers");
@@ -1153,10 +1373,12 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
     if (mounted) {
       _presentParseRejectSheetIfNeeded();
-      if (addErr is! ParseInputRejectedMsg || !addErr.hasDropped) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(addErr.render())),
-        );
+      if (widget.onboardingImport ||
+          addErr is! ParseInputRejectedMsg ||
+          !addErr.hasDropped) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_importErrorText(addErr))));
       }
     }
     return false;
@@ -1175,6 +1397,16 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final replaced = await widget.subController
         .replaceSubscriptionWithProxy(entry.id, skipCertCheck: skipCertCheck);
     if (replaced && mounted) await _regenerateAndSave(entryBaseline: baseline);
+  }
+
+  ClipboardAnalysis? _analyzeImportPreview(String text) {
+    try {
+      return analyzeClipboard(text);
+    } catch (_) {
+      if (!widget.onboardingImport) rethrow;
+      if (mounted) showUnknownFormatDialog(context, text);
+      return null;
+    }
   }
 
   Future<void> _pasteFromClipboard() async {
@@ -1197,8 +1429,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (mounted) await _addFromLxboxLink(text);
       return;
     }
-    final analysis = analyzeClipboard(text);
-    if (!mounted) return;
+    final analysis = _analyzeImportPreview(text);
+    if (!mounted || analysis == null) return;
 
     if (analysis.type == 'unknown') {
       showUnknownFormatDialog(context, text);
@@ -1209,18 +1441,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
     if (confirmed != true || !mounted) return;
     final baseline = _entryIds(widget.subController);
-    await widget.subController.addFromInput(text,
-        confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
+    await widget.subController.addFromInput(
+      text,
+      confirmRedirect: (origin) => confirmPayloadRedirect(context, origin),
+    );
     final addErr = widget.subController.lastError;
     if (addErr == null) {
       _snackExtrasDropped();
       await _regenerateAndSave(entryBaseline: baseline);
     } else if (mounted) {
       _presentParseRejectSheetIfNeeded();
-      if (addErr is! ParseInputRejectedMsg || !addErr.hasDropped) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(addErr.render())),
-        );
+      if (widget.onboardingImport ||
+          addErr is! ParseInputRejectedMsg ||
+          !addErr.hasDropped) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_importErrorText(addErr))));
       }
     }
   }
@@ -1256,8 +1492,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       await _addFromLxboxLink(text, origin: UserSource.qr);
       return;
     }
-    final analysis = analyzeClipboard(text);
-    if (!mounted) return;
+    final analysis = _analyzeImportPreview(text);
+    if (!mounted || analysis == null) return;
 
     if (analysis.type == 'unknown') {
       showUnknownFormatDialog(context, text);
@@ -1268,18 +1504,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     if (confirmed != true || !mounted) return;
 
     final baseline = _entryIds(widget.subController);
-    await widget.subController
-        .addFromInput(text, origin: UserSource.qr,
-          confirmRedirect: (origin) => confirmPayloadRedirect(context, origin));
+    await widget.subController.addFromInput(
+      text,
+      origin: UserSource.qr,
+      confirmRedirect: (origin) => confirmPayloadRedirect(context, origin),
+    );
     final addErr = widget.subController.lastError;
     if (addErr == null) {
       await _regenerateAndSave(entryBaseline: baseline);
     } else if (mounted) {
       _presentParseRejectSheetIfNeeded();
-      if (addErr is! ParseInputRejectedMsg || !addErr.hasDropped) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(addErr.render())),
-        );
+      if (widget.onboardingImport ||
+          addErr is! ParseInputRejectedMsg ||
+          !addErr.hasDropped) {
+        ScaffoldMessenger.of(
+          context,
+        ).showSnackBar(SnackBar(content: Text(_importErrorText(addErr))));
       }
     }
   }
@@ -1341,34 +1581,61 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       // §129 — если в файле > 1 ноды, создаём ФАЙЛОВУЮ подписку (снапшот в
       // кэше, живёт как обычная подписка). ≤ 1 ноды → старое поведение
       // (addFromInput → одиночный сервер/нода).
-      final asFileSub =
-          await widget.subController.addFileSubscription(text, file.name);
+      final asFileSub = await widget.subController.addFileSubscription(
+        text,
+        file.name,
+      );
       if (!asFileSub) {
         if (!mounted) return;
+        if (widget.onboardingImport) {
+          final preview = analyzeRemoteFileFallback(text);
+          if (preview != null) {
+            final confirmed = await showConfirmAddDialog(
+              context,
+              preview,
+              title: getLocalText.s('Review subscription'),
+            );
+            if (confirmed != true || !mounted || widget.subController.stale ||
+                widget.subController.busy) {
+              return;
+            }
+          }
+        }
         // §243 — имя файла уходит nameHint'ом: для WG/AWG `.conf` оно
         // становится tag'ом узла (фрагмент синтетического URI). Прежний
         // §234-renameAt в entry.name убран — displayName одиночного сервера
         // name игнорирует, правда живёт в tag'е.
-        await widget.subController.addFromInput(text,
-            nameHint: SubscriptionController.fileBaseName(file.name));
+        await widget.subController.addFromInput(
+          text,
+          nameHint: SubscriptionController.fileBaseName(file.name),
+          confirmRedirect: widget.onboardingImport
+              ? (origin) => confirmPayloadRedirect(context, origin)
+              : null,
+        );
       }
       final importErr = widget.subController.lastError;
       if (importErr == null) {
         await _regenerateAndSave(entryBaseline: baseline);
       } else if (mounted) {
         _presentParseRejectSheetIfNeeded();
-        if (importErr is! ParseInputRejectedMsg || !importErr.hasDropped) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(content: Text(importErr.render())),
-          );
+        if (widget.onboardingImport ||
+            importErr is! ParseInputRejectedMsg ||
+            !importErr.hasDropped) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(SnackBar(content: Text(_importErrorText(importErr))));
         }
       }
     } catch (e) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(getLocalText.s(
-                  "Error: %s", formatUserError(e).render()))),
+            content: Text(
+              widget.onboardingImport
+                  ? _importErrorText(formatUserError(e))
+                  : getLocalText.s("Error: %s", formatUserError(e).render()),
+            ),
+          ),
         );
       }
     }
@@ -1387,7 +1654,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     for (final file in files) {
       final text = file.text.trim();
       if (text.isEmpty) {
-        errors.add(getLocalText.s("%s: empty file", file.name));
+        errors.add(widget.onboardingImport ? getLocalText.s("File is empty") : getLocalText.s("%s: empty file", file.name));
         continue;
       }
       final err = await widget.subController.addMembersToFolder(
@@ -1398,22 +1665,39 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (err == null) {
         addedFiles++;
       } else {
-        errors.add('${file.name}: ${err.render()}');
+        errors.add(
+          widget.onboardingImport
+              ? _importErrorText(err)
+              : '${file.name}: ${err.render()}',
+        );
       }
     }
     if (!mounted) return;
     if (errors.isNotEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(errors.join('\n'))),
-      );
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text(errors.join('\n'))));
     }
     if (addedFiles > 0) {
       await _regenerateAndSave(entryBaseline: baseline);
     }
   }
 
-  Future<void> _updateAll() async {
-    if (_refreshingAll || widget.subController.busy) return;
+  Future<void> _updateAll({bool userInitiated = false, bool stockClick = false}) async {
+    if (_refreshingAll || widget.subController.busy ||
+        _welcomeOperationInFlight) {
+      return;
+    }
+    if (userInitiated && !widget.onboardingImport) {
+      ThemeFeedbackScope.recordAccepted(
+        context,
+        ThemeFeedbackAction.sourceRefreshAll,
+        stock: stockClick
+            ? ThemeFeedbackStockCues.materialTap
+            : ThemeFeedbackStockCues.silent,
+        legacyMaterialTap: stockClick,
+      );
+    }
     setState(() => _refreshingAll = true);
     try {
       await _refreshAllSubscriptions();
@@ -1471,14 +1755,69 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         final hasSubscriptions = ctrl.entries.any(
           (entry) => entry.list is SubscriptionServers,
         );
-        final list = _buildList(ctrl);
+        final addAlias = _hasSourceAlias(context, ThemeLabelId.sourceAddAlias);
+        final refreshAlias = _hasSourceAlias(
+          context,
+          ThemeLabelId.sourceRefreshAlias,
+        );
+        final allRows = _rows(ctrl);
+        final media = MediaQuery.of(context);
+        // Long, localized action labels add real height. On compact or
+        // keyboard-constrained screens retain the canonical header buttons;
+        // never reserve an action strip that consumes the list viewport.
+        final canPinLabels =
+            media.size.width >= 360 &&
+            media.size.height -
+                    media.viewPadding.top -
+                    math.max(media.viewPadding.bottom, media.viewInsets.bottom) >=
+                600 &&
+            media.textScaler.scale(16) <= 21.6;
+        final pinAdd =
+            canPinLabels &&
+            addAlias &&
+            (allRows.isNotEmpty || (ctrl.busy && !_addSheetOpen));
+        final pinRefresh =
+            canPinLabels &&
+            refreshAlias &&
+            (hasSubscriptions || _refreshingAll);
+        // Pinned actions keep the same one real callback and semantic node
+        // when a source list is long. Keep viewport ancestry stable as
+        // profiles and screen constraints change.
+        final sourceList = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (pinAdd || pinRefresh)
+              _sourceActions(ctrl, add: pinAdd, refresh: pinRefresh),
+            Expanded(
+              child: RefreshIndicator(
+                // A pull only ever refreshes subscriptions.
+                notificationPredicate: (notification) =>
+                    (hasSubscriptions || _refreshingAll) &&
+                    notification.depth == 0,
+                onRefresh: () => _updateAll(userInitiated: true),
+                child: _buildList(
+                  ctrl,
+                  allRows: allRows,
+                  addAlias: addAlias,
+                ),
+              ),
+            ),
+          ],
+        );
         WidgetsBinding.instance.addPostFrameCallback(
           (_) => _drainLinkNotices(),
         );
         return PopScope(
-          canPop: widget.embedded,
+          canPop:
+              widget.embedded ||
+              (widget.importDraft != null &&
+                  !ctrl.busy &&
+                  !_addSheetOpen &&
+                  _importOperations == 0 &&
+                  !_welcomeOperationInFlight),
           onPopInvokedWithResult: (didPop, _) async {
             if (didPop || widget.embedded) return;
+            if (_welcomeOperationInFlight) return;
             if (await _onWillPop() && context.mounted) {
               Navigator.of(context).pop();
             }
@@ -1486,46 +1825,260 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           child: Scaffold(
             appBar: ExpressiveTopBar(
               automaticallyImplyLeading: !widget.embedded,
-              title: Text(getLocalText.s('Servers')),
+              leading:
+                  widget.onboardingImport &&
+                      (ModalRoute.of(context)?.impliesAppBarDismissal ?? false)
+                  ? ExpressiveIconButton(
+                      icon: const BackButtonIcon(),
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: _welcomeOperationInFlight
+                          ? null
+                          : () => unawaited(Navigator.of(context).maybePop()),
+                    )
+                  : null,
+              title: Text(
+                widget.onboardingImport
+                    ? getLocalText.s('Add servers')
+                    : getLocalText.s('Servers'),
+              ),
               actions: [
-                ExpressiveIconButton(
-                  key: const ValueKey('servers-add'),
-                  tooltip: getLocalText.s('Add servers'),
-                  onPressed: ctrl.busy
-                      ? null
-                      : () => unawaited(_openAddSheet()),
-                  icon: const Icon(Icons.add_rounded),
-                ),
-                if (hasSubscriptions || _refreshingAll)
+                if (_showingSources && !pinAdd)
                   ExpressiveIconButton(
+                    key: const ValueKey('servers-add'),
+                    feedbackManagedByOwner: !widget.onboardingImport,
+                    allowCustomFeedback: !widget.onboardingImport,
+                    tooltip: getLocalText.s('Add servers'),
+                    onPressed:
+                        ctrl.busy ||
+                            _addSheetOpen ||
+                            _importOperations != 0 ||
+                            _welcomeOperationInFlight
+                        ? null
+                        : () => unawaited(_openAddSheet(userInitiated: true)),
+                    icon: const Icon(Icons.add_rounded),
+                  ),
+                if (_showingSources &&
+                    !pinRefresh &&
+                    (hasSubscriptions || _refreshingAll))
+                  ExpressiveIconButton(
+                    feedbackManagedByOwner: !widget.onboardingImport,
+                    allowCustomFeedback: !widget.onboardingImport,
                     tooltip: _refreshingAll
                         ? getLocalText.s('Refreshing…')
                         : getLocalText.s('Refresh all subscriptions'),
-                    onPressed: ctrl.busy || _refreshingAll
+                    onPressed:
+                        ctrl.busy || _refreshingAll || _welcomeOperationInFlight
                         ? null
-                        : () => unawaited(_updateAll()),
+                        : () => unawaited(_updateAll(userInitiated: true, stockClick: true)),
                     icon: ExpressiveRotatingIcon(
                       active: _refreshingAll,
                       child: const Icon(Icons.refresh_rounded),
                     ),
                   ),
+                if (widget.onboardingImport)
+                  ExpressiveIconButton(
+                    key: const ValueKey('welcome-import-done'),
+                    allowCustomFeedback: false,
+                    tooltip: getLocalText.s('Done'),
+                    onPressed: _welcomeOperationInFlight
+                        ? null
+                        : () => unawaited(Navigator.of(context).maybePop()),
+                    icon: const Icon(Icons.check_rounded),
+                  ),
               ],
             ),
-            body: RefreshIndicator(
-              // Keep the viewport mounted when the first subscription is
-              // added or removed; manual-only lists cannot arm the refresh.
-              notificationPredicate: (notification) =>
-                  (hasSubscriptions || _refreshingAll) && notification.depth == 0,
-              onRefresh: _updateAll,
-              child: list,
-            ),
+            body: !_split
+                ? sourceList
+                : Column(
+                    children: [
+                      _modeSwitch(context),
+                      Expanded(
+                        child: IndexedStack(
+                          index: _showingSources ? 1 : 0,
+                          children: [
+                            _destinationPane(
+                              active: !_showingSources,
+                              child: CustomScrollView(
+                                key: const PageStorageKey(
+                                  'servers-nodes-scroll',
+                                ),
+                                controller: _nodesScrollController,
+                                keyboardDismissBehavior:
+                                    ScrollViewKeyboardDismissBehavior.onDrag,
+                                slivers: [
+                                  const SliverToBoxAdapter(
+                                    child: SizedBox(height: 12),
+                                  ),
+                                  ...widget.serverSlivers,
+                                  SliverToBoxAdapter(
+                                    child: SizedBox(
+                                      height:
+                                          MediaQuery.paddingOf(context).bottom +
+                                          24,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            _destinationPane(
+                              active: _showingSources,
+                              child: sourceList,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
           ),
         );
       },
     );
   }
 
-  void _showContextMenu(BuildContext context, int index, SubscriptionEntry entry) {
+  Widget _destinationPane({required bool active, required Widget child}) =>
+      TickerMode(
+        enabled: active,
+        child: ExcludeSemantics(
+          excluding: !active,
+          child: ExcludeFocus(excluding: !active, child: child),
+        ),
+      );
+
+  Widget _modeSwitch(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final tokens = ExpressiveThemeExtension.of(context);
+    final nodes = getLocalText.s('Nodes');
+    final sources = getLocalText.s('Sources');
+    final labelStyle =
+        theme.textTheme.labelLarge ?? const TextStyle(fontSize: 14);
+
+    // Measure the heavier selected label even for an unselected mode, so
+    // tapping never shifts the dividing line or makes a word wrap.
+    double minimumWidth(String label) {
+      final painter = TextPainter(
+        text: TextSpan(
+          text: label,
+          style: labelStyle.copyWith(
+            fontWeight: tokens.weight(FontWeight.w700),
+          ),
+        ),
+        textDirection: Directionality.of(context),
+        textScaler: MediaQuery.textScalerOf(context),
+        locale: Localizations.maybeLocaleOf(context),
+        maxLines: 1,
+      )..layout();
+      final width = (painter.width.ceilToDouble() + 18).clamp(
+        48.0,
+        double.infinity,
+      );
+      painter.dispose();
+      return width;
+    }
+
+    Widget segment(_ServersMode mode, String label) => Semantics(
+      selected: mode == _mode,
+      button: true,
+      child: ExpressivePressable(
+        key: ValueKey(
+          mode == _ServersMode.nodes
+              ? 'servers-mode-nodes'
+              : 'servers-mode-sources',
+        ),
+        borderRadius: BorderRadius.circular(25),
+        // Update paired ink/container roles atomically.
+        surfaceAnimationDuration: Duration.zero,
+        color: mode == _mode ? colors.primaryContainer : Colors.transparent,
+        onTap: () => _selectMode(mode),
+        feedbackManagedByOwner: true,
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 32),
+          child: Center(
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final ink = labelStyle.copyWith(
+                  color: mode == _mode
+                      ? colors.onPrimaryContainer
+                      : colors.onSurface,
+                  fontWeight: tokens.weight(
+                    mode == _mode ? FontWeight.w700 : FontWeight.w500,
+                  ),
+                );
+                final aliasId = mode == _ServersMode.nodes
+                    ? ThemeLabelId.serversTabNodes
+                    : ThemeLabelId.serversTabSources;
+                final caption = tokens.labelForWidth(
+                  context,
+                  aliasId,
+                  label,
+                  ink,
+                  bounds.maxWidth,
+                  maxLines: 2,
+                );
+                return Text(
+                  caption,
+                  semanticsLabel: caption == label ? null : label,
+                  textAlign: TextAlign.center,
+                  style: ink,
+                );
+              },
+            ),
+          ),
+        ),
+      ),
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Material(
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(28),
+        child: Padding(
+          padding: const EdgeInsets.all(3),
+          child: LayoutBuilder(
+            builder: (context, limits) {
+              final nodesWidth = minimumWidth(nodes);
+              final sourcesWidth = minimumWidth(sources);
+              if (nodesWidth + sourcesWidth > limits.maxWidth) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    segment(_ServersMode.nodes, nodes),
+                    const SizedBox(height: 2),
+                    segment(_ServersMode.sources, sources),
+                  ],
+                );
+              }
+              // Preserve equal segments whenever both labels fit; otherwise
+              // borrow only the space needed by the longer translation.
+              final firstWidth = (limits.maxWidth / 2).clamp(
+                nodesWidth,
+                limits.maxWidth - sourcesWidth,
+              );
+              return Row(
+                children: [
+                  SizedBox(
+                    width: firstWidth,
+                    child: segment(_ServersMode.nodes, nodes),
+                  ),
+                  Expanded(child: segment(_ServersMode.sources, sources)),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+
+  void _showContextMenu(
+    BuildContext context,
+    int index,
+    SubscriptionEntry entry,
+  ) {
     showEntryContextMenu(
       context,
       index,
@@ -1599,16 +2152,96 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     return rows;
   }
 
-  Widget _buildList(SubscriptionController ctrl) {
-    final rows = _rows(ctrl);
+  bool _hasSourceAlias(BuildContext context, ThemeLabelId id) {
+    if (widget.onboardingImport) return false;
+    final alias = ExpressiveThemeExtension.of(
+      context,
+    ).labelOverride(context, id);
+    final canonical = id == ThemeLabelId.sourceAddAlias
+        ? getLocalText.s('Add servers')
+        : getLocalText.s('Refresh all subscriptions');
+    return alias != null && alias != canonical;
+  }
+
+  Widget _sourceActions(
+    SubscriptionController ctrl, {
+    required bool add,
+    required bool refresh,
+  }) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+    child: Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        if (add)
+          FilledButton.icon(
+            key: const ValueKey('servers-add'),
+            style: ButtonStyle(
+              enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+            ),
+            onPressed:
+                ctrl.busy ||
+                    _addSheetOpen ||
+                    _importOperations != 0 ||
+                    _welcomeOperationInFlight
+                ? null
+                : () => unawaited(_openAddSheet(userInitiated: true)),
+            icon: const Icon(Icons.add_rounded),
+            label: ThemeActionLabel(
+              canonical: getLocalText.s('Add servers'),
+              id: ThemeLabelId.sourceAddAlias,
+            ),
+          ),
+        if (refresh)
+          OutlinedButton.icon(
+            style: ButtonStyle(
+              enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+            ),
+            onPressed: ctrl.busy || _refreshingAll || _welcomeOperationInFlight
+                ? null
+                : () => unawaited(_updateAll(userInitiated: true, stockClick: true)),
+            icon: ExpressiveRotatingIcon(
+              active: _refreshingAll,
+              child: const Icon(Icons.refresh_rounded),
+            ),
+            label: _refreshingAll
+                ? Text(getLocalText.s('Refreshing…'))
+                : ThemeActionLabel(
+                    canonical: getLocalText.s('Refresh all subscriptions'),
+                    id: ThemeLabelId.sourceRefreshAlias,
+                  ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _buildList(
+    SubscriptionController ctrl, {
+    required List<_SourceRow> allRows,
+    required bool addAlias,
+  }) {
+    final rows = _sourceQuery.isEmpty
+        ? allRows
+        : allRows
+              .where((row) {
+                final name =
+                    row.entry?.displayName ?? row.chain?.tag ?? row.group!.tag;
+                return name.toLowerCase().contains(_sourceQuery);
+              })
+              .toList(growable: false);
     final colors = Theme.of(context).colorScheme;
     final error = _addSheetOpen ? null : ctrl.lastError;
-    final loadingEmpty = rows.isEmpty && ctrl.busy && !_addSheetOpen;
+    final loadingEmpty = allRows.isEmpty && ctrl.busy && !_addSheetOpen;
     final progress = _addSheetOpen
         ? null
+        : widget.onboardingImport
+        ? ctrl.busy
+              ? getLocalText.s('Loading…')
+              : null
         : ctrl.progressMessage?.render() ??
               (loadingEmpty ? getLocalText.s('Loading…') : null);
     return CustomScrollView(
+      key: const PageStorageKey('servers-sources-scroll'),
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
       keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
@@ -1644,10 +2277,18 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               if (error != null)
-                                ParseInputErrorBanner(
-                                  error,
-                                  foreground: colors.onErrorContainer,
-                                ),
+                                if (widget.onboardingImport)
+                                  Text(
+                                    _importErrorText(error),
+                                    style: TextStyle(
+                                      color: colors.onErrorContainer,
+                                    ),
+                                  )
+                                else
+                                  ParseInputErrorBanner(
+                                    error,
+                                    foreground: colors.onErrorContainer,
+                                  ),
                               if (progress != null)
                                 Text(
                                   progress,
@@ -1667,23 +2308,32 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               ),
             ),
           ),
-        if (rows.isEmpty && !loadingEmpty)
+        if (allRows.isEmpty && !loadingEmpty)
           SliverPadding(
             padding: const EdgeInsets.all(16),
             sliver: SliverToBoxAdapter(
               child: SubscriptionsEmptyState(
-                busy: ctrl.busy,
-                onAdd: () => unawaited(_openAddSheet()),
-                onPickPublicTestServer: CommunityServersLoader.enabled
+                showThemeAlias: addAlias,
+                feedbackManagedByOwner: !widget.onboardingImport,
+                busy:
+                    ctrl.busy ||
+                    _addSheetOpen ||
+                    _importOperations != 0 ||
+                    _welcomeOperationInFlight,
+                onAdd: () => unawaited(_openAddSheet(userInitiated: true)),
+                onPickPublicTestServer:
+                    !widget.onboardingImport && CommunityServersLoader.enabled
                     ? () => unawaited(_pickPublicTestServer())
                     : null,
-                onGetWarp: widget.homeController.state.tunnelUp
+                onGetWarp:
+                    widget.onboardingImport ||
+                        widget.homeController.state.tunnelUp
                     ? null
                     : () => _openWarpWizard(autoStart: true),
               ),
             ),
           )
-        else if (rows.isNotEmpty) ...[
+        else if (allRows.isNotEmpty) ...[
           SliverPadding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
             sliver: SliverToBoxAdapter(
@@ -1693,13 +2343,36 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     child: Semantics(
                       header: true,
                       child: Text(
-                        getLocalText.s('Subscriptions'),
-                        style: Theme.of(context).textTheme.titleSmall
-                            ?.copyWith(fontWeight: FontWeight.w600),
+                        _split
+                            ? getLocalText.s('Sources')
+                            : getLocalText.s('Subscriptions'),
+                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
                       ),
                     ),
                   ),
-                  if (rows.length > 1 || _arranging)
+                  if (_split && (allRows.length > 1 || _sourceSearchOpen))
+                    ExpressiveIconButton(
+                      feedbackAction: ThemeFeedbackAction.serversSearch,
+                      tooltip: _sourceSearchOpen
+                          ? getLocalText.s('Close search')
+                          : getLocalText.s('Search'),
+                      icon: Icon(
+                        _sourceSearchOpen ? Icons.close : Icons.search_rounded,
+                      ),
+                      tonal: _sourceSearchOpen,
+                      onPressed: () => setState(() {
+                        _arranging = false;
+                        if (_sourceSearchOpen) {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          _clearSourceSearch();
+                        } else {
+                          _sourceSearchOpen = true;
+                        }
+                      }),
+                    ),
+                  if (!_sourceSearchOpen && (allRows.length > 1 || _arranging))
                     ExpressiveIconButton(
                       key: const ValueKey('servers-arrange'),
                       tonal: false,
@@ -1717,23 +2390,119 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               ),
             ),
           ),
-          SliverPadding(
-            padding: const EdgeInsets.symmetric(horizontal: 16),
-            sliver: SliverReorderableList(
-              itemCount: rows.length,
-              onReorderItem: (oldIndex, newIndex) {
-                _onUserInteractionDismissHighlight();
-                unawaited(_reorderRows(ctrl, oldIndex, newIndex));
-              },
-              itemBuilder: (context, index) {
-                final row = rows[index];
-                if (_arranging) return _arrangeRow(row, index);
-                return _sourceRow(context, row);
-              },
+          if (_sourceSearchOpen)
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              sliver: SliverToBoxAdapter(
+                child: TextField(
+                  controller: _sourceSearchController,
+                  autofocus: true,
+                  textInputAction: TextInputAction.search,
+                  decoration: InputDecoration(
+                    hintText: getLocalText.s('Search'),
+                    prefixIcon: const Icon(Icons.search),
+                    suffixIcon: ValueListenableBuilder<TextEditingValue>(
+                      valueListenable: _sourceSearchController,
+                      builder: (context, value, _) => value.text.isEmpty
+                          ? const SizedBox.shrink()
+                          : IconButton(
+                              tooltip: getLocalText.s('Clear'),
+                              icon: const Icon(Icons.close),
+                              onPressed: () => setState(() {
+                                _sourceSearchController.clear();
+                                _sourceQuery = '';
+                              }),
+                            ),
+                    ),
+                  ),
+                  onChanged: (value) =>
+                      setState(() => _sourceQuery = value.trim().toLowerCase()),
+                ),
+              ),
             ),
-          ),
+          if (rows.isEmpty)
+            SliverPadding(
+              padding: const EdgeInsets.all(16),
+              sliver: SliverToBoxAdapter(
+                child: Semantics(
+                  liveRegion: true,
+                  child: Text(getLocalText.s('No matches')),
+                ),
+              ),
+            )
+          else if (_sourceSearchOpen)
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverList.builder(
+                itemCount: rows.length,
+                itemBuilder: (context, index) =>
+                    _sourceRow(context, rows[index]),
+              ),
+            )
+          else
+            SliverPadding(
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              sliver: SliverReorderableList(
+                itemCount: rows.length,
+                proxyDecorator:
+                    ExpressiveThemeExtension.of(
+                              context,
+                            ).motion(ThemeMotionGroup.reorder) ==
+                            null &&
+                        !ExpressiveMotion.reduce(
+                          context,
+                          group: ThemeMotionGroup.reorder,
+                        )
+                    ? null
+                    : (child, index, animation) => AnimatedBuilder(
+                        animation: animation,
+                        child: child,
+                        builder: (context, child) {
+                          final reduce = ExpressiveMotion.reduce(
+                            context,
+                            group: ThemeMotionGroup.reorder,
+                          );
+                          final travel = ExpressiveMotion.intensity(
+                            context,
+                            ThemeMotionGroup.reorder,
+                          );
+                          final timing =
+                              ExpressiveMotion.duration(
+                                context,
+                                ExpressiveMotion.quickSpatial,
+                                group: ThemeMotionGroup.reorder,
+                              ).inMilliseconds /
+                              ExpressiveMotion.quickSpatial.inMilliseconds;
+                          final phase = reduce
+                              ? 1.0
+                              : (animation.value / timing).clamp(0.0, 1.0);
+                          final curve =
+                              ExpressiveThemeExtension.of(context)
+                                      .motion(ThemeMotionGroup.reorder)
+                                      ?.spatialStyle ==
+                                  ThemeSpatialStyle.settle
+                              ? Curves.easeOutCubic
+                              : ExpressiveMotion.spatialCurve;
+                          return Material(
+                            color: Colors.transparent,
+                            elevation: curve.transform(phase) * 6 * travel,
+                            child: child,
+                          );
+                        },
+                      ),
+                onReorderItem: (oldIndex, newIndex) {
+                  _onUserInteractionDismissHighlight();
+                  unawaited(_reorderRows(ctrl, oldIndex, newIndex));
+                },
+                itemBuilder: (context, index) {
+                  final row = rows[index];
+                  if (_arranging) return _arrangeRow(row, index);
+                  return _sourceRow(context, row);
+                },
+              ),
+            ),
         ],
-        if (widget.serverSlivers.isNotEmpty) ...[
+        if (!_split && widget.serverSlivers.isNotEmpty) ...[
           const SliverToBoxAdapter(child: SizedBox(height: 12)),
           ...widget.serverSlivers,
         ],
@@ -1827,6 +2596,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         padding: const EdgeInsets.only(bottom: 6),
         child: SubscriptionEntryTile(
           entry: entry,
+          privacySafeStatus: widget.onboardingImport,
           highlight: highlighted ? _highlightOpacity : 0,
           subController: widget.subController,
           showNewBadge: showNewBadge,
@@ -1837,17 +2607,19 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           },
           onLaunchUrl: _launchUrl,
           onAddAsProxy: () => unawaited(_addAsProxy(entry)),
+          refreshFeedbackManagedByOwner: true,
           payloadName: switch (entry.list) {
             SubscriptionServers(:final payloadId) => _payloads[payloadId]?.name,
             _ => null,
           },
           onRefresh:
               entry.list is! SubscriptionServers ||
+                  _welcomeOperationInFlight ||
                   entry.lastUpdateStatus == UpdateStatus.inProgress
               ? null
               : () => unawaited(_refreshEntry(entry)),
           onReviewHappAdapter: !widget.subController.busy &&
-                  recommendHappAdapter(entry)
+                  !_welcomeOperationInFlight && recommendHappAdapter(entry)
               ? () => unawaited(_reviewHappAdapter(entry))
               : null,
           onIncreaseLimit: () => unawaited(_increaseNodeBudget()),
@@ -1915,6 +2687,13 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final rows = _rows(ctrl);
     if (oldIndex < 0 || oldIndex >= rows.length) return;
     if (newIndex < 0 || newIndex >= rows.length) return;
+    if (!widget.onboardingImport) {
+      ThemeFeedbackScope.recordAccepted(
+        context,
+        ThemeFeedbackAction.sourceReorder,
+        stock: ThemeFeedbackStockCues.silent,
+      );
+    }
     final moved = [...rows];
     moved.insert(newIndex, moved.removeAt(oldIndex));
 

@@ -12,12 +12,21 @@ const githubOtaFallbackManifest =
 const _maxApkBytes = 300 * 1024 * 1024;
 const maxOtaChecksumBytes = 64 * 1024;
 const _bundleAbis = {'arm64-v8a', 'armeabi-v7a', 'x86_64'};
-final _stableTag = RegExp(r'^v\d+\.\d+\.\d+(?:-hotfix[1-9]\d*)?$');
+// Stable tags use the same canonical version-code component bounds as RCs.
+final _stableTag = RegExp(
+  r'^v(0|[1-9]\d{0,2})\.(0|[1-9]\d?)\.(0|[1-9]\d?)(?:-hotfix([1-9]\d?))?$',
+);
 final _hash = RegExp(r'^[a-fA-F0-9]{64}$');
 
 String githubOtaReleasePage(String tag) => '$githubOtaReleases/tag/$tag';
 
-bool isGitHubOtaStableTag(String tag) => _stableTag.hasMatch(tag);
+bool isGitHubOtaStableTag(String tag) {
+  final match = _stableTag.firstMatch(tag);
+  if (match == null || match.end != tag.length) return false;
+  final major = int.parse(match.group(1)!);
+  final hotfix = int.parse(match.group(4) ?? '0');
+  return major <= 213 && hotfix <= 48;
+}
 
 // Match the RC stage and Android component bounds in scripts/version-code.sh.
 // Canonical release tags have no leading-zero aliases or extra suffixes.
@@ -52,13 +61,30 @@ bool isGitHubOtaBetaVersion(String version) => _betaParts(version) != null;
 bool isGitHubOtaBetaTag(String tag) =>
     tag.startsWith('v') && isGitHubOtaBetaVersion(tag);
 
-/// Compare RC sequence numerically, not lexically or by publishing time.
+/// Compare RCs against the installed version, including a stable/hotfix
+/// install that explicitly opts in. A same-base RC never replaces a final
+/// build: its Android versionCode is lower. Dev artifacts inherit the code of
+/// their base tag. The native installer still independently verifies the APK.
 bool isNewerGitHubOtaBetaTag(String remote, String local) {
   if (!isGitHubOtaBetaTag(remote)) return false;
   final offered = _betaParts(remote)!;
-  final installed = _betaParts(local);
-  if (installed == null) return false;
-  for (var i = 0; i < offered.length; i++) {
+  final base = local.replaceFirst(RegExp(r'-dev\.\d+$'), '');
+  final rc = _betaParts(base);
+  if (rc != null) {
+    for (var i = 0; i < offered.length; i++) {
+      if (offered[i] != rc[i]) return offered[i] > rc[i];
+    }
+    return false;
+  }
+  final stable = RegExp(
+    r'^v?(0|[1-9]\d{0,2})\.(0|[1-9]\d?)\.(0|[1-9]\d?)(?:-hotfix([1-9]\d?))?$',
+  ).firstMatch(base);
+  if (stable == null || stable.end != base.length) return false;
+  final installed = [for (var i = 1; i <= 3; i++) int.parse(stable.group(i)!)];
+  if (installed[0] > 213 || int.parse(stable.group(4) ?? '0') > 48) {
+    return false;
+  }
+  for (var i = 0; i < installed.length; i++) {
     if (offered[i] != installed[i]) return offered[i] > installed[i];
   }
   return false;

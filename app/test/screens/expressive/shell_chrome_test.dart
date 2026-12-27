@@ -81,6 +81,140 @@ void main() {
     );
   });
 
+  testWidgets('Android uses the native predictive back page transition', (
+    tester,
+  ) async {
+    final theme = expressiveTheme(brightness: Brightness.light);
+    expect(
+      theme.pageTransitionsTheme.builders[TargetPlatform.android],
+      isA<PredictiveBackPageTransitionsBuilder>(),
+    );
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme.copyWith(platform: TargetPlatform.android),
+        home: Scaffold(
+          body: Builder(
+            builder: (context) => TextButton(
+              onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const Scaffold(body: Text('Detail fixture')),
+                ),
+              ),
+              child: const Text('Open fixture'),
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.tap(find.text('Open fixture'));
+    await tester.pumpAndSettle();
+    final detail = find.text('Detail fixture');
+    final route = ModalRoute.of(tester.element(detail))!;
+
+    Future<void> gesture(String method, [Map<String, Object>? args]) async {
+      await tester.binding.defaultBinaryMessenger.handlePlatformMessage(
+        'flutter/backgesture',
+        const StandardMethodCodec().encodeMethodCall(MethodCall(method, args)),
+        (_) {},
+      );
+      await tester.pump();
+    }
+
+    Future<void> begin() async {
+      await gesture('startBackGesture', {
+        'touchOffset': [5.0, 300.0],
+        'progress': 0.0,
+        'swipeEdge': 0,
+      });
+      expect(route.popGestureInProgress, isTrue);
+      await gesture('updateBackGestureProgress', {
+        'x': 100.0,
+        'y': 300.0,
+        'progress': 0.35,
+        'swipeEdge': 0,
+      });
+    }
+
+    await begin();
+    await gesture('cancelBackGesture');
+    await tester.pumpAndSettle();
+    expect(route.popGestureInProgress, isFalse);
+    expect(detail, findsOneWidget);
+    await begin();
+    await gesture('commitBackGesture');
+    await tester.pumpAndSettle();
+    expect(detail, findsNothing);
+    expect(find.text('Open fixture'), findsOneWidget);
+  });
+
+  testWidgets(
+    'long title retains text scale and wraps within the adaptive bar',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      const title = 'Detailed connection configuration';
+      const family = 'MonetBoxTitleFixture';
+      await tester.runAsync(() async {
+        await (FontLoader(
+          family,
+        )..addFont(rootBundle.load('assets/fonts/Onest-SemiBold.ttf'))).load();
+      });
+      final base = expressiveTheme(brightness: Brightness.light);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: base.copyWith(
+            textTheme: base.textTheme.apply(fontFamily: family),
+          ),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(
+              context,
+            ).copyWith(textScaler: const TextScaler.linear(1.7)),
+            child: child!,
+          ),
+          home: Scaffold(
+            appBar: ExpressiveTopBar(
+              title: const Text(title),
+              leading: const BackButton(),
+              actions: [
+                ExpressiveIconButton(
+                  tooltip: 'Refresh',
+                  icon: const Icon(Icons.refresh),
+                  onPressed: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      final finder = find.text(title);
+      expect(
+        find.ancestor(of: finder, matching: find.byType(FittedBox)),
+        findsNothing,
+      );
+      final paragraph = tester.renderObject<RenderParagraph>(finder);
+      expect(paragraph.textScaler.scale(22), closeTo(37.4, 0.1));
+      final measure = TextPainter(
+        text: paragraph.text,
+        textDirection: TextDirection.ltr,
+        textScaler: paragraph.textScaler,
+      )..layout(maxWidth: paragraph.size.width);
+      addTearDown(measure.dispose);
+      expect(paragraph.size.height, closeTo(measure.height, 1));
+      final enclosingShape = find.ancestor(
+        of: finder,
+        matching: find.byWidgetPredicate(
+          (widget) =>
+              widget is Material &&
+              widget.borderRadius == BorderRadius.circular(28),
+        ),
+      );
+      // A multiline title must not be masked by a stadium's deep corners.
+      expect(enclosingShape, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'the dock marker highlights the icon without covering its label',
     (tester) async {

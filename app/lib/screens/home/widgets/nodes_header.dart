@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 
 import '../../../controllers/home_controller.dart';
 import '../../../controllers/subscription_controller.dart';
@@ -143,7 +145,16 @@ class NodesHeader extends StatelessWidget {
                 visualDensity: VisualDensity.compact,
                 padding: EdgeInsets.zero,
                 constraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-                onPressed: filter.togglePanel,
+                enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+                onPressed: () {
+                  ThemeFeedbackScope.recordAccepted(
+                    context,
+                    ThemeFeedbackAction.serversFilter,
+                    stock: ThemeFeedbackStockCues.materialTap,
+                    legacyMaterialTap: true,
+                  );
+                  filter.togglePanel();
+                },
                 icon: Stack(
                   clipBehavior: Clip.none,
                   children: [

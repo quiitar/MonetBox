@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Optional foreground Studio touch-feedback patterns only. No DND/volume permission. -->
+    <uses-permission android:name="android.permission.VIBRATE" />
     <!-- User-confirmed GitHub APK updates; removed from store-defined builds. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

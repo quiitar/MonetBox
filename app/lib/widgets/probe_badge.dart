@@ -94,7 +94,7 @@ class ProbeBadge extends StatelessWidget {
     );
     // Finite feedback when a probe starts, so pending rows don't perpetually
     // tick in obscured lists or leave widget test settle loops spinning.
-    if (ExpressiveMotion.reduce(context)) return badge;
+    if (!ExpressiveMotion.decorative(context)) return badge;
     final pending = status == ProbeStatus.pending;
     return TweenAnimationBuilder<double>(
       tween: Tween(begin: 0, end: pending ? 1 : 0),

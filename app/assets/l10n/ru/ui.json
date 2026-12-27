@@ -2182,9 +2182,6 @@
   "Step %1$d of %2$d": {
     "value": "Шаг %1$d из %2$d"
   },
-  "Welcome to %s": {
-    "value": "Добро пожаловать в %s"
-  },
   "Choose how your app looks, add your own servers, and connect when you are ready.": {
     "value": "Выберите оформление, добавьте свои серверы и подключитесь, когда будете готовы."
   },
@@ -2193,21 +2190,6 @@
   },
   "Your appearance is saved when you finish. You can change it later.": {
     "value": "Оформление сохранится после завершения настройки. Его всегда можно изменить."
-  },
-  "Bring your own servers": {
-    "value": "Добавьте свои серверы"
-  },
-  "Source added": {
-    "value": "Источник сохранён"
-  },
-  "Saved in Servers. Connection has not been tested.": {
-    "value": "Источник сохранён в разделе «Серверы». Подключение ещё не проверено."
-  },
-  "Review Send HWID and request headers before adding a subscription.": {
-    "value": "Проверьте настройку отправки HWID и заголовки запросов перед добавлением подписки."
-  },
-  "You will review the import before saving. QR, files and community adapters are also available.": {
-    "value": "Перед сохранением можно проверить импорт. Также доступны QR-коды, файлы и адаптеры сообщества."
   },
   "Other import methods": {
     "value": "Другие способы импорта"
@@ -5089,6 +5071,9 @@
   },
   "Select direction": {
     "value": "Направление"
+  },
+  "Choose a server": {
+    "value": "Выбрать сервер"
   },
   "Select server": {
     "value": "Показать выбранный сервер"
@@ -10710,9 +10695,6 @@
   "Testing…": {
     "value": "Проверяем…"
   },
-  "Timeout": {
-    "value": "Тайм-аут"
-  },
   "Wait": {
     "value": "Подождите"
   },
@@ -10736,6 +10718,18 @@
   },
   "No verified beta APK has been published on GitHub": {
     "value": "На GitHub ещё нет проверенного APK бета-версии"
+  },
+  "Receive beta updates": {
+    "value": "Получать бета-обновления"
+  },
+  "Check preliminary releases instead of stable ones. Beta versions may be less reliable.": {
+    "value": "Проверять предварительные версии вместо стабильных. Бета-версии могут быть менее надёжными."
+  },
+  "Could not load update preferences.": {
+    "value": "Не удалось загрузить настройки обновлений."
+  },
+  "Could not save update preferences.": {
+    "value": "Не удалось сохранить настройки обновлений."
   },
   "Downloading update…": {
     "value": "Скачиваю обновление…"
@@ -10916,5 +10910,1425 @@
   },
   "With subscription requests": {
     "value": "При запросах подписки"
+  },
+  "Not measured": {
+    "value": "Не измерено"
+  },
+  "No response": {
+    "value": "Нет ответа"
+  },
+  "Approximate latency measured outside this direction": {
+    "value": "Приблизительная задержка, измерена вне этого направления"
+  },
+  "Switching server…": {
+    "value": "Смена сервера…"
+  },
+  "Switching to %s…": {
+    "value": "Переключение на %s…"
+  },
+  "Route selection changed. Open the list again.": {
+    "value": "Маршрут изменился. Откройте список снова."
+  },
+  "Your route. Your rules.": {
+    "value": "Твой маршрут. Твои правила."
+  },
+  "Subscription or server": {
+    "value": "Подписка или сервер"
+  },
+  "Device profile": {
+    "value": "Профиль устройства"
+  },
+  "%d servers saved": {
+    "value": {
+      "one": "Сохранён %d сервер",
+      "few": "Сохранено %d сервера",
+      "many": "Сохранено %d серверов",
+      "other": "Сохранено %d сервера"
+    }
+  },
+  "Source saved, no servers loaded": {
+    "value": "Источник сохранён, серверы не загрузились"
+  },
+  "Connection has not been tested.": {
+    "value": "Подключение ещё не проверено."
+  },
+  "Review the saved source to retry.": {
+    "value": "Откройте сохранённый источник, чтобы повторить попытку."
+  },
+  "Some sources need attention.": {
+    "value": "Некоторые источники требуют внимания."
+  },
+  "Review saved sources": {
+    "value": "Посмотреть источники"
+  },
+  "Checking saved sources…": {
+    "value": "Проверяем сохранённые источники…"
+  },
+  "Enter link manually": {
+    "value": "Ввести ссылку вручную"
+  },
+  "Set up": {
+    "value": "Настроить"
+  },
+  "I already have a subscription": {
+    "value": "У меня уже есть подписка"
+  },
+  "Keep current appearance": {
+    "value": "Оставить как есть"
+  },
+  "Go to home": {
+    "value": "На главную"
+  },
+  "Skip import": {
+    "value": "Пропустить импорт"
+  },
+  "Check the link or enter it manually.": {
+    "value": "Проверьте ссылку или введите её вручную."
+  },
+  "Show full address": {
+    "value": "Показать полный адрес"
+  },
+  "Hide full address": {
+    "value": "Скрыть полный адрес"
+  },
+  "Search settings": {
+    "value": "Поиск по настройкам"
+  },
+  "Stable channel": {
+    "value": "Стабильный канал"
+  },
+  "Beta channel": {
+    "value": "Бета-канал"
+  },
+  "Changelog": {
+    "value": "Лог изменений"
+  },
+  "Browse release history offline": {
+    "value": "История версий без интернета"
+  },
+  "Release history could not be opened.": {
+    "value": "Не удалось открыть историю версий."
+  },
+  "Got it": {
+    "value": "Понятно"
+  },
+  "Versions": {
+    "value": "Версии"
+  },
+  "Revisions": {
+    "value": "Ревизии"
+  },
+  "Version %s": {
+    "value": "Версия %s"
+  },
+  "Notes for the installed version are not included in this offline archive.": {
+    "value": "Изменений установленной версии нет в этом офлайн-архиве."
+  },
+  "Archived upstream release. These notes describe the original project before MonetBox.": {
+    "value": "Архив исходного проекта. Здесь описаны изменения до появления MonetBox."
+  },
+  "Stable": {
+    "value": "Стабильная"
+  },
+  "Beta": {
+    "value": "Бета"
+  },
+  "Release candidate": {
+    "value": "Релиз-кандидат"
+  },
+  "What's new": {
+    "value": "Что нового"
+  },
+  "Installed": {
+    "value": "Установлено"
+  },
+  "First launch and appearance": {
+    "value": "Первый запуск и оформление"
+  },
+  "Subscriptions and device profile": {
+    "value": "Подписки и профиль устройства"
+  },
+  "Reliability": {
+    "value": "Надёжность"
+  },
+  "Improvements": {
+    "value": "Улучшения"
+  },
+  "Fixes": {
+    "value": "Исправления"
+  },
+  "Show fewer changes": {
+    "value": "Свернуть изменения"
+  },
+  "%d changes": {
+    "value": {
+      "one": "%d изменение",
+      "few": "%d изменения",
+      "many": "%d изменений",
+      "other": "%d изменения"
+    }
+  },
+  "%d more changes": {
+    "value": {
+      "one": "Ещё %d изменение",
+      "few": "Ещё %d изменения",
+      "many": "Ещё %d изменений",
+      "other": "Ещё %d изменения"
+    }
+  },
+  "User interface": {
+    "value": "Интерфейс"
+  },
+  "1 change": {
+    "value": "1 изменение"
+  },
+  "1 more change": {
+    "value": "Ещё 1 изменение"
+  },
+  "Sources": {
+    "value": "Источники"
+  },
+  "Done": {
+    "value": "Готово"
+  },
+  "No nodes available": {
+    "value": "Нет доступных узлов"
+  },
+  "Direction changed. Close and reopen the picker.": {
+    "value": "Направление изменилось. Закройте окно выбора и откройте снова."
+  },
+  "A Studio theme is applied. The palette below is used by the standard appearance.": {
+    "value": "Применена тема из студии. Палитра ниже относится к стандартному оформлению."
+  },
+  "AMOLED uses the dark palette and a true black surface.": {
+    "value": "В режиме AMOLED используется тёмная палитра и чисто чёрный фон."
+  },
+  "Action details": {
+    "value": "Параметры действия"
+  },
+  "After": {
+    "value": "После"
+  },
+  "Amsterdam": {
+    "value": "Амстердам"
+  },
+  "Applied": {
+    "value": "Применена"
+  },
+  "Applied in this workspace": {
+    "value": "Применена в этом рабочем пространстве"
+  },
+  "Before": {
+    "value": "До"
+  },
+  "Bottom sheets": {
+    "value": "Нижние панели"
+  },
+  "Browse catalog": {
+    "value": "Открыть каталог"
+  },
+  "Browse themes verified against the MonetBox catalog. Preview any theme before deciding whether to save it.": {
+    "value": "Просматривайте темы из проверенного каталога MonetBox. Перед сохранением любую тему можно примерить."
+  },
+  "Card opacity": {
+    "value": "Непрозрачность карточек"
+  },
+  "Cards": {
+    "value": "Карточки"
+  },
+  "Catalog author: %s": {
+    "value": "Автор в каталоге: %s"
+  },
+  "Choose local image": {
+    "value": "Выбрать изображение на устройстве"
+  },
+  "Choose save location": {
+    "value": "Выбрать место сохранения"
+  },
+  "Color": {
+    "value": "Цвет"
+  },
+  "Color and wallpaper": {
+    "value": "Цвета и обои"
+  },
+  "Color source": {
+    "value": "Источник цветов"
+  },
+  "Colors need at least 4.5:1 contrast. Check all text and surfaces.": {
+    "value": "Контраст должен быть не ниже 4,5:1. Проверьте тексты и фоны."
+  },
+  "Colors pass the readability check.": {
+    "value": "Цвета прошли проверку читаемости."
+  },
+  "Comfortable": {
+    "value": "Удобная"
+  },
+  "Community theme": {
+    "value": "Тема сообщества"
+  },
+  "Community themes": {
+    "value": "Темы сообщества"
+  },
+  "Compact indicator": {
+    "value": "Компактный индикатор"
+  },
+  "Component details": {
+    "value": "Параметры элемента"
+  },
+  "Connected shape": {
+    "value": "Форма при подключении"
+  },
+  "Connection button": {
+    "value": "Кнопка подключения"
+  },
+  "Contrast: %s:1": {
+    "value": "Контраст: %s:1"
+  },
+  "Cookie": {
+    "value": "Волнистый круг"
+  },
+  "Cookie lobes": {
+    "value": "Количество лепестков"
+  },
+  "Corner radius": {
+    "value": "Радиус скругления"
+  },
+  "Corners, spacing and navigation": {
+    "value": "Скругления, отступы и навигация"
+  },
+  "Could not apply the theme. Try again.": {
+    "value": "Не удалось применить тему. Попробуйте ещё раз."
+  },
+  "Could not complete the file action. Try again.": {
+    "value": "Не удалось выполнить действие с файлом. Попробуйте ещё раз."
+  },
+  "Could not confirm the theme change. Reopen Theme Studio to check it.": {
+    "value": "Не удалось подтвердить смену темы. Откройте студию заново и проверьте."
+  },
+  "Could not open your themes.": {
+    "value": "Не удалось открыть сохранённые темы."
+  },
+  "Could not reach the theme catalog.": {
+    "value": "Не удалось связаться с каталогом тем."
+  },
+  "Create a profile, preview it, then choose whether to apply it.": {
+    "value": "Создайте тему, примерьте её и решите, стоит ли её применять."
+  },
+  "Create and preview your own themes.": {
+    "value": "Создавайте и примеряйте свои темы."
+  },
+  "Create theme": {
+    "value": "Создать тему"
+  },
+  "Current theme": {
+    "value": "Текущая тема"
+  },
+  "Custom label": {
+    "value": "Свой текст"
+  },
+  "Custom labels": {
+    "value": "Свои подписи"
+  },
+  "Custom role colors for this variant will be cleared. Undo can restore them.": {
+    "value": "Свои цвета для этого режима будут сброшены. Их можно вернуть отменой."
+  },
+  "Customize AMOLED separately": {
+    "value": "Настроить AMOLED отдельно"
+  },
+  "Decrease": {
+    "value": "Уменьшить"
+  },
+  "Default appearance restored.": {
+    "value": "Стандартное оформление восстановлено."
+  },
+  "Default restored, but the theme could not be removed.": {
+    "value": "Стандартный вид восстановлен, но тему удалить не удалось."
+  },
+  "Demo data. No VPN connection.": {
+    "value": "Демонстрационные данные. VPN не подключается."
+  },
+  "Density": {
+    "value": "Плотность"
+  },
+  "Device colors": {
+    "value": "Цвета устройства"
+  },
+  "Device colors are unavailable. Showing the fallback color.": {
+    "value": "Цвета устройства недоступны. Показан запасной цвет."
+  },
+  "Device colors are unavailable. The seed color is used.": {
+    "value": "Цвета устройства недоступны. Используется исходный цвет."
+  },
+  "Discard draft?": {
+    "value": "Отменить правки в черновике?"
+  },
+  "Disconnected shape": {
+    "value": "Форма без подключения"
+  },
+  "Drag a demo server to another position.": {
+    "value": "Перетащите демонстрационный сервер на другую позицию."
+  },
+  "Edit theme": {
+    "value": "Редактировать тему"
+  },
+  "Enable movement": {
+    "value": "Включить анимацию"
+  },
+  "English": {
+    "value": "English"
+  },
+  "Enter a valid hexadecimal color.": {
+    "value": "Введите корректный HEX-цвет."
+  },
+  "Example subscription": {
+    "value": "Пример подписки"
+  },
+  "Expansion": {
+    "value": "Раскрытие"
+  },
+  "Export theme": {
+    "value": "Экспортировать тему"
+  },
+  "Expressive": {
+    "value": "Выразительная"
+  },
+  "Fallback color": {
+    "value": "Запасной цвет"
+  },
+  "Feedback and transitions": {
+    "value": "Отклик и переходы"
+  },
+  "Finish the open file action first.": {
+    "value": "Сначала завершите открытое действие с файлом."
+  },
+  "Font": {
+    "value": "Шрифт"
+  },
+  "Font, emphasis and custom labels": {
+    "value": "Шрифт, насыщенность и свои подписи"
+  },
+  "For advanced users": {
+    "value": "Для продвинутых пользователей"
+  },
+  "Frankfurt": {
+    "value": "Франкфурт"
+  },
+  "From current appearance": {
+    "value": "Из текущего оформления"
+  },
+  "From standard appearance": {
+    "value": "Из стандартного оформления"
+  },
+  "High surface": {
+    "value": "Высокая поверхность"
+  },
+  "Highest surface": {
+    "value": "Самая высокая поверхность"
+  },
+  "Increase": {
+    "value": "Увеличить"
+  },
+  "Individual controls may inherit the global appearance.": {
+    "value": "Отдельные элементы могут наследовать настройки оформления."
+  },
+  "Inherit dark palette": {
+    "value": "Использовать тёмную палитру"
+  },
+  "Inner corners": {
+    "value": "Внутренние углы"
+  },
+  "Keep the appearance you already use.": {
+    "value": "Сохраните оформление, которым уже пользуетесь."
+  },
+  "Label language": {
+    "value": "Язык подписи"
+  },
+  "License: %s": {
+    "value": "Лицензия: %s"
+  },
+  "Load preview image": {
+    "value": "Загрузить изображение для просмотра"
+  },
+  "Lobe depth": {
+    "value": "Глубина лепестков"
+  },
+  "Low surface": {
+    "value": "Низкая поверхность"
+  },
+  "Lowest surface": {
+    "value": "Самая низкая поверхность"
+  },
+  "Matte pill": {
+    "value": "Матовая капсула"
+  },
+  "Minimum row height": {
+    "value": "Минимальная высота строки"
+  },
+  "Motion": {
+    "value": "Анимация"
+  },
+  "Movement intensity": {
+    "value": "Интенсивность движения"
+  },
+  "Movement response": {
+    "value": "Характер движения"
+  },
+  "My themes": {
+    "value": "Мои темы"
+  },
+  "Navigation": {
+    "value": "Навигация"
+  },
+  "Navigation bar": {
+    "value": "Панель навигации"
+  },
+  "Navigation indicator": {
+    "value": "Индикатор навигации"
+  },
+  "New theme": {
+    "value": "Новая тема"
+  },
+  "No themes in this catalog yet.": {
+    "value": "В каталоге пока нет тем."
+  },
+  "Normal": {
+    "value": "Обычная"
+  },
+  "Older revision applied": {
+    "value": "Применена более ранняя версия"
+  },
+  "Onest": {
+    "value": "Onest"
+  },
+  "Only these labels can change. Actions keep their original meaning.": {
+    "value": "Изменяются только эти подписи. Действия сохраняют прежний смысл."
+  },
+  "Open and close a settings group.": {
+    "value": "Раскройте и сверните группу настроек."
+  },
+  "Open the example import sheet.": {
+    "value": "Откройте демонстрационную панель импорта."
+  },
+  "Outline": {
+    "value": "Контур"
+  },
+  "Padding": {
+    "value": "Внутренний отступ"
+  },
+  "Palette variant": {
+    "value": "Вариант палитры"
+  },
+  "Palettes, surfaces and backgrounds": {
+    "value": "Палитры, поверхности и обои"
+  },
+  "Press feedback": {
+    "value": "Отклик на нажатие"
+  },
+  "Preview catalog": {
+    "value": "Каталог предварительных тем"
+  },
+  "Preview image is unavailable.": {
+    "value": "Изображение недоступно."
+  },
+  "Preview uses safe fallback colors.": {
+    "value": "В предпросмотре используются безопасные запасные цвета."
+  },
+  "Primary color": {
+    "value": "Основной цвет"
+  },
+  "Primary container": {
+    "value": "Основной контейнер"
+  },
+  "Primary container text": {
+    "value": "Текст на основном контейнере"
+  },
+  "Primary text": {
+    "value": "Текст на основном цвете"
+  },
+  "Reduced movement takes priority in the preview.": {
+    "value": "Приоритет у настройки уменьшенного движения."
+  },
+  "Relative duration": {
+    "value": "Относительная длительность"
+  },
+  "Remove theme?": {
+    "value": "Удалить тему?"
+  },
+  "Remove this saved theme from your library?": {
+    "value": "Удалить эту сохранённую тему из библиотеки?"
+  },
+  "Remove wallpaper": {
+    "value": "Убрать обои"
+  },
+  "Reordering": {
+    "value": "Изменение порядка"
+  },
+  "Replay action": {
+    "value": "Повторить действие"
+  },
+  "Reset action": {
+    "value": "Сбросить параметры действия"
+  },
+  "Reset colors": {
+    "value": "Сбросить цвета"
+  },
+  "Reset component": {
+    "value": "Сбросить элемент"
+  },
+  "Reset theme": {
+    "value": "Сбросить тему"
+  },
+  "Reset this draft to the standard appearance? The applied theme and VPN settings are unchanged.": {
+    "value": "Вернуть стандартное оформление черновика? Применённая тема и настройки VPN не изменятся."
+  },
+  "Resolve the color or wallpaper warnings before saving.": {
+    "value": "Перед сохранением исправьте предупреждения о цветах или обоях."
+  },
+  "Retry": {
+    "value": "Повторить"
+  },
+  "Review opens an unsaved draft. It never applies a theme.": {
+    "value": "Предпросмотр открывает черновик и не применяет тему."
+  },
+  "Review theme": {
+    "value": "Примерить тему"
+  },
+  "Rounded": {
+    "value": "Скруглённая"
+  },
+  "Route card": {
+    "value": "Карточка маршрута"
+  },
+  "Sample text": {
+    "value": "Пример текста"
+  },
+  "Save as new": {
+    "value": "Сохранить как новую"
+  },
+  "Saved, not applied": {
+    "value": "Сохранена, но не применена"
+  },
+  "Secondary color": {
+    "value": "Дополнительный цвет"
+  },
+  "Secondary container": {
+    "value": "Дополнительный контейнер"
+  },
+  "Secondary container text": {
+    "value": "Текст на дополнительном контейнере"
+  },
+  "Secondary surface text": {
+    "value": "Второстепенный текст на поверхности"
+  },
+  "Secondary text": {
+    "value": "Текст на дополнительном цвете"
+  },
+  "Seed color": {
+    "value": "Исходный цвет"
+  },
+  "Semantic colors": {
+    "value": "Цвета интерфейса"
+  },
+  "Server rows": {
+    "value": "Строки серверов"
+  },
+  "Settings groups": {
+    "value": "Группы настроек"
+  },
+  "Settle": {
+    "value": "Плавное затухание"
+  },
+  "Shape": {
+    "value": "Форма"
+  },
+  "Shapes and layout": {
+    "value": "Формы и компоновка"
+  },
+  "Share file": {
+    "value": "Поделиться файлом"
+  },
+  "Showing the last verified catalog.": {
+    "value": "Показан последний проверенный каталог."
+  },
+  "Soft": {
+    "value": "Мягкая"
+  },
+  "Source card": {
+    "value": "Карточка источника"
+  },
+  "Source: MonetBox community catalog": {
+    "value": "Источник: каталог сообщества MonetBox"
+  },
+  "Spacing": {
+    "value": "Интервал"
+  },
+  "Spacious": {
+    "value": "Просторная"
+  },
+  "Spring": {
+    "value": "Пружина"
+  },
+  "Squircle": {
+    "value": "Сквиркл"
+  },
+  "Standard appearance": {
+    "value": "Стандартное оформление"
+  },
+  "Start from the original MonetBox design.": {
+    "value": "Начните с оригинального оформления MonetBox."
+  },
+  "Strong": {
+    "value": "Усиленная"
+  },
+  "Subtle": {
+    "value": "Мягкая"
+  },
+  "Suggest readable text": {
+    "value": "Подобрать читаемый цвет текста"
+  },
+  "Surface": {
+    "value": "Поверхность"
+  },
+  "Surface colors": {
+    "value": "Цвета поверхностей"
+  },
+  "Surface container": {
+    "value": "Контейнер поверхности"
+  },
+  "Surface text": {
+    "value": "Текст на поверхности"
+  },
+  "Switch tabs in the preview.": {
+    "value": "Переключите вкладки в предпросмотре."
+  },
+  "Tap a control in the preview.": {
+    "value": "Нажмите на элемент в предпросмотре."
+  },
+  "Tap refresh. Tap again to stop the demo.": {
+    "value": "Нажмите «Обновить». Повторное нажатие остановит демонстрацию."
+  },
+  "Tap the demo connection button. Tap again to interrupt.": {
+    "value": "Нажмите демонстрационную кнопку подключения. Ещё одно нажатие прервёт переход."
+  },
+  "Tertiary color": {
+    "value": "Третичный цвет"
+  },
+  "Tertiary container": {
+    "value": "Третичный контейнер"
+  },
+  "Tertiary container text": {
+    "value": "Текст на третичном контейнере"
+  },
+  "Tertiary text": {
+    "value": "Текст на третичном цвете"
+  },
+  "Text emphasis": {
+    "value": "Насыщенность текста"
+  },
+  "The .monettheme file contains only appearance settings and any wallpaper in this theme.": {
+    "value": "Файл .monettheme содержит только настройки оформления и обои этой темы, если они есть."
+  },
+  "The default appearance returns in this workspace. Other workspaces keep their applied copy.": {
+    "value": "В этом рабочем пространстве вернётся стандартный вид. В других пространствах останутся их копии темы."
+  },
+  "The original action stays visible and accessible.": {
+    "value": "Исходное действие остаётся видимым и доступным."
+  },
+  "The selected theme is unavailable. Standard appearance is shown.": {
+    "value": "Выбранная тема недоступна. Показано стандартное оформление."
+  },
+  "The share result could not be confirmed.": {
+    "value": "Не удалось подтвердить результат отправки."
+  },
+  "The theme change was saved in the previous workspace.": {
+    "value": "Изменение темы сохранено в предыдущем рабочем пространстве."
+  },
+  "The theme library was recovered. Review your saved themes.": {
+    "value": "Библиотека тем восстановлена. Проверьте сохранённые темы."
+  },
+  "Theme Studio": {
+    "value": "Студия тем"
+  },
+  "Theme applied to this workspace.": {
+    "value": "Тема применена в этом рабочем пространстве."
+  },
+  "Theme file saved.": {
+    "value": "Файл темы сохранён."
+  },
+  "Theme format: v%d": {
+    "value": "Формат темы: v%d"
+  },
+  "Theme handed to the selected app.": {
+    "value": "Тема передана выбранному приложению."
+  },
+  "Theme is already applied.": {
+    "value": "Тема уже применена."
+  },
+  "Theme name": {
+    "value": "Название темы"
+  },
+  "Theme removed.": {
+    "value": "Тема удалена."
+  },
+  "Theme saved. Apply it when ready.": {
+    "value": "Тема сохранена. Примените её, когда будете готовы."
+  },
+  "This catalog file is too large to open safely.": {
+    "value": "Файл каталога слишком велик для безопасного открытия."
+  },
+  "This file action is not available on this device.": {
+    "value": "На этом устройстве действие с файлом недоступно."
+  },
+  "This file is invalid or unsupported.": {
+    "value": "Файл повреждён или его формат не поддерживается."
+  },
+  "This file is too large to open safely.": {
+    "value": "Файл слишком велик для безопасного открытия."
+  },
+  "This theme catalog is invalid or unsupported.": {
+    "value": "Каталог тем повреждён или не поддерживается."
+  },
+  "This theme did not pass verification.": {
+    "value": "Тема не прошла проверку."
+  },
+  "Title pill": {
+    "value": "Капсула заголовка"
+  },
+  "Try motion": {
+    "value": "Попробовать анимацию"
+  },
+  "Typography and labels": {
+    "value": "Шрифты и подписи"
+  },
+  "Unsaved changes will be lost. The applied theme stays unchanged.": {
+    "value": "Несохранённые правки будут потеряны. Применённая тема не изменится."
+  },
+  "Unsaved draft": {
+    "value": "Несохранённый черновик"
+  },
+  "Use default appearance": {
+    "value": "Вернуть стандартное оформление"
+  },
+  "Use device colors?": {
+    "value": "Использовать цвета устройства?"
+  },
+  "Use short plain text without links or control characters.": {
+    "value": "Введите короткий текст без ссылок и управляющих символов."
+  },
+  "Wallpaper": {
+    "value": "Обои"
+  },
+  "Wallpaper is disabled in true black mode.": {
+    "value": "В режиме чистого чёрного фона обои отключены."
+  },
+  "Wallpaper opacity": {
+    "value": "Непрозрачность обоев"
+  },
+  "Workspace changed. Reopen Theme Studio.": {
+    "value": "Рабочее пространство изменилось. Откройте студию тем заново."
+  },
+  "Your themes live here.": {
+    "value": "Здесь будут ваши темы."
+  },
+  "Choose a PNG, JPEG or WebP photo.": {"value": "Выберите фотографию PNG, JPEG или WebP."},
+  "Animated photos cannot be used as wallpaper. Choose a still photo.": {"value": "Для обоев нельзя использовать анимацию. Выберите статичное изображение."},
+  "This photo has too many pixels. Choose a smaller version.": {"value": "Разрешение этого изображения слишком высокое. Выберите уменьшенную версию."},
+  "This photo could not be prepared as wallpaper. Try another one.": {"value": "Не удалось подготовить изображение для обоев. Попробуйте другое."},
+  "%1$d / %2$d characters": {
+    "value": "%1$d / %2$d симв."
+  },
+  "Preview notification. No settings changed.": {
+    "value": "Пример уведомления. Настройки не изменены."
+  },
+  "Show demo toast": {
+    "value": "Показать пример уведомления"
+  },
+  "Selected revision unavailable": {
+    "value": "Выбранная версия недоступна"
+  },
+  "Retry applying": {
+    "value": "Повторить применение"
+  },
+  "Wallpaper is hidden to keep text readable. Lower its opacity or adjust the palette.": {
+    "value": "Обои скрыты, чтобы текст оставался читаемым. Уменьшите их непрозрачность или измените палитру."
+  },
+  "Wallpaper is hidden in this palette to keep text readable.": {
+    "value": "Обои скрыты в этой палитре для читаемости текста."
+  },
+  "Cards stay opaque with these colors so text remains readable. Increase opacity or adjust the palette.": {
+    "value": "При этих цветах карточки остаются непрозрачными, чтобы текст был читаемым. Увеличьте непрозрачность или измените палитру."
+  },
+  "Cards stay opaque in this palette to keep text readable.": {
+    "value": "Карточки в этой палитре непрозрачны для читаемости текста."
+  },
+  "Theme preview": {
+    "value": "Превью"
+  },
+  "Other navigation controls": {
+    "value": "Другие элементы навигации"
+  },
+  "Open Home tab": {
+    "value": "Открытие главной вкладки"
+  },
+  "Open Servers tab": {
+    "value": "Открытие вкладки серверов"
+  },
+  "Open Settings tab": {
+    "value": "Открытие вкладки настроек"
+  },
+  "Other Home controls": {
+    "value": "Другие элементы главной"
+  },
+  "Cancel connection": {
+    "value": "Отмена подключения"
+  },
+  "Stop connection": {
+    "value": "Остановка подключения"
+  },
+  "Connection established": {
+    "value": "Подключение установлено"
+  },
+  "Connection terminated": {
+    "value": "Подключение завершено"
+  },
+  "Open route picker": {
+    "value": "Открытие выбора маршрута"
+  },
+  "Select route": {
+    "value": "Выбор маршрута"
+  },
+  "Run ping test": {
+    "value": "Запуск проверки задержки"
+  },
+  "Select routing mode": {
+    "value": "Выбор режима маршрутизации"
+  },
+  "Open traffic details": {
+    "value": "Просмотр сведений о трафике"
+  },
+  "Open connection tools": {
+    "value": "Открытие инструментов подключения"
+  },
+  "Other server controls": {
+    "value": "Другие элементы серверов"
+  },
+  "Open Nodes tab": {
+    "value": "Открытие списка узлов"
+  },
+  "Open Sources tab": {
+    "value": "Открытие списка источников"
+  },
+  "Search servers": {
+    "value": "Поиск серверов"
+  },
+  "Filter servers": {
+    "value": "Фильтрация серверов"
+  },
+  "Import subscription link": {
+    "value": "Импорт ссылки подписки"
+  },
+  "Import subscription from clipboard": {
+    "value": "Импорт подписки из буфера"
+  },
+  "Import subscription QR code": {
+    "value": "Импорт QR-кода подписки"
+  },
+  "Refresh one subscription": {
+    "value": "Обновление одной подписки"
+  },
+  "Toggle subscription": {
+    "value": "Переключение подписки"
+  },
+  "Open subscription details": {
+    "value": "Просмотр сведений о подписке"
+  },
+  "Open subscription menu": {
+    "value": "Открытие меню подписки"
+  },
+  "Edit subscription": {
+    "value": "Редактирование подписки"
+  },
+  "Reorder subscriptions": {
+    "value": "Изменение порядка подписок"
+  },
+  "Select node": {
+    "value": "Выбор узла"
+  },
+  "Auto-select node": {
+    "value": "Автовыбор узла"
+  },
+  "Open node details": {
+    "value": "Просмотр сведений об узле"
+  },
+  "Test one node latency": {
+    "value": "Проверка задержки одного узла"
+  },
+  "Test all node latencies": {
+    "value": "Проверка задержки всех узлов"
+  },
+  "Open node menu": {
+    "value": "Открытие меню узла"
+  },
+  "Other settings controls": {
+    "value": "Другие элементы настроек"
+  },
+  "Open appearance settings": {
+    "value": "Открытие настроек оформления"
+  },
+  "Open Theme Studio": {
+    "value": "Открытие студии тем"
+  },
+  "Open device profile": {
+    "value": "Открытие профиля устройства"
+  },
+  "Open community adapters": {
+    "value": "Открытие адаптеров сообщества"
+  },
+  "Open connection settings": {
+    "value": "Открытие настроек подключения"
+  },
+  "Open routing settings": {
+    "value": "Открытие настроек маршрутизации"
+  },
+  "Open advanced settings": {
+    "value": "Открытие расширенных настроек"
+  },
+  "Open diagnostics": {
+    "value": "Открытие диагностики"
+  },
+  "Select appearance mode": {
+    "value": "Выбор режима оформления"
+  },
+  "Select accent color": {
+    "value": "Выбор акцентного цвета"
+  },
+  "Toggle device colors": {
+    "value": "Переключение цветов устройства"
+  },
+  "Select update channel": {
+    "value": "Выбор канала обновлений"
+  },
+  "Copy HWID": {
+    "value": "Копирование HWID"
+  },
+  "Import HWID": {
+    "value": "Импорт HWID"
+  },
+  "Regenerate HWID": {
+    "value": "Создание нового HWID"
+  },
+  "Expand device headers": {
+    "value": "Раскрытие заголовков устройства"
+  },
+  "Refresh adapter catalog": {
+    "value": "Обновление каталога адаптеров"
+  },
+  "Select adapter": {
+    "value": "Выбор адаптера"
+  },
+  "Open adapter details": {
+    "value": "Просмотр сведений об адаптере"
+  },
+  "Select changelog version": {
+    "value": "Выбор версии в списке изменений"
+  },
+  "Other Studio controls": {
+    "value": "Другие элементы студии"
+  },
+  "Import theme": {
+    "value": "Импорт темы"
+  },
+  "Apply theme": {
+    "value": "Применение темы"
+  },
+  "Save theme": {
+    "value": "Сохранение темы"
+  },
+  "Undo theme edit": {
+    "value": "Отмена изменения темы"
+  },
+  "Redo theme edit": {
+    "value": "Повтор изменения темы"
+  },
+  "Open theme preview": {
+    "value": "Открытие превью темы"
+  },
+  "Compare theme appearance": {
+    "value": "Сравнение оформления темы"
+  },
+  "Select saved theme": {
+    "value": "Выбор сохранённой темы"
+  },
+  "Select theme component": {
+    "value": "Выбор элемента темы"
+  },
+  "Edit theme field": {
+    "value": "Изменение параметра темы"
+  },
+  "Browse community themes": {
+    "value": "Просмотр тем сообщества"
+  },
+  "Other overlay controls": {
+    "value": "Другие элементы диалогов"
+  },
+  "Open bottom sheet": {
+    "value": "Открытие нижней панели"
+  },
+  "Dismiss bottom sheet": {
+    "value": "Закрытие нижней панели"
+  },
+  "Select bottom sheet tab": {
+    "value": "Выбор вкладки нижней панели"
+  },
+  "Choose menu item": {
+    "value": "Выбор пункта меню"
+  },
+  "Cancel dialog": {
+    "value": "Отмена диалога"
+  },
+  "Other common controls": {
+    "value": "Другие общие элементы"
+  },
+  "Tap a control": {
+    "value": "Нажатие на элемент"
+  },
+  "Long-press a control": {
+    "value": "Длительное нажатие"
+  },
+  "Toggle a switch": {
+    "value": "Переключение тумблера"
+  },
+  "Choose a radio option": {
+    "value": "Выбор радиокнопки"
+  },
+  "Toggle a checkbox": {
+    "value": "Установка или снятие флажка"
+  },
+  "Commit slider edit": {
+    "value": "Завершение изменения ползунка"
+  },
+  "Expand or collapse": {
+    "value": "Раскрытие или сворачивание"
+  },
+  "Go back": {
+    "value": "Возврат назад"
+  },
+  "Copy value": {
+    "value": "Копирование значения"
+  },
+  "Open value picker": {
+    "value": "Открытие выбора значения"
+  },
+  "Open a menu": {
+    "value": "Открытие меню"
+  },
+  "Submit field": {
+    "value": "Подтверждение поля"
+  },
+  "Overlays and menus": {
+    "value": "Диалоги и меню"
+  },
+  "Common controls": {
+    "value": "Общие элементы"
+  },
+  "%d ms · WAV": {
+    "value": "%d мс · WAV"
+  },
+  "Add pulse": {
+    "value": "Добавить импульс"
+  },
+  "All categories": {
+    "value": "Все категории"
+  },
+  "Allow theme sounds": {
+    "value": "Разрешить звуки темы"
+  },
+  "Allow theme vibration": {
+    "value": "Разрешить вибрацию темы"
+  },
+  "App and device defaults": {
+    "value": "Настройки приложения и устройства"
+  },
+  "Built-in tone": {
+    "value": "Встроенный звук"
+  },
+  "Busy. Try again.": {
+    "value": "Занято. Попробуйте снова."
+  },
+  "Category defaults": {
+    "value": "Настройки категории"
+  },
+  "Choose a short PCM16 WAV file.": {
+    "value": "Выберите короткий WAV-файл PCM16."
+  },
+  "Choose a sound lasting 20–500 ms.": {
+    "value": "Выберите звук длительностью 20–500 мс."
+  },
+  "Choose a starting point. Existing category and action edits stay intact.": {
+    "value": "Выберите отправную точку. Изменения категорий и действий сохранятся."
+  },
+  "Clear references before removing this clip": {
+    "value": "Сначала уберите использование этого звука"
+  },
+  "Clip %d": {
+    "value": "Звук %d"
+  },
+  "Confirmation tone": {
+    "value": "Звук подтверждения"
+  },
+  "Could not confirm changes. Reopen Theme Studio to check.": {
+    "value": "Не удалось подтвердить изменения. Откройте студию тем заново и проверьте."
+  },
+  "Could not play this cue": {
+    "value": "Не удалось воспроизвести отклик"
+  },
+  "Could not prepare this sound.": {
+    "value": "Не удалось подготовить звук."
+  },
+  "Cue sent": {
+    "value": "Отклик отправлен"
+  },
+  "Custom pulse pattern": {
+    "value": "Своя схема вибрации"
+  },
+  "Customize actions": {
+    "value": "Настройка действий"
+  },
+  "Customize feedback": {
+    "value": "Настроить отклик"
+  },
+  "Customize the sound and vibration of individual controls. Draft edits never play automatically.": {
+    "value": "Настройте звук и вибрацию отдельных элементов. Изменения черновика не воспроизводятся автоматически."
+  },
+  "Device feedback": {
+    "value": "Отклик устройства"
+  },
+  "Device status unavailable": {
+    "value": "Состояние устройства недоступно"
+  },
+  "Disable theme feedback": {
+    "value": "Отключить отклик темы"
+  },
+  "Edit by preview": {
+    "value": "Настройка через превью"
+  },
+  "Edit category defaults": {
+    "value": "Настроить категорию"
+  },
+  "Edited": {
+    "value": "Изменено"
+  },
+  "Edited scopes: %d": {
+    "value": "Изменено областей: %d"
+  },
+  "Effective sound": {
+    "value": "Итоговый звук"
+  },
+  "Effective vibration": {
+    "value": "Итоговая вибрация"
+  },
+  "Enable theme feedback": {
+    "value": "Включить отклик темы"
+  },
+  "Feedback presets": {
+    "value": "Пресеты отклика"
+  },
+  "Find an action": {
+    "value": "Найти действие"
+  },
+  "Gap after pulse": {
+    "value": "Пауза после импульса"
+  },
+  "Heavy impact": {
+    "value": "Сильный толчок"
+  },
+  "Import WAV": {
+    "value": "Импорт WAV"
+  },
+  "Included WAV clips: %d": {
+    "value": "Включено звуков WAV: %d"
+  },
+  "Inherit": {
+    "value": "Наследовать"
+  },
+  "Inherited": {
+    "value": "Унаследовано"
+  },
+  "Light impact": {
+    "value": "Лёгкий толчок"
+  },
+  "Limited by device settings": {
+    "value": "Ограничено настройками устройства"
+  },
+  "Local WAV": {
+    "value": "Локальный WAV"
+  },
+  "Local audio clips": {
+    "value": "Локальные звуки"
+  },
+  "Local controls apply only on this device. System volume, silent mode, Do Not Disturb and hardware limits always take priority.": {
+    "value": "Эти настройки действуют только на этом устройстве. Системная громкость, режимы без звука и «Не беспокоить», а также аппаратные ограничения всегда имеют приоритет."
+  },
+  "Manage local feedback": {
+    "value": "Управление локальным откликом"
+  },
+  "Medium impact": {
+    "value": "Средний толчок"
+  },
+  "No matching actions": {
+    "value": "Подходящих действий нет"
+  },
+  "No theme feedback awaiting approval.": {
+    "value": "Нет настроенного отклика, ожидающего разрешения."
+  },
+  "Not ready yet. Try again.": {
+    "value": "Ещё не готово. Попробуйте снова."
+  },
+  "Not requested": {
+    "value": "Не запрошено"
+  },
+  "Not supported on this device": {
+    "value": "Не поддерживается устройством"
+  },
+  "Nothing plays automatically. Testing respects local device controls.": {
+    "value": "Ничего не воспроизводится автоматически. При тестировании учитываются локальные настройки."
+  },
+  "Other controls inherit their category feedback when no individual action is mapped.": {
+    "value": "Остальные элементы наследуют отклик своей категории, если для них нет отдельного действия."
+  },
+  "Pattern": {
+    "value": "Схема"
+  },
+  "Play sound": {
+    "value": "Воспроизвести звук"
+  },
+  "Pop": {
+    "value": "Хлопок"
+  },
+  "Pulse %d": {
+    "value": "Импульс %d"
+  },
+  "Pulse duration": {
+    "value": "Длительность импульса"
+  },
+  "Pulse intensity": {
+    "value": "Сила импульса"
+  },
+  "Remove all feedback overrides and imported sounds from this draft. Device settings will not change.": {
+    "value": "Убрать все настройки отклика и импортированные звуки из черновика? Настройки устройства не изменятся."
+  },
+  "Reset all feedback": {
+    "value": "Сбросить весь отклик"
+  },
+  "Reset feedback?": {
+    "value": "Сбросить отклик?"
+  },
+  "Reset to inherit": {
+    "value": "Сбросить и наследовать"
+  },
+  "Review local feedback": {
+    "value": "Проверить локальный отклик"
+  },
+  "Selection click": {
+    "value": "Щелчок выбора"
+  },
+  "Short PCM WAV only, 20–500 ms. Importing never plays or selects a clip.": {
+    "value": "Только короткий PCM WAV, 20–500 мс. При импорте звук не воспроизводится и не назначается."
+  },
+  "Silent": {
+    "value": "Без отклика"
+  },
+  "Soft tone": {
+    "value": "Мягкий звук"
+  },
+  "Sound": {
+    "value": "Звук"
+  },
+  "Sound, vibration and action cues": {
+    "value": "Звук, вибрация и отклик действий"
+  },
+  "Standard": {
+    "value": "Стандартный"
+  },
+  "Tap a demo control to edit its feedback. This never performs a real action.": {
+    "value": "Нажмите элемент превью, чтобы изменить его отклик. Реальные действия не выполняются."
+  },
+  "The appearance is already applied. Sounds and vibration stay unapproved until you explicitly enable this theme’s feedback.": {
+    "value": "Оформление уже применено. Звук и вибрация темы не разрешены, пока вы явно не включите её отклик."
+  },
+  "Theme audio limit reached.": {
+    "value": "Достигнут лимит звуков темы."
+  },
+  "Theme defaults": {
+    "value": "Настройки темы"
+  },
+  "These are local settings. System silence, Do Not Disturb and hardware limits always take priority.": {
+    "value": "Это локальные настройки. Системный режим без звука, «Не беспокоить» и аппаратные ограничения всегда имеют приоритет."
+  },
+  "This action": {
+    "value": "Это действие"
+  },
+  "This export includes the theme’s proposed feedback and its short audio clips. Your local approval and device settings are never exported.": {
+    "value": "Экспорт включает настройки отклика темы и её короткие звуки. Локальные разрешения и настройки устройства не экспортируются."
+  },
+  "Tick": {
+    "value": "Щелчок"
+  },
+  "Total: %d / 180 ms": {
+    "value": "Всего: %d / 180 мс"
+  },
+  "Try both": {
+    "value": "Проверить оба"
+  },
+  "Try this feedback": {
+    "value": "Проверить отклик"
+  },
+  "Vibrate": {
+    "value": "Проверить вибрацию"
+  },
+  "Vibration": {
+    "value": "Вибрация"
+  },
+  "Volume": {
+    "value": "Громкость"
+  },
+  "Preview only in this version": {
+    "value": "Только превью в этой версии"
+  },
+  "Preview only in this version. Real connection completion cannot yet be attributed safely to one user action.": {
+    "value": "В этой версии доступно только превью. Пока нельзя надёжно связать завершение реального подключения с конкретным действием пользователя."
+  },
+  "This active theme is approved for local sound and vibration. You can turn its feedback off at any time.": {
+    "value": "Для активной темы разрешены локальные звуки и вибрация. Её отклик можно отключить в любой момент."
+  },
+  "This device cannot reproduce adjustable custom pulses. Choose a vibration preset instead.": {
+    "value": "Это устройство не может воспроизводить импульсы с регулируемой силой. Выберите готовый вариант вибрации."
+  },
+  "Reset this draft’s appearance, feedback and imported sounds? The applied theme and VPN settings are unchanged.": {
+    "value": "Сбросить оформление, отклик и импортированные звуки черновика? Применённая тема и настройки VPN не изменятся."
+  },
+  "Gentle": {
+    "value": "Мягкий"
+  },
+  "Edit default feedback": {
+    "value": "Настроить общий отклик"
+  },
+  "%d existing overrides are kept.": {
+    "value": "Сохранено изменений: %d."
+  },
+  "App defaults vary by control and device. An inherited cue uses a representative system sample when tested.": {
+    "value": "Отклик по умолчанию зависит от элемента и устройства. При проверке наследуемого отклика используется типовой системный пример."
+  },
+  "Clip added. Select it below to use it.": {
+    "value": "Звук добавлен. Выберите его ниже, чтобы назначить."
+  },
+  "Controls in this category inherit this cue where feedback is supported.": {
+    "value": "Элементы этой категории наследуют отклик там, где он поддерживается."
+  },
+  "Preview only. This action is not individually connected to feedback yet.": {
+    "value": "Только превью. Для этого действия пока нет отдельного подключения отклика."
+  },
+  "Review the individual feedback settings below. You can turn approval off at any time.": {
+    "value": "Ниже можно проверить отклик отдельных действий. Разрешение можно отозвать в любой момент."
   }
 }

@@ -4,6 +4,7 @@ import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/blocks.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import 'update_status_row.dart';
+import '../../changelog_screen.dart';
 
 /// The same update panel is reachable from Settings and from an update alert.
 /// Opening the passive Settings entry does not initiate a network request.
@@ -22,6 +23,10 @@ Future<void> showUpdateStatusSheet(
       children: [
         BlockTitle(getLocalText.s('Updates')),
         UpdateStatusRow(checkOnOpen: checkOnOpen),
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+          child: ChangelogEntry(key: ValueKey('update-changelog-entry')),
+        ),
       ],
     ),
   ),

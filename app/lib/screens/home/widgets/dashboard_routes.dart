@@ -2,17 +2,37 @@ import 'package:flutter/material.dart';
 
 import '../../../models/direction.dart' show UrltestMode;
 import '../../../models/home_state.dart';
+import '../../../models/theme_feedback.dart';
+import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import 'expressive_dashboard.dart';
+
+// A parked pane keeps its scroll/query state but does not process every ping.
+final Listenable _parkedRouteUpdates = Listenable.merge(const <Listenable>[]);
 
 /// The quick picker uses the exact current selector's members, not every
 /// subscription concatenated together. It must not manufacture a URLTest
 /// group, guess a winner, or select a tag outside the running configuration.
 class DashboardRoutes {
-  DashboardRoutes(this.state);
+  DashboardRoutes(this.state, {List<String>? orderedTags})
+    : _orderedTags = orderedTags;
 
   final HomeState state;
+  final List<String>? _orderedTags;
+
+  static bool hasAvailable(HomeState state) {
+    final routes = DashboardRoutes(state);
+    if (state.tunnelUp && state.selectedGroup != null) {
+      return state.nodes.any(routes._visibleOnlineTag);
+    }
+    return state.activeModel.byTag.values.any((node) => !node.isControl);
+  }
+
+  bool _visibleOnlineTag(String tag) =>
+      tag == '${state.selectedGroup}-auto' ||
+      isAutomatic(tag) ||
+      !state.isSystemControlTag(tag);
 
   bool isAutomatic(String tag) =>
       (state.groupOf(tag)?.type.toLowerCase().contains('urltest') ??
@@ -23,13 +43,9 @@ class DashboardRoutes {
 
   late final List<String> tags = () {
     if (state.tunnelUp && state.selectedGroup != null) {
-      final directionAuto = '${state.selectedGroup}-auto';
       return [
-        for (final tag in state.sortedNodes)
-          if (tag == directionAuto ||
-              isAutomatic(tag) ||
-              !state.isSystemControlTag(tag))
-            tag,
+        for (final tag in _orderedTags ?? state.sortedNodes)
+          if (_visibleOnlineTag(tag)) tag,
       ];
     }
     return [
@@ -95,8 +111,13 @@ class DashboardRoutes {
     required BorderRadius radius,
     required VoidCallback? onTap,
     VoidCallback? onLongPress,
+    VoidCallback? onDetails,
+    bool pending = false,
     bool featured = false,
     bool showDetails = false,
+    ThemeFeedbackAction? feedbackAction,
+    bool feedbackManagedByOwner = false,
+    ThemeFeedbackAction? feedbackLongPressAction,
   }) {
     final winner = winnerOf(tag);
     return Padding(
@@ -114,17 +135,67 @@ class DashboardRoutes {
         latency: delayOf(tag),
         testing: testing(tag),
         showDetails: showDetails,
+        pending: pending,
+        onDetails: onDetails,
         approximate: delayIsApproximate(tag),
         borderRadius: radius,
         onTap: onTap,
         onLongPress: onLongPress,
+        feedbackAction: feedbackAction,
+        feedbackManagedByOwner: feedbackManagedByOwner,
+        feedbackLongPressAction: feedbackLongPressAction,
       ),
     );
   }
 }
 
-/// Nodes are slivers below subscription cards: even a large feed does not
-/// build every row when entering Servers.
+/// Preserve positions during a batch (or when manual resort is disabled).
+/// Membership remains live; removed nodes disappear and new ones append.
+class _RouteOrder {
+  List<String>? _last;
+  String? _group;
+  (NodeSortMode, int, bool, bool, String?)? _sortKey;
+  bool _wasRunning = false;
+
+  List<String>? update(HomeState state, bool running) {
+    if (!state.tunnelUp || state.selectedGroup == null) {
+      _last = null;
+      _group = null;
+      _sortKey = null;
+      _wasRunning = false;
+      return null;
+    }
+    final key = (
+      state.sortMode,
+      state.pingBatchGen,
+      state.pinDirect,
+      state.pinAuto,
+      state.activeInGroup,
+    );
+    final existing = _last;
+    if (_group == state.selectedGroup &&
+        existing != null &&
+        (running ||
+            (!_wasRunning &&
+                state.sortMode == NodeSortMode.latencyAsc &&
+                !state.resortOnManualPing &&
+                _sortKey == key))) {
+      final known = existing.toSet();
+      _last = [
+        ...existing.where(state.nodeSet.contains),
+        ...state.nodes.where((tag) => !known.contains(tag)),
+      ];
+    } else {
+      _last = state.sortedNodes;
+    }
+    _group = state.selectedGroup;
+    _sortKey = key;
+    _wasRunning = running;
+    return _last;
+  }
+}
+
+/// Routes remain lazy even for large feeds.
 class DashboardRouteSlivers extends StatefulWidget {
   const DashboardRouteSlivers({
     super.key,
@@ -135,6 +206,7 @@ class DashboardRouteSlivers extends StatefulWidget {
     required this.onManage,
     this.onLatency,
     this.isLatencyRunning,
+    this.selectionFeedbackManagedByOwner = false,
   });
 
   final Listenable listenable;
@@ -144,6 +216,7 @@ class DashboardRouteSlivers extends StatefulWidget {
   final VoidCallback onManage;
   final VoidCallback? onLatency;
   final bool Function()? isLatencyRunning;
+  final bool selectionFeedbackManagedByOwner;
 
   @override
   State<DashboardRouteSlivers> createState() => _DashboardRouteSliversState();
@@ -152,14 +225,42 @@ class DashboardRouteSlivers extends StatefulWidget {
 class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
   bool _search = false;
   String _query = '';
+  final _order = _RouteOrder();
+  String? _pendingTag;
+  String? _pendingGroup;
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
-      listenable: widget.listenable,
+      listenable: TickerMode.valuesOf(context).enabled
+          ? widget.listenable
+          : _parkedRouteUpdates,
       builder: (context, _) {
-        final routes = DashboardRoutes(widget.stateOf());
-        if (routes.tags.isEmpty) return const SliverToBoxAdapter();
+        final state = widget.stateOf();
+        final testing = widget.isLatencyRunning?.call() ?? false;
+        final routes = DashboardRoutes(
+          state,
+          orderedTags: _order.update(state, testing),
+        );
+        if (!state.busy || _pendingGroup != state.selectedGroup) {
+          _pendingTag = null;
+          _pendingGroup = null;
+        }
+        if (routes.tags.isEmpty) {
+          // The search field is removed with the list. Reopening it must
+          // not retain an invisible old query.
+          _search = false;
+          _query = '';
+          return SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.all(16),
+              child: Semantics(
+                liveRegion: true,
+                child: Text(getLocalText.s('No nodes available')),
+              ),
+            ),
+          );
+        }
         final auto = routes.featuredAuto;
         final showAuto = auto != null && routes.matches(auto, _query);
         final regular = _query.isEmpty
@@ -167,15 +268,62 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
             : routes.regular
                   .where((tag) => routes.matches(tag, _query))
                   .toList(growable: false);
-        final testing = widget.isLatencyRunning?.call() ?? false;
         final canTest =
             testing ||
             (!routes.state.showingNetworks &&
                 !routes.state.busy &&
                 routes.state.nodes.isNotEmpty);
-        VoidCallback onTap(String tag) => routes.canSwitch
-            ? () => widget.onSelect(tag)
-            : () => widget.onDetails(tag);
+        // A connected row keeps its role when busy; details remain separate.
+        final offline =
+            !state.tunnelUp &&
+            !state.busy &&
+            state.tunnel != TunnelStatus.connecting &&
+            state.tunnel != TunnelStatus.stopping;
+        VoidCallback? onTap(String tag) {
+          if (offline) {
+            return () {
+              ThemeFeedbackScope.recordAccepted(
+                context,
+                ThemeFeedbackAction.nodeDetail,
+                stock: ThemeFeedbackStockCues.materialTap,
+                legacyMaterialTap: true,
+              );
+              widget.onDetails(tag);
+            };
+          }
+          if (!routes.canSwitch) return null;
+          return () {
+            final latest = DashboardRoutes(widget.stateOf());
+            if (!latest.canSwitch ||
+                latest.state.selectedGroup != state.selectedGroup ||
+                !latest.tags.contains(tag)) {
+              return;
+            }
+            if (!widget.selectionFeedbackManagedByOwner) {
+              ThemeFeedbackScope.recordAccepted(
+                context,
+                latest.isAutomatic(tag)
+                    ? ThemeFeedbackAction.nodeAutoSelect
+                    : ThemeFeedbackAction.nodeSelect,
+                stock: ThemeFeedbackStockCues.materialTap,
+                legacyMaterialTap: true,
+              );
+            }
+            if (state.activeInGroup != tag) {
+              setState(() {
+                _pendingTag = tag;
+                _pendingGroup = state.selectedGroup;
+              });
+            }
+            widget.onSelect(tag);
+          };
+        }
+
+        bool pending(String tag) =>
+            state.busy && state.activeInGroup != tag && _pendingTag == tag;
+        final regularIndices = {
+          for (var i = 0; i < regular.length; i++) regular[i]: i,
+        };
         return SliverPadding(
           padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 14),
           sliver: SliverMainAxisGroup(
@@ -197,18 +345,23 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                       ),
                       if (routes.tags.length > 1 || _search)
                         ExpressiveIconButton(
+                          feedbackAction: ThemeFeedbackAction.serversSearch,
                           tonal: _search,
                           tooltip: _search
                               ? getLocalText.s('Close search')
                               : getLocalText.s('Search'),
                           icon: Icon(_search ? Icons.close : Icons.search),
                           onPressed: () => setState(() {
+                            if (_search) {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                            }
                             _search = !_search;
                             _query = '';
                           }),
                         ),
                       if (routes.state.tunnelUp && widget.onLatency != null)
                         ExpressiveIconButton(
+                          feedbackAction: ThemeFeedbackAction.nodePingAll,
                           tonal: testing,
                           tooltip: testing
                               ? getLocalText.s('Cancel latency test')
@@ -221,6 +374,7 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                           onPressed: canTest ? widget.onLatency : null,
                         ),
                       ExpressiveIconButton(
+                        feedbackAction: ThemeFeedbackAction.homeConnectionTools,
                         tonal: false,
                         tooltip: getLocalText.s('Connection tools'),
                         icon: const Icon(Icons.tune),
@@ -230,12 +384,14 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                   ),
                 ),
               ),
-              if (!routes.state.tunnelUp)
+              if (!routes.state.tunnelUp || state.selectedGroup != null)
                 SliverToBoxAdapter(
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: Text(
-                      getLocalText.s('Connect to change servers'),
+                      state.tunnelUp && state.selectedGroup != null
+                          ? routes.name(state.selectedGroup!)
+                          : getLocalText.s('Connect to change servers'),
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
@@ -262,20 +418,30 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                       featured: true,
                       radius: BorderRadius.circular(24),
                       onTap: onTap(auto),
-                      showDetails: !routes.canSwitch,
+                      feedbackManagedByOwner: true,
+                      feedbackLongPressAction: ThemeFeedbackAction.nodeDetail,
+                      showDetails: offline,
+                      pending: pending(auto),
+                      onDetails: offline ? null : () => widget.onDetails(auto),
                       onLongPress: () => widget.onDetails(auto),
                     ),
                   ),
                 ),
               SliverList.builder(
                 itemCount: regular.length,
+                findChildIndexCallback: (key) =>
+                    key is ValueKey<String> ? regularIndices[key.value] : null,
                 itemBuilder: (context, i) {
                   final tag = regular[i];
                   return routes.row(
                     tag: tag,
                     radius: expressiveIslandRadius(i, regular.length),
                     onTap: onTap(tag),
-                    showDetails: !routes.canSwitch,
+                    feedbackManagedByOwner: true,
+                    feedbackLongPressAction: ThemeFeedbackAction.nodeDetail,
+                    showDetails: offline,
+                    pending: pending(tag),
+                    onDetails: offline ? null : () => widget.onDetails(tag),
                     onLongPress: () => widget.onDetails(tag),
                   );
                 },
@@ -293,99 +459,176 @@ class DashboardRoutePicker extends StatefulWidget {
     super.key,
     required this.listenable,
     required this.stateOf,
+    this.onLatency,
+    this.isLatencyRunning,
+    this.onPickFeedback,
   });
 
   final Listenable listenable;
   final HomeState Function() stateOf;
+  final VoidCallback? onLatency;
+  final bool Function()? isLatencyRunning;
+  final ValueChanged<ThemeFeedbackBinding>? onPickFeedback;
 
   @override
   State<DashboardRoutePicker> createState() => _DashboardRoutePickerState();
 }
 
 class _DashboardRoutePickerState extends State<DashboardRoutePicker> {
+  late final _groupAtOpen = widget.stateOf().selectedGroup;
   bool _search = false;
   String _query = '';
+  final _order = _RouteOrder();
 
   @override
   Widget build(BuildContext context) {
     return ListenableBuilder(
       listenable: widget.listenable,
       builder: (context, _) {
-        final routes = DashboardRoutes(widget.stateOf());
+        final state = widget.stateOf();
+        final testing = widget.isLatencyRunning?.call() ?? false;
+        final routes = DashboardRoutes(
+          state,
+          orderedTags: _order.update(state, testing),
+        );
+        final canTest =
+            testing ||
+            (!state.showingNetworks && !state.busy && state.nodes.isNotEmpty);
         final auto = routes.featuredAuto;
         final showAuto = auto != null && routes.matches(auto, _query);
         final others = routes.regular
             .where((tag) => routes.matches(tag, _query))
             .toList(growable: false);
+        final directionChanged = state.selectedGroup != _groupAtOpen;
         VoidCallback? onPick(String tag) =>
-            routes.canSwitch ? () => Navigator.pop(context, tag) : null;
-        return SizedBox(
-          height: MediaQuery.sizeOf(context).height * .75,
-          child: CustomScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            slivers: [
-              SliverToBoxAdapter(
-                child: ExpressiveTopBar(
-                  title: Text(getLocalText.s('Select server')),
-                  automaticallyImplyLeading: false,
-                  actions: [
+            routes.canSwitch && !directionChanged
+            ? () {
+                final latest = DashboardRoutes(widget.stateOf());
+                if (!latest.canSwitch ||
+                    latest.state.selectedGroup != _groupAtOpen ||
+                    !latest.tags.contains(tag)) {
+                  return;
+                }
+                final binding = ThemeFeedbackScope.recordAccepted(
+                  context,
+                  ThemeFeedbackAction.homeSelectRoute,
+                  stock: widget.onPickFeedback == null
+                      ? ThemeFeedbackStockCues.materialTap
+                      : ThemeFeedbackStockCues.selectionWithClick,
+                  legacyMaterialTap: true,
+                );
+                widget.onPickFeedback?.call(binding);
+                Navigator.pop(context, tag);
+              }
+            : null;
+        final otherIndices = {
+          for (var i = 0; i < others.length; i++) others[i]: i,
+        };
+        // The shared modal owns IME and SafeArea constraints. Short results
+        // shrink-wrap; long results scroll within the available space.
+        return CustomScrollView(
+          shrinkWrap: true,
+          keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
+          slivers: [
+            SliverToBoxAdapter(
+              child: ExpressiveTopBar(
+                title: Text(getLocalText.s('Choose a server')),
+                automaticallyImplyLeading: false,
+                actions: [
+                  ExpressiveIconButton(
+                    feedbackAction: ThemeFeedbackAction.homeGeneric,
+                    tooltip: _search
+                        ? getLocalText.s('Close search')
+                        : getLocalText.s('Search'),
+                    icon: Icon(_search ? Icons.close : Icons.search),
+                    onPressed: () => setState(() {
+                      if (_search) {
+                        FocusManager.instance.primaryFocus?.unfocus();
+                      }
+                      _search = !_search;
+                      _query = '';
+                    }),
+                  ),
+                  if (state.tunnelUp && widget.onLatency != null)
                     ExpressiveIconButton(
-                      tooltip: _search
-                          ? getLocalText.s('Close search')
-                          : getLocalText.s('Search'),
-                      icon: Icon(_search ? Icons.close : Icons.search),
-                      onPressed: () => setState(() {
-                        _search = !_search;
-                        _query = '';
-                      }),
+                      feedbackAction: ThemeFeedbackAction.homePingTest,
+                      tonal: testing,
+                      tooltip: testing
+                          ? getLocalText.s('Cancel latency test')
+                          : getLocalText.s('Test latency'),
+                      icon: Icon(
+                        testing
+                            ? Icons.stop_circle_outlined
+                            : Icons.speed_rounded,
+                      ),
+                      onPressed: canTest && !directionChanged
+                          ? widget.onLatency
+                          : null,
                     ),
-                  ],
-                ),
+                ],
               ),
-              if (_search)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                    child: _RouteSearchField(
-                      onChanged: (value) => setState(() => _query = value),
-                    ),
-                  ),
-                ),
-              if (!showAuto && others.isEmpty)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 16),
-                    child: _NoRouteMatches(),
-                  ),
-                ),
-              if (showAuto)
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 9),
-                  sliver: SliverToBoxAdapter(
-                    child: routes.row(
-                      tag: auto,
-                      featured: true,
-                      radius: BorderRadius.circular(24),
-                      onTap: onPick(auto),
-                    ),
-                  ),
-                ),
+            ),
+            if (directionChanged)
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
-                sliver: SliverList.builder(
-                  itemCount: others.length,
-                  itemBuilder: (context, i) {
-                    final tag = others[i];
-                    return routes.row(
-                      tag: tag,
-                      radius: expressiveIslandRadius(i, others.length),
-                      onTap: onPick(tag),
-                    );
-                  },
+                sliver: SliverToBoxAdapter(
+                  child: Semantics(
+                    liveRegion: true,
+                    child: Text(
+                      getLocalText.s(
+                        'Direction changed. Close and reopen the picker.',
+                      ),
+                    ),
+                  ),
                 ),
               ),
-            ],
-          ),
+            if (_search)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+                  child: _RouteSearchField(
+                    onChanged: (value) => setState(() => _query = value),
+                  ),
+                ),
+              ),
+            if (!showAuto && others.isEmpty)
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(horizontal: 16),
+                  child: _NoRouteMatches(),
+                ),
+              ),
+            if (showAuto)
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 9),
+                sliver: SliverToBoxAdapter(
+                  child: routes.row(
+                    tag: auto,
+                    featured: true,
+                    radius: BorderRadius.circular(24),
+                    onTap: onPick(auto),
+                    feedbackManagedByOwner: true,
+                  ),
+                ),
+              ),
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+              sliver: SliverList.builder(
+                itemCount: others.length,
+                findChildIndexCallback: (key) =>
+                    key is ValueKey<String> ? otherIndices[key.value] : null,
+                itemBuilder: (context, i) {
+                  final tag = others[i];
+                  return routes.row(
+                    tag: tag,
+                    radius: expressiveIslandRadius(i, others.length),
+                    onTap: onPick(tag),
+                    feedbackManagedByOwner: true,
+                  );
+                },
+              ),
+            ),
+          ],
         );
       },
     );

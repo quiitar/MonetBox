@@ -1,0 +1,412 @@
+{
+  "schema": 1,
+  "releases": [
+    {
+      "tag": "v2.27.4-rc.1",
+      "upstream": false,
+      "source": "docs/releases/v2.27.4-rc.1.md",
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Theme Studio creates separate light, dark and AMOLED profiles with custom colors, wallpaper, shapes, supported labels, navigation and animations. Preview and Save are separate from Apply.",
+              "ru": "В студии тем можно создать отдельные светлые, тёмные и AMOLED-профили, настроить цвета, обои, формы, поддерживаемые подписи, навигацию и анимации. Предпросмотр и сохранение не применяют тему.",
+              "zh": "主题工作室可独立创建浅色、深色和纯黑 AMOLED 配置，自定义配色、壁纸、形状、支持的标签、导航和动效。预览、保存与应用相互独立。"
+            },
+            {
+              "en": "Set independent sound and vibration for supported actions: presets, short built-in cues, local PCM WAV and bounded vibration patterns. Explicitly try a draft before applying it.",
+              "ru": "Настраивайте звук и вибрацию для поддерживаемых действий независимо: пресеты, короткие встроенные звуки, локальный PCM WAV и вибропаттерны с ограничениями. Проверяйте черновик явным действием.",
+              "zh": "为受支持的操作独立配置声音与振动：预设、内置短音效、本地 PCM WAV 和受限振动波形。通过主动操作试听草稿。"
+            },
+            {
+              "en": "Import and export verified portable theme files and browse the compatible community catalog on request. Theme files never grant access to subscriptions or transfer feedback approval.",
+              "ru": "Импортируйте и экспортируйте проверенные переносимые темы, открывайте совместимый каталог сообщества по запросу. Файл темы не предоставит доступ к подпискам и не перенесёт согласие на отклик.",
+              "zh": "导入和导出经过验证的可移植主题文件，主动打开兼容的社区目录。主题文件不会授予订阅访问权限，也不会转移反馈授权。"
+            }
+          ]
+        },
+        {
+          "category": "interface",
+          "entries": [
+            {
+              "en": "Orbit connection motion, a focused route chooser and the navigation dock make daily VPN actions clearer without blocking input.",
+              "ru": "Анимация подключения Orbit, сфокусированный выбор маршрута и докбар упрощают ежедневные действия с VPN и не блокируют управление.",
+              "zh": "Orbit 连接动效、聚焦的路由选择器与底部导航栏让日常 VPN 操作更清晰，不阻塞输入。"
+            },
+            {
+              "en": "Compact layouts keep key labels and controls readable with large text, right-to-left layout and system reduced-motion settings.",
+              "ru": "Компактная вёрстка сохраняет читаемость важных подписей и доступность кнопок при крупном тексте, направлении справа налево и системном уменьшении движения.",
+              "zh": "紧凑布局在大字体、从右到左的阅读方向及系统减少动态效果设置下保持关键标签可读、控件可操作。"
+            }
+          ]
+        },
+        {
+          "category": "servers",
+          "entries": [
+            {
+              "en": "Reviewed subscription and server actions, adapter selection, device-profile copying and diagnostics give feedback only for the corresponding accepted user action.",
+              "ru": "Доработаны действия с подписками и серверами, выбор адаптеров, копирование профиля устройства и диагностика: отклик относится к соответствующему принятому действию пользователя.",
+              "zh": "优化订阅与服务器操作、适配器选择、设备配置复制与诊断，仅在对应的用户操作被接受时提供反馈。"
+            }
+          ]
+        },
+        {
+          "category": "reliability",
+          "entries": [
+            {
+              "en": "Local feedback approval is separate for the applied revision. System silence, Do Not Disturb, hardware limits and local sound/vibration controls take priority; preview-only entries do not control live events.",
+              "ru": "Согласие на отклик выдаётся отдельно для применённой редакции. Приоритет у беззвучного режима, «Не беспокоить», ограничений устройства и локальных переключателей звука и вибрации; пункты только для предпросмотра не управляют реальными событиями.",
+              "zh": "反馈授权仅针对已应用的特定版本。静音、勿扰、硬件限制与本地声音/振动开关优先；仅预览项目不控制实际事件。"
+            },
+            {
+              "en": "Existing appearance preferences and workspace selections remain preserved. This planned release candidate is not a stable release; physical installation, actual sound/vibration and OTA still require device verification.",
+              "ru": "Существующие параметры оформления и выбор рабочего пространства сохраняются. Это запланированный релиз-кандидат, а не стабильный релиз; установку, фактический звук и вибрацию и OTA ещё нужно проверить на устройстве.",
+              "zh": "保留现有外观设置与工作空间选择。这是计划中的候选发布版，并非稳定版；仍需在真实设备上验证安装、实际声音与振动及 OTA 升级。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "v2.27.3",
+      "upstream": false,
+      "source": "docs/releases/v2.27.3.md",
+      "sections": [
+        {
+          "category": "interface",
+          "entries": [
+            {
+              "en": "Three main tabs, an animated dock and VPN button, and a focused connection screen make everyday actions easier to find.",
+              "ru": "Три основные вкладки, анимированный докбар и кнопка VPN, лаконичный экран подключения: основные действия теперь проще найти.",
+              "zh": "三个主要标签页、动画导航栏和 VPN 按钮，以及简洁的连接界面，让常用操作更易查找。"
+            },
+            {
+              "en": "Settings use grouped, rounded surfaces. Layouts support larger text and system reduced-motion preferences.",
+              "ru": "Настройки собраны в скруглённые группы. Интерфейс поддерживает крупный шрифт и системное уменьшение движения.",
+              "zh": "设置采用圆角分组，支持大字体和系统减少动态效果设置。"
+            },
+            {
+              "en": "A new adaptive app icon and matching notification monogram give MonetBox a consistent identity.",
+              "ru": "Новая адаптивная иконка приложения и соответствующая монограмма в уведомлениях оформлены в едином стиле MonetBox.",
+              "zh": "MonetBox 采用新的自适应应用图标和一致的通知字母标志。"
+            }
+          ]
+        },
+        {
+          "category": "setup",
+          "entries": [
+            {
+              "en": "Optional first-launch setup previews appearance, lets you add a subscription or proxy link, review the adapter, and open the device profile before import. Appearance is saved only after confirmation.",
+              "ru": "При первом запуске можно посмотреть оформление, добавить подписку или прокси-ссылку, проверить адаптер и открыть профиль устройства перед импортом. Оформление сохраняется только после подтверждения, настройку можно пропустить.",
+              "zh": "首次启动时可选择预览外观、添加订阅或代理链接、检查适配器，并在导入前打开设备资料。外观仅在确认后保存，也可跳过设置。"
+            },
+            {
+              "en": "Four appearance modes (system, light, dark, AMOLED black), six accent palettes, and Android wallpaper colors on supported devices. The same choices are available in Appearance settings.",
+              "ru": "Четыре режима оформления (системный, светлый, тёмный, чёрный AMOLED), шесть акцентных палитр и цвета обоев на поддерживаемых устройствах Android. Те же параметры доступны в настройках оформления.",
+              "zh": "四种外观模式（跟随系统、浅色、深色、AMOLED 纯黑）、六套强调色，以及受支持 Android 设备上的壁纸取色。外观设置中也可调整。"
+            }
+          ]
+        },
+        {
+          "category": "servers",
+          "entries": [
+            {
+              "en": "Clearer subscriptions and server controls, with review of community adapters including Forward VPN and Happ.",
+              "ru": "Управление серверами и подписками стало понятнее; доступна проверка адаптеров сообщества, включая Forward VPN и Happ.",
+              "zh": "订阅和服务器操作更加清晰，可检查社区适配器，包括 Forward VPN 和 Happ。"
+            },
+            {
+              "en": "The HWID profile gives clear copying feedback and asks for explicit confirmation before import.",
+              "ru": "Копирование профиля HWID сопровождается понятным подтверждением, а перед импортом требуется явное согласие.",
+              "zh": "复制 HWID 资料时有明确反馈，导入前需要显式确认。"
+            }
+          ]
+        },
+        {
+          "category": "updates",
+          "entries": [
+            {
+              "en": "Settings → Updates checks GitHub releases, downloads a compatible APK and verifies integrity before the Android installer.",
+              "ru": "В разделе «Настройки → Обновления» можно проверить релизы GitHub, скачать совместимый APK и проверить его целостность до системного установщика Android.",
+              "zh": "“设置 → 更新”可检查 GitHub 发布版本、下载兼容的 APK，并在 Android 安装程序启动前检查完整性。"
+            },
+            {
+              "en": "Stable GitHub installs default to stable; release candidates default to beta. The explicit beta preference does not start a network check, and store installs continue to use their own channels.",
+              "ru": "Стабильные установки GitHub по умолчанию используют стабильный канал, релиз-кандидаты — бета-канал. Переключение само не запускает проверку по сети; установки из магазинов сохраняют свои каналы.",
+              "zh": "通过 GitHub 安装的稳定版默认使用稳定渠道，候选版默认使用测试渠道。切换设置不会自动发起联网检查，应用商店安装仍使用各自的更新渠道。"
+            },
+            {
+              "en": "Update installation still requires the same signing identity, a newer compatible build and your confirmation. Save your backup and HWID profile before replacing a differently signed APK.",
+              "ru": "Для установки обновления по-прежнему нужны та же подпись, более новая совместимая сборка и ваше подтверждение. Перед заменой APK с другой подписью сохраните резервную копию и профиль HWID.",
+              "zh": "安装更新仍需匹配签名、更新的兼容构建以及用户确认。替换不同签名的 APK 前，请备份设置并保存 HWID 资料。"
+            }
+          ]
+        },
+        {
+          "category": "reliability",
+          "entries": [
+            {
+              "en": "The pinned VPN core remains sing-box-lx v1.15.0-lx.1-rc.13. Automated checks cover the changed flows; installation and OTA upgrading on a physical Android device were not independently verified.",
+              "ru": "Ядро осталось на закреплённой версии sing-box-lx v1.15.0-lx.1-rc.13. Изменённые сценарии проверены автоматическими тестами; установка и OTA на физическом Android-устройстве отдельно не подтверждены.",
+              "zh": "VPN 核心仍固定为 sing-box-lx v1.15.0-lx.1-rc.13。已对变更流程进行自动化检查；尚未独立验证在 Android 真机上的安装和 OTA 升级。"
+            }
+          ]
+        }
+      ],
+      "date": "2026-12-27"
+    },
+    {
+      "tag": "v2.27.2",
+      "upstream": true,
+      "source": "docs/releases/v2.27.2.md",
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "AI chat can set the WARP handshake detour through a server or group, and explains when it cannot work.",
+              "ru": "AI-чат может задать Detour рукопожатия WARP через сервер или группу и объяснить, когда это невозможно.",
+              "zh": "AI 聊天可以将 WARP 握手分流设置为经过服务器或组，并说明不可用的原因。"
+            },
+            {
+              "en": "More settings are accessible through the AI chat and Debug API, including auto-selection groups, WireGuard and Tailscale options, rule conditions and app preferences.",
+              "ru": "AI-чату и Debug API доступны дополнительные настройки, включая группы автовыбора, параметры WireGuard и Tailscale, условия правил и параметры приложения.",
+              "zh": "AI 聊天和调试 API 可访问更多设置，包括自动选择组、WireGuard 与 Tailscale 参数、规则条件和应用偏好。"
+            },
+            {
+              "en": "Manual group server selection through AI chat works with the VPN off.",
+              "ru": "Выбор сервера группы вручную через AI-чат работает и при выключенном VPN.",
+              "zh": "VPN 关闭时也可以通过 AI 聊天手动选择组内服务器。"
+            }
+          ]
+        },
+        {
+          "category": "improvements",
+          "entries": [
+            {
+              "en": "Appearance, rotation, haptics and other app settings changed by AI chat take effect without restarting the app.",
+              "ru": "Изменения оформления, поворота экрана, виброотклика и других параметров через AI-чат применяются без перезапуска.",
+              "zh": "通过 AI 聊天修改外观、屏幕旋转、触感反馈等设置后，无需重启即可生效。"
+            },
+            {
+              "en": "AI chat explains that a generated WireGuard key or UUID stays in the conversation until it is deleted.",
+              "ru": "AI-чат предупреждает, что созданный ключ WireGuard или UUID остаётся в переписке до её удаления.",
+              "zh": "AI 聊天会提示生成的 WireGuard 密钥或 UUID 会保留在对话中，直至删除。"
+            }
+          ]
+        }
+      ],
+      "date": "2026-12-26"
+    },
+    {
+      "tag": "v2.27.1",
+      "upstream": true,
+      "source": "docs/releases/v2.27.1.md",
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Address check shows which rule, direction and server a site follows.",
+              "ru": "«Проверка адреса» показывает, по какому правилу, направлению и через какой сервер пойдёт сайт.",
+              "zh": "“地址检查”可显示网站所使用的规则、方向和服务器。"
+            },
+            {
+              "en": "New diagnostic tools include DNS and WHOIS, precise time, WireGuard keys and UUID generation.",
+              "ru": "В диагностике появились DNS и WHOIS, точное время, генерация ключей WireGuard и UUID.",
+              "zh": "新增 DNS 和 WHOIS、精确时间、WireGuard 密钥和 UUID 生成等诊断工具。"
+            },
+            {
+              "en": "Multiple AI chat conversations can be managed separately.",
+              "ru": "Можно вести несколько переписок с AI-чатом одновременно.",
+              "zh": "可以分别管理多个 AI 聊天对话。"
+            }
+          ]
+        },
+        {
+          "category": "fixes",
+          "entries": [
+            {
+              "en": "A broken server no longer prevents the VPN from starting. Saved unreadable servers show the reason and can be corrected or deleted.",
+              "ru": "Один негодный сервер больше не мешает включить VPN. Для нечитаемого сохранённого сервера показана причина, его можно исправить или удалить.",
+              "zh": "单个损坏的服务器不再阻止 VPN 启动。无法读取的已保存服务器会显示原因，并可修正或删除。"
+            },
+            {
+              "en": "Server rows grow with large text; WireGuard, AmneziaWG and WARP reconnect sooner after the network returns.",
+              "ru": "Строки серверов увеличиваются под крупный шрифт; WireGuard, AmneziaWG и WARP быстрее восстанавливают соединение после возвращения сети.",
+              "zh": "服务器列表行可随大字体增高；网络恢复后，WireGuard、AmneziaWG 和 WARP 更快重新连接。"
+            },
+            {
+              "en": "WARP over MASQUE no longer disables servers by itself with the unknown outbound type error.",
+              "ru": "Серверы WARP по MASQUE больше не выключаются сами из-за ошибки неизвестного типа исходящего канала.",
+              "zh": "WARP over MASQUE 不再因未知出站类型错误而自动停用服务器。"
+            }
+          ]
+        }
+      ],
+      "date": "2026-12-26"
+    },
+    {
+      "tag": "v2.27.0",
+      "upstream": true,
+      "source": "docs/releases/v2.27.0.md",
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "AI chat can inspect settings and logs, use an own model, and undo its changes.",
+              "ru": "AI-чат умеет читать настройки и журналы, работать со своей моделью и отменять сделанные изменения.",
+              "zh": "AI 聊天可查看设置与日志，使用自选模型，并撤销其修改。"
+            },
+            {
+              "en": "WARP over MASQUE can open its handshake through another server, then send traffic directly.",
+              "ru": "WARP по MASQUE может открывать рукопожатие через другой сервер, а затем направлять трафик напрямую.",
+              "zh": "WARP over MASQUE 可通过另一台服务器建立握手，随后直接传输流量。"
+            },
+            {
+              "en": "An OpenVPN .ovpn profile can be imported; deep links add a subscription or server after confirmation.",
+              "ru": "Можно импортировать профиль OpenVPN .ovpn; диплинки добавляют подписку или сервер после подтверждения.",
+              "zh": "可导入 OpenVPN .ovpn 配置；深度链接可在确认后添加订阅或服务器。"
+            }
+          ]
+        },
+        {
+          "category": "fixes",
+          "entries": [
+            {
+              "en": "Core v1.15.0-lx.1-rc.11 improves WARP startup and recovery after a network change; a rejected server no longer blocks VPN startup.",
+              "ru": "Ядро v1.15.0-lx.1-rc.11 улучшает запуск WARP и восстановление после смены сети; отвергнутый ядром сервер больше не срывает старт VPN.",
+              "zh": "核心 v1.15.0-lx.1-rc.11 改善 WARP 启动和网络切换后的恢复；核心拒绝的服务器不再阻止 VPN 启动。"
+            }
+          ]
+        }
+      ],
+      "date": "2026-12-24"
+    },
+    {
+      "tag": "v2.27.0-rc.3",
+      "upstream": true,
+      "source": "docs/releases/v2.27.0-rc.3.md",
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "The main direction can be used as a detour; a save that would leave it without servers is refused.",
+              "ru": "Основное направление можно использовать как Detour; сохранение, оставляющее его без серверов, отклоняется.",
+              "zh": "主方向可作为分流跳点；若保存后没有服务器，则会拒绝保存。"
+            },
+            {
+              "en": "A DNS server inside a DNS group can be disabled. Empty groups are flagged and omitted from the configuration.",
+              "ru": "DNS-сервер внутри группы можно отключить. Пустая группа отмечается предупреждением и не попадает в конфигурацию.",
+              "zh": "DNS 组内的服务器可以停用。空组会标记警告并从配置中排除。"
+            }
+          ]
+        },
+        {
+          "category": "improvements",
+          "entries": [
+            {
+              "en": "The chain editor and broken-chain notices correctly name directions or groups; automation event names are shown in full.",
+              "ru": "Редактор цепочек и предупреждения правильно обозначают направления или группы; в автоматизации показываются полные названия событий.",
+              "zh": "链路编辑器和故障提示会正确标识方向或组，自动化事件显示完整名称。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "v2.27.0-rc.4",
+      "upstream": true,
+      "source": "docs/releases/v2.27.0-rc.4.md",
+      "sections": [
+        {
+          "category": "fixes",
+          "entries": [
+            {
+              "en": "A manual group server selected while VPN is off is used at startup and remembered after the app restarts.",
+              "ru": "Сервер ручной группы, выбранный при выключенном VPN, используется при запуске и сохраняется после перезапуска приложения.",
+              "zh": "VPN 关闭时选中的手动组服务器会在启动时使用，并在应用重启后记住。"
+            },
+            {
+              "en": "Starting from the quick-settings tile after a workspace switch or backup restore no longer uses stale settings.",
+              "ru": "Запуск с плитки после смены рабочего пространства или восстановления копии больше не использует устаревшие настройки.",
+              "zh": "切换工作区或恢复备份后，从快捷设置磁贴启动时不再使用旧设置。"
+            },
+            {
+              "en": "The right side of the traffic bar opens Statistics again; the upload/download controls still switch volume and speed.",
+              "ru": "Правая часть панели трафика снова открывает статистику; элементы загрузки и отдачи переключают объём и скорость.",
+              "zh": "流量栏右侧再次打开统计页面，上传和下载控件仍可切换流量与速度。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "v2.27.0-rc.5",
+      "upstream": true,
+      "source": "docs/releases/v2.27.0-rc.5.md",
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Duplicate a server, folder server or subscription node; a taken name receives the next available number.",
+              "ru": "Можно дублировать сервер, сервер в папке или узел подписки; занятому имени назначается следующий свободный номер.",
+              "zh": "可复制服务器、文件夹内的服务器或订阅节点；重复名称会获得下一个可用编号。"
+            },
+            {
+              "en": "Export and import rules as a link.",
+              "ru": "Правила можно экспортировать и импортировать по ссылке.",
+              "zh": "规则可通过链接导出和导入。"
+            }
+          ]
+        },
+        {
+          "category": "fixes",
+          "entries": [
+            {
+              "en": "A rejected configuration no longer turns a working VPN off during reload. WARP responds again after returning to Wi-Fi with core v1.15.0-lx.1-rc.8.",
+              "ru": "Отвергнутая конфигурация больше не выключает работающий VPN при перезагрузке. Ядро v1.15.0-lx.1-rc.8 восстанавливает WARP после возврата к Wi-Fi.",
+              "zh": "重新加载时，遭拒绝的配置不再关闭正常工作的 VPN。核心 v1.15.0-lx.1-rc.8 改善 WARP 恢复 Wi-Fi 后的响应。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "v2.27.0-rc.6",
+      "upstream": true,
+      "source": "docs/releases/v2.27.0-rc.6.md",
+      "sections": [
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "AI chat can work with your own Gemini key, show actions as cards and undo all changes.",
+              "ru": "AI-чат может работать с вашим ключом Gemini, показывать действия карточками и отменять все изменения.",
+              "zh": "AI 聊天支持自带 Gemini 密钥、以卡片展示操作并撤销所有修改。"
+            },
+            {
+              "en": "WARP over MASQUE gains a handshake detour; import OpenVPN profiles and confirm subscriptions or servers from deep links.",
+              "ru": "WARP по MASQUE получил Detour рукопожатия; доступны импорт профилей OpenVPN и подтверждение подписок или серверов из диплинков.",
+              "zh": "WARP over MASQUE 新增握手分流，可导入 OpenVPN 配置，并确认通过深度链接添加的订阅或服务器。"
+            }
+          ]
+        },
+        {
+          "category": "fixes",
+          "entries": [
+            {
+              "en": "With core v1.15.0-lx.1-rc.10, WARP over WireGuard no longer hangs after a network change and OpenVPN waits for the tunnel instead of failing immediately.",
+              "ru": "На ядре v1.15.0-lx.1-rc.10 WARP через WireGuard больше не зависает после смены сети, а OpenVPN дожидается туннеля вместо немедленной ошибки.",
+              "zh": "使用核心 v1.15.0-lx.1-rc.10 时，WireGuard 上的 WARP 在网络切换后不再挂起，OpenVPN 会等待隧道建立而非立即报错。"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

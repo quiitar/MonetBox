@@ -6,17 +6,21 @@ import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
 import '../main.dart';
 import '../models/server_list.dart';
+import '../models/theme_personalization.dart';
+import '../models/theme_feedback.dart';
+import '../ui/theme/theme_feedback_scope.dart';
 import '../services/ai_chat/chat_controller.dart';
 import '../services/haptic_service.dart';
+import '../services/install_source.dart';
 import '../services/l10n/locale_controller.dart';
 import '../services/lxbox_chat/lxbox_chat.dart';
 import '../services/nudges/nudge_nav.dart';
 import '../services/payloads/catalog.dart';
 import '../services/settings_storage.dart';
+import '../services/update_checker.dart';
 import '../services/subscription/subscription_identity.dart';
 import '../services/version_info.dart';
 import '../services/subscription/auto_updater.dart';
-import '../ui/app_brand.dart';
 import '../widgets/blocks.dart';
 import '../widgets/expressive/expressive_theme.dart';
 import '../widgets/expressive/expressive_widgets.dart';
@@ -24,6 +28,7 @@ import 'about_screen.dart';
 import 'ai_chat/ai_chats_screen.dart';
 import 'app_settings_screen.dart';
 import 'app_settings_screen/widgets/update_status_sheet.dart';
+import 'changelog_screen.dart';
 import 'config_screen.dart';
 import 'debug_screen.dart';
 import 'diagnostics/diagnostics_screen.dart';
@@ -65,6 +70,50 @@ class ExpressiveSettingsScreen extends StatefulWidget {
 class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
   late Future<String?> _routingMode = _readRoutingMode();
   int _lastConfigGeneration = SettingsStorage.configDirtyGeneration;
+  final _search = TextEditingController();
+  bool _searching = false;
+  late Future<bool?> _betaChannel = _readUpdateChannel();
+
+  @override
+  void initState() {
+    super.initState();
+    UpdateChecker.I.channelChanges.addListener(_channelChanged);
+  }
+
+  @override
+  void dispose() {
+    UpdateChecker.I.channelChanges.removeListener(_channelChanged);
+    _search.dispose();
+    super.dispose();
+  }
+
+  Future<bool?> _readUpdateChannel() async {
+    final version = VersionInfo.I.version;
+    if (InstallSourceResolver.current != InstallSource.github ||
+        version.trim().isEmpty ||
+        version == '0.0.0') {
+      return null;
+    }
+    try {
+      // This reads a local preference, not the release API.
+      return await UpdateChecker.I.betaUpdatesEnabled(localVersion: version);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  void _channelChanged() {
+    if (mounted) setState(() => _betaChannel = _readUpdateChannel());
+  }
+
+  void _toggleSearch() {
+    _settingsSelection(context, ThemeFeedbackAction.settingsGeneric);
+    if (_searching) {
+      FocusManager.instance.primaryFocus?.unfocus();
+      _search.clear();
+    }
+    setState(() => _searching = !_searching);
+  }
 
   @override
   void didUpdateWidget(ExpressiveSettingsScreen oldWidget) {
@@ -150,7 +199,8 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
   );
 
   void _openUpdates(BuildContext context) {
-    HapticService.I.onSelection();
+    FocusManager.instance.primaryFocus?.unfocus();
+    _settingsSelection(context, ThemeFeedbackAction.settingsGeneric);
     unawaited(showUpdateStatusSheet(context));
   }
 
@@ -160,108 +210,295 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
     builder: (context, _) => _buildHub(context),
   );
 
+  _AdvancedSettingsScreen _advancedScreen() => _AdvancedSettingsScreen(
+    controller: widget.controller,
+    subController: widget.subController,
+    buildRouteScreen: widget.buildRouteScreen,
+    stopForWorkspaceSwitch: widget.stopForWorkspaceSwitch,
+    onOpenConnectionTools: widget.onOpenConnectionTools,
+  );
+
+  List<_SettingsSection> _dailySections(BuildContext context, String? mode) => [
+    _SettingsSection(getLocalText.s('Basics'), [
+      _SettingsLink(
+        key: const ValueKey('settings-appearance'),
+        action: ThemeFeedbackAction.settingsAppearance,
+        icon: Icons.palette_outlined,
+        title: getLocalText.s('Appearance'),
+        aliasId: ThemeLabelId.settingsAppearance,
+        subtitle: _appearanceSummary(),
+        searchTerms: [
+          getLocalText.s('Theme'),
+          getLocalText.s('Color palette'),
+          getLocalText.s('Layout'),
+          getLocalText.s('Language'),
+          getLocalText.s('AMOLED black'),
+        ],
+        onTap: () =>
+            _openDailyRoute((_) => const AppSettingsScreen.appearance()),
+      ),
+      _SettingsLink(
+        key: const ValueKey('settings-device'),
+        action: ThemeFeedbackAction.settingsDevice,
+        icon: Icons.fingerprint_rounded,
+        title: getLocalText.s('Device profile (HWID)'),
+        subtitle: _identitySummary(),
+        searchTerms: [
+          getLocalText.s('Actual request headers'),
+          getLocalText.s('Send HWID'),
+        ],
+        onTap: () => _openDailyRoute((_) => DeviceIdentityScreen.global()),
+      ),
+      _SettingsLink(
+        key: const ValueKey('settings-adapters'),
+        action: ThemeFeedbackAction.settingsAdapters,
+        icon: Icons.extension_outlined,
+        title: getLocalText.s('Community adapters'),
+        subtitle: getLocalText.s('Import links from more providers'),
+        onTap: () => _openAdapters(context),
+      ),
+    ]),
+    _SettingsSection(getLocalText.s('Connection'), [
+      _SettingsLink(
+        key: const ValueKey('settings-split-tunnel'),
+        action: ThemeFeedbackAction.settingsConnection,
+        icon: Icons.call_split_rounded,
+        title: getLocalText.s('Split tunneling'),
+        subtitle: getLocalText.s('Choose which apps use the VPN'),
+        onTap: () => _openSettingsRoute(
+          context,
+          (_) => RoutingScreen(
+            subController: widget.subController,
+            homeController: widget.controller,
+            initialTab: RoutingTab.tunnelApps,
+          ),
+        ),
+      ),
+      _SettingsLink(
+        key: const ValueKey('settings-route-mode'),
+        action: ThemeFeedbackAction.settingsRouting,
+        icon: Icons.alt_route_outlined,
+        title: getLocalText.s('Routing mode'),
+        subtitle: _modeSummary(mode),
+        onTap: () => _openDailyRoute(
+          (_) => SettingsScreen.routingMode(
+            subController: widget.subController,
+            homeController: widget.controller,
+          ),
+        ),
+      ),
+    ]),
+  ];
+
   Widget _buildHub(BuildContext context) {
     return Scaffold(
       key: const ValueKey('settings-hub'),
       appBar: ExpressiveTopBar(
         automaticallyImplyLeading: !widget.embedded,
         title: Text(getLocalText.s('Settings')),
-      ),
-      body: ListView(
-        padding: EdgeInsets.only(
-          bottom:
-              24 + (widget.embedded ? 0 : MediaQuery.paddingOf(context).bottom),
-        ),
-        children: [
-          BlockTitle(getLocalText.s('Basics')),
-          Block(
-            children: [
-              _SettingsLink(
-                key: const ValueKey('settings-appearance'),
-                icon: Icons.palette_outlined,
-                title: getLocalText.s('Appearance'),
-                subtitle: _appearanceSummary(),
-                onTap: () => _openDailyRoute(
-                  (_) => const AppSettingsScreen.appearance(),
-                ),
-              ),
-              _SettingsLink(
-                key: const ValueKey('settings-device'),
-                icon: Icons.fingerprint_rounded,
-                title: getLocalText.s('Device profile (HWID)'),
-                subtitle: _identitySummary(),
-                onTap: () =>
-                    _openDailyRoute((_) => DeviceIdentityScreen.global()),
-              ),
-              _SettingsLink(
-                key: const ValueKey('settings-adapters'),
-                icon: Icons.extension_outlined,
-                title: getLocalText.s('Community adapters'),
-                subtitle: getLocalText.s('Import links from more providers'),
-                onTap: () => _openAdapters(context),
-              ),
-            ],
-          ),
-          BlockTitle(getLocalText.s('Connection')),
-          Block(
-            children: [
-              _SettingsLink(
-                key: const ValueKey('settings-split-tunnel'),
-                icon: Icons.call_split_rounded,
-                title: getLocalText.s('Split tunneling'),
-                subtitle: getLocalText.s('Choose which apps use the VPN'),
-                onTap: () => _openSettingsRoute(
-                  context,
-                  (_) => RoutingScreen(
-                    subController: widget.subController,
-                    homeController: widget.controller,
-                    initialTab: RoutingTab.tunnelApps,
-                  ),
-                ),
-              ),
-              FutureBuilder<String?>(
-                future: _routingMode,
-                builder: (context, state) => _SettingsLink(
-                  key: const ValueKey('settings-route-mode'),
-                  icon: Icons.alt_route_outlined,
-                  title: getLocalText.s('Routing mode'),
-                  subtitle: _modeSummary(state.data),
-                  onTap: () => _openDailyRoute(
-                    (_) => SettingsScreen.routingMode(
-                      subController: widget.subController,
-                      homeController: widget.controller,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          // l10n-exempt: app Core product name, not a localizable phrase.
-          BlockTitle('$kAppName Core'),
-          Block(
-            children: [
-              _SettingsLink(
-                key: const ValueKey('settings-advanced'),
-                icon: Icons.construction_outlined,
-                title: getLocalText.s('Advanced tools'),
-                subtitle: getLocalText.s('DNS, diagnostics and logs'),
-                onTap: () => _openDailyRoute(
-                  (_) => _AdvancedSettingsScreen(
-                    controller: widget.controller,
-                    subController: widget.subController,
-                    buildRouteScreen: widget.buildRouteScreen,
-                    stopForWorkspaceSwitch: widget.stopForWorkspaceSwitch,
-                    onOpenConnectionTools: widget.onOpenConnectionTools,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SettingsReleaseFooter(
-            version: VersionInfo.I.version,
-            onUpdates: () => _openUpdates(context),
+        actions: [
+          ExpressiveIconButton(
+            key: const ValueKey('settings-search'),
+            feedbackManagedByOwner: true,
+            tooltip: _searching
+                ? getLocalText.s('Close')
+                : getLocalText.s('Search settings'),
+            icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
+            onPressed: _toggleSearch,
           ),
         ],
+      ),
+      body: FutureBuilder<String?>(
+        future: _routingMode,
+        builder: (context, mode) => FutureBuilder<bool?>(
+          future: _betaChannel,
+          builder: (context, channel) {
+            final source = InstallSourceResolver.current;
+            // Do not show a previous channel as current while the new local
+            // preference is being loaded, nor infer it on storage failure.
+            final channelLabel = source != InstallSource.github
+                ? source.label
+                : channel.connectionState == ConnectionState.done &&
+                      channel.hasData
+                ? channel.data!
+                      ? getLocalText.s('Beta channel')
+                      : getLocalText.s('Stable channel')
+                : null;
+            final daily = _dailySections(context, mode.data);
+            final advanced = _advancedScreen();
+            final advancedLink = _SettingsLink(
+              key: const ValueKey('settings-advanced'),
+              action: ThemeFeedbackAction.settingsAdvanced,
+              icon: Icons.construction_outlined,
+              title: getLocalText.s('Advanced tools'),
+              subtitle: getLocalText.s('DNS, diagnostics and logs'),
+              onTap: () => _openDailyRoute((_) => advanced),
+            );
+            final changelogLink = _SettingsLink(
+              key: const ValueKey('settings-search-changelog'),
+              icon: Icons.history_rounded,
+              title: getLocalText.s('Changelog'),
+              subtitle: getLocalText.s('Browse release history offline'),
+              onTap: () => _openDailyRoute(
+                (_) => ChangelogScreen(installedVersion: VersionInfo.I.version),
+              ),
+            );
+            final updates = SettingsReleaseFooter(
+              version: VersionInfo.I.version,
+              channelLabel: channelLabel,
+              padding: EdgeInsets.zero,
+              onUpdates: () => _openUpdates(context),
+            );
+            final query = _searching ? _search.text.trim().toLowerCase() : '';
+            final listPadding = EdgeInsets.only(
+              bottom:
+                  24 +
+                  (widget.embedded ? 0 : MediaQuery.paddingOf(context).bottom),
+            );
+            return Column(
+              children: [
+                if (_searching)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                    child: TextField(
+                      key: const ValueKey('settings-search-input'),
+                      controller: _search,
+                      autofocus: true,
+                      textInputAction: TextInputAction.search,
+                      onChanged: (_) => setState(() {}),
+                      onSubmitted: (_) =>
+                          FocusManager.instance.primaryFocus?.unfocus(),
+                      decoration: InputDecoration(
+                        labelText: getLocalText.s('Search'),
+                        prefixIcon: const Icon(Icons.search_rounded),
+                        filled: true,
+                        fillColor: Theme.of(
+                          context,
+                        ).colorScheme.surfaceContainerLow,
+                        suffixIcon: query.isEmpty
+                            ? null
+                            : IconButton(
+                                tooltip: getLocalText.s('Clear'),
+                                onPressed: () {
+                                  _search.clear();
+                                  setState(() {});
+                                },
+                                icon: const Icon(Icons.close_rounded),
+                              ),
+                        border: const OutlineInputBorder(
+                          borderRadius: BorderRadius.all(Radius.circular(24)),
+                        ),
+                      ),
+                    ),
+                  ),
+                Expanded(
+                  child: query.isEmpty
+                      ? ListView(
+                          key: const PageStorageKey('settings-list'),
+                          padding: listPadding,
+                          children: [
+                            for (final section in daily) ...section.widgets,
+                            BlockTitle(getLocalText.s('General')),
+                            Block(children: [updates, advancedLink]),
+                          ],
+                        )
+                      : ListenableBuilder(
+                          listenable: Listenable.merge([
+                            widget.controller,
+                            AiChatController.I,
+                            LxboxChat.I,
+                          ]),
+                          builder: (context, _) {
+                            final sections =
+                                [
+                                      for (final section in daily)
+                                        section.filtered(query),
+                                      for (final section in advanced.sections(
+                                        context,
+                                      ))
+                                        section.filtered(
+                                          query,
+                                          prefix: getLocalText.s(
+                                            'Advanced tools',
+                                          ),
+                                        ),
+                                    ]
+                                    .where(
+                                      (section) => section.links.isNotEmpty,
+                                    )
+                                    .toList();
+                            final matchesUpdates =
+                                _matchesSettingsQuery(query, [
+                                  getLocalText.s('Updates'),
+                                  getLocalText.s('Receive beta updates'),
+                                  channelLabel ?? '',
+                                  VersionInfo.I.version,
+                                ]);
+                            final matchesChangelog = changelogLink.matches(
+                              query,
+                            );
+                            final matchesAdvanced = _matchesSettingsQuery(
+                              query,
+                              [advancedLink.title],
+                            );
+                            final matchesWorkspaces =
+                                widget.stopForWorkspaceSwitch != null &&
+                                _matchesSettingsQuery(query, [
+                                  getLocalText.s('Workspaces'),
+                                ]);
+                            final hasMatches =
+                                sections.isNotEmpty ||
+                                matchesUpdates ||
+                                matchesChangelog ||
+                                matchesAdvanced ||
+                                matchesWorkspaces;
+                            return ListView(
+                              key: const PageStorageKey(
+                                'settings-search-results',
+                              ),
+                              padding: listPadding,
+                              children: [
+                                for (final section in sections)
+                                  ...section.widgets,
+                                if (matchesUpdates ||
+                                    matchesChangelog ||
+                                    matchesAdvanced) ...[
+                                  BlockTitle(getLocalText.s('General')),
+                                  Block(
+                                    children: [
+                                      if (matchesUpdates) updates,
+                                      if (matchesChangelog) changelogLink,
+                                      if (matchesAdvanced) advancedLink,
+                                    ],
+                                  ),
+                                ],
+                                if (matchesWorkspaces) ...[
+                                  BlockTitle(getLocalText.s('Workspaces')),
+                                  Block(
+                                    children: [
+                                      WorkspaceMenuButton(
+                                        stopVpn: widget.stopForWorkspaceSwitch!,
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                                if (!hasMatches)
+                                  Padding(
+                                    padding: const EdgeInsets.all(24),
+                                    child: Text(
+                                      getLocalText.s('No matches'),
+                                      textAlign: TextAlign.center,
+                                    ),
+                                  ),
+                              ],
+                            );
+                          },
+                        ),
+                ),
+              ],
+            );
+          },
+        ),
       ),
     );
   }
@@ -274,29 +511,42 @@ class SettingsReleaseFooter extends StatelessWidget {
     super.key,
     required this.version,
     required this.onUpdates,
+    this.channelLabel,
+    this.padding = const EdgeInsets.fromLTRB(16, 10, 16, 0),
   });
 
   final String version;
   final VoidCallback onUpdates;
+  final String? channelLabel;
+  final EdgeInsetsGeometry padding;
 
   @override
   Widget build(BuildContext context) {
     final installed = version.trim();
     final known = installed.isNotEmpty && installed != '0.0.0';
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+      padding: padding,
       child: BlockRow(
         key: const ValueKey('settings-updates'),
+        feedbackManagedByOwner: true,
         title: getLocalText.s('Updates'),
-        details: known
-            ? Text(
-                installed.startsWith('v')
-                    ? installed
-                    : 'v$installed', // l10n-exempt: installed version
-                key: const ValueKey('settings-release-version'),
-                style: const TextStyle(
-                  fontFeatures: [FontFeature.tabularFigures()],
-                ),
+        details: known || channelLabel != null
+            ? Wrap(
+                spacing: 8,
+                runSpacing: 2,
+                children: [
+                  if (known)
+                    Text(
+                      installed.startsWith('v')
+                          ? installed
+                          : 'v$installed', // l10n-exempt: installed version
+                      key: const ValueKey('settings-release-version'),
+                      style: const TextStyle(
+                        fontFeatures: [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  if (channelLabel != null) Text(channelLabel!),
+                ],
               )
             : null,
         leading: const Icon(Icons.system_update_alt_rounded),
@@ -322,164 +572,177 @@ class _AdvancedSettingsScreen extends StatelessWidget {
   final Future<bool> Function()? stopForWorkspaceSwitch;
   final VoidCallback? onOpenConnectionTools;
 
-  @override
-  Widget build(BuildContext context) {
+  // Search indexes these exact routes, not a separate list of labels with
+  // different callbacks. Both paths retain the existing authorization and
+  // tunnel-state guards.
+  List<_SettingsSection> sections(BuildContext context) {
     final chats = AiChatController.I;
     final colors = Theme.of(context).colorScheme;
-    return Scaffold(
-      appBar: ExpressiveTopBar(title: Text(getLocalText.s('Advanced tools'))),
-      body: ListView(
-        padding: EdgeInsets.only(
-          bottom: 24 + MediaQuery.paddingOf(context).bottom,
+    return [
+      _SettingsSection(getLocalText.s('Connection'), [
+        _SettingsLink(
+          key: const ValueKey('settings-search-routing-dns'),
+          action: ThemeFeedbackAction.settingsRouting,
+          icon: Icons.alt_route_outlined,
+          title: getLocalText.s('Routing and DNS'),
+          subtitle: getLocalText.s('Directions, rules and DNS'),
+          onTap: () => _openSettingsRoute(
+            context,
+            (_) => RoutingScreen(
+              subController: subController,
+              homeController: controller,
+            ),
+          ),
         ),
-        children: [
-          BlockTitle(getLocalText.s('Connection')),
-          Block(
-            children: [
-              _SettingsLink(
-                icon: Icons.alt_route_outlined,
-                title: getLocalText.s('Routing and DNS'),
-                subtitle: getLocalText.s('Directions, rules and DNS'),
-                onTap: () => _openSettingsRoute(
+        _SettingsLink(
+          icon: Icons.tune_rounded,
+          title: getLocalText.s('VPN Settings'),
+          action: ThemeFeedbackAction.settingsConnection,
+          subtitle: getLocalText.s('Config variables'),
+          onTap: () => _openSettingsRoute(
+            context,
+            (_) => SettingsScreen(
+              subController: subController,
+              homeController: controller,
+            ),
+          ),
+        ),
+        if (onOpenConnectionTools case final tools?)
+          _SettingsLink(
+            icon: Icons.lan_outlined,
+            title: getLocalText.s('Connection tools'),
+            action: ThemeFeedbackAction.settingsConnection,
+            selectionHaptic: false,
+            onTap: tools,
+          ),
+      ]),
+      _SettingsSection(getLocalText.s('Diagnostics'), [
+        _SettingsLink(
+          icon: Icons.troubleshoot_outlined,
+          title: getLocalText.s('Diagnostics'),
+          action: ThemeFeedbackAction.settingsDiagnostics,
+          subtitle: getLocalText.s('URL check and speed test'),
+          onTap: () => _openSettingsRoute(
+            context,
+            (_) => DiagnosticsScreen(homeController: controller),
+          ),
+        ),
+        _SettingsLink(
+          icon: Icons.bar_chart_outlined,
+          title: getLocalText.s('Statistics'),
+          subtitle: controller.state.tunnelUp
+              ? getLocalText.s('Traffic by outbound')
+              : getLocalText.s('Connect the VPN to see live statistics'),
+          onTap: controller.state.tunnelUp
+              ? () => _openSettingsRoute(
                   context,
-                  (_) => RoutingScreen(
+                  (_) => StatsScreen(
+                    configRaw: controller.state.activeConfigRaw,
                     subController: subController,
                     homeController: controller,
                   ),
-                ),
-              ),
-              _SettingsLink(
-                icon: Icons.tune_rounded,
-                title: getLocalText.s('VPN Settings'),
-                subtitle: getLocalText.s('Config variables'),
-                onTap: () => _openSettingsRoute(
-                  context,
-                  (_) => SettingsScreen(
-                    subController: subController,
-                    homeController: controller,
-                  ),
-                ),
-              ),
-              if (onOpenConnectionTools case final tools?)
-                _SettingsLink(
-                  icon: Icons.lan_outlined,
-                  title: getLocalText.s('Connection tools'),
-                  onTap: tools,
-                ),
-            ],
+                )
+              : null,
+        ),
+        _SettingsLink(
+          icon: Icons.description_outlined,
+          title: getLocalText.s('Config Editor'),
+          subtitle: getLocalText.s('View, edit, import JSON'),
+          onTap: () => _openSettingsRoute(
+            context,
+            (_) => ConfigScreen(
+              controller: controller,
+              subController: subController,
+            ),
           ),
-          BlockTitle(getLocalText.s('Diagnostics')),
-          Block(
-            children: [
-              _SettingsLink(
-                icon: Icons.troubleshoot_outlined,
-                title: getLocalText.s('Diagnostics'),
-                subtitle: getLocalText.s('URL check and speed test'),
-                onTap: () => _openSettingsRoute(
-                  context,
-                  (_) => DiagnosticsScreen(homeController: controller),
-                ),
-              ),
-              ListenableBuilder(
-                listenable: controller,
-                builder: (context, _) => _SettingsLink(
-                  icon: Icons.bar_chart_outlined,
-                  title: getLocalText.s('Statistics'),
-                  subtitle: controller.state.tunnelUp
-                      ? getLocalText.s('Traffic by outbound')
-                      : getLocalText.s(
-                          'Connect the VPN to see live statistics',
-                        ),
-                  onTap: controller.state.tunnelUp
-                      ? () => _openSettingsRoute(
-                          context,
-                          (_) => StatsScreen(
-                            configRaw: controller.state.activeConfigRaw,
-                            subController: subController,
-                            homeController: controller,
-                          ),
-                        )
-                      : null,
-                ),
-              ),
-              _SettingsLink(
-                icon: Icons.description_outlined,
-                title: getLocalText.s('Config Editor'),
-                subtitle: getLocalText.s('View, edit, import JSON'),
-                onTap: () => _openSettingsRoute(
-                  context,
-                  (_) => ConfigScreen(
-                    controller: controller,
-                    subController: subController,
-                  ),
-                ),
-              ),
-              _SettingsLink(
-                icon: Icons.bug_report_outlined,
-                title: getLocalText.s('Debug'),
-                subtitle: getLocalText.s(
-                  'App and core logs, crashes, profiling',
-                ),
-                onTap: () =>
-                    _openSettingsRoute(context, (_) => const DebugScreen()),
-              ),
-            ],
+        ),
+        _SettingsLink(
+          icon: Icons.bug_report_outlined,
+          title: getLocalText.s('Debug'),
+          subtitle: getLocalText.s('App and core logs, crashes, profiling'),
+          onTap: () => _openSettingsRoute(context, (_) => const DebugScreen()),
+        ),
+      ]),
+      _SettingsSection(getLocalText.s('General'), [
+        _SettingsLink(
+          icon: Icons.settings_outlined,
+          title: getLocalText.s('App Settings'),
+          subtitle: getLocalText.s('Updates, notifications and startup'),
+          onTap: () =>
+              _openSettingsRoute(context, (_) => const AppSettingsScreen()),
+        ),
+      ]),
+      _SettingsSection(getLocalText.s('Support'), [
+        _SettingsLink(
+          icon: Icons.forum_outlined,
+          title: getLocalText.s('Chats'),
+          subtitle: getLocalText.s('Ask for help with the setup'),
+          indicator:
+              chats.unseenAnywhere || LxboxChat.I.unseen || chats.letters.unseen
+              ? Icon(Icons.circle, size: 10, color: colors.primary)
+              : null,
+          onTap: () => _openSettingsRoute(
+            context,
+            (_) => AiChatsScreen(
+              buildScreen: (action) =>
+                  (currentRouteScreen ?? buildRouteScreen)(action),
+            ),
+            name: kAiChatRouteName,
           ),
-          BlockTitle(getLocalText.s('General')),
-          Block(
-            children: [
-              _SettingsLink(
-                icon: Icons.settings_outlined,
-                title: getLocalText.s('App Settings'),
-                subtitle: getLocalText.s('Updates, notifications and startup'),
-                onTap: () => _openSettingsRoute(
-                  context,
-                  (_) => const AppSettingsScreen(),
-                ),
-              ),
-            ],
-          ),
-          if (stopForWorkspaceSwitch case final stop?) ...[
-            BlockTitle(getLocalText.s('Workspaces')),
-            Block(children: [WorkspaceMenuButton(stopVpn: stop)]),
-          ],
-          BlockTitle(getLocalText.s('Support')),
-          Block(
-            children: [
-              ListenableBuilder(
-                listenable: Listenable.merge([chats, LxboxChat.I]),
-                builder: (context, _) => _SettingsLink(
-                  icon: Icons.forum_outlined,
-                  title: getLocalText.s('Chats'),
-                  subtitle: getLocalText.s('Ask for help with the setup'),
-                  indicator:
-                      chats.unseenAnywhere ||
-                          LxboxChat.I.unseen ||
-                          chats.letters.unseen
-                      ? Icon(Icons.circle, size: 10, color: colors.primary)
-                      : null,
-                  onTap: () => _openSettingsRoute(
-                    context,
-                    (_) => AiChatsScreen(
-                      buildScreen: (action) =>
-                          (currentRouteScreen ?? buildRouteScreen)(action),
-                    ),
-                    name: kAiChatRouteName,
-                  ),
-                ),
-              ),
-              _SettingsLink(
-                icon: Icons.info_outline,
-                title: getLocalText.s('About'),
-                onTap: () =>
-                    _openSettingsRoute(context, (_) => const AboutScreen()),
-              ),
-            ],
-          ),
-        ],
-      ),
-    );
+        ),
+        _SettingsLink(
+          icon: Icons.info_outline,
+          title: getLocalText.s('About'),
+          onTap: () => _openSettingsRoute(context, (_) => const AboutScreen()),
+        ),
+      ]),
+    ];
   }
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: Listenable.merge([controller, AiChatController.I, LxboxChat.I]),
+    builder: (context, _) {
+      final groups = sections(context);
+      return Scaffold(
+        appBar: ExpressiveTopBar(title: Text(getLocalText.s('Advanced tools'))),
+        body: ListView(
+          padding: EdgeInsets.only(
+            bottom: 24 + MediaQuery.paddingOf(context).bottom,
+          ),
+          children: [
+            for (final group in groups.take(groups.length - 1))
+              ...group.widgets,
+            if (stopForWorkspaceSwitch case final stop?) ...[
+              BlockTitle(getLocalText.s('Workspaces')),
+              Block(children: [WorkspaceMenuButton(stopVpn: stop)]),
+            ],
+            ...groups.last.widgets,
+          ],
+        ),
+      );
+    },
+  );
+}
+
+bool _matchesSettingsQuery(String query, List<String> labels) {
+  final words = query.split(RegExp(r'\s+')).where((word) => word.isNotEmpty);
+  final haystack = labels.join(' ').toLowerCase();
+  return words.every(haystack.contains);
+}
+
+class _SettingsSection {
+  const _SettingsSection(this.title, this.links);
+  final String title;
+  final List<_SettingsLink> links;
+
+  _SettingsSection filtered(String query, {String? prefix}) =>
+      _SettingsSection(prefix == null ? title : '$prefix · $title', [
+        for (final link in links)
+          if (link.matches(query)) link,
+      ]);
+
+  List<Widget> get widgets => [BlockTitle(title), Block(children: links)];
 }
 
 class _SettingsLink extends StatelessWidget {
@@ -490,13 +753,24 @@ class _SettingsLink extends StatelessWidget {
     required this.onTap,
     this.subtitle,
     this.indicator,
+    this.searchTerms = const [],
+    this.aliasId,
+    this.action = ThemeFeedbackAction.settingsGeneric,
+    this.selectionHaptic = true,
   });
 
   final IconData icon;
   final String title;
+  final ThemeLabelId? aliasId;
+  final ThemeFeedbackAction action;
+  final bool selectionHaptic;
   final String? subtitle;
   final VoidCallback? onTap;
   final Widget? indicator;
+  final List<String> searchTerms;
+
+  bool matches(String query) =>
+      _matchesSettingsQuery(query, [title, subtitle ?? '', ...searchTerms]);
 
   @override
   Widget build(BuildContext context) {
@@ -507,14 +781,24 @@ class _SettingsLink extends StatelessWidget {
         MediaQuery.textScalerOf(context).scale(16) > 22;
     return BlockRow(
       title: title,
+      aliasId: aliasId,
       // These are short instructions, not previews: let them wrap at large text.
       details: subtitle == null ? null : Text(subtitle!),
       leading: compact
           ? null
-          : Icon(
-              icon,
-              size: 22,
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
+          : Container(
+              width: 36,
+              height: 36,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: Theme.of(context).colorScheme.surfaceContainerHighest,
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Icon(
+                icon,
+                size: 21,
+                color: Theme.of(context).colorScheme.onSurfaceVariant,
+              ),
             ),
       trailing:
           indicator ??
@@ -524,7 +808,22 @@ class _SettingsLink extends StatelessWidget {
             color: Theme.of(context).colorScheme.onSurfaceVariant,
           ),
       enabled: onTap != null,
-      onTap: onTap,
+      feedbackManagedByOwner: true,
+      onTap: onTap == null
+          ? null
+          : () {
+              if (selectionHaptic) {
+                _settingsSelection(context, action);
+              } else {
+                ThemeFeedbackScope.recordAccepted(
+                  context,
+                  action,
+                  stock: ThemeFeedbackStockCues.materialTap,
+                  legacyMaterialTap: true,
+                );
+              }
+              onTap!();
+            },
     );
   }
 }
@@ -540,11 +839,21 @@ Future<void> _openSettingsRouteFuture(
   WidgetBuilder builder, {
   String? name,
 }) async {
-  HapticService.I.onSelection();
+  FocusManager.instance.primaryFocus?.unfocus();
   await Navigator.of(context).push(
     MaterialPageRoute<void>(
       settings: RouteSettings(name: name),
       builder: builder,
     ),
   );
+}
+
+void _settingsSelection(BuildContext context, ThemeFeedbackAction action) {
+  final feedback = ThemeFeedbackScope.recordAccepted(
+    context,
+    action,
+    stock: ThemeFeedbackStockCues.selectionWithClick,
+    legacyMaterialTap: true,
+  );
+  if (!feedback.owned) HapticService.I.onSelection();
 }

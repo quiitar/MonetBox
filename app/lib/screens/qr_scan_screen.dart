@@ -20,6 +20,7 @@ import 'package:flutter_zxing/flutter_zxing.dart';
 import '../services/app_log.dart';
 import '../services/error_format.dart';
 import '../services/l10n/locale_controller.dart';
+import '../ui/motion/expressive_motion.dart';
 
 /// Результат работы экрана сканера.
 sealed class ScanOutcome {
@@ -111,7 +112,9 @@ class _QrScanScreenState extends State<QrScanScreen> {
   }
 
   void _onScanFailure(Code code) {
-    if (_handled || !mounted) return;
+    // The decoder keeps scanning; a failed attempt only drives decorative
+    // feedback, which should not even schedule a repaint in reduced motion.
+    if (_handled || !mounted || ExpressiveMotion.reduce(context)) return;
     setState(() => _attempts++);
   }
 
@@ -195,7 +198,10 @@ class _QrScanScreenState extends State<QrScanScreen> {
                       margin: const EdgeInsets.only(right: 10),
                       decoration: BoxDecoration(
                         shape: BoxShape.circle,
-                        color: _attempts.isEven ? Colors.white : Colors.white24,
+                        color:
+                            ExpressiveMotion.reduce(context) || _attempts.isEven
+                            ? Colors.white
+                            : Colors.white24,
                       ),
                     ),
                     Flexible(

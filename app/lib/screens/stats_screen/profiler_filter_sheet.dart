@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 
 import '../../services/app_info_cache.dart';
+import '../../models/theme_feedback.dart';
+import '../../ui/theme/theme_feedback_scope.dart';
 import '../../services/traffic_profiler.dart';
 import '../per_app_trace_tab/app_multi_picker.dart';
 import 'profiler_filter.dart';
@@ -66,6 +68,7 @@ class _ProfilerFilterSheet extends StatefulWidget {
 class _ProfilerFilterSheetState extends State<_ProfilerFilterSheet>
     with TickerProviderStateMixin {
   late final TabController _tab;
+  int _lastAcceptedTab = 0;
   // §230 — поле поиска (domain/ip/process, substring, не regex). Засеяно из
   // f.search (клик по домену в детали ставит его туда), редактируется/чистится
   // юзером прямо здесь. Живёт над вкладками — видно на любой оси.
@@ -187,14 +190,26 @@ class _ProfilerFilterSheetState extends State<_ProfilerFilterSheet>
           child: OutlinedButton.icon(
             icon: const Icon(Icons.add, size: 18),
             label: Text(getLocalText.s("Add app from full list")),
-            onPressed: _openPicker,
+            style: ThemeFeedbackScope.maybeOf(context) == null
+                ? null
+                : const ButtonStyle(enableFeedback: false),
+            onPressed: () {
+              _recordFeedback(ThemeFeedbackAction.commonPicker);
+              _openPicker();
+            },
           ),
         ),
         // «Потеряшки» — события без owner'а.
         if (widget.hasUnattributed || f.includeUnattributed)
           CheckboxListTile(
             value: f.includeUnattributed,
-            onChanged: (v) => f.includeUnattributed = v ?? false,
+            enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
+            onChanged: (v) {
+              final next = v ?? false;
+              if (next == f.includeUnattributed) return;
+              _recordFeedback(ThemeFeedbackAction.commonCheckbox);
+              f.includeUnattributed = next;
+            },
             controlAffinity: ListTileControlAffinity.leading,
             dense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -224,7 +239,13 @@ class _ProfilerFilterSheetState extends State<_ProfilerFilterSheet>
         for (final pkg in all)
           CheckboxListTile(
             value: f.hasApp(pkg),
-            onChanged: (v) => f.toggleApp(pkg, v ?? false),
+            enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
+            onChanged: (v) {
+              final next = v ?? false;
+              if (next == f.hasApp(pkg)) return;
+              _recordFeedback(ThemeFeedbackAction.commonCheckbox);
+              f.toggleApp(pkg, next);
+            },
             controlAffinity: ListTileControlAffinity.leading,
             dense: true,
             contentPadding: const EdgeInsets.symmetric(horizontal: 4),
@@ -349,6 +370,15 @@ class _ProfilerFilterSheetState extends State<_ProfilerFilterSheet>
     );
   }
 
+  void _recordFeedback(ThemeFeedbackAction action) {
+    ThemeFeedbackScope.recordAccepted(
+      context,
+      action,
+      stock: ThemeFeedbackStockCues.materialTap,
+      legacyMaterialTap: true,
+    );
+  }
+
   Future<void> _openPicker() async {
     await showAppBottomSheet<void>(
       context: context,
@@ -431,6 +461,15 @@ class _ProfilerFilterSheetState extends State<_ProfilerFilterSheet>
             ),
             TabBar(
               controller: _tab,
+              enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
+              onTap: (index) {
+                // Flutter updates TabController.index before this callback;
+                // a prior accepted index distinguishes a real change from a
+                // redundant tap without observing an animation tick.
+                if (index == _lastAcceptedTab) return;
+                _lastAcceptedTab = index;
+                _recordFeedback(ThemeFeedbackAction.overlaysSheetTab);
+              },
               isScrollable: true,
               tabAlignment: TabAlignment.start,
               tabs: [

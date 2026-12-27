@@ -1,8 +1,12 @@
 import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 
+import '../../models/theme_appearance.dart';
+import '../../models/theme_personalization.dart';
 import '../../services/android_tonal_palettes.dart';
 import '../../ui/motion/expressive_motion.dart';
+import '../../ui/theme/expressive_theme_extension.dart';
+import '../../ui/theme/resolved_theme_appearance.dart';
 import '../app_theme_seed.dart';
 
 export '../../services/android_tonal_palettes.dart' show AndroidTonalPalettes;
@@ -18,16 +22,34 @@ TextStyle? metricStyle(TextStyle? base) => base?.copyWith(
   fontWeight: FontWeight.w500,
 );
 
+/// Native ListTile animates its inherited text color independently of the
+/// surface. Supply just the current semantic ink to a child Text, retaining
+/// the tile's native typography, scaling, focus and ripple.
+TextStyle expressiveListTileInk(
+  BuildContext context, {
+  bool supporting = false,
+  bool onSecondaryContainer = false,
+}) {
+  final colors = Theme.of(context).colorScheme;
+  return TextStyle(
+    color: onSecondaryContainer
+        ? colors.onSecondaryContainer
+        : supporting
+        ? colors.onSurfaceVariant
+        : colors.onSurface,
+  );
+}
+
 /// Fixed Material role scale with one deliberately quiet, Cyrillic-complete
 /// family. Device font scaling is applied normally by Flutter.
-TextTheme _instrumentType(TextTheme base) {
+TextTheme _instrumentType(TextTheme base, ExpressiveThemeExtension tokens) {
   TextStyle? role(
     TextStyle? style,
     FontWeight weight,
     double height, {
     double spacing = 0,
   }) => style?.copyWith(
-    fontWeight: weight,
+    fontWeight: tokens.weight(weight),
     height: height,
     letterSpacing: spacing,
   );
@@ -275,22 +297,33 @@ ThemeData expressiveTheme({
   AndroidTonalPalettes? palettes,
   Color seed = kAppSeedColor,
   bool amoled = false,
+  ResolvedThemeAppearance? resolved,
 }) {
-  final base = ColorScheme.fromSeed(
-    seedColor: seed,
-    brightness: brightness,
-    // The fallback accents share one muted hue. Expressive geometry and
-    // motion remain the personality, rather than a saturated screen.
-    dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
-  );
-  ColorScheme scheme = _neutralFallback(base, amoled: amoled);
-  final validPalettes = acceptedAndroidTonalPalettes(palettes);
-  if (validPalettes != null) {
-    scheme = _monetScheme(base, validPalettes, amoled: amoled);
+  // The resolver calls this factory for the baseline palette. Import only
+  // its data object; resolving a profile here would create a dependency cycle.
+  final style = resolved == null
+      ? ExpressiveThemeExtension.legacy
+      : ExpressiveThemeExtension.forResolved(resolved);
+  final ColorScheme scheme;
+  if (resolved != null) {
+    scheme = resolved.colors;
+  } else {
+    final base = ColorScheme.fromSeed(
+      seedColor: seed,
+      brightness: brightness,
+      // The fallback accents share one muted hue. Expressive geometry and
+      // motion remain the personality, rather than a saturated screen.
+      dynamicSchemeVariant: DynamicSchemeVariant.tonalSpot,
+    );
+    final validPalettes = acceptedAndroidTonalPalettes(palettes);
+    scheme = validPalettes == null
+        ? _neutralFallback(base, amoled: amoled)
+        : _monetScheme(base, validPalettes, amoled: amoled);
   }
   final theme = ThemeData(
     useMaterial3: true,
-    fontFamily: 'Onest',
+    fontFamily: style.appearance.font == ThemeFont.system ? null : 'Onest',
+    extensions: resolved == null ? null : [style],
     fontFamilyFallback: const [
       'Roboto',
       'Noto Sans',
@@ -301,11 +334,38 @@ ThemeData expressiveTheme({
     colorScheme: scheme,
     scaffoldBackgroundColor: scheme.surface,
   );
-  final type = _instrumentType(theme.textTheme);
+  final type = _instrumentType(theme.textTheme, style);
+  final customDensity =
+      style.appearance.density != ThemeDensity.comfortable ||
+      style.appearance.spacingDp != ThemeAppearance.legacy.spacingDp;
+  final customShape =
+      style.appearance.shapeFamily != ThemeShapeFamily.expressive ||
+      style.appearance.cornerRadiusDp != ThemeAppearance.legacy.cornerRadiusDp;
+  final buttonStyle = customDensity || customShape
+      ? ButtonStyle(
+          minimumSize: customDensity
+              ? WidgetStatePropertyAll(Size(48, style.rowMinHeight(48)))
+              : null,
+          shape: customShape
+              ? WidgetStatePropertyAll(style.shape(BorderRadius.circular(24)))
+              : null,
+        )
+      : null;
   return theme.copyWith(
+    filledButtonTheme: buttonStyle == null
+        ? null
+        : FilledButtonThemeData(style: buttonStyle),
+    outlinedButtonTheme: buttonStyle == null
+        ? null
+        : OutlinedButtonThemeData(style: buttonStyle),
+    textButtonTheme: buttonStyle == null
+        ? null
+        : TextButtonThemeData(style: buttonStyle),
     textTheme: type,
-    primaryTextTheme: _instrumentType(theme.primaryTextTheme),
+    primaryTextTheme: _instrumentType(theme.primaryTextTheme, style),
     listTileTheme: ListTileThemeData(
+      minTileHeight: customDensity ? style.rowMinHeight(56) : null,
+      minVerticalPadding: customDensity ? style.verticalPadding(4) : null,
       iconColor: scheme.onSurfaceVariant,
       titleTextStyle: type.titleMedium,
       subtitleTextStyle: type.bodyMedium?.copyWith(
@@ -318,20 +378,48 @@ ThemeData expressiveTheme({
       titleTextStyle: type.titleLarge?.copyWith(color: scheme.onSurface),
     ),
     cardTheme: CardThemeData(
-      color: scheme.surfaceContainerLow,
+      color: style.cardSurface(scheme, scheme.surfaceContainerLow),
       elevation: 0,
-      shape: expressiveCardShape,
+      shape: style.shape(
+        expressiveCardShape.borderRadius as BorderRadius,
+        component: ThemeComponentId.card,
+      ),
+      margin: style.component(ThemeComponentId.card)?.gapDp == null
+          ? null
+          : EdgeInsets.all(style.spacing(4, component: ThemeComponentId.card)),
     ),
-    pageTransitionsTheme: const PageTransitionsTheme(
-      builders: {
-        TargetPlatform.android: ExpressivePageTransitionsBuilder(),
-        TargetPlatform.fuchsia: ExpressivePageTransitionsBuilder(),
-        TargetPlatform.linux: ExpressivePageTransitionsBuilder(),
-        TargetPlatform.windows: ExpressivePageTransitionsBuilder(),
-        TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
-        TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
-      },
-    ),
+    pageTransitionsTheme:
+        style.appearance.motion == ThemeMotion.normal &&
+            style.motion(ThemeMotionGroup.nav) == null
+        ? const PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: _AccessiblePredictiveBackTransitions(),
+              TargetPlatform.fuchsia: ExpressivePageTransitionsBuilder(),
+              TargetPlatform.linux: ExpressivePageTransitionsBuilder(),
+              TargetPlatform.windows: ExpressivePageTransitionsBuilder(),
+              TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+              TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
+            },
+          )
+        : PageTransitionsTheme(
+            builders: {
+              TargetPlatform.android: _AccessiblePredictiveBackTransitions(
+                motion: style.appearance.motion,
+                customization: style.motion(ThemeMotionGroup.nav),
+              ),
+              for (final platform in [
+                TargetPlatform.fuchsia,
+                TargetPlatform.linux,
+                TargetPlatform.windows,
+              ])
+                platform: ExpressivePageTransitionsBuilder(
+                  motion: style.appearance.motion,
+                  customization: style.motion(ThemeMotionGroup.nav),
+                ),
+              TargetPlatform.iOS: const CupertinoPageTransitionsBuilder(),
+              TargetPlatform.macOS: const CupertinoPageTransitionsBuilder(),
+            },
+          ),
     snackBarTheme: SnackBarThemeData(
       behavior: SnackBarBehavior.floating,
       backgroundColor: scheme.inverseSurface,
@@ -339,16 +427,18 @@ ThemeData expressiveTheme({
         color: scheme.onInverseSurface,
       ),
       actionTextColor: scheme.inversePrimary,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(24)),
+      shape: style.shape(
+        const BorderRadius.all(Radius.circular(24)),
+        component: ThemeComponentId.snack,
       ),
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,
       modalBackgroundColor: scheme.surfaceContainerLow,
       dragHandleColor: scheme.onSurfaceVariant.withValues(alpha: .55),
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
+      shape: style.shape(
+        const BorderRadius.vertical(top: Radius.circular(28)),
+        component: ThemeComponentId.sheet,
       ),
     ),
     navigationBarTheme: NavigationBarThemeData(
@@ -356,4 +446,54 @@ ThemeData expressiveTheme({
       indicatorColor: scheme.secondaryContainer,
     ),
   );
+}
+
+/// Preserve the Android platform's back gesture detector rather than imitating
+/// predictive back with an ordinary slide. Reduced motion still changes the
+/// route, without adding a visual transition to the system gesture.
+class _AccessiblePredictiveBackTransitions
+    extends PredictiveBackPageTransitionsBuilder {
+  const _AccessiblePredictiveBackTransitions({
+    this.motion = ThemeMotion.normal,
+    this.customization,
+  });
+
+  final ThemeMotion motion;
+  final ThemeMotionCustomization? customization;
+
+  @override
+  Duration get transitionDuration => ExpressiveMotion.scaleDuration(
+    motion,
+    super.transitionDuration,
+    customization: customization,
+    group: ThemeMotionGroup.nav,
+  );
+
+  @override
+  Duration get reverseTransitionDuration => ExpressiveMotion.scaleDuration(
+    motion,
+    super.reverseTransitionDuration,
+    customization: customization,
+    group: ThemeMotionGroup.nav,
+  );
+
+  @override
+  Widget buildTransitions<T>(
+    PageRoute<T> route,
+    BuildContext context,
+    Animation<double> animation,
+    Animation<double> secondaryAnimation,
+    Widget child,
+  ) {
+    if (ExpressiveMotion.reduce(context, group: ThemeMotionGroup.nav)) {
+      return child;
+    }
+    return super.buildTransitions(
+      route,
+      context,
+      animation,
+      secondaryAnimation,
+      child,
+    );
+  }
 }

@@ -41,11 +41,23 @@ void main() {
     Finder inside(IconData icon) =>
         find.descendant(of: hero, matching: find.byIcon(icon));
     await tester.pumpWidget(app(TunnelStatus.disconnected));
-    expect(inside(Icons.power_settings_new_rounded), findsOneWidget);
+    expect(
+      find.descendant(
+        of: hero,
+        matching: find.byKey(const ValueKey('vpn-route-monogram')),
+      ),
+      findsOneWidget,
+    );
 
     await tester.pumpWidget(app(TunnelStatus.connecting));
     await tester.pump(const Duration(milliseconds: 350));
-    expect(inside(Icons.power_settings_new_rounded), findsOneWidget);
+    expect(
+      find.descendant(
+        of: hero,
+        matching: find.byKey(const ValueKey('vpn-route-monogram')),
+      ),
+      findsOneWidget,
+    );
     expect(tester.binding.hasScheduledFrame, isTrue);
     final priorStatus = TunnelStatus.connecting.label();
     final nextStatus = TunnelStatus.connected.label();
@@ -70,7 +82,13 @@ void main() {
       );
     }
     await tester.pumpAndSettle();
-    expect(inside(Icons.verified_user_outlined), findsOneWidget);
+    expect(
+      find.descendant(
+        of: hero,
+        matching: find.byKey(const ValueKey('vpn-route-monogram')),
+      ),
+      findsOneWidget,
+    );
     expect(tester.binding.hasScheduledFrame, isFalse);
 
     await tester.pumpWidget(app(TunnelStatus.stopping));
@@ -87,7 +105,13 @@ void main() {
     expect(inside(Icons.stop_circle_outlined), findsOneWidget);
     await tester.pumpWidget(app(TunnelStatus.connecting, reduced: true));
     expect(await tester.pumpAndSettle(), lessThanOrEqualTo(2));
-    expect(inside(Icons.power_settings_new_rounded), findsOneWidget);
+    expect(
+      find.descendant(
+        of: hero,
+        matching: find.byKey(const ValueKey('vpn-route-monogram')),
+      ),
+      findsOneWidget,
+    );
     expect(tester.binding.hasScheduledFrame, isFalse);
     expectNoLayoutException(tester);
   });
@@ -159,7 +183,7 @@ void main() {
       );
 
       final label = find.text(name);
-      final delay = find.text('~27 ms');
+      final delay = find.text('≈27 ms');
       expect(label, findsOneWidget);
       expect(delay, findsOneWidget);
       expect(
