@@ -5,7 +5,7 @@ body:
   - type: markdown
     attributes:
       value: |
-        This is a public report. For vulnerabilities, use the [security policy](https://github.com/quiitar/LxBox/security/policy) instead.
+        This is a public report. For vulnerabilities, use the [security policy](https://github.com/quiitar/MonetBox/security/policy) instead.
         Remove real subscription URLs, server addresses, keys, tokens, HWID, QR codes and personal data from every field and attachment.
         Можно писать на русском. Не публикуйте ссылки на подписки, секреты и личные данные.
   - type: input

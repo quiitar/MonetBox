@@ -1,5 +1,5 @@
 blank_issues_enabled: true
 contact_links:
   - name: Security vulnerabilities / Уязвимости
-    url: https://github.com/quiitar/LxBox/security/policy
+    url: https://github.com/quiitar/MonetBox/security/policy
     about: Do not disclose vulnerabilities or secrets in a public issue. Follow the private reporting guidance.

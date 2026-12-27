@@ -7,7 +7,7 @@ body:
       value: |
         Please describe the problem or task first, not only the proposed implementation. Search existing requests before submitting.
         Можно писать на русском; не прикладывайте секреты, личные данные и настоящие ссылки на подписки.
-        Security vulnerabilities should be reported according to the [security policy](https://github.com/quiitar/LxBox/security/policy).
+        Security vulnerabilities should be reported according to the [security policy](https://github.com/quiitar/MonetBox/security/policy).
   - type: textarea
     id: goal
     attributes:
