@@ -16,7 +16,7 @@
 <p align="center"><a href="README.md">English</a> · <b>Русский</b> · <a href="README.zh-CN.md">简体中文</a></p>
 <p align="center"><a href="https://github.com/quiitar/MonetBox/tree/beta">Бета-ветка</a> · <a href="https://github.com/quiitar/MonetBox/releases">Релизы</a> · <a href="docs/USER_GUIDE.ru.md">Руководство</a></p>
 
-> **Бета-версия в исходном коде.** MonetBox (прежнее название L×Box) — независимый форк оригинального проекта [Leadaxe/LxBox](https://github.com/Leadaxe/LxBox). Новый адрес репозитория: [quiitar/MonetBox](https://github.com/quiitar/MonetBox). APK этого форка пока не опубликован. Релизы и версии в магазинах приложений оригинального проекта распространяются отдельно. Новая версия находится в [ветке beta](https://github.com/quiitar/MonetBox/tree/beta); сама главная ветка не является новым бинарным релизом.
+> **Каналы обновлений.** Официальные релизы MonetBox публикуются в [GitHub Releases](https://github.com/quiitar/MonetBox/releases). Предварительные изменения доступны в [ветке beta](https://github.com/quiitar/MonetBox/tree/beta).
 
 <p align="center">
   <img src="docs/screenshots/beta/home.png" width="245" alt="Главная: состояние VPN, трафик и текущий маршрут">
