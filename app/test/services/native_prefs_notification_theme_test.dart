@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -155,6 +156,7 @@ void main() {
         () async {
       SharedPreferences.setMockInitialValues({'app_theme_mode': 'dark'});
       final t = ThemeNotifier();
+      addTearDown(t.dispose);
       await t.load();
       expect(t.mode, ThemeMode.dark);
       expect(await SettingsStorage.getNativeThemeMode(), 'dark');
@@ -168,6 +170,7 @@ void main() {
       });
       SharedPreferences.setMockInitialValues({'app_theme_mode': 'dark'});
       final t = ThemeNotifier();
+      addTearDown(t.dispose);
       await t.load();
       expect(t.mode, ThemeMode.light);
       final prefs = await SharedPreferences.getInstance();
@@ -178,25 +181,37 @@ void main() {
         () async {
       SharedPreferences.setMockInitialValues({});
       final t = ThemeNotifier();
+      addTearDown(t.dispose);
       await t.load();
       expect(t.mode, ThemeMode.system);
       var notified = 0;
-      t.addListener(() => notified++);
+      var reloaded = Completer<void>();
+      t.addListener(() {
+        notified++;
+        if (!reloaded.isCompleted) reloaded.complete();
+      });
+
+      // The generation listener performs asynchronous workspace/file reads.
+      // Await its actual notification instead of guessing how many event-loop
+      // turns disk I/O needs on a busy CI runner. A missing reload still fails.
+      Future<void> waitForReload() =>
+          reloaded.future.timeout(const Duration(seconds: 5));
 
       final g0 = SettingsStorage.nativePrefsGeneration.value;
       await SettingsStorage.applyNativePrefsBackup({'app_theme_mode': 'dark'});
       expect(SettingsStorage.nativePrefsGeneration.value, g0 + 1);
-      await pumpEventQueue();
+      await waitForReload();
       expect(t.mode, ThemeMode.dark);
       expect(notified, 1);
 
       // Смена Workspaces: файл подменён, затем пересинк — тема из нового файла.
+      reloaded = Completer<void>();
       await seedFile({
         'native_prefs': {'app_theme_mode': 'light'},
       });
       await SettingsStorage.bootstrapAndSyncNativePrefs();
       expect(SettingsStorage.nativePrefsGeneration.value, g0 + 2);
-      await pumpEventQueue();
+      await waitForReload();
       expect(t.mode, ThemeMode.light);
       expect(notified, 2);
     });
@@ -204,6 +219,7 @@ void main() {
     test('setMode пишет в хранилище', () async {
       SharedPreferences.setMockInitialValues({});
       final t = ThemeNotifier();
+      addTearDown(t.dispose);
       await t.load();
       await t.setMode(ThemeMode.light);
       expect(await SettingsStorage.getNativeThemeMode(), 'light');
