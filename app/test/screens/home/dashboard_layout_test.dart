@@ -116,6 +116,50 @@ void main() {
     expectNoLayoutException(tester);
   });
 
+  testWidgets('route state reflects only the confirmed native route', (tester) async {
+    tester.view.physicalSize = const Size(400, 840);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    Widget app(TunnelStatus tunnel, {String? route, bool reduced = false}) =>
+        MaterialApp(
+          theme: expressiveTheme(brightness: Brightness.dark),
+          builder: (context, child) => MediaQuery(
+            data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
+            child: child!,
+          ),
+          home: Scaffold(
+            body: VpnDashboardView(
+              state: HomeState(tunnel: tunnel, activeInGroup: route),
+              onToggle: () {},
+              headerAction: const SizedBox.shrink(),
+              route: const ActiveRouteCard(nodeName: 'Tallinn'),
+            ),
+          ),
+        );
+    final hero = find.byKey(const ValueKey('expressive-vpn-button'));
+    await tester.pumpWidget(app(TunnelStatus.disconnected));
+    expect(find.byKey(const ValueKey('route-state-open')), findsOneWidget);
+    final origin = tester.getTopLeft(hero);
+    await tester.pumpWidget(app(TunnelStatus.connecting));
+    await tester.pump(const Duration(milliseconds: 80));
+    expect(find.byKey(const ValueKey('route-state-open')), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-state-confirmed')), findsNothing);
+    await tester.pumpWidget(app(TunnelStatus.connected));
+    expect(find.byKey(const ValueKey('route-state-open')), findsOneWidget);
+    await tester.pumpWidget(app(TunnelStatus.connected, route: 'Tallinn'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('route-state-confirmed')), findsOneWidget);
+    expect(tester.getTopLeft(hero).dy, closeTo(origin.dy, .5));
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    await tester.pumpWidget(app(TunnelStatus.stopping, route: 'Tallinn', reduced: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('route-state-open')), findsOneWidget);
+    expect(find.byKey(const ValueKey('route-state-confirmed')), findsNothing);
+    expect(tester.binding.hasScheduledFrame, isFalse);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('status semantics advance at the first connected frame', (
     tester,
   ) async {
@@ -304,13 +348,16 @@ void main() {
         expect(setupGuide, findsNothing);
         final idleHeroTop = tester.getTopLeft(hero).dy;
         if (layout.size.width >= 400) {
+          final field = find.byKey(const ValueKey('vpn-route-composition'));
+          final route = find.byKey(const ValueKey('active-route-card'));
+          expect(field, findsOneWidget);
+          expect(find.byKey(const ValueKey('route-state-open')), findsOneWidget);
           expect(
-            tester
-                .getBottomRight(find.byKey(const ValueKey('active-route-card')))
-                .dy,
-            greaterThan(layout.size.height - 32),
-            reason: 'Route card should occupy the lower thumb zone.',
+            tester.getTopLeft(route).dy - tester.getBottomRight(field).dy,
+            inInclusiveRange(0, 68),
+            reason: 'The current route belongs to the connection field, not a distant island.',
           );
+          expect(route.hitTestable(), findsOneWidget);
         }
         expectNoLayoutException(tester);
 
@@ -322,6 +369,7 @@ void main() {
             closeTo(idleHeroTop, .5),
             reason: 'Connection feedback must not move the primary target.',
           );
+          expect(find.byKey(const ValueKey('route-state-confirmed')), findsOneWidget);
         }
         final route = find.byKey(const ValueKey('active-route-card'));
         await tester.ensureVisible(route);

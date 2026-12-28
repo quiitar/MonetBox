@@ -92,15 +92,25 @@ class Block extends StatelessWidget {
     super.key,
     required this.children,
     this.margin = const EdgeInsets.symmetric(horizontal: _kGutter),
+    this.rowTint,
   });
 
   final List<Widget> children;
   final EdgeInsetsGeometry margin;
+  /// Optional semantic accent for an individual row. Neutral on custom
+  /// transparent cards, or when the proposed blend cannot keep text readable.
+  final Color? Function(BuildContext, Widget)? rowTint;
 
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final style = ExpressiveThemeExtension.of(context);
+    Color surfaceFor(Widget row) => style.tintedCardSurface(
+      cs,
+      cs.surfaceContainerLow,
+      rowTint?.call(context, row),
+    );
+
     return Padding(
       padding: margin,
       child: Column(
@@ -114,7 +124,7 @@ class Block extends StatelessWidget {
               ),
             Material(
               animationDuration: Duration.zero,
-              color: style.cardSurface(cs, cs.surfaceContainerLow),
+              color: surfaceFor(child),
               borderRadius: style.radius(
                 expressiveIslandRadius(i, children.length),
                 component: ThemeComponentId.island,

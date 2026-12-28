@@ -13,6 +13,7 @@
 - **Sound and vibration.** Search all supported actions and set each effect independently. Choose presets, short built-in cues or a local PCM WAV, and try them explicitly before applying. Enabling feedback is separate from applying a theme. Approval stays on this device, and Android's sound, vibration and Do Not Disturb settings take priority. Some entries are preview-only.
 - **Share a theme.** Import or export a validated `.monettheme` file, or browse compatible community examples on request. Import opens a draft, not an update to your current appearance. A theme does not transfer VPN settings, subscriptions or permission to play feedback.
 - **Connection and navigation.** Refined Orbit connection motion, a more focused server chooser and clearer subscription controls. The app respects system reduced-motion settings. The pinned sing-box-lx VPN core is unchanged.
+- **Updates and reliability.** The beta switch now includes stable releases, chooses the newest compatible verified APK and orders RC/dev/hotfix builds correctly. See the latest checked release and incoming release notes before installing. Stale offers cannot authorize installation. VPN status recovery is safer after switching foreground and background.
 
 [Theme Studio guide](https://github.com/quiitar/MonetBox/blob/v2.27.4/docs/THEME_STUDIO.md) · [Community Themes](https://github.com/quiitar/community-themes)
 
@@ -25,6 +26,7 @@
 - **Звук и вибрация.** Ищите поддерживаемые действия общим поиском и настраивайте эффекты независимо. Выбирайте пресеты, короткие встроенные звуки или локальный PCM WAV и проверяйте их отдельной кнопкой до применения. Разрешение на отклик выдаётся отдельно от применения темы и остаётся на устройстве. Настройки звука, вибрации и режима «Не беспокоить» Android имеют приоритет. Некоторые пункты работают только в предпросмотре.
 - **Обмен темами.** Импортируйте и экспортируйте проверенные файлы `.monettheme` или открывайте совместимые примеры сообщества по запросу. Импорт открывает черновик, не меняя текущее оформление. Тема не переносит настройки VPN, подписки или разрешение на отклик.
 - **Подключение и навигация.** Доработали анимацию подключения Orbit, упростили выбор сервера и уточнили действия с подписками. Приложение учитывает системное уменьшение движения. Закреплённая версия VPN-ядра sing-box-lx не изменилась.
+- **Обновления и надёжность.** Бета-канал теперь включает стабильные релизы, выбирает свежий совместимый проверенный APK и корректно сравнивает RC/dev/hotfix-сборки. До установки видны проверенный релиз и список изменений. Устаревшее предложение не разрешает установку. Надёжнее восстанавливается состояние VPN при возвращении в приложение.
 
 [Руководство по студии тем](https://github.com/quiitar/MonetBox/blob/v2.27.4/docs/THEME_STUDIO.ru.md) · [Community Themes](https://github.com/quiitar/community-themes)
 
@@ -37,6 +39,7 @@
 - **声音与振动。** 搜索全部受支持的操作，分别设置声音与振动。可以选择预设、内置短音效或本地 PCM WAV，并在应用前主动试听。应用主题与启用反馈是两个独立操作。授权仅限本机，Android 的声音、振动和勿扰设置优先。部分条目仅用于预览。
 - **分享主题。** 导入或导出经过验证的 `.monettheme` 文件，也可以主动浏览兼容的社区示例。导入只打开草稿，不会更改当前外观。主题不会转移 VPN 设置、订阅或反馈授权。
 - **连接与导航。** 优化 Orbit 连接动效，简化服务器选择，并让订阅操作更清晰。应用遵循系统的减少动态效果设置。固定使用的 sing-box-lx VPN 核心版本未变。
+- **更新与可靠性。** 测试版选项同时检查稳定版，选择最新的兼容且经过验证的 APK，并正确比较 RC/dev/hotfix 构建。安装前可查看已检查的发布版本和更新说明。过期的更新提示无法授权安装。改进应用切换前后台时的 VPN 状态恢复。
 
 [主题工作室指南](https://github.com/quiitar/MonetBox/blob/v2.27.4/docs/THEME_STUDIO.zh-CN.md) · [Community Themes](https://github.com/quiitar/community-themes)
 

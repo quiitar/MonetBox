@@ -23,6 +23,7 @@ import '../services/version_info.dart';
 import '../services/subscription/auto_updater.dart';
 import '../widgets/blocks.dart';
 import '../widgets/expressive/expressive_theme.dart';
+import '../widgets/expressive/expressive_icon_plate.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'about_screen.dart';
 import 'ai_chat/ai_chats_screen.dart';
@@ -227,7 +228,9 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
         title: getLocalText.s('Appearance'),
         aliasId: ThemeLabelId.settingsAppearance,
         subtitle: _appearanceSummary(),
+        featuredAppearance: true,
         searchTerms: [
+          getLocalText.s('Theme Studio'),
           getLocalText.s('Theme'),
           getLocalText.s('Color palette'),
           getLocalText.s('Layout'),
@@ -399,7 +402,10 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
                           children: [
                             for (final section in daily) ...section.widgets,
                             BlockTitle(getLocalText.s('General')),
-                            Block(children: [updates, advancedLink]),
+                            Block(
+                              rowTint: _settingsRowTint,
+                              children: [updates, advancedLink],
+                            ),
                           ],
                         )
                       : ListenableBuilder(
@@ -465,6 +471,7 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
                                     matchesAdvanced) ...[
                                   BlockTitle(getLocalText.s('General')),
                                   Block(
+                                    rowTint: _settingsRowTint,
                                     children: [
                                       if (matchesUpdates) updates,
                                       if (matchesChangelog) changelogLink,
@@ -549,7 +556,14 @@ class SettingsReleaseFooter extends StatelessWidget {
                 ],
               )
             : null,
-        leading: const Icon(Icons.system_update_alt_rounded),
+        leading: MediaQuery.sizeOf(context).width < 380 &&
+                MediaQuery.textScalerOf(context).scale(16) > 22
+            ? null
+            : const ExpressiveIconPlate(
+                icon: Icons.system_update_alt_rounded,
+                tone: ExpressiveIconTone.primary,
+                shape: ExpressiveIconShape.softSquare,
+              ),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: onUpdates,
       ),
@@ -742,7 +756,17 @@ class _SettingsSection {
           if (link.matches(query)) link,
       ]);
 
-  List<Widget> get widgets => [BlockTitle(title), Block(children: links)];
+  List<Widget> get widgets {
+    final ordinary = links.where((link) => !link.featuredAppearance).toList();
+    return [
+      for (final link in links.where((link) => link.featuredAppearance))
+        Block(rowTint: _settingsRowTint, children: [link]),
+      if (ordinary.isNotEmpty) ...[
+        BlockTitle(title),
+        Block(rowTint: _settingsRowTint, children: ordinary),
+      ],
+    ];
+  }
 }
 
 class _SettingsLink extends StatelessWidget {
@@ -757,6 +781,7 @@ class _SettingsLink extends StatelessWidget {
     this.aliasId,
     this.action = ThemeFeedbackAction.settingsGeneric,
     this.selectionHaptic = true,
+    this.featuredAppearance = false,
   });
 
   final IconData icon;
@@ -764,6 +789,7 @@ class _SettingsLink extends StatelessWidget {
   final ThemeLabelId? aliasId;
   final ThemeFeedbackAction action;
   final bool selectionHaptic;
+  final bool featuredAppearance;
   final String? subtitle;
   final VoidCallback? onTap;
   final Widget? indicator;
@@ -779,26 +805,38 @@ class _SettingsLink extends StatelessWidget {
     final compact =
         MediaQuery.sizeOf(context).width < 380 &&
         MediaQuery.textScalerOf(context).scale(16) > 22;
-    return BlockRow(
+    final theme = Theme.of(context);
+    final style = _settingsPlate(action);
+    final row = BlockRow(
       title: title,
       aliasId: aliasId,
       // These are short instructions, not previews: let them wrap at large text.
-      details: subtitle == null ? null : Text(subtitle!),
-      leading: compact
+      details: featuredAppearance
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const SizedBox(height: 4),
+                Text(
+                  getLocalText.s('Theme Studio'),
+                  style: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                if (subtitle != null) Text(subtitle!),
+                const SizedBox(height: 10),
+                const _SettingsThemeSwatch(),
+                const SizedBox(height: 4),
+              ],
+            )
+          : subtitle == null
           ? null
-          : Container(
-              width: 36,
-              height: 36,
-              alignment: Alignment.center,
-              decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(14),
-              ),
-              child: Icon(
-                icon,
-                size: 21,
-                color: Theme.of(context).colorScheme.onSurfaceVariant,
-              ),
+          : Text(subtitle!),
+      leading: compact || featuredAppearance
+          ? null
+          : ExpressiveIconPlate(
+              icon: icon,
+              tone: style.tone,
+              shape: style.shape,
             ),
       trailing:
           indicator ??
@@ -824,6 +862,88 @@ class _SettingsLink extends StatelessWidget {
               }
               onTap!();
             },
+    );
+    return featuredAppearance
+        ? Theme(
+            data: theme.copyWith(
+              textTheme: theme.textTheme.copyWith(
+                bodyLarge: theme.textTheme.titleLarge,
+              ),
+            ),
+            child: row,
+          )
+        : row;
+  }
+}
+
+// Stable roles, independent of translated titles or section reordering.
+({ExpressiveIconTone tone, ExpressiveIconShape shape}) _settingsPlate(
+  ThemeFeedbackAction action,
+) => switch (action) {
+  ThemeFeedbackAction.settingsAppearance || ThemeFeedbackAction.settingsStudio =>
+    (tone: ExpressiveIconTone.primary, shape: ExpressiveIconShape.petals),
+  ThemeFeedbackAction.settingsDevice =>
+    (tone: ExpressiveIconTone.primary, shape: ExpressiveIconShape.circle),
+  ThemeFeedbackAction.settingsAdapters =>
+    (tone: ExpressiveIconTone.tertiary, shape: ExpressiveIconShape.petals),
+  ThemeFeedbackAction.settingsConnection =>
+    (tone: ExpressiveIconTone.secondary, shape: ExpressiveIconShape.diagonal),
+  ThemeFeedbackAction.settingsRouting =>
+    (tone: ExpressiveIconTone.primary, shape: ExpressiveIconShape.diagonal),
+  ThemeFeedbackAction.settingsAdvanced || ThemeFeedbackAction.settingsDiagnostics =>
+    (tone: ExpressiveIconTone.tertiary, shape: ExpressiveIconShape.softSquare),
+  _ => (tone: ExpressiveIconTone.neutral, shape: ExpressiveIconShape.softSquare),
+};
+
+Color? _settingsRowTint(BuildContext context, Widget row) {
+  final cs = Theme.of(context).colorScheme;
+  final tone = row is SettingsReleaseFooter
+      ? ExpressiveIconTone.primary
+      : row is _SettingsLink
+      ? _settingsPlate(row.action).tone
+      : ExpressiveIconTone.neutral;
+  return switch (tone) {
+    ExpressiveIconTone.primary => cs.primary,
+    ExpressiveIconTone.secondary => cs.secondary,
+    ExpressiveIconTone.tertiary => cs.tertiary,
+    ExpressiveIconTone.neutral => null,
+  };
+}
+
+/// A small, non-interactive preview of the actual resolved appearance. It
+/// uses only semantic palette roles and adds no extra tap or TalkBack stop.
+class _SettingsThemeSwatch extends StatelessWidget {
+  const _SettingsThemeSwatch();
+
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: SizedBox(
+        key: const ValueKey('settings-theme-swatch'),
+        height: 36,
+        child: Row(
+          children: [
+            for (final (index, color) in [
+              cs.primary,
+              cs.secondaryContainer,
+              cs.tertiaryContainer,
+            ].indexed) ...[
+              if (index > 0) const SizedBox(width: 4),
+              Expanded(
+                flex: index == 0 ? 2 : 1,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: color,
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: const SizedBox.expand(),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

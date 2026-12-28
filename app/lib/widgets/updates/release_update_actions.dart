@@ -222,6 +222,7 @@ class ReleaseUpdateActions extends StatelessWidget {
     final source = InstallSourceResolver.current;
     final currentInfo = info;
     final release = currentInfo?.ota;
+    final notes = currentInfo?.notes?.forLanguage(LocaleController.I.effectiveTag);
     final update = controller ?? GitHubOtaController.I;
     return ListenableBuilder(
       listenable: update,
@@ -233,7 +234,7 @@ class ReleaseUpdateActions extends StatelessWidget {
             ? release
             : null;
         final matching =
-            activeRelease != null && update.tag == activeRelease.tag;
+            activeRelease != null && update.matchesRelease(activeRelease);
         final phase = matching ? update.phase : OtaPhase.idle;
         final problem = matching ? update.problem : null;
         final progress = matching ? update.progress : null;
@@ -344,6 +345,25 @@ class ReleaseUpdateActions extends StatelessWidget {
                 spacing: 8,
                 runSpacing: 0,
                 children: [
+                  if (source == InstallSource.github && notes != null)
+                    TextButton.icon(
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: Text('${getLocalText.s("What's new")} · ${currentInfo!.tag}'),
+                          scrollable: true,
+                          content: SelectableText(notes),
+                          actions: [
+                            TextButton(
+                              onPressed: () => Navigator.pop(context),
+                              child: Text(getLocalText.s("Close")),
+                            ),
+                          ],
+                        ),
+                      ),
+                      icon: const Icon(Icons.notes_outlined, size: 18),
+                      label: Text(getLocalText.s("What's new")),
+                    ),
                   if (currentInfo != null)
                     TextButton.icon(
                       onPressed: () => url_launcher.UrlLauncher.open(

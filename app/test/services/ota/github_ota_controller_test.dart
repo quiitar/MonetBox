@@ -33,15 +33,18 @@ void main() {
   late _FakePlatform platform;
   late GitHubOtaController update;
   late int downloadStarts;
+  late bool currentOffer;
   Future<http.Response> Function(http.Request)? respond;
 
   setUp(() async {
     cache = await Directory.systemTemp.createTemp('lxbox_ota');
     platform = _FakePlatform();
     downloadStarts = 0;
+    currentOffer = true;
     respond = null;
     update = GitHubOtaController(
       allowed: () => true,
+      isCurrentRelease: (_) => currentOffer,
       platform: platform,
       createDownload: () {
         downloadStarts++;
@@ -74,6 +77,58 @@ void main() {
     expect(platform.installs, 1);
     expect(update.phase, OtaPhase.installCanceled);
     expect(update.canInstall, isTrue);
+  });
+
+  test('a revoked offer cannot start a transfer or install a staged APK', () async {
+    currentOffer = false;
+    await update.download(release);
+    expect(downloadStarts, 0);
+    currentOffer = true;
+    await update.download(release);
+    expect(update.canInstall, isTrue);
+    currentOffer = false;
+    expect(update.canInstall, isFalse);
+    await update.install(release);
+    expect(platform.installs, 0);
+    expect(update.phase, OtaPhase.idle);
+    expect(await cache.list(recursive: true).where((entity) => entity is File).toList(), isEmpty);
+  });
+
+  test('revocation while downloading prevents verification and deletes file', () async {
+    final pending = Completer<http.Response>();
+    final started = Completer<void>();
+    respond = (_) {
+      started.complete();
+      return pending.future;
+    };
+    final first = update.download(release);
+    await started.future;
+    currentOffer = false;
+    pending.complete(http.Response.bytes(body, 200));
+    await first;
+    expect(update.phase, OtaPhase.idle);
+    expect(platform.validations, 0);
+    expect(update.canInstall, isFalse);
+    expect(await cache.list(recursive: true).where((entity) => entity is File).toList(), isEmpty);
+  });
+
+  test('native installer failure after offer revocation discards the APK', () async {
+    await update.download(release);
+    final pending = Completer<OtaInstallResult>();
+    final started = Completer<void>();
+    platform.installOverride = () {
+      started.complete();
+      return pending.future;
+    };
+    final installation = update.install(release);
+    await started.future;
+    currentOffer = false;
+    update.revokeStaleOffer();
+    pending.completeError(PlatformException(code: 'INSTALLER'));
+    await installation;
+    expect(update.phase, OtaPhase.idle);
+    expect(update.canInstall, isFalse);
+    expect(await cache.list(recursive: true).where((entity) => entity is File).toList(), isEmpty);
   });
 
   test('concurrent callers cannot start a second transfer', () async {
@@ -157,6 +212,7 @@ class _FakePlatform implements OtaPlatform {
   int permissionSettingsOpened = 0;
   String? validationError;
   OtaInstallResult installResult = OtaInstallResult.canceled;
+  Future<OtaInstallResult> Function()? installOverride;
 
   @override
   Future<List<String>> supportedAbis() async => ['arm64-v8a'];
@@ -173,7 +229,7 @@ class _FakePlatform implements OtaPlatform {
   Future<OtaInstallResult> install(File file, String versionName) async {
     expect(await file.exists(), isTrue);
     installs++;
-    return installResult;
+    return installOverride == null ? installResult : await installOverride!();
   }
 
   @override

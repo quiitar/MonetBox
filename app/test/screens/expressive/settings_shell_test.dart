@@ -130,6 +130,10 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('settings-appearance')), findsOneWidget);
+    final feature = find.byKey(const ValueKey('settings-appearance'));
+    expect(find.descendant(of: feature, matching: find.byKey(const ValueKey('settings-theme-swatch'))), findsOneWidget);
+    expect(find.descendant(of: feature, matching: find.text('Theme Studio')), findsOneWidget);
+    expect(feature.hitTestable(), findsOneWidget);
     expect(find.byKey(const ValueKey('settings-adapters')), findsOneWidget);
     expect(find.text('Routing and DNS'), findsNothing);
 

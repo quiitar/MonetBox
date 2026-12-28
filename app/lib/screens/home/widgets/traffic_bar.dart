@@ -144,7 +144,7 @@ class _TrafficBarState extends State<TrafficBar> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 344),
             child: Material(
-              color: cs.surfaceContainerLow,
+              color: Colors.transparent,
               borderRadius: BorderRadius.circular(20),
               clipBehavior: Clip.antiAlias,
               child: Row(

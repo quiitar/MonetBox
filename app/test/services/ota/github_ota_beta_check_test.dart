@@ -10,6 +10,7 @@ import 'package:lxbox/services/install_source.dart';
 import 'package:lxbox/services/ota/github_ota_release.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/update_checker.dart';
+import 'package:lxbox/vpn/platform_channels.dart';
 
 const _installed = '2.28.0-rc.3';
 const _repoPath = '/repos/quiitar/MonetBox/releases';
@@ -24,8 +25,9 @@ Map<String, dynamic> _release(
   String? url,
   String? published = '2026-12-27T06:00:00Z',
   bool verified = true,
+  String abi = 'arm64-v8a',
 }) {
-  final name = 'LxBox-$tag-arm64-v8a.apk';
+  final name = 'LxBox-$tag-$abi.apk';
   return {
     'tag_name': tag,
     'name': tag,
@@ -83,6 +85,87 @@ void main() {
     }),
   );
 
+  test('beta opt-in sees a verified stable even without any RC', () async {
+    await SettingsStorage.setVar('ota_receive_beta', 'true');
+    final result = await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: '2.27.3-dev.9'),
+      (_) => [_release('v2.27.4', prerelease: false)],
+    );
+    expect(result.kind, UpdateCheckKind.newer);
+    expect(result.info?.tag, 'v2.27.4');
+    expect(result.info?.ota?.canDownload, isTrue);
+  });
+
+  test('opted-in no-base dev can see a newer RC', () async {
+    await SettingsStorage.setVar('ota_receive_beta', 'true');
+    final result = await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: '0.0.0-dev-abc123'),
+      (_) => [
+        _release('v2.28.0', prerelease: false),
+        _release('v2.28.1-rc.1'),
+      ],
+    );
+    expect(result.kind, UpdateCheckKind.newer);
+    expect(result.info?.tag, 'v2.28.1-rc.1');
+  });
+
+  test('combined stable tag hydrates status only and shares stable dismissal', () async {
+    final checker = UpdateChecker.I;
+    final result = await withNet(
+      () => checker.forceCheck(localVersion: _installed),
+      (_) => [_release('v2.28.0', prerelease: false)],
+    );
+    expect(result.info?.tag, 'v2.28.0');
+    checker.latest.value = null;
+    await checker.hydrate(localVersion: _installed);
+    expect(checker.latest.value?.tag, 'v2.28.0');
+    expect(checker.latest.value?.ota, isNull);
+    await checker.dismissCurrent();
+    expect(await SettingsStorage.getDismissedUpdateVersion(), 'v2.28.0');
+    await checker.hydrate(localVersion: _installed);
+    expect(checker.latest.value, isNull);
+  });
+
+  test('newer incompatible RC cannot hide compatible stable APK', () async {
+    const abiChannel = MethodChannel(PlatformChannels.otaInstaller);
+    messenger.setMockMethodCallHandler(abiChannel, (call) async {
+      expect(call.method, 'supportedAbis');
+      return ['arm64-v8a', 'armeabi-v7a'];
+    });
+    try {
+      final result = await withNet(
+        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        (_) => [
+          _release('v2.28.0', prerelease: false),
+          _release('v2.29.0-rc.1', abi: 'x86_64'),
+        ],
+      );
+      expect(result.kind, UpdateCheckKind.newer);
+      expect(result.info?.tag, 'v2.28.0');
+    } finally {
+      messenger.setMockMethodCallHandler(abiChannel, null);
+    }
+  });
+
+  test('combined feed ranks final above RC and then higher base RC', () async {
+    final finalResult = await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: _installed),
+      (_) => [
+        _release('v2.28.0-rc.49'),
+        _release('v2.28.0', prerelease: false),
+      ],
+    );
+    expect(finalResult.info?.tag, 'v2.28.0');
+    final rcResult = await withNet(
+      () => UpdateChecker.I.forceCheck(localVersion: _installed),
+      (_) => [
+        _release('v2.28.0', prerelease: false),
+        _release('v2.28.1-rc.1'),
+      ],
+    );
+    expect(rcResult.info?.tag, 'v2.28.1-rc.1');
+  });
+
   test(
     'RC feed chooses the highest numeric published, verified beta tag',
     () async {
@@ -92,7 +175,7 @@ void main() {
           _release('v2.28.0-rc.9', published: '2026-12-27T08:00:00Z'),
           _release('v2.28.0-rc.10', published: '2026-12-26T08:00:00Z'),
           _release('v2.28.0-rc.2'),
-          _release('v9.0.0', prerelease: false),
+          _release('v9.0.0', prerelease: false, verified: false),
           _release('v9.0.0-dev.1'),
           _release('v9.0.0-rc.50'),
           _release('v9.0.0-rc.0'),
@@ -124,7 +207,7 @@ void main() {
     () async {
       final first = [
         _release('v2.28.0-rc.11'),
-        ...List.generate(99, (_) => _release('v2.28.0', prerelease: false)),
+        ...List.generate(99, (_) => _release('v2.28.0', prerelease: false, verified: false)),
       ];
       final result = await withNet(
         () => UpdateChecker.I.forceCheck(localVersion: _installed),
@@ -212,7 +295,7 @@ void main() {
   });
 
   test(
-    'no verified beta is a successful empty check, not stable fallback',
+    'no verified stable or beta is a successful empty check',
     () async {
       final stableDate = DateTime.utc(2026, 12, 26);
       await SettingsStorage.setLastUpdateCheck(stableDate);
@@ -220,7 +303,7 @@ void main() {
       final result = await withNet(
         () => UpdateChecker.I.forceCheck(localVersion: _installed),
         (_) => [
-          _release('v9.0.0', prerelease: false),
+          _release('v9.0.0', prerelease: false, verified: false),
           _release('v2.28.0-rc.4', verified: false),
         ],
       );
@@ -361,7 +444,7 @@ void main() {
       (_) => _release('v2.29.0', prerelease: false),
     );
     expect(log.single.path, '$_repoPath/latest');
-    expect(devResult.kind, UpdateCheckKind.upToDate);
+    expect(devResult.kind, UpdateCheckKind.newer);
     log.clear();
     InstallSourceResolver.setForTest(InstallSource.play);
     await withNet(
@@ -370,7 +453,7 @@ void main() {
     );
     expect(log.single.path, '/repos/Leadaxe/LxBox/releases/latest');
   });
-  test('stable GitHub install opts in to newer RCs only', () async {
+  test('stable GitHub install opts in to newer RCs as well', () async {
     await SettingsStorage.setVar('ota_receive_beta', 'true');
     final result = await withNet(
       () => UpdateChecker.I.forceCheck(localVersion: '2.28.0'),
@@ -454,12 +537,37 @@ void main() {
           return delayed.future;
         }
         return http.Response(
-          jsonEncode(_release('v2.28.0', prerelease: false)),
+          jsonEncode(_release('v2.28.0', prerelease: false, verified: false)),
           200,
         );
       }),
     );
   });
+  test('synchronous channel listener cannot return a revoked offer', () async {
+    final checker = UpdateChecker.I;
+    Future<void>? changed;
+    void listener() {
+      if (checker.latest.value?.ota != null && changed == null) {
+        changed = checker.setBetaUpdatesEnabled(
+          localVersion: _installed,
+          enabled: false,
+        );
+      }
+    }
+    checker.latest.addListener(listener);
+    try {
+      final result = await withNet(
+        () => checker.forceCheck(localVersion: _installed),
+        (_) => [_release('v2.28.1-rc.1')],
+      );
+      await changed;
+      expect(result.kind, UpdateCheckKind.skipped);
+      expect(checker.latest.value, isNull);
+    } finally {
+      checker.latest.removeListener(listener);
+    }
+  });
+
   test(
     'failed preference save restores the previous effective channel',
     () async {
@@ -497,7 +605,8 @@ void main() {
         () => checker.forceCheck(localVersion: _installed),
         (_) => _release('v2.28.0', prerelease: false),
       );
-      expect(checker.latest.value?.ota, isNotNull);
+      final offer = checker.latest.value!.ota!;
+      expect(checker.isCurrentOffer(offer), isTrue);
       final arrived = Completer<void>();
       final delayed = Completer<http.Response>();
       await http.runWithClient(
@@ -506,6 +615,7 @@ void main() {
           await arrived.future;
           await SettingsStorage.setVar('ota_receive_beta', 'true');
           SettingsStorage.nativePrefsGeneration.value++;
+          expect(checker.isCurrentOffer(offer), isFalse);
           await checker.hydrate(localVersion: _installed);
           expect(checker.latest.value, isNull);
           delayed.complete(

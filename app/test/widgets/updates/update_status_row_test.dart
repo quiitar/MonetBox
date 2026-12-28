@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -8,6 +9,7 @@ import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:lxbox/screens/app_settings_screen/widgets/update_status_row.dart';
 import 'package:lxbox/services/install_source.dart';
+import 'package:lxbox/services/ota/github_ota_release.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/update_checker.dart';
 import 'package:lxbox/services/version_info.dart';
@@ -99,6 +101,51 @@ void main() {
       }),
     );
   });
+  testWidgets('up-to-date check displays checked tag and installed code', (tester) async {
+    const tag = 'v2.28.0-rc.3';
+    const name = 'LxBox-$tag-arm64-v8a.apk';
+    final response = [
+      {
+        'tag_name': tag,
+        'html_url': githubOtaReleasePage(tag),
+        'draft': false,
+        'prerelease': true,
+        'published_at': '2026-12-27T06:00:00Z',
+        'assets': [
+          {
+            'name': name,
+            'size': 2048,
+            'state': 'uploaded',
+            'browser_download_url': '$githubOtaReleases/download/$tag/$name',
+            'digest': 'sha256:${'a' * 64}',
+          },
+        ],
+      },
+    ];
+    await http.runWithClient(
+      () async {
+        await tester.pumpWidget(
+          const MaterialApp(
+            home: Scaffold(body: SingleChildScrollView(child: UpdateStatusRow(checkOnOpen: true))),
+          ),
+        );
+        final checkedTag = find.text('Latest checked release: $tag');
+        for (var i = 0; i < 200 && checkedTag.evaluate().isEmpty; i++) {
+          await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 10)));
+          await tester.pump(const Duration(milliseconds: 10));
+        }
+        expect(checkedTag, findsOneWidget);
+        expect(find.text('Installed version: 2.28.0-rc.3+22800032'), findsOneWidget);
+        expect(find.text('Download APK'), findsNothing);
+        expect(UpdateChecker.I.latest.value, isNull);
+        // Flush the successful-check AppLog notification debounce.
+        await tester.pump(const Duration(milliseconds: 100));
+        expect(tester.takeException(), isNull);
+      },
+      () => MockClient((_) async => http.Response(jsonEncode(response), 200)),
+    );
+  });
+
   testWidgets(
     'beta preference defaults to RC, changes locally and survives reopening',
     (tester) async {
@@ -247,7 +294,7 @@ void main() {
     expect(find.text('Receive beta updates'), findsOneWidget);
     expect(
       find.text(
-        'Check preliminary releases instead of stable ones. Beta versions may be less reliable.',
+        'Check preliminary releases in addition to stable ones. Beta versions may be less reliable.',
       ),
       findsOneWidget,
     );

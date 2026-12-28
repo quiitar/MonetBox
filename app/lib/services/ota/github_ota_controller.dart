@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
@@ -5,6 +6,8 @@ import 'package:flutter/services.dart';
 
 import '../../vpn/platform_channels.dart';
 import '../install_source.dart';
+import '../settings_storage.dart';
+import '../update_checker.dart';
 import 'github_ota_download.dart';
 import 'github_ota_release.dart';
 
@@ -83,11 +86,25 @@ class GitHubOtaController extends ChangeNotifier {
     OtaPlatform? platform,
     GitHubOtaDownload Function()? createDownload,
     bool Function()? allowed,
+    bool Function(GitHubOtaRelease)? isCurrentRelease,
   }) : _platform = platform ?? const AndroidOtaPlatform(),
        _createDownload = createDownload ?? GitHubOtaDownload.new,
-       _allowed = allowed ?? isSupported;
+       _allowed = allowed ?? isSupported,
+       _isCurrentRelease = isCurrentRelease ?? ((_) => true);
 
-  static final I = GitHubOtaController();
+  static final I = _createShared();
+
+  static GitHubOtaController _createShared() {
+    final checker = UpdateChecker.I;
+    final controller = GitHubOtaController(
+      isCurrentRelease: checker.isCurrentOffer,
+    );
+    checker.latest.addListener(controller.revokeStaleOffer);
+    SettingsStorage.nativePrefsGeneration.addListener(
+      controller.revokeStaleOffer,
+    );
+    return controller;
+  }
 
   static bool isSupported() =>
       !kIsWeb &&
@@ -97,6 +114,8 @@ class GitHubOtaController extends ChangeNotifier {
   final OtaPlatform _platform;
   final GitHubOtaDownload Function() _createDownload;
   final bool Function() _allowed;
+  final bool Function(GitHubOtaRelease) _isCurrentRelease;
+  GitHubOtaRelease? _release;
   GitHubOtaDownload? _transfer;
   File? _readyFile;
   bool _cancelRequested = false;
@@ -113,7 +132,46 @@ class GitHubOtaController extends ChangeNotifier {
     OtaPhase.downloading || OtaPhase.verifying || OtaPhase.installing => true,
     _ => false,
   };
-  bool get canInstall => _readyFile != null && !busy;
+  bool matchesRelease(GitHubOtaRelease release) =>
+      identical(_release, release) && _isCurrentRelease(release);
+
+  bool get canInstall =>
+      _readyFile != null && !busy && _release != null && matchesRelease(_release!);
+
+  /// A channel change, workspace restore or refreshed metadata revokes the
+  /// old offer. Never interrupt an installer already handed to Android.
+  void revokeStaleOffer() {
+    final release = _release;
+    if (release == null || _isCurrentRelease(release)) return;
+    if (_phase == OtaPhase.installing) return;
+    if (busy) {
+      cancel();
+      return;
+    }
+    unawaited(_discardIdleRevokedOffer());
+  }
+
+  /// Reset before awaiting disk I/O, so a newer download cannot be overwritten
+  /// by the old asynchronous cleanup. Every transfer has a unique directory.
+  Future<void> _discardIdleRevokedOffer() async {
+    final file = _readyFile;
+    _readyFile = null;
+    _release = null;
+    _tag = null;
+    _progress = null;
+    _set(OtaPhase.idle);
+    if (file != null) await GitHubOtaDownload.discard(file.parent);
+  }
+
+  /// Installation is still busy while this cleanup runs.
+  Future<void> _discardRevokedInstall(File file) async {
+    _readyFile = null;
+    _release = null;
+    _tag = null;
+    _progress = null;
+    await GitHubOtaDownload.discard(file.parent);
+    _set(OtaPhase.idle);
+  }
 
   void _set(OtaPhase phase, [OtaProblem? problem]) {
     _phase = phase;
@@ -122,10 +180,16 @@ class GitHubOtaController extends ChangeNotifier {
   }
 
   Future<void> download(GitHubOtaRelease release) async {
-    if (!_allowed() || busy || !release.canDownload) return;
+    if (!_allowed() ||
+        busy ||
+        !release.canDownload ||
+        !_isCurrentRelease(release)) {
+      return;
+    }
     final previous = _readyFile;
     _readyFile = null;
     _tag = release.tag;
+    _release = release;
     _cancelRequested = false;
     _progress = null;
     _set(OtaPhase.downloading);
@@ -134,9 +198,9 @@ class GitHubOtaController extends ChangeNotifier {
     OtaProblem? problem;
     try {
       if (previous != null) await GitHubOtaDownload.discard(previous.parent);
-      if (_cancelRequested) return;
+      if (_cancelRequested || !_isCurrentRelease(release)) return;
       final abis = await _platform.supportedAbis();
-      if (_cancelRequested) return;
+      if (_cancelRequested || !_isCurrentRelease(release)) return;
       final asset = release.selectAsset(abis);
       if (asset == null) {
         next = OtaPhase.failed;
@@ -148,15 +212,16 @@ class GitHubOtaController extends ChangeNotifier {
         release,
         asset,
         onProgress: (progress) {
-          if (_cancelRequested) return;
+          if (_cancelRequested || !_isCurrentRelease(release)) return;
           _progress = progress;
           notifyListeners();
         },
       );
-      if (_cancelRequested) return;
+      if (_cancelRequested || !_isCurrentRelease(release)) return;
       _set(OtaPhase.verifying);
+      if (_cancelRequested || !_isCurrentRelease(release)) return;
       await _platform.validate(staged, release.versionName);
-      if (_cancelRequested) return;
+      if (_cancelRequested || !_isCurrentRelease(release)) return;
       _readyFile = staged;
       next = OtaPhase.ready;
     } on OtaDownloadFailure catch (failure) {
@@ -178,9 +243,16 @@ class GitHubOtaController extends ChangeNotifier {
       if (staged != null && _readyFile == null) {
         await GitHubOtaDownload.discard(staged.parent);
       }
+      final stale = !_isCurrentRelease(release);
+      if (stale) {
+        _release = null;
+        _tag = null;
+        _progress = null;
+      }
+      final revoked = _cancelRequested || stale;
       _set(
-        _cancelRequested ? OtaPhase.idle : next,
-        _cancelRequested ? null : problem,
+        revoked ? OtaPhase.idle : next,
+        revoked ? null : problem,
       );
     }
   }
@@ -193,10 +265,24 @@ class GitHubOtaController extends ChangeNotifier {
 
   Future<void> install(GitHubOtaRelease release) async {
     final prepared = _readyFile;
-    if (!_allowed() || busy || prepared == null || _tag != release.tag) return;
+    if (!_allowed() || busy || prepared == null) return;
+    if (!matchesRelease(release)) {
+      if (_release != null && !_isCurrentRelease(_release!)) {
+        await _discardIdleRevokedOffer();
+      }
+      return;
+    }
     _set(OtaPhase.installing);
     try {
+      if (!_isCurrentRelease(release)) {
+        await _discardRevokedInstall(prepared);
+        return;
+      }
       final result = await _platform.install(prepared, release.versionName);
+      if (result != OtaInstallResult.installed && !_isCurrentRelease(release)) {
+        await _discardRevokedInstall(prepared);
+        return;
+      }
       switch (result) {
         case OtaInstallResult.permission:
           _set(OtaPhase.permissionRequired);
@@ -208,6 +294,10 @@ class GitHubOtaController extends ChangeNotifier {
           _set(OtaPhase.installed);
       }
     } on PlatformException catch (failure) {
+      if (!_isCurrentRelease(release)) {
+        await _discardRevokedInstall(prepared);
+        return;
+      }
       final problem = _platformProblem(failure.code);
       if (problem != OtaProblem.installer) {
         _readyFile = null;
@@ -215,16 +305,23 @@ class GitHubOtaController extends ChangeNotifier {
       }
       _set(OtaPhase.failed, problem);
     } catch (_) {
+      if (!_isCurrentRelease(release)) {
+        await _discardRevokedInstall(prepared);
+        return;
+      }
       _set(OtaPhase.failed, OtaProblem.installer);
     }
   }
 
   Future<void> openPermissionSettings() async {
-    if (!_allowed() || _phase != OtaPhase.permissionRequired) return;
+    if (!_allowed() || _phase != OtaPhase.permissionRequired || !canInstall) {
+      return;
+    }
+    final release = _release!;
     try {
       await _platform.openInstallPermissionSettings();
     } catch (_) {
-      if (_phase == OtaPhase.permissionRequired) {
+      if (_phase == OtaPhase.permissionRequired && matchesRelease(release)) {
         _set(OtaPhase.failed, OtaProblem.installer);
       }
     }

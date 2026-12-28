@@ -8,6 +8,7 @@ import '../../../ui/app_brand.dart';
 import '../../../models/theme_personalization.dart';
 import '../../../ui/motion/expressive_motion.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
+import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import 'expressive_dashboard.dart';
@@ -139,6 +140,7 @@ class VpnDashboardView extends StatelessWidget {
     final duration = ExpressiveMotion.duration(
       context,
       ExpressiveMotion.quickSpatial,
+      group: ThemeMotionGroup.hero,
     );
     final since = state.connectedSince;
     final uptime = state.tunnelUp && since != null
@@ -175,17 +177,26 @@ class VpnDashboardView extends StatelessWidget {
                     limits.maxWidth < 360 ||
                     MediaQuery.textScalerOf(context).scale(16) > 22 ||
                     limits.maxHeight < 520;
-                final heroTop = setup
+                final heroTop = setup || compact
                     ? 0.0
-                    : compact
-                    ? 0.0
-                    : (limits.maxHeight * .105).clamp(24.0, 72.0);
-                final heroDiameter = compact ? 148.0 : 180.0;
+                    : (limits.maxHeight * .055).clamp(16.0, 40.0);
+                // Keep the connection instrument on the page itself. There is
+                // no frame, artificial route graphic or enclosing surface.
+                Widget field(Widget child) => setup || compact
+                    ? child
+                    : Padding(
+                        key: const ValueKey('vpn-route-composition'),
+                        padding: const EdgeInsets.only(top: 18, bottom: 10),
+                        child: child,
+                      );
+                final heroDiameter = compact
+                    ? 148.0
+                    : (limits.maxWidth * .51).clamp(180.0, 208.0);
                 final statusStyle = largeText
                     ? theme.textTheme.titleMedium
                     : compact
                     ? theme.textTheme.headlineSmall
-                    : theme.textTheme.headlineMedium;
+                    : theme.textTheme.headlineLarge;
 
                 // Do not spend the first fold on secondary session readings.
                 // At large text sizes the clock moves together with telemetry
@@ -228,17 +239,15 @@ class VpnDashboardView extends StatelessWidget {
                             mainAxisSize: MainAxisSize.min,
                             mainAxisAlignment: setup
                                 ? MainAxisAlignment.center
-                                : compact
-                                ? MainAxisAlignment.start
-                                : MainAxisAlignment.spaceBetween,
+                                : MainAxisAlignment.start,
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
                               Padding(
                                 padding: EdgeInsets.only(
                                   top: heroTop,
-                                  bottom: compact ? 4 : 28,
+                                  bottom: compact ? 4 : 18,
                                 ),
-                                child: Column(
+                                child: field(Column(
                                   mainAxisSize: MainAxisSize.min,
                                   crossAxisAlignment:
                                       CrossAxisAlignment.stretch,
@@ -302,7 +311,7 @@ class VpnDashboardView extends StatelessWidget {
                                           key: ValueKey(status),
                                           textAlign: TextAlign.center,
                                           style: statusStyle?.copyWith(
-                                            fontWeight: FontWeight.w600,
+                                            fontWeight: ExpressiveThemeExtension.of(context).weight(FontWeight.w600),
                                             color: cs.onSurface,
                                           ),
                                         ),
@@ -339,7 +348,7 @@ class VpnDashboardView extends StatelessWidget {
                                       ),
                                     ],
                                   ],
-                                ),
+                                )),
                               ),
                               Column(
                                 mainAxisSize: MainAxisSize.min,
@@ -359,12 +368,40 @@ class VpnDashboardView extends StatelessWidget {
                                             ),
                                         child: Semantics(
                                           header: true,
-                                          child: Text(
-                                            routeLabel,
-                                            style: theme.textTheme.labelLarge
-                                                ?.copyWith(
-                                                  color: cs.onSurfaceVariant,
+                                          child: Row(
+                                            children: [
+                                              ExcludeSemantics(
+                                                child: Icon(
+                                                  key: ValueKey(
+                                                    state.tunnelUp &&
+                                                            state.activeInGroup != null &&
+                                                            !stopping
+                                                        ? 'route-state-confirmed'
+                                                        : 'route-state-open',
+                                                  ),
+                                                  state.tunnelUp &&
+                                                          state.activeInGroup != null &&
+                                                          !stopping
+                                                      ? Icons.radio_button_checked
+                                                      : Icons.radio_button_unchecked,
+                                                  size: 15,
+                                                  color: state.tunnelUp &&
+                                                          state.activeInGroup != null &&
+                                                          !stopping
+                                                      ? cs.primary
+                                                      : cs.outline,
                                                 ),
+                                              ),
+                                              const SizedBox(width: 8),
+                                              Expanded(
+                                                child: Text(
+                                                  routeLabel,
+                                                  style: theme.textTheme.labelLarge?.copyWith(
+                                                    color: cs.onSurfaceVariant,
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ),
                                         ),
                                       ),
@@ -372,15 +409,22 @@ class VpnDashboardView extends StatelessWidget {
                                       Semantics(label: routeLabel, child: route)
                                     else
                                       route,
-                                    if (ExpressiveMotion.reduce(context))
+                                    if (ExpressiveMotion.reduce(
+                                      context,
+                                      group: ThemeMotionGroup.expand,
+                                    ))
                                       telemetry
                                     else
                                       AnimatedSize(
                                         duration: ExpressiveMotion.duration(
                                           context,
                                           ExpressiveMotion.quickSpatial,
+                                          group: ThemeMotionGroup.expand,
                                         ),
-                                        curve: ExpressiveMotion.spatialCurve,
+                                        curve: ExpressiveMotion.spatialCurveFor(
+                                          context,
+                                          ThemeMotionGroup.expand,
+                                        ),
                                         alignment: Alignment.topCenter,
                                         child: telemetry,
                                       ),

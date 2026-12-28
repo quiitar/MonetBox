@@ -13,8 +13,8 @@ The update feed is the public `quiitar/MonetBox` repository. A fork's inherited 
 tags and `docs/latest.json` are not releases of the fork. The in-app check
 reports that no release exists for the selected channel until a compatible GitHub Release is
 published. Stable GitHub installs default to the stable feed; signed release
-candidates (`vX.Y.Z-rc.N`, RC 1–49) default to the beta feed. In Settings →
-Updates, **Receive beta updates** switches between those feeds and remembers
+candidates (`vX.Y.Z-rc.N`, RC 1–49) default to a combined stable and beta feed. In Settings →
+Updates, **Receive beta updates** includes both stable releases and RCs, selecting the newest eligible verified APK, and remembers
 the selection. Beta is an explicit opt-in on stable installations, not a
 downgrade. Turning it off on RC permits updating to a later stable release.
 Changing the preference does not trigger a network check. Store installations
@@ -34,7 +34,7 @@ GitHub installs of this fork.
    `armeabi-v7a`, `x86_64` and `universal`, with `checksums.txt`. The artifact
    must have the tag's Android `versionName`, a greater `versionCode`, and the
    same current signing certificates as the installed app. Drafts are never
-   offered; beta releases are isolated from the stable feed.
+   offered; beta releases are excluded from the stable-only feed.
 3. Test an upgrade on an Android device. Install the previous signed APK,
    check for updates, interrupt a download and retry, then confirm the next
    APK in Android's installer. Also verify the release page still opens when
@@ -55,3 +55,10 @@ APK used by GitHub and reproducible F-Droid builds cannot carry two manifests;
 for that shared APK, F-Droid installations are blocked by installation-source
 checks in both Dart and Android. The OTA feature does not touch the VPN core,
 subscription payloads, HWID, or deep-link handling.
+
+The combined feed follows the Materialless updater's stable-plus-beta
+selection model (bodyaga1/materialless, revision 3e2990d8cf907a710d6268c26255e4b0741ceba1).
+MonetBox uses its own numeric version-code ordering and verified APK policy.
+A changed workspace, channel or refreshed offer invalidates old downloadable
+metadata and staged APKs; an Android installation already started is not
+interrupted. The check result also shows the actual checked release tag.

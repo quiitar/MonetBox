@@ -2,18 +2,21 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 
+import '../vpn/platform_channels.dart';
 import 'app_log.dart';
 import 'automation/event_emitter.dart';
 import 'install_source.dart';
 import 'ota/github_ota_release.dart';
+import 'ota/github_ota_notes.dart';
 import 'settings_storage.dart';
 import 'subscription/user_agent.dart';
 
 /// Lightweight GitHub Releases polling, once a day per channel. Stable
-/// installs default to latest, RC builds default to the fork prerelease list.
-/// GitHub users can explicitly select either channel.
+/// installs default to latest, RC builds default to the combined stable + prerelease list.
+/// GitHub users can explicitly opt in to prereleases.
 /// Surfaces new versions via [latest] notifier. UI subscribes and shows
 /// a SnackBar or an update panel. Only a fresh, canonical fork release can
 /// supply verified OTA APKs; store builds retain their store destinations.
@@ -50,6 +53,13 @@ class UpdateChecker {
   /// Null until first successful check; null after dismiss (per spec — banner
   /// hides only for the dismissed tag, not forever).
   final ValueNotifier<UpdateInfo?> latest = ValueNotifier<UpdateInfo?>(null);
+
+  /// A downloadable offer is a capability scoped to the current workspace
+  /// and channel, not merely a matching version string.
+  bool isCurrentOffer(GitHubOtaRelease release) =>
+      InstallSourceResolver.current == InstallSource.github &&
+      _current(_channelGeneration) &&
+      identical(latest.value?.ota, release);
 
   /// Notify other open Settings/About panels after a successful local switch.
   final ValueNotifier<int> channelChanges = ValueNotifier<int>(0);
@@ -164,7 +174,7 @@ class UpdateChecker {
     final fork = InstallSourceResolver.current == InstallSource.github;
     final beta = await betaUpdatesEnabled(localVersion: localVersion);
     if (!_current(generation)) return;
-    // Do not surface a previously loaded feed when entering the RC track,
+    // Do not surface a previously loaded feed when entering the combined track,
     // nor retain its RC metadata when hydrating the stable feed.
     if (beta || (fork && isGitHubOtaBetaTag(latest.value?.tag ?? ''))) {
       latest.value = null;
@@ -245,7 +255,8 @@ class UpdateChecker {
       beta = await betaUpdatesEnabled(localVersion: localVersion);
       if (!_current(generation)) return channelChanged();
       if (fork) _keepForkStatusOnly(localVersion, beta: beta);
-      // Selected RC feed never falls back to stable or an inherited manifest.
+      // The opt-in feed scans both stable and RC releases in one canonical list.
+      // An incomplete scan is not a successful check or a manifest fallback.
       // Other install channels keep their original primary/fallback behavior.
       var info = beta
           ? await _fetchBeta(source)
@@ -267,11 +278,15 @@ class UpdateChecker {
       );
       if (!_newer(info.tag, localVersion, fork, beta)) {
         latest.value = null;
-        return UpdateCheckResult.upToDate(localVersion);
+        return UpdateCheckResult.upToDate(localVersion, checkedTag: info.tag);
       }
       final dismissed = await isDismissed(info.tag);
       if (!await channelIsCurrent()) return channelChanged();
       latest.value = info;
+      // ValueNotifier listeners can synchronously switch channels or workspaces.
+      if (!_current(generation) || !identical(latest.value, info)) {
+        return channelChanged();
+      }
       AutomationEventEmitter.I.emitUpdateAvailable(info.tag, info.htmlUrl);
       return UpdateCheckResult.newer(info, dismissed: dismissed);
     } on _NoGitHubRelease {
@@ -329,20 +344,37 @@ class UpdateChecker {
 
   static bool _newer(String tag, String local, bool fork, bool beta) {
     if (!fork) return isNewer(tag, local);
-    return beta
-        ? isNewerGitHubOtaBetaTag(tag, local)
+    return isGitHubOtaBetaTag(tag)
+        ? beta && isNewerGitHubOtaBetaTag(tag, local)
         : isNewerGitHubOtaTag(tag, local);
   }
 
   static String _releasePage(String tag, bool fork) =>
       fork ? githubOtaReleasePage(tag) : '$_upstreamRelease/$tag';
 
+  /// Use the same Android ABI order as download. On non-Android clients or
+  /// if the native lookup is unavailable, compatibility is checked again
+  /// before any binary transfer; never assume a particular architecture.
+  Future<List<String>?> _supportedOtaAbis() async {
+    if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) return null;
+    try {
+      const channel = MethodChannel(PlatformChannels.otaInstaller);
+      final abis = await channel
+          .invokeListMethod<String>('supportedAbis')
+          .timeout(const Duration(seconds: 2));
+      return abis == null || abis.isEmpty ? null : abis;
+    } catch (_) {
+      return null;
+    }
+  }
+
   /// GitHub's release list is publication-ordered, not version-ordered.
   /// Walk canonical list pages and choose the numerically greatest eligible
-  /// RC. A failed/malformed/incomplete scan is a failure, never an update
+  /// stable or RC. A failed/malformed/incomplete scan is a failure, never an update
   /// from an unrelated stable feed.
   Future<UpdateInfo?> _fetchBeta(String source) async {
     try {
+      final abis = await _supportedOtaAbis();
       UpdateInfo? best;
       for (var page = 1; page <= _maxBetaPages; page++) {
         final uri = Uri.parse(githubOtaBetaApi).replace(
@@ -367,9 +399,18 @@ class UpdateChecker {
         if (body is! List || body.length > _betaPageSize) return null;
         for (final raw in body) {
           if (raw is! Map<String, dynamic>) continue;
-          final ota = GitHubOtaRelease.parse(raw, beta: true);
-          if (ota == null) continue;
-          if (best != null && !isNewerGitHubOtaBetaTag(ota.tag, best.tag)) {
+          final ota = GitHubOtaRelease.parse(
+            raw,
+            beta: raw['prerelease'] == true,
+          );
+          if (ota == null || !ota.canDownload) continue;
+          if (abis != null && ota.selectAsset(abis) == null) continue;
+          final published = raw['published_at'];
+          final publishedAt = published is String
+              ? DateTime.tryParse(published)
+              : null;
+          if (publishedAt == null) continue;
+          if (best != null && !_newer(ota.tag, best.tag, true, true)) {
             continue;
           }
           final name = raw['name'];
@@ -377,8 +418,9 @@ class UpdateChecker {
             tag: ota.tag,
             name: name is String && name.isNotEmpty ? name : ota.tag,
             htmlUrl: githubOtaReleasePage(ota.tag),
-            publishedAt: DateTime.tryParse(raw['published_at'] as String),
+            publishedAt: publishedAt,
             ota: ota,
+            notes: GitHubOtaNotes.parse(raw['body'], tag: ota.tag),
           );
         }
         // Never follow an arbitrary Link URI. Construct the next canonical
@@ -441,6 +483,7 @@ class UpdateChecker {
         htmlUrl: _releasePage(tag, fork),
         publishedAt: publishedAt,
         ota: ota,
+        notes: fork ? GitHubOtaNotes.parse(json['body'], tag: tag) : null,
       );
     } on _NoGitHubRelease {
       rethrow;
@@ -529,6 +572,7 @@ class UpdateInfo {
     required this.htmlUrl,
     this.publishedAt,
     this.ota,
+    this.notes,
   });
 
   final String tag;
@@ -536,6 +580,7 @@ class UpdateInfo {
   final String htmlUrl;
   final DateTime? publishedAt;
   final GitHubOtaRelease? ota;
+  final GitHubOtaNotes? notes;
 }
 
 /// Outcome of a check — для UI кнопки "Check now" чтобы показать toast'ом.
@@ -545,6 +590,7 @@ class UpdateCheckResult {
     required this.kind,
     this.info,
     this.localVersion,
+    this.checkedTag,
     this.message,
     this.dismissed = false,
     this.beta = false,
@@ -557,8 +603,12 @@ class UpdateCheckResult {
         dismissed: dismissed,
       );
 
-  factory UpdateCheckResult.upToDate(String local) =>
-      UpdateCheckResult._(kind: UpdateCheckKind.upToDate, localVersion: local);
+  factory UpdateCheckResult.upToDate(String local, {String? checkedTag}) =>
+      UpdateCheckResult._(
+        kind: UpdateCheckKind.upToDate,
+        localVersion: local,
+        checkedTag: checkedTag,
+      );
 
   factory UpdateCheckResult.noRelease({bool beta = false}) =>
       UpdateCheckResult._(kind: UpdateCheckKind.noRelease, beta: beta);
@@ -572,6 +622,7 @@ class UpdateCheckResult {
   final UpdateCheckKind kind;
   final UpdateInfo? info;
   final String? localVersion;
+  final String? checkedTag;
   final String? message;
   final bool dismissed;
   final bool beta;

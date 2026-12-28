@@ -259,6 +259,25 @@ final class ExpressiveThemeExtension
     return alpha == 1 ? role : role.withValues(alpha: alpha);
   }
 
+  /// Materialless-inspired semantic tint, applied only to opaque neutral
+  /// surfaces. User-selected transparency and the resolved text contrast win.
+  Color tintedCardSurface(ColorScheme colors, Color role, Color? accent) {
+    final base = cardSurface(colors, role);
+    if (accent == null ||
+        requestedCardOpacity != 1 ||
+        !ThemeCompositionSafety.cardRoles(colors).contains(role)) {
+      return base;
+    }
+    final strength = colors.brightness == Brightness.dark ? .11 : .14;
+    for (final amount in [strength, strength / 2, strength / 4]) {
+      final blended = Color.lerp(role, accent, amount)!;
+      if (ThemeCompositionSafety.opaqueSurfaceReadable(blended, colors)) {
+        return blended;
+      }
+    }
+    return base;
+  }
+
   double safeBackdropOpacity(ColorScheme colors) =>
       compositionFor(colors).effectiveBackdropOpacityPermille / 1000;
 }

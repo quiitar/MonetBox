@@ -60,9 +60,14 @@
               "zh": "反馈授权仅针对已应用的特定版本。静音、勿扰、硬件限制与本地声音/振动开关优先；仅预览项目不控制实际事件。"
             },
             {
-              "en": "A compatible signed GitHub installation can check for stable updates in Settings → Updates. Keep the beta switch off for the stable channel and confirm the APK installation in Android.",
-              "ru": "В совместимой подписанной GitHub-сборке проверьте стабильные обновления в разделе «Настройки → Обновления». Оставьте бета-канал выключенным и подтвердите установку APK в Android.",
-              "zh": "在兼容的 GitHub 签名版中，可在「设置 → 更新」检查稳定版更新。请关闭测试版更新选项，并在 Android 中确认安装 APK。"
+              "en": "GitHub beta opt-in includes stable releases, chooses the newest compatible verified APK, and orders RC/dev/hotfix versions correctly. The update panel shows the checked release and incoming release notes; stale offers cannot authorize installation.",
+              "ru": "Бета-канал GitHub включает стабильные релизы, выбирает свежий совместимый проверенный APK и корректно сравнивает RC/dev/hotfix-версии. Панель показывает проверенный релиз и список изменений; устаревшие предложения не разрешают установку.",
+              "zh": "GitHub 测试版选项同时检查稳定版，选择最新的兼容且经过验证的 APK，并正确比较 RC/dev/hotfix 版本。更新面板显示已检查的版本与更新说明；过期提示无法授权安装。"
+            },
+            {
+              "en": "VPN status recovery after backgrounding or a timed-out transition is less likely to overwrite a newer connection with an old status.",
+              "ru": "При возвращении в приложение или таймауте подключения устаревший статус VPN больше не должен перезаписывать новое соединение.",
+              "zh": "应用切回前台或连接转换超时时，过期 VPN 状态不再应覆盖较新的连接。"
             }
           ]
         }

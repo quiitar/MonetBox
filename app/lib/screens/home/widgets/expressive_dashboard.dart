@@ -9,6 +9,7 @@ import '../../../ui/motion/expressive_motion.dart';
 import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
+import '../../../widgets/expressive/expressive_icon_plate.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 
 export 'expressive_vpn_button.dart';
@@ -100,7 +101,9 @@ class ActiveRouteCard extends StatelessWidget {
     final routeGap =
         style.component(ThemeComponentId.routeCard)?.gapDp?.toDouble() ?? 8;
     final subscription = subscriptionName?.trim();
-    final titleStyle = theme.textTheme.titleMedium?.copyWith(
+    final roomy = MediaQuery.sizeOf(context).width >= 380 &&
+        MediaQuery.textScalerOf(context).scale(16) <= 19.2;
+    final titleStyle = (roomy ? theme.textTheme.titleLarge : theme.textTheme.titleMedium)?.copyWith(
       fontWeight: style.weight(FontWeight.w600),
     );
     final detailStyle = theme.textTheme.bodySmall?.copyWith(
@@ -152,7 +155,11 @@ class ActiveRouteCard extends StatelessWidget {
     return ExpressivePressable(
       key: const ValueKey('active-route-card'),
       component: ThemeComponentId.routeCard,
-      color: colors.surfaceContainerHigh,
+      color: style.tintedCardSurface(
+        colors,
+        colors.surfaceContainerHigh,
+        automatic ? colors.secondary : colors.primary,
+      ),
       borderRadius: BorderRadius.circular(24),
       onTap: onSelect,
       feedbackAction: ThemeFeedbackAction.homeRoutePicker,
@@ -198,11 +205,13 @@ class ActiveRouteCard extends StatelessWidget {
                               detailStyle,
                             ) >
                             labelWidth));
-            final mark = _RouteMark(
-              flag: label.flag,
-              automatic: automatic,
-              fallback: true,
-            );
+            final mark = label.flag != null
+                ? _RouteMark(flag: label.flag, automatic: automatic, fallback: true)
+                : ExpressiveIconPlate(
+                    icon: automatic ? Icons.bolt_rounded : Icons.route_outlined,
+                    tone: automatic ? ExpressiveIconTone.secondary : ExpressiveIconTone.primary,
+                    shape: automatic ? ExpressiveIconShape.petals : ExpressiveIconShape.diagonal,
+                  );
             final metadata = <Widget>[
               ...details,
               if (hasDelay && reflow)

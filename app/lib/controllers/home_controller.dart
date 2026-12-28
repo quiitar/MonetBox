@@ -317,8 +317,12 @@ class HomeController extends ChangeNotifier
     // что туннель уже Started — поле застревает в `disconnected`, а Start-
     // кнопка может оказаться неактивна. Pull'им текущий статус и пропускаем
     // через тот же handler — он сам решит что эмитить.
-    final pulled = await _vpn.getVpnStatus();
-    _handleStatusEvent(TunnelStatusEvent(status: pulled, raw: pulled.name));
+    final revision = _receivedStatusRevision;
+    final pulled = await _vpn.getVpnStatusIfKnown();
+    if (_disposed) return;
+    if (pulled != null && revision == _receivedStatusRevision) {
+      _handleStatusEvent(TunnelStatusEvent(status: pulled, raw: pulled.name));
+    }
     // Окно открылось при опущенном VPN (в т.ч. тапом по уведомлению об
     // ошибке): служба могла сохранить причину, по которой ядро не поднялось.
     if (!_state.tunnelUp) unawaited(CoreStopNotice.I.pull(vpn: _vpn));
@@ -470,6 +474,9 @@ class HomeController extends ChangeNotifier
     // закрывает весь класс разом; точечные `if (_disposed) return` после await
     // (§219) остаются как ранний выход, но больше не единственная защита.
     if (_disposed) return;
+    // Synthetic transitions (timeout/heartbeat) are also newer evidence than
+    // a status pull issued before the transition.
+    if (next.tunnel != _state.tunnel) _receivedStatusRevision++;
     if (next.lastError case final e? when !identical(e, _state.lastError)) {
       _lastProblem = e;
     }
@@ -606,6 +613,10 @@ class HomeController extends ChangeNotifier
   /// обнуляется и `stopReason`.
   int _statusEpoch = 0;
 
+  // Every received status is newer evidence than an outstanding pull, even
+  // when it repeats the current phase (e.g. a second native Started).
+  int _receivedStatusRevision = 0;
+
   /// Ядро отвергло DNS-правило, которое ссылается на набор из одних
   /// IP-адресов (`validate dns rule[N]`). Запись `dns.rules[N]` отправленного
   /// конфига ищется в карте происхождения правил, сохранённой при сборке, и
@@ -651,6 +662,11 @@ class HomeController extends ChangeNotifier
 
   void _handleStatusEvent(TunnelStatusEvent event) {
     final tunnel = event.status;
+    if (tunnel == TunnelStatus.unknown) {
+      _addDebug(DebugSource.app, '[vpn] ignoring unknown status: ${event.raw}');
+      return;
+    }
+    _receivedStatusRevision++;
     final prevTunnel = _state.tunnel;
     if (tunnel != prevTunnel) _statusEpoch++;
     // §614 — ошибки ядра при остановке (обрыв всех соединений) не считаются
@@ -1024,6 +1040,7 @@ class HomeController extends ChangeNotifier
   /// §519 — порог `connecting` ещё и масштабируется числом endpoint'ов.
   void _armTransientTimeout(TunnelStatus expected) {
     _transientTimeoutTimer?.cancel();
+    _transientTimeoutTimer = null;
     if (_startTimeoutHeld && expected == TunnelStatus.connecting) return;
     final timeout = expected == TunnelStatus.connecting
         ? _effectiveConnectingTimeout
@@ -1038,8 +1055,12 @@ class HomeController extends ChangeNotifier
           '[vpn] connecting timeout armed: ${timeout.inMilliseconds}ms '
           '(nodes=$_configNodeCount endpoints=$endpointsAtArm)');
     }
-    _transientTimeoutTimer = Timer(timeout, () async {
-      if (_state.tunnel != expected) return;
+    late final Timer timer;
+    bool isCurrent() => !_disposed &&
+        identical(_transientTimeoutTimer, timer) &&
+        _state.tunnel == expected;
+    timer = Timer(timeout, () async {
+      if (!isCurrent()) return;
       // Статистика использования: старт не уложился в срок окна (1020).
       if (expected == TunnelStatus.connecting) usageEvent(1020, split: true);
       _addDebug(
@@ -1052,9 +1073,18 @@ class HomeController extends ChangeNotifier
       // teardown). НЕ обычный stopVPN — тот кооперативный, ждёт Stopped и сам
       // виснет. forceStopVPN — fire-and-forget. После — синхронизируем UI.
       await _vpn.forceStopVPN();
-      if (_disposed) return; // §219 — могли dispose'нуться за await → не эмитим
+      // Native may have reported Stopped and a new Starting/Stopping while
+      // the previous MethodChannel reply was pending. Only this timer owns
+      // the synthetic terminal transition; do not overwrite a newer phase.
+      if (!isCurrent()) return;
+      _transientTimeoutTimer = null;
       _addDebug(DebugSource.app, '[vpn] forceStopVPN sent (timeout in ${expected.name})');
-      if (_state.tunnel != expected) return;
+      // A late native Stopped will take the stale-terminal guard, so finish
+      // the same session-scoped cleanup here before publishing tunnel-down.
+      AppLog.I.coreTeardown = true;
+      haltAllProbing();
+      _stopCcStreams();
+      RuleNameResolver.I.clear();
       // §251 — синтезированный tunnel-down: настоящий Stopped потом проглотит
       // stale-terminal guard, его clearSelected недостижим — чистим здесь.
       SelectorInfo.I.clearSelected();
@@ -1087,6 +1117,7 @@ class HomeController extends ChangeNotifier
         ccGroups: const <CcGroup>[],
         groups: <String>[],
         nodes: <String>[],
+        highlightedNode: null,
         traffic: TrafficSnapshot.zero,
         connectedSince: null,
         configChangedNeedRestart: false,
@@ -1099,6 +1130,7 @@ class HomeController extends ChangeNotifier
       // Без этого completer висел до своих 45с, а узел не выключался.
       if (timedOutStart) _settleStartOutcome(reason!.renderEn());
     });
+    _transientTimeoutTimer = timer;
   }
 
   // Tunnel heartbeat (_startHeartbeat / _stopHeartbeat / _checkHeartbeat /
@@ -2587,6 +2619,7 @@ class HomeController extends ChangeNotifier
   /// §775 — окно в фоне: поток групп ядра погашен (§164), [state] держит
   /// выбор групп на момент сворачивания.
   bool _inBackground = false;
+  int _resumeGeneration = 0;
 
   /// §775 — свежий снапшот групп для читателя вне экрана (Debug API `/state`).
   /// На переднем плане поток групп живой — ничего не делает; в фоне тянет
@@ -2607,7 +2640,7 @@ class HomeController extends ChangeNotifier
   /// в steady-state ничего не крутится.
   void onAppResumed() {
     _inBackground = false;
-    unawaited(_resyncOnResume());
+    unawaited(_resyncOnResume(++_resumeGeneration));
     unawaited(refreshOpenConnect()); // §654 C
   }
 
@@ -2623,6 +2656,7 @@ class HomeController extends ChangeNotifier
   /// таймер не создаёт. Поэтому на resume рестартуем явно (см. `_resyncOnResume`).
   void onAppPaused() {
     _inBackground = true;
+    _resumeGeneration++;
     _stopHeartbeat();
     // §286 — folder-probe sweep / auto-ping-таймер переживали фон, т.к.
     // onAppPaused гасил только status+screen-клиенты, и «молотили после
@@ -2637,17 +2671,26 @@ class HomeController extends ChangeNotifier
     if (_state.tunnelUp) unawaited(_cc.pauseClients());
   }
 
-  Future<void> _resyncOnResume() async {
+  Future<void> _resyncOnResume(int generation) async {
+    final revision = _receivedStatusRevision;
+    bool isCurrentResume() =>
+        !_disposed && !_inBackground && generation == _resumeGeneration;
     try {
-      final native = await _vpn.getVpnStatus();
-      if (native != _state.tunnel) {
+      final native = await _vpn.getVpnStatusIfKnown();
+      if (!isCurrentResume()) return;
+      if (native == null) {
+        _addDebug(DebugSource.app,
+            '[vpn] onAppResumed: native status unavailable; retaining last known state');
+      } else if (revision == _receivedStatusRevision && native != _state.tunnel) {
         _addDebug(DebugSource.app,
             '[vpn] onAppResumed: divergence native=${native.name} state=${_state.tunnel.name} — re-sync');
         _handleStatusEvent(TunnelStatusEvent(status: native, raw: native.name));
       }
     } catch (e) {
+      if (!isCurrentResume()) return;
       _addDebug(DebugSource.app, '[vpn] onAppResumed pull error: $e');
     }
+    if (!isCurrentResume()) return;
     // §164 — возврат из фона: поднимаем status(NORMAL)+screen(если потребители
     // живы). Делаем ПОСЛЕ resync статуса — если туннель за время фона лёг,
     // _handleStatusEvent уже погасил CC через _stopCcStreams, и resume не нужен.

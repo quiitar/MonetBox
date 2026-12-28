@@ -16,6 +16,11 @@ const _bundleAbis = {'arm64-v8a', 'armeabi-v7a', 'x86_64'};
 final _stableTag = RegExp(
   r'^v(0|[1-9]\d{0,2})\.(0|[1-9]\d?)\.(0|[1-9]\d?)(?:-hotfix([1-9]\d?))?$',
 );
+final _noBaseDev = RegExp(r'^0\.0\.0-dev(?:-[a-fA-F0-9]+)?$');
+String _baseInstallVersion(String local) => _noBaseDev.hasMatch(local)
+    ? '0.0.0'
+    : local.replaceFirst(RegExp(r'-dev\.\d+$'), '');
+
 final _hash = RegExp(r'^[a-fA-F0-9]{64}$');
 
 String githubOtaReleasePage(String tag) => '$githubOtaReleases/tag/$tag';
@@ -68,7 +73,7 @@ bool isGitHubOtaBetaTag(String tag) =>
 bool isNewerGitHubOtaBetaTag(String remote, String local) {
   if (!isGitHubOtaBetaTag(remote)) return false;
   final offered = _betaParts(remote)!;
-  final base = local.replaceFirst(RegExp(r'-dev\.\d+$'), '');
+  final base = _baseInstallVersion(local);
   final rc = _betaParts(base);
   if (rc != null) {
     for (var i = 0; i < offered.length; i++) {
@@ -116,8 +121,7 @@ bool isNewerGitHubOtaTag(String remote, String local) {
   }
 
   final offered = version(remote);
-  final noBaseTag = RegExp(r'^0\.0\.0-dev(?:-[a-fA-F0-9]+)?$');
-  final installed = version(noBaseTag.hasMatch(local) ? '0.0.0' : local);
+  final installed = version(_baseInstallVersion(local));
   if (offered == null || installed == null) return false;
   for (var index = 0; index < offered.length; index++) {
     if (offered[index] != installed[index]) {

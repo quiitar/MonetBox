@@ -100,6 +100,9 @@ void main() {
   test('orders stable and hotfix tags without offering a rollback', () {
     expect(isNewerGitHubOtaTag('v2.28.0-hotfix1', '2.28.0'), isTrue);
     expect(isNewerGitHubOtaTag('v2.28.0', '2.28.0-rc.2'), isTrue);
+    expect(isNewerGitHubOtaTag('v2.28.0', '2.28.0-rc.2-dev.9'), isTrue);
+    expect(isNewerGitHubOtaTag('v2.28.0-hotfix1', '2.28.0-hotfix1-dev.9'), isFalse);
+    expect(isNewerGitHubOtaTag('v2.28.0-hotfix2', '2.28.0-hotfix1-dev.9'), isTrue);
     expect(isNewerGitHubOtaTag('v2.28.0', '2.28.0-hotfix2'), isFalse);
     expect(isNewerGitHubOtaTag('v2.28.0', '2.28.0-dev.2'), isFalse);
     expect(isNewerGitHubOtaTag('v2.28.0-rc.1', '2.27.0'), isFalse);

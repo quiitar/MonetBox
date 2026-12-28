@@ -25,6 +25,7 @@ Map<String, dynamic> _release(String tag, {String? url}) {
     'draft': false,
     'prerelease': false,
     'published_at': _published,
+    'body': '# MonetBox $tag\n<details open><summary>English</summary>\n- **New update.** Tested.\n</details>',
     'assets': [
       {
         'name': name,
@@ -81,9 +82,10 @@ void main() {
     await tmp.delete(recursive: true);
   });
 
-  Future<UpdateCheckResult> check(http.Response Function(Uri) response) =>
+  Future<UpdateCheckResult> check(http.Response Function(Uri) response,
+          {String localVersion = _installed}) =>
       http.runWithClient(
-        () => UpdateChecker.I.forceCheck(localVersion: _installed),
+        () => UpdateChecker.I.forceCheck(localVersion: localVersion),
         () => MockClient((req) async {
           log.add(req.url);
           return response(req.url);
@@ -103,6 +105,7 @@ void main() {
         'https://github.com/quiitar/MonetBox/releases/tag/$_tag',
       );
       expect(InstallSource.github.updateUrl(_tag), result.info?.htmlUrl);
+      expect(result.info?.notes?.forLanguage('en'), '• New update. Tested.');
       final ota = result.info!.ota!;
       expect(ota.versionName, '2.27.3');
       expect(ota.selectAsset(['arm64-v8a'])?.name, _apk);
@@ -116,6 +119,24 @@ void main() {
       );
     },
   );
+
+  test('installed 2.27.3-dev.9 sees only a higher stable release as an upgrade', () async {
+    const installedDev = '2.27.3-dev.9';
+    final current = await check((_) => ok(_release('v2.27.3')),
+        localVersion: installedDev);
+    expect(current.kind, UpdateCheckKind.upToDate);
+    expect(current.checkedTag, 'v2.27.3');
+    expect(current.info, isNull);
+    expect(UpdateChecker.I.latest.value, isNull);
+    final next = await check((_) => ok(_release('v2.27.4')),
+        localVersion: installedDev);
+    expect(next.kind, UpdateCheckKind.newer);
+    expect(next.info?.tag, 'v2.27.4');
+    expect(next.info?.ota?.selectAsset(['arm64-v8a'])?.name,
+        'LxBox-v2.27.4-arm64-v8a.apk');
+    expect(next.info?.ota?.checksums?.toString(),
+        '$githubOtaReleases/download/v2.27.4/checksums.txt');
+  });
 
   test('stable rate-limit fallback own manifest is status only, even with APK URLs', () async {
     final result = await check(

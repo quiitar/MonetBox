@@ -86,6 +86,10 @@ final class ThemeCompositionSafety {
     return (math.max(a, b) + .05) / (math.min(a, b) + .05);
   }
 
+  /// Use the same ink proof for an opaque, locally tinted Material surface.
+  static bool opaqueSurfaceReadable(Color background, ColorScheme colors) =>
+      background.a == 1 && _readable(background, background, colors);
+
   static Iterable<(Color, double)> _surfaceInks(ColorScheme colors) => [
     (colors.onSurface, 4.5),
     (colors.onSurfaceVariant, 4.5),

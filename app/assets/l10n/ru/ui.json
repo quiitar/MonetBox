@@ -10716,14 +10716,14 @@
   "No stable GitHub release has been published": {
     "value": "Стабильный релиз на GitHub ещё не опубликован"
   },
-  "No verified beta APK has been published on GitHub": {
-    "value": "На GitHub ещё нет проверенного APK бета-версии"
+  "No compatible verified stable or beta APK was found on GitHub": {
+    "value": "На GitHub не найдено совместимого проверенного APK стабильной или бета-версии"
   },
   "Receive beta updates": {
     "value": "Получать бета-обновления"
   },
-  "Check preliminary releases instead of stable ones. Beta versions may be less reliable.": {
-    "value": "Проверять предварительные версии вместо стабильных. Бета-версии могут быть менее надёжными."
+  "Check preliminary releases in addition to stable ones. Beta versions may be less reliable.": {
+    "value": "Проверять предварительные версии наряду со стабильными. Бета-версии могут быть менее надёжными."
   },
   "Could not load update preferences.": {
     "value": "Не удалось загрузить настройки обновлений."
@@ -10835,6 +10835,9 @@
   },
   "Profile fields": {
     "value": "Поля профиля"
+  },
+  "Latest checked release: %s": {
+    "value": "Последний проверенный релиз: %s"
   },
   "Installed version: %s": {
     "value": "Установлена версия %s"

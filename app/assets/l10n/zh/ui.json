@@ -10347,14 +10347,14 @@
   "No stable GitHub release has been published": {
     "value": "GitHub 尚未发布稳定版本"
   },
-  "No verified beta APK has been published on GitHub": {
-    "value": "GitHub 尚未发布经过验证的测试版 APK"
+  "No compatible verified stable or beta APK was found on GitHub": {
+    "value": "GitHub 上未找到兼容且经过验证的稳定版或测试版 APK"
   },
   "Receive beta updates": {
     "value": "接收测试版更新"
   },
-  "Check preliminary releases instead of stable ones. Beta versions may be less reliable.": {
-    "value": "检查预发布版本而不是稳定版本。测试版可能不够稳定。"
+  "Check preliminary releases in addition to stable ones. Beta versions may be less reliable.": {
+    "value": "除稳定版本外，也检查预发布版本。测试版可能不够稳定。"
   },
   "Could not load update preferences.": {
     "value": "无法加载更新设置。"
@@ -10466,6 +10466,9 @@
   },
   "Profile fields": {
     "value": "配置字段"
+  },
+  "Latest checked release: %s": {
+    "value": "最近检查的发布版本：%s"
   },
   "Installed version: %s": {
     "value": "已安装版本 %s"

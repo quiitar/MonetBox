@@ -230,7 +230,18 @@ class BoxVpnClient {
   /// мало, `Stopped` после перехвата слота чужим VPN надо отличать от штатного
   /// стопа. String-ветка — совместимость со старым native (например, engine
   /// пере-attach'ился к сервису, поднятому до обновления).
-  Future<TunnelStatus> getVpnStatus() async {
+  Future<TunnelStatus> getVpnStatus() async =>
+      await _pullVpnStatus() ?? TunnelStatus.disconnected;
+
+  /// A timeout, missing payload or unknown status is not evidence that a
+  /// previously confirmed tunnel stopped. Resume reconciliation must use this
+  /// instead of the legacy cold-start fallback.
+  Future<TunnelStatus?> getVpnStatusIfKnown() async {
+    final status = await _pullVpnStatus();
+    return status == TunnelStatus.unknown ? null : status;
+  }
+
+  Future<TunnelStatus?> _pullVpnStatus() async {
     final res = await _invoke<Object>(
       _Methods.getVpnStatus,
       timeout: _Timeouts.status,
@@ -238,11 +249,11 @@ class BoxVpnClient {
     );
     if (res is Map) {
       final s = res['status']?.toString() ?? '';
-      if (s.isEmpty) return TunnelStatus.disconnected;
+      if (s.isEmpty) return null;
       return TunnelStatus.fromNative(s, revoked: res['revoked'] == true);
     }
     final s = res?.toString() ?? '';
-    if (s.isEmpty) return TunnelStatus.disconnected;
+    if (s.isEmpty) return null;
     return TunnelStatus.fromNative(s);
   }
 

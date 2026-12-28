@@ -8,6 +8,7 @@ import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/ota/github_ota_controller.dart';
 import '../../../services/relative_time.dart';
+import '../../../services/settings_storage.dart';
 import '../../../services/update_checker.dart';
 import '../../../services/version_info.dart';
 import '../../../widgets/updates/release_update_actions.dart';
@@ -191,7 +192,7 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
       case UpdateCheckKind.noRelease:
         return _result!.beta
             ? getLocalText.s(
-                "No verified beta APK has been published on GitHub",
+                "No compatible verified stable or beta APK was found on GitHub",
               )
             : getLocalText.s("No stable GitHub release has been published");
       case UpdateCheckKind.newer:
@@ -237,13 +238,18 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
         listenable: Listenable.merge([
           UpdateChecker.I.latest,
           GitHubOtaController.I,
+          SettingsStorage.nativePrefsGeneration,
         ]),
         builder: (context, _) {
           // A release from the previous feed must never expose an actionable
           // download while saving/reloading the selected channel.
-          final info = _savingBeta || _loadingLocal
+          final candidate = UpdateChecker.I.latest.value;
+          final offer = candidate?.ota;
+          final info =
+              _savingBeta || _loadingLocal ||
+                  (offer != null && !UpdateChecker.I.isCurrentOffer(offer))
               ? null
-              : UpdateChecker.I.latest.value;
+              : candidate;
           final checksBlocked =
               _loadingLocal || _savingBeta || GitHubOtaController.I.busy;
           final status = _status(info);
@@ -280,12 +286,17 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
                       Text(
                         getLocalText.s(
                           "Installed version: %s",
-                          VersionInfo.I.version,
+                          VersionInfo.I.versionAndBuild,
                         ),
                         style: status == null ? titleStyle : detailStyle,
                       ),
                       const SizedBox(height: 4),
                     ],
+                    if (info == null && _result?.checkedTag != null)
+                      Text(
+                        getLocalText.s("Latest checked release: %s", _result!.checkedTag!),
+                        style: detailStyle,
+                      ),
                     if (!_loadingLocal && !_savingBeta)
                       Text(lastCheckText, style: detailStyle),
                     if (info != null) ...[
@@ -327,7 +338,7 @@ class _UpdateStatusRowState extends State<UpdateStatusRow> {
                   title: Text(getLocalText.s("Receive beta updates")),
                   subtitle: Text(
                     getLocalText.s(
-                      "Check preliminary releases instead of stable ones. Beta versions may be less reliable.",
+                      "Check preliminary releases in addition to stable ones. Beta versions may be less reliable.",
                     ),
                   ),
                   value: _betaEnabled!,

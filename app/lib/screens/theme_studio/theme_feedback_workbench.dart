@@ -1235,7 +1235,9 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
               key: ValueKey(listKey),
               controller: _actionScroll,
               primary: false,
+              // The multiline expression below adds the actual safe inset.
               padding: const EdgeInsets.fromLTRB(
+                // bottom-inset: handled — withSafeBottom below
                 12,
                 8,
                 12,

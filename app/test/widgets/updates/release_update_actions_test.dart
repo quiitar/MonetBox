@@ -7,6 +7,7 @@ import 'package:lxbox/services/install_source.dart';
 import 'package:lxbox/services/ota/github_ota_controller.dart';
 import 'package:lxbox/services/ota/github_ota_download.dart';
 import 'package:lxbox/services/ota/github_ota_release.dart';
+import 'package:lxbox/services/ota/github_ota_notes.dart';
 import 'package:lxbox/services/update_checker.dart';
 import 'package:lxbox/widgets/updates/release_update_actions.dart';
 import 'package:lxbox/widgets/expressive/expressive_widgets.dart';
@@ -82,6 +83,28 @@ void main() {
     await pump(tester, release);
     expect(find.byType(FilledButton), findsOneWidget);
     expect(find.byType(TextButton), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('incoming localized notes open as text with release tag', (tester) async {
+    final withNotes = UpdateInfo(
+      tag: tag,
+      name: tag,
+      htmlUrl: release.htmlUrl,
+      ota: release.ota,
+      notes: GitHubOtaNotes.parse(
+        '# MonetBox $tag\n<details open><summary>English</summary>\n- **New update.** Tested.\n</details>',
+        tag: tag,
+      ),
+    );
+    await pump(tester, withNotes);
+    await tester.tap(find.text("What's new"));
+    await tester.pumpAndSettle();
+    expect(find.text("What's new · $tag"), findsOneWidget);
+    expect(find.text('• New update. Tested.'), findsOneWidget);
+    await tester.tap(find.text('Close'));
+    await tester.pumpAndSettle();
+    expect(find.byType(AlertDialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
 
