@@ -9,7 +9,6 @@ import '../../../ui/motion/expressive_motion.dart';
 import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
-import '../../../widgets/expressive/expressive_icon_plate.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 
 export 'expressive_vpn_button.dart';
@@ -205,13 +204,11 @@ class ActiveRouteCard extends StatelessWidget {
                               detailStyle,
                             ) >
                             labelWidth));
-            final mark = label.flag != null
-                ? _RouteMark(flag: label.flag, automatic: automatic, fallback: true)
-                : ExpressiveIconPlate(
-                    icon: automatic ? Icons.bolt_rounded : Icons.route_outlined,
-                    tone: automatic ? ExpressiveIconTone.secondary : ExpressiveIconTone.primary,
-                    shape: automatic ? ExpressiveIconShape.petals : ExpressiveIconShape.diagonal,
-                  );
+            final mark = _RouteMark(
+              flag: label.flag,
+              automatic: automatic,
+              fallback: true,
+            );
             final metadata = <Widget>[
               ...details,
               if (hasDelay && reflow)

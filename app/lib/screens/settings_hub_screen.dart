@@ -23,7 +23,6 @@ import '../services/version_info.dart';
 import '../services/subscription/auto_updater.dart';
 import '../widgets/blocks.dart';
 import '../widgets/expressive/expressive_theme.dart';
-import '../widgets/expressive/expressive_icon_plate.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'about_screen.dart';
 import 'ai_chat/ai_chats_screen.dart';
@@ -40,6 +39,7 @@ import 'routing_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'subscriptions_screen.dart';
+import 'theme_studio/app_theme_studio_services.dart';
 
 /// The Settings destination keeps daily controls up front without removing
 /// any of the engineering or support routes formerly in the navigation drawer.
@@ -219,79 +219,101 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
     onOpenConnectionTools: widget.onOpenConnectionTools,
   );
 
-  List<_SettingsSection> _dailySections(BuildContext context, String? mode) => [
-    _SettingsSection(getLocalText.s('Basics'), [
-      _SettingsLink(
-        key: const ValueKey('settings-appearance'),
-        action: ThemeFeedbackAction.settingsAppearance,
-        icon: Icons.palette_outlined,
-        title: getLocalText.s('Appearance'),
-        aliasId: ThemeLabelId.settingsAppearance,
-        subtitle: _appearanceSummary(),
-        featuredAppearance: true,
-        searchTerms: [
-          getLocalText.s('Theme Studio'),
-          getLocalText.s('Theme'),
-          getLocalText.s('Color palette'),
-          getLocalText.s('Layout'),
-          getLocalText.s('Language'),
-          getLocalText.s('AMOLED black'),
-        ],
-        onTap: () =>
-            _openDailyRoute((_) => const AppSettingsScreen.appearance()),
-      ),
-      _SettingsLink(
-        key: const ValueKey('settings-device'),
-        action: ThemeFeedbackAction.settingsDevice,
-        icon: Icons.fingerprint_rounded,
-        title: getLocalText.s('Device profile (HWID)'),
-        subtitle: _identitySummary(),
-        searchTerms: [
-          getLocalText.s('Actual request headers'),
-          getLocalText.s('Send HWID'),
-        ],
-        onTap: () => _openDailyRoute((_) => DeviceIdentityScreen.global()),
-      ),
-      _SettingsLink(
-        key: const ValueKey('settings-adapters'),
-        action: ThemeFeedbackAction.settingsAdapters,
-        icon: Icons.extension_outlined,
-        title: getLocalText.s('Community adapters'),
-        subtitle: getLocalText.s('Import links from more providers'),
-        onTap: () => _openAdapters(context),
-      ),
-    ]),
-    _SettingsSection(getLocalText.s('Connection'), [
-      _SettingsLink(
-        key: const ValueKey('settings-split-tunnel'),
-        action: ThemeFeedbackAction.settingsConnection,
-        icon: Icons.call_split_rounded,
-        title: getLocalText.s('Split tunneling'),
-        subtitle: getLocalText.s('Choose which apps use the VPN'),
-        onTap: () => _openSettingsRoute(
-          context,
-          (_) => RoutingScreen(
-            subController: widget.subController,
-            homeController: widget.controller,
-            initialTab: RoutingTab.tunnelApps,
+  List<_SettingsSection> _dailySections(BuildContext context, String? mode) {
+    final compact =
+        MediaQuery.sizeOf(context).width < 380 &&
+        MediaQuery.textScalerOf(context).scale(16) > 22;
+    final studio = _SettingsLink(
+      key: const ValueKey('settings-studio'),
+      action: ThemeFeedbackAction.settingsStudio,
+      icon: Icons.dashboard_customize_outlined,
+      title: getLocalText.s('Theme Studio'),
+      aliasId: ThemeLabelId.settingsStudio,
+      subtitle: compact
+          ? null
+          : themeNotifier.activeProfile?.name ??
+                getLocalText.s('Standard appearance'),
+      featuredStudio: !compact,
+      searchTerms: [getLocalText.s('Customize appearance')],
+      onTap: () =>
+          _openDailyRoute((_) => AppThemeStudioScreen(notifier: themeNotifier)),
+    );
+    return [
+      _SettingsSection(getLocalText.s('Basics'), [
+        if (!compact) studio,
+        _SettingsLink(
+          key: const ValueKey('settings-appearance'),
+          action: ThemeFeedbackAction.settingsAppearance,
+          icon: Icons.palette_outlined,
+          title: getLocalText.s('Appearance'),
+          aliasId: ThemeLabelId.settingsAppearance,
+          subtitle: _appearanceSummary(),
+          searchTerms: [
+            getLocalText.s('Theme'),
+            getLocalText.s('Color palette'),
+            getLocalText.s('Layout'),
+            getLocalText.s('Language'),
+            getLocalText.s('AMOLED black'),
+          ],
+          onTap: () =>
+              _openDailyRoute((_) => const AppSettingsScreen.appearance()),
+        ),
+        _SettingsLink(
+          key: const ValueKey('settings-device'),
+          action: ThemeFeedbackAction.settingsDevice,
+          icon: Icons.fingerprint_rounded,
+          title: getLocalText.s('Device profile (HWID)'),
+          subtitle: _identitySummary(),
+          searchTerms: [
+            getLocalText.s('Actual request headers'),
+            getLocalText.s('Send HWID'),
+          ],
+          onTap: () => _openDailyRoute((_) => DeviceIdentityScreen.global()),
+        ),
+        // Large-text layouts retain the everyday device and appearance rows
+        // above the fold rather than spending scarce space on promotion.
+        if (compact) studio,
+        _SettingsLink(
+          key: const ValueKey('settings-adapters'),
+          action: ThemeFeedbackAction.settingsAdapters,
+          icon: Icons.extension_outlined,
+          title: getLocalText.s('Community adapters'),
+          subtitle: getLocalText.s('Import links from more providers'),
+          onTap: () => _openAdapters(context),
+        ),
+      ]),
+      _SettingsSection(getLocalText.s('Connection'), [
+        _SettingsLink(
+          key: const ValueKey('settings-split-tunnel'),
+          action: ThemeFeedbackAction.settingsConnection,
+          icon: Icons.call_split_rounded,
+          title: getLocalText.s('Split tunneling'),
+          subtitle: getLocalText.s('Choose which apps use the VPN'),
+          onTap: () => _openSettingsRoute(
+            context,
+            (_) => RoutingScreen(
+              subController: widget.subController,
+              homeController: widget.controller,
+              initialTab: RoutingTab.tunnelApps,
+            ),
           ),
         ),
-      ),
-      _SettingsLink(
-        key: const ValueKey('settings-route-mode'),
-        action: ThemeFeedbackAction.settingsRouting,
-        icon: Icons.alt_route_outlined,
-        title: getLocalText.s('Routing mode'),
-        subtitle: _modeSummary(mode),
-        onTap: () => _openDailyRoute(
-          (_) => SettingsScreen.routingMode(
-            subController: widget.subController,
-            homeController: widget.controller,
+        _SettingsLink(
+          key: const ValueKey('settings-route-mode'),
+          action: ThemeFeedbackAction.settingsRouting,
+          icon: Icons.alt_route_outlined,
+          title: getLocalText.s('Routing mode'),
+          subtitle: _modeSummary(mode),
+          onTap: () => _openDailyRoute(
+            (_) => SettingsScreen.routingMode(
+              subController: widget.subController,
+              homeController: widget.controller,
+            ),
           ),
         ),
-      ),
-    ]),
-  ];
+      ]),
+    ];
+  }
 
   Widget _buildHub(BuildContext context) {
     return Scaffold(
@@ -556,14 +578,11 @@ class SettingsReleaseFooter extends StatelessWidget {
                 ],
               )
             : null,
-        leading: MediaQuery.sizeOf(context).width < 380 &&
+        leading:
+            MediaQuery.sizeOf(context).width < 380 &&
                 MediaQuery.textScalerOf(context).scale(16) > 22
             ? null
-            : const ExpressiveIconPlate(
-                icon: Icons.system_update_alt_rounded,
-                tone: ExpressiveIconTone.primary,
-                shape: ExpressiveIconShape.softSquare,
-              ),
+            : const _SettingsGlyph(Icons.system_update_alt_rounded),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: onUpdates,
       ),
@@ -757,9 +776,9 @@ class _SettingsSection {
       ]);
 
   List<Widget> get widgets {
-    final ordinary = links.where((link) => !link.featuredAppearance).toList();
+    final ordinary = links.where((link) => !link.featuredStudio).toList();
     return [
-      for (final link in links.where((link) => link.featuredAppearance))
+      for (final link in links.where((link) => link.featuredStudio))
         Block(rowTint: _settingsRowTint, children: [link]),
       if (ordinary.isNotEmpty) ...[
         BlockTitle(title),
@@ -781,7 +800,7 @@ class _SettingsLink extends StatelessWidget {
     this.aliasId,
     this.action = ThemeFeedbackAction.settingsGeneric,
     this.selectionHaptic = true,
-    this.featuredAppearance = false,
+    this.featuredStudio = false,
   });
 
   final IconData icon;
@@ -789,7 +808,7 @@ class _SettingsLink extends StatelessWidget {
   final ThemeLabelId? aliasId;
   final ThemeFeedbackAction action;
   final bool selectionHaptic;
-  final bool featuredAppearance;
+  final bool featuredStudio;
   final String? subtitle;
   final VoidCallback? onTap;
   final Widget? indicator;
@@ -806,38 +825,30 @@ class _SettingsLink extends StatelessWidget {
         MediaQuery.sizeOf(context).width < 380 &&
         MediaQuery.textScalerOf(context).scale(16) > 22;
     final theme = Theme.of(context);
-    final style = _settingsPlate(action);
     final row = BlockRow(
       title: title,
       aliasId: aliasId,
       // These are short instructions, not previews: let them wrap at large text.
-      details: featuredAppearance
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const SizedBox(height: 4),
-                Text(
-                  getLocalText.s('Theme Studio'),
-                  style: theme.textTheme.bodyMedium?.copyWith(
-                    color: theme.colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                if (subtitle != null) Text(subtitle!),
-                const SizedBox(height: 10),
-                const _SettingsThemeSwatch(),
-                const SizedBox(height: 4),
-              ],
-            )
+      details: featuredStudio
+          ? compact
+                ? null
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (subtitle != null)
+                        Text(
+                          subtitle!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      const SizedBox(height: 8),
+                      const _SettingsThemeSwatch(),
+                    ],
+                  )
           : subtitle == null
           ? null
           : Text(subtitle!),
-      leading: compact || featuredAppearance
-          ? null
-          : ExpressiveIconPlate(
-              icon: icon,
-              tone: style.tone,
-              shape: style.shape,
-            ),
+      leading: compact ? null : _SettingsGlyph(icon),
       trailing:
           indicator ??
           Icon(
@@ -863,7 +874,7 @@ class _SettingsLink extends StatelessWidget {
               onTap!();
             },
     );
-    return featuredAppearance
+    return featuredStudio && !compact
         ? Theme(
             data: theme.copyWith(
               textTheme: theme.textTheme.copyWith(
@@ -876,37 +887,40 @@ class _SettingsLink extends StatelessWidget {
   }
 }
 
-// Stable roles, independent of translated titles or section reordering.
-({ExpressiveIconTone tone, ExpressiveIconShape shape}) _settingsPlate(
-  ThemeFeedbackAction action,
-) => switch (action) {
-  ThemeFeedbackAction.settingsAppearance || ThemeFeedbackAction.settingsStudio =>
-    (tone: ExpressiveIconTone.primary, shape: ExpressiveIconShape.petals),
-  ThemeFeedbackAction.settingsDevice =>
-    (tone: ExpressiveIconTone.primary, shape: ExpressiveIconShape.circle),
-  ThemeFeedbackAction.settingsAdapters =>
-    (tone: ExpressiveIconTone.tertiary, shape: ExpressiveIconShape.petals),
-  ThemeFeedbackAction.settingsConnection =>
-    (tone: ExpressiveIconTone.secondary, shape: ExpressiveIconShape.diagonal),
-  ThemeFeedbackAction.settingsRouting =>
-    (tone: ExpressiveIconTone.primary, shape: ExpressiveIconShape.diagonal),
-  ThemeFeedbackAction.settingsAdvanced || ThemeFeedbackAction.settingsDiagnostics =>
-    (tone: ExpressiveIconTone.tertiary, shape: ExpressiveIconShape.softSquare),
-  _ => (tone: ExpressiveIconTone.neutral, shape: ExpressiveIconShape.softSquare),
-};
+/// The existing MonetBox monochrome 36dp icon treatment, shared with the
+/// update row so text aligns consistently throughout Settings.
+class _SettingsGlyph extends StatelessWidget {
+  const _SettingsGlyph(this.icon);
+  final IconData icon;
 
+  @override
+  Widget build(BuildContext context) {
+    final cs = Theme.of(context).colorScheme;
+    return ExcludeSemantics(
+      child: Container(
+        width: 36,
+        height: 36,
+        alignment: Alignment.center,
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHighest,
+          borderRadius: BorderRadius.circular(14),
+        ),
+        child: Icon(icon, size: 21, color: cs.onSurfaceVariant),
+      ),
+    );
+  }
+}
+
+// A tonal role signals the purpose of a section; the original monochrome
+// glyphs remain stable across palettes and never compete with the main M.
 Color? _settingsRowTint(BuildContext context, Widget row) {
   final cs = Theme.of(context).colorScheme;
-  final tone = row is SettingsReleaseFooter
-      ? ExpressiveIconTone.primary
-      : row is _SettingsLink
-      ? _settingsPlate(row.action).tone
-      : ExpressiveIconTone.neutral;
-  return switch (tone) {
-    ExpressiveIconTone.primary => cs.primary,
-    ExpressiveIconTone.secondary => cs.secondary,
-    ExpressiveIconTone.tertiary => cs.tertiary,
-    ExpressiveIconTone.neutral => null,
+  if (row is! _SettingsLink) return null;
+  return switch (row.action) {
+    ThemeFeedbackAction.settingsStudio => cs.primary,
+    ThemeFeedbackAction.settingsConnection ||
+    ThemeFeedbackAction.settingsRouting => cs.secondary,
+    _ => null,
   };
 }
 
@@ -921,7 +935,8 @@ class _SettingsThemeSwatch extends StatelessWidget {
     return ExcludeSemantics(
       child: SizedBox(
         key: const ValueKey('settings-theme-swatch'),
-        height: 36,
+        height: 16,
+        width: 104,
         child: Row(
           children: [
             for (final (index, color) in [
@@ -935,7 +950,7 @@ class _SettingsThemeSwatch extends StatelessWidget {
                 child: DecoratedBox(
                   decoration: BoxDecoration(
                     color: color,
-                    borderRadius: BorderRadius.circular(12),
+                    borderRadius: BorderRadius.circular(8),
                   ),
                   child: const SizedBox.expand(),
                 ),

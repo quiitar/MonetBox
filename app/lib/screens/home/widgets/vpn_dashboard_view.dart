@@ -134,7 +134,9 @@ class VpnDashboardView extends StatelessWidget {
         (preparing ? getLocalText.s('Connecting…') : state.tunnel.label());
     final largeText = MediaQuery.textScalerOf(context).scale(16) > 22;
     final compactHeader = largeText && MediaQuery.sizeOf(context).width < 380;
-    final routeLabel = state.tunnelUp && state.activeInGroup != null
+    final confirmedRoute =
+        state.tunnelUp && state.activeInGroup != null && !stopping;
+    final routeLabel = confirmedRoute
         ? getLocalText.s('Current route')
         : getLocalText.s('Route');
     final duration = ExpressiveMotion.duration(
@@ -368,40 +370,19 @@ class VpnDashboardView extends StatelessWidget {
                                             ),
                                         child: Semantics(
                                           header: true,
-                                          child: Row(
-                                            children: [
-                                              ExcludeSemantics(
-                                                child: Icon(
-                                                  key: ValueKey(
-                                                    state.tunnelUp &&
-                                                            state.activeInGroup != null &&
-                                                            !stopping
-                                                        ? 'route-state-confirmed'
-                                                        : 'route-state-open',
-                                                  ),
-                                                  state.tunnelUp &&
-                                                          state.activeInGroup != null &&
-                                                          !stopping
-                                                      ? Icons.radio_button_checked
-                                                      : Icons.radio_button_unchecked,
-                                                  size: 15,
-                                                  color: state.tunnelUp &&
-                                                          state.activeInGroup != null &&
-                                                          !stopping
+                                          child: Text(
+                                            routeLabel,
+                                            key: ValueKey(
+                                              confirmedRoute
+                                                  ? 'route-state-confirmed'
+                                                  : 'route-state-open',
+                                            ),
+                                            style: theme.textTheme.labelLarge
+                                                ?.copyWith(
+                                                  color: confirmedRoute
                                                       ? cs.primary
-                                                      : cs.outline,
+                                                      : cs.onSurfaceVariant,
                                                 ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Expanded(
-                                                child: Text(
-                                                  routeLabel,
-                                                  style: theme.textTheme.labelLarge?.copyWith(
-                                                    color: cs.onSurfaceVariant,
-                                                  ),
-                                                ),
-                                              ),
-                                            ],
                                           ),
                                         ),
                                       ),
