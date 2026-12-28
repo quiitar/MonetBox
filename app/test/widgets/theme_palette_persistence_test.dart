@@ -72,6 +72,91 @@ void main() {
     },
   );
 
+  test('home design is default for unknown persisted identifiers', () async {
+    await SettingsStorage.setVar('home_design', 'future_design');
+    final writes = <Object>[];
+    SettingsStorage.saveObserver = writes.add;
+    await notifier.load();
+    expect(notifier.homeDesign.name, 'standard');
+    expect(writes, isEmpty);
+    expect(await SettingsStorage.getVar('home_design', ''), 'future_design');
+    expect(SettingsStorage.allowedVarKeys(const []), contains('home_design'));
+  });
+
+  test('Signal survives reload without changing mode or palette', () async {
+    await notifier.load();
+    expect(notifier.homeDesign.name, 'standard');
+    await notifier.setAppearanceMode(ExpressiveAppearance.amoled);
+    await notifier.setAccentPalette(
+      dynamicColor: false,
+      preset: AccentPreset.ocean,
+    );
+    await notifier.setSignalHome(true);
+    expect(notifier.homeDesign.name, 'signal');
+    await notifier.setAppearanceMode(ExpressiveAppearance.dark);
+    SettingsStorage.resetCacheForTesting();
+    await notifier.load();
+    expect(notifier.homeDesign.name, 'signal');
+    expect(notifier.appearanceMode, ExpressiveAppearance.dark);
+    expect(notifier.accentPreset, AccentPreset.ocean);
+    expect(await SettingsStorage.getVar('home_design', ''), 'signal');
+    await notifier.setSignalHome(false);
+    SettingsStorage.resetCacheForTesting();
+    await notifier.load();
+    expect(notifier.homeDesign.name, 'standard');
+    expect(await SettingsStorage.getVar('home_design', ''), 'standard');
+  });
+
+  test('failed Signal write rolls back and does not lose palette', () async {
+    await notifier.load();
+    await notifier.setAccentPalette(
+      dynamicColor: false,
+      preset: AccentPreset.rose,
+    );
+    var saves = 0;
+    SettingsStorage.saveObserver = (_) {
+      if (++saves == 1) throw StateError('intentional save failure');
+    };
+    await expectLater(notifier.setSignalHome(true), throwsStateError);
+    expect(notifier.homeDesign.name, 'standard');
+    expect(notifier.accentPreset, AccentPreset.rose);
+    SettingsStorage.resetCacheForTesting();
+    await notifier.load();
+    expect(notifier.homeDesign.name, 'standard');
+    expect(notifier.accentPreset, AccentPreset.rose);
+  });
+
+  test(
+    'rapid layout switches preserve the latest choice and other appearance',
+    () async {
+      await notifier.load();
+      final first = notifier.setSignalHome(true);
+      final palette = notifier.setAccentPalette(
+        dynamicColor: false,
+        preset: AccentPreset.iris,
+      );
+      final last = notifier.setSignalHome(false);
+      expect(notifier.homeDesign.name, 'standard');
+      await Future.wait([first, palette, last]);
+      SettingsStorage.resetCacheForTesting();
+      await notifier.load();
+      expect(notifier.homeDesign.name, 'standard');
+      expect(notifier.accentPreset, AccentPreset.iris);
+    },
+  );
+
+  test('queued Signal tap cannot leak into a changed workspace', () async {
+    await notifier.load();
+    final writes = <Object>[];
+    SettingsStorage.saveObserver = writes.add;
+    final changing = notifier.setSignalHome(true);
+    SettingsStorage.nativePrefsGeneration.value++;
+    await changing;
+    await notifier.load();
+    expect(writes, isEmpty);
+    expect(notifier.homeDesign.name, 'standard');
+  });
+
   test(
     'manual accent, wallpaper and brightness persist ordered snapshots',
     () async {

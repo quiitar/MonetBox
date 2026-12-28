@@ -13,7 +13,6 @@ import 'package:lxbox/screens/app_settings_screen/widgets/update_status_row.dart
 import 'package:lxbox/screens/payloads/device_identity_screen.dart';
 import 'package:lxbox/screens/payloads/payload_catalog_screen.dart';
 import 'package:lxbox/screens/settings_hub_screen.dart';
-import 'package:lxbox/screens/theme_studio/app_theme_studio_services.dart';
 import 'package:lxbox/screens/routing_screen.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/payloads/catalog.dart';
@@ -131,21 +130,8 @@ void main() {
       ),
     );
     expect(find.byKey(const ValueKey('settings-appearance')), findsOneWidget);
-    final feature = find.byKey(const ValueKey('settings-studio'));
-    expect(
-      find.descendant(
-        of: feature,
-        matching: find.byKey(const ValueKey('settings-theme-swatch')),
-      ),
-      findsNothing,
-      reason:
-          'Decorative palette preview yields to full-sized labels on narrow screens',
-    );
-    expect(
-      find.descendant(of: feature, matching: find.text('Theme Studio')),
-      findsOneWidget,
-    );
-    expect(feature, findsOneWidget);
+    expect(find.byKey(const ValueKey('settings-studio')), findsNothing);
+    expect(find.text('Theme Studio'), findsNothing);
     expect(find.byKey(const ValueKey('settings-adapters')), findsOneWidget);
     expect(find.text('Routing and DNS'), findsNothing);
     expect(find.byKey(const ValueKey('settings-split-tunnel')), findsNothing);
@@ -188,7 +174,7 @@ void main() {
   });
 
   testWidgets(
-    'Theme Studio opens directly while Appearance retains its own icon and route',
+    'Studio is absent from the spacious Settings hub, search and Appearance',
     (tester) async {
       tester.view.physicalSize = const Size(400, 840);
       tester.view.devicePixelRatio = 1;
@@ -213,7 +199,9 @@ void main() {
       );
       final appearance = find.byKey(const ValueKey('settings-appearance'));
       final studio = find.byKey(const ValueKey('settings-studio'));
-      expect(studio.hitTestable(), findsOneWidget);
+      expect(studio, findsNothing);
+      expect(find.text('Theme Studio'), findsNothing);
+      expect(find.byKey(const ValueKey('settings-theme-swatch')), findsNothing);
       expect(
         find.descendant(
           of: appearance,
@@ -221,45 +209,26 @@ void main() {
         ),
         findsOneWidget,
       );
-      expect(
-        find.descendant(
-          of: appearance,
-          matching: find.byKey(const ValueKey('settings-theme-swatch')),
-        ),
-        findsNothing,
-      );
-      expect(
-        find.descendant(
-          of: studio,
-          matching: find.byIcon(Icons.dashboard_customize_outlined),
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.descendant(
-          of: studio,
-          matching: find.byKey(const ValueKey('settings-theme-swatch')),
-        ),
-        findsOneWidget,
-      );
-      expect(tester.getSize(studio).height, greaterThanOrEqualTo(48));
+      expect(tester.getSize(appearance).height, greaterThanOrEqualTo(48));
       await tester.tap(find.byKey(const ValueKey('settings-search')));
       await tester.pumpAndSettle();
       final input = find.byKey(const ValueKey('settings-search-input'));
       await tester.enterText(input, 'Theme Studio');
       await tester.pumpAndSettle();
-      expect(studio.hitTestable(), findsOneWidget);
+      expect(studio, findsNothing);
       expect(appearance, findsNothing);
-      await tester.tap(studio);
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(find.byType(AppThemeStudioScreen), findsOneWidget);
-      await tester.binding.handlePopRoute();
-      await tester.pump();
-      await tester.pump(const Duration(milliseconds: 350));
-      expect(tester.widget<TextField>(input).controller?.text, 'Theme Studio');
       await tester.enterText(input, 'Color palette');
       await tester.pumpAndSettle();
+      expect(appearance.hitTestable(), findsOneWidget);
+      await tester.tap(appearance);
+      await tester.pumpAndSettle();
+      expect(find.byType(AppearanceTab), findsOneWidget);
+      expect(find.byKey(const ValueKey('open-theme-studio')), findsNothing);
+      expect(find.text('Theme Studio'), findsNothing);
+      expect(find.byType(AccentPalettePicker), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(tester.widget<TextField>(input).controller?.text, 'Color palette');
       expect(appearance.hitTestable(), findsOneWidget);
       expect(studio, findsNothing);
       expect(tester.takeException(), isNull);
@@ -328,6 +297,7 @@ void main() {
         ),
       ),
     );
+    expect(find.byKey(const ValueKey('open-theme-studio')), findsNothing);
     final selectedMode = find.text('Система');
     final amoled = find.text('Чёрный AMOLED');
     for (final title in [selectedMode, amoled]) {

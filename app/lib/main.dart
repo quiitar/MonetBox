@@ -16,7 +16,6 @@ import 'services/theme_studio/portable_theme_codec.dart';
 import 'services/theme_studio/theme_feedback_consent.dart';
 import 'services/haptic_service.dart';
 import 'ui/theme/theme_feedback_runtime.dart';
-import 'ui/theme/theme_feedback_preview_scope.dart';
 import 'ui/theme/theme_feedback_scope.dart';
 import 'services/theme_studio/theme_profile_repository.dart';
 import 'services/theme_studio/theme_workspace_selection_store.dart';
@@ -373,11 +372,15 @@ class _FallbackErrorWidget extends StatelessWidget {
   }
 }
 
+/// The Home layout is independent of palette and brightness.
+enum HomeDesign { standard, signal }
+
 typedef _ThemePreferences = ({
   ThemeMode mode,
   bool amoled,
   bool dynamicColor,
   AccentPreset preset,
+  HomeDesign homeDesign,
 });
 
 typedef _ThemeSceneScope = ({
@@ -579,8 +582,19 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
         : _profileState.dark;
   }
 
-  /// The app always goes through the same factory as a Studio specimen.
-  /// A default, missing or rejected profile retains the legacy scheme.
+  /// Product appearance uses only the existing brightness and palette
+  /// preferences. Stored Studio revisions remain private and intact, but
+  /// never participate in the live application's material.
+  ThemeData standardThemeFor(Brightness brightness, {bool amoled = false}) =>
+      expressiveTheme(
+        brightness: brightness,
+        seed: seed,
+        palettes: palettes,
+        amoled: amoled,
+      );
+
+  /// Retained profile renderer for compatibility and internal Studio tests.
+  /// The product shell must use [standardThemeFor] instead.
   ThemeData themeFor(Brightness brightness, {bool amoled = false}) =>
       expressiveTheme(
         brightness: brightness,
@@ -1073,6 +1087,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
     amoled: false,
     dynamicColor: false,
     preset: AccentPreset.copper,
+    homeDesign: HomeDesign.standard,
   );
 
   _ThemePreferences _storedPreferences = (
@@ -1080,12 +1095,15 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
     amoled: false,
     dynamicColor: false,
     preset: AccentPreset.copper,
+    homeDesign: HomeDesign.standard,
   );
 
   ThemeMode get mode => _preferences.mode;
   bool get amoled => _preferences.amoled;
   bool get dynamicColor => _preferences.dynamicColor;
   AccentPreset get accentPreset => _preferences.preset;
+  HomeDesign get homeDesign => _preferences.homeDesign;
+  bool get signalHome => homeDesign == HomeDesign.signal;
 
   bool _hooked = false;
   bool _disposed = false;
@@ -1141,6 +1159,9 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
     preset: AccentPreset.fromWire(
       await SettingsStorage.getVar('theme_accent_preset', ''),
     ),
+    homeDesign: await SettingsStorage.getVar('home_design', '') == 'signal'
+        ? HomeDesign.signal
+        : HomeDesign.standard,
   );
 
   void _publish(
@@ -1372,7 +1393,9 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
           previous.dynamicColor != next.dynamicColor ||
           previous.preset != next.preset;
 
-      if (changedMode || changedPalette) {
+      final changedHomeDesign = previous.homeDesign != next.homeDesign;
+
+      if (changedMode || changedPalette || changedHomeDesign) {
         try {
           await SettingsStorage.saveThemePreferences(
             generation: generation,
@@ -1380,6 +1403,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
             amoled: changedMode ? next.amoled : null,
             dynamicColor: changedPalette ? next.dynamicColor : null,
             accentPreset: changedPalette ? next.preset.name : null,
+            homeDesign: changedHomeDesign ? next.homeDesign.name : null,
           );
         } catch (error, stack) {
           if (!sameWorkspace() && optimistic) return;
@@ -1429,6 +1453,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
           amoled: appearance == ExpressiveAppearance.amoled,
           dynamicColor: previous.dynamicColor,
           preset: previous.preset,
+          homeDesign: previous.homeDesign,
         ),
       );
 
@@ -1438,6 +1463,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
       amoled: previous.amoled,
       dynamicColor: previous.dynamicColor,
       preset: previous.preset,
+      homeDesign: previous.homeDesign,
     ),
   );
 
@@ -1447,6 +1473,18 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
       amoled: enabled,
       dynamicColor: previous.dynamicColor,
       preset: previous.preset,
+      homeDesign: previous.homeDesign,
+    ),
+  );
+
+  /// Persist only the Home composition, keeping the rest of Appearance intact.
+  Future<void> setSignalHome(bool enabled) => _changeAppearance(
+    (previous) => (
+      mode: previous.mode,
+      amoled: previous.amoled,
+      dynamicColor: previous.dynamicColor,
+      preset: previous.preset,
+      homeDesign: enabled ? HomeDesign.signal : HomeDesign.standard,
     ),
   );
 
@@ -1461,6 +1499,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
       amoled: previous.amoled,
       dynamicColor: dynamicColor,
       preset: preset,
+      homeDesign: previous.homeDesign,
     ),
   );
 
@@ -1470,6 +1509,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
       amoled: previous.amoled,
       dynamicColor: enabled,
       preset: previous.preset,
+      homeDesign: previous.homeDesign,
     ),
   );
 
@@ -1511,6 +1551,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
           ? dynamicColor
           : previous.dynamicColor,
       preset: accentPreset ?? previous.preset,
+      homeDesign: previous.homeDesign,
     ),
     optimistic: false,
   );
@@ -1578,14 +1619,16 @@ class _LxBoxAppState extends State<LxBoxApp> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     _feedback = ThemeFeedbackRuntime(
-      localState: () => themeNotifier.feedbackState,
+      // The former Studio approval and master overrides remain on disk,
+      // but are suspended in the product. Stock feedback still follows the
+      // existing app HapticService and OS policy.
+      localState: () => ThemeFeedbackLocalState.defaults,
       legacyHapticEnabled: () => HapticService.I.enabled,
       foreground:
           WidgetsBinding.instance.lifecycleState == null ||
           WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
     );
     _feedbackScene = _sceneStamp();
-    themeNotifier.addListener(_feedback.policyChanged);
     WorkspaceController.I.addListener(_feedbackSceneChanged);
     SettingsStorage.nativePrefsGeneration.addListener(_feedbackSceneChanged);
     WidgetsBinding.instance.addObserver(this);
@@ -1598,11 +1641,8 @@ class _LxBoxAppState extends State<LxBoxApp> with WidgetsBindingObserver {
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
-    SettingsStorage.nativePrefsGeneration.removeListener(
-      _feedbackSceneChanged,
-    );
+    SettingsStorage.nativePrefsGeneration.removeListener(_feedbackSceneChanged);
     WorkspaceController.I.removeListener(_feedbackSceneChanged);
-    themeNotifier.removeListener(_feedback.policyChanged);
     _feedback.dispose();
     super.dispose();
   }
@@ -1624,8 +1664,8 @@ class _LxBoxAppState extends State<LxBoxApp> with WidgetsBindingObserver {
         return MaterialApp(
           navigatorKey: _rootNavigatorKey,
           title: kAppName,
-          theme: themeNotifier.themeFor(Brightness.light),
-          darkTheme: themeNotifier.themeFor(
+          theme: themeNotifier.standardThemeFor(Brightness.light),
+          darkTheme: themeNotifier.standardThemeFor(
             Brightness.dark,
             amoled: themeNotifier.amoled,
           ),
@@ -1643,17 +1683,8 @@ class _LxBoxAppState extends State<LxBoxApp> with WidgetsBindingObserver {
             dispatcher: _feedback.dispatcher,
             refresh: _feedback.refresh,
             surfaceChanged: _feedback.surfaceChanged,
-            child: ThemeFeedbackPreviewScope(
-              service: _feedback,
-              child: ThemeBackgroundSurface(
-                image: themeNotifier.profileBackdropFor(
-                  Theme.of(context).brightness,
-                  amoled: themeNotifier.amoled,
-                ),
-                child: DpadTextFieldExit(
-                  child: child ?? const SizedBox.shrink(),
-                ),
-              ),
+            child: ThemeBackgroundSurface(
+              child: DpadTextFieldExit(child: child ?? const SizedBox.shrink()),
             ),
           ),
           // §279 — ВСЕГДА подаём явную локаль (effective уже резолвит

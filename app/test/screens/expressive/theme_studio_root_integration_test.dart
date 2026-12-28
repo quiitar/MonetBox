@@ -7,18 +7,22 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/main.dart' show LxBoxApp, themeNotifier;
+import 'package:lxbox/models/theme_feedback.dart';
 import 'package:lxbox/screens/home_screen.dart';
 import 'package:lxbox/services/debug/debug_registry.dart';
 import 'package:lxbox/services/first_run_welcome.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/theme_studio/portable_theme_codec.dart';
+import 'package:lxbox/services/theme_studio/theme_feedback_consent.dart';
 import 'package:lxbox/services/theme_studio/theme_workspace_selection_store.dart';
 import 'package:lxbox/services/usage_stats/usage_identity.dart';
 import 'package:lxbox/services/workspaces/workspace_controller.dart';
 import 'package:lxbox/services/workspaces/workspace_store.dart';
 import 'package:lxbox/ui/theme/expressive_theme_extension.dart';
 import 'package:lxbox/ui/theme/theme_backdrop.dart';
+import 'package:lxbox/ui/theme/theme_feedback_scope.dart';
+import 'package:lxbox/ui/theme/theme_feedback_preview_scope.dart';
 import 'package:lxbox/vpn/platform_channels.dart';
 import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -85,7 +89,7 @@ Future<void> _settle(WidgetTester tester) async {
 
 void main() {
   testWidgets(
-    'real app renders a verified v2 profile, preserves the open route and resets atomically',
+    'real app suspends saved Studio material and feedback without deleting a prior selection',
     (tester) async {
       final temp = Directory.systemTemp.createTempSync('theme-studio-root-');
       Directory('${temp.path}/docs').createSync();
@@ -169,10 +173,20 @@ void main() {
         await SettingsStorage.setVar(SettingsStorage.addTilePromptVar, '1');
         await LocaleController.I.bootstrap('en');
         await themeNotifier.load();
-        return PortableThemeCodec.decode(
+        final saved = await PortableThemeCodec.decode(
           File(
             'test/fixtures/theme_studio/harbor-glass-studio-v2.monettheme',
           ).readAsBytesSync(),
+        );
+        return saved.copyWith(
+          feedback: ThemeFeedback(
+            actions: {
+              ThemeFeedbackAction.homeConnect: const ThemeFeedbackCue(
+                sound: ThemeFeedbackSound.off(),
+                haptic: ThemeFeedbackHaptic.off(),
+              ),
+            },
+          ),
         );
       }))!;
       await tester.pumpWidget(const LxBoxApp());
@@ -217,37 +231,74 @@ void main() {
       expect(committed, ThemeWorkspaceCommit.committed);
       await _settle(tester);
       final resolved = themeNotifier.resolvedProfileFor(Brightness.light)!;
-      final shown = Theme.of(tester.element(draft));
-      expect(shown.colorScheme, resolved.colors);
-      expect(
-        shown.extension<ExpressiveThemeExtension>()?.personalization,
-        theme.personalization,
-      );
-      expect(
-        tester.widget<ThemeBackgroundSurface>(backdrop).image,
-        isA<MemoryImage>(),
-      );
-      expect(shown.scaffoldBackgroundColor, Colors.transparent);
-      expect(tester.element(backdrop), same(backdropElement));
-      expect(tester.state(find.byType(Navigator)), same(navigator));
-      expect(tester.state(home), same(homeState));
-      expect(tester.state(draft), same(draftState));
-      expect(find.text('Unsaved route draft'), findsOneWidget);
+      expect(resolved.colors, isNot(legacy.colorScheme));
+      expect(themeNotifier.activeProfileRef, ref);
 
-      await _withIo(tester, 'Reload active profile', themeNotifier.load);
+      // A prior release could have granted feedback and saved independent
+      // Studio master switches. Both are now dormant, not lost or replayed.
+      await _withIo(tester, 'Approve the stored feedback', () async {
+        var lease = await themeNotifier.captureStudioLease();
+        await themeNotifier.enableStudioFeedback(
+          lease,
+          ref,
+          themeFeedbackDigest(theme.feedback),
+        );
+        lease = await themeNotifier.captureStudioLease();
+        await themeNotifier.setStudioFeedbackMasters(
+          lease,
+          soundEnabled: false,
+          hapticEnabled: false,
+        );
+      });
+      await _settle(tester);
+      expect(themeNotifier.feedbackState.approved, isTrue);
+      expect(themeNotifier.feedbackState.soundEnabled, isFalse);
+      expect(themeNotifier.feedbackState.hapticEnabled, isFalse);
+      final activation = themeNotifier.feedbackState.activationToken;
+
+      void expectSuspended() {
+        final shown = Theme.of(tester.element(draft));
+        expect(shown.colorScheme, legacy.colorScheme);
+        expect(
+          shown.extension<ExpressiveThemeExtension>()?.personalization,
+          legacy.extension<ExpressiveThemeExtension>()?.personalization,
+        );
+        expect(tester.widget<ThemeBackgroundSurface>(backdrop).image, isNull);
+        expect(shown.scaffoldBackgroundColor, isNot(Colors.transparent));
+        expect(find.byType(ThemeFeedbackPreviewScope), findsNothing);
+        final feedback = ThemeFeedbackScope.maybeOf(tester.element(draft))!;
+        feedback.refresh!(tester.element(draft));
+        final session = feedback.dispatcher!.session;
+        expect(session.approved, isFalse);
+        expect(session.proposal, isNull);
+        expect(session.environment.soundMasterEnabled, isTrue);
+        expect(session.environment.hapticMasterEnabled, isTrue);
+        expect(tester.element(backdrop), same(backdropElement));
+        expect(tester.state(find.byType(Navigator)), same(navigator));
+        expect(tester.state(home), same(homeState));
+        expect(tester.state(draft), same(draftState));
+        expect(find.text('Unsaved route draft'), findsOneWidget);
+      }
+
+      expectSuspended();
+      await _withIo(tester, 'Reload the prior selection', themeNotifier.load);
       await _settle(tester);
       expect(themeNotifier.activeProfileRef, ref);
-      expect(Theme.of(tester.element(draft)).colorScheme, resolved.colors);
+      expect(themeNotifier.feedbackState.activationToken, activation);
+      expectSuspended();
 
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.dark;
       await _settle(tester);
-      expect(
-        Theme.of(tester.element(draft)).colorScheme,
-        themeNotifier.resolvedProfileFor(Brightness.dark)!.colors,
+      final dark = themeNotifier.previewTheme(
+        appearance: ExpressiveAppearance.dark,
+        dynamicColor: themeNotifier.dynamicColor,
+        accentPreset: themeNotifier.accentPreset,
+        platformBrightness: Brightness.dark,
       );
+      expect(Theme.of(tester.element(draft)).colorScheme, dark.colorScheme);
       await _withIo(
         tester,
-        'Switch active theme to AMOLED',
+        'Change standard appearance to AMOLED',
         () => themeNotifier.setAppearanceMode(ExpressiveAppearance.amoled),
       );
       await _settle(tester);
@@ -255,19 +306,22 @@ void main() {
       expect(tester.widget<ThemeBackgroundSurface>(backdrop).image, isNull);
       expect(tester.state(draft), same(draftState));
 
-      await _withIo(tester, 'Clear active profile', () async {
-        await themeNotifier.setAppearanceMode(ExpressiveAppearance.system);
-        final lease = await themeNotifier.captureStudioLease();
-        await themeNotifier.clearProfile(lease, ref);
-      });
+      await _withIo(
+        tester,
+        'Return to system mode',
+        () => themeNotifier.setAppearanceMode(ExpressiveAppearance.system),
+      );
       tester.platformDispatcher.platformBrightnessTestValue = Brightness.light;
       await _settle(tester);
-      expect(themeNotifier.activeProfileRef, isNull);
-      expect(Theme.of(tester.element(draft)), legacy);
-      expect(tester.widget<ThemeBackgroundSurface>(backdrop).image, isNull);
-      expect(tester.element(backdrop), same(backdropElement));
-      expect(tester.state(draft), same(draftState));
-      expect(find.text('Unsaved route draft'), findsOneWidget);
+      expect(themeNotifier.activeProfileRef, ref);
+      expect(themeNotifier.feedbackState.activationToken, activation);
+      final original = await _withIo(
+        tester,
+        'Reopen the original revision',
+        () => repo.prepareRestore(ref),
+      );
+      expect(original.profile, theme);
+      expectSuspended();
       await tester.pumpWidget(const SizedBox.shrink());
       await _settle(tester);
     },

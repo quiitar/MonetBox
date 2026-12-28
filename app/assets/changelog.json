@@ -10,19 +10,9 @@
           "category": "new",
           "entries": [
             {
-              "en": "Theme Studio is available in Settings → Appearance. Start with your current or standard look, edit colors, wallpaper, shapes and supported labels, choose named colors or exact HEX, preview from any section, and save without applying.",
-              "ru": "Студия тем доступна в разделе «Настройки → Внешний вид». Возьмите за основу текущее или стандартное оформление, настройте цвета, обои, формы и поддерживаемые подписи, выберите готовые цвета или точный HEX-код, откройте предпросмотр из любого раздела и сохраните тему без применения.",
-              "zh": "在「设置 → 外观」打开主题工作室。以当前或默认外观为基础，自定义配色、壁纸、形状和受支持的标签。可选择预设颜色或输入精确 HEX，从任意分类打开预览；预览和保存都不会应用主题。"
-            },
-            {
-              "en": "Search all supported actions and set independent sound and vibration: presets, short built-in cues, local PCM WAV and bounded vibration patterns. Explicitly try a draft before applying it.",
-              "ru": "Ищите поддерживаемые действия общим поиском и настраивайте звук и вибрацию независимо: пресеты, короткие встроенные звуки, локальный PCM WAV и вибропаттерны с ограничениями. Проверяйте черновик явным действием.",
-              "zh": "搜索全部受支持的操作并独立配置声音与振动：预设、内置短音效、本地 PCM WAV 和受限振动波形。通过主动操作试听草稿。"
-            },
-            {
-              "en": "Import and export verified portable theme files and browse the compatible community catalog on request. Theme files never grant access to subscriptions or transfer feedback approval.",
-              "ru": "Импортируйте и экспортируйте проверенные переносимые темы, открывайте совместимый каталог сообщества по запросу. Файл темы не предоставит доступ к подпискам и не перенесёт согласие на отклик.",
-              "zh": "导入和导出经过验证的可移植主题文件，主动打开兼容的社区目录。主题文件不会授予订阅访问权限，也不会转移反馈授权。"
+              "en": "Signal. Choose Settings → Appearance → Home screen design → Signal for a new typographic dashboard with a wide, slowly evolving connection shape. The current design remains the default. Switch back at any time without restarting the VPN.",
+              "ru": "Сигнал. Выберите Настройки → Внешний вид → Дизайн главного экрана → Сигнал, чтобы получить новую композицию с крупным статусом и широкой плавно меняющей форму кнопкой подключения. Прежний дизайн остаётся стандартным. Вернуться к нему можно в любой момент без перезапуска VPN.",
+              "zh": "信号。 在 设置 → 外观 → 主页设计 → 信号 中启用新的布局，突出连接状态并使用宽幅、缓慢变形的连接按钮。原设计仍为默认选项，随时可切回，无需重新启动 VPN。"
             }
           ]
         },
@@ -30,9 +20,14 @@
           "category": "interface",
           "entries": [
             {
-              "en": "Orbit connection motion, a focused route chooser and the navigation dock make daily VPN actions clearer without blocking input.",
-              "ru": "Анимация подключения Orbit, сфокусированный выбор маршрута и докбар упрощают ежедневные действия с VPN и не блокируют управление.",
-              "zh": "Orbit 连接动效、聚焦的路由选择器与底部导航栏让日常 VPN 操作更清晰，不阻塞输入。"
+              "en": "Focused connection controls. Connection status, the session timer, the current route and traffic stay easy to find. The shape follows the real VPN state; system reduced-motion settings and background visibility take priority. The Station navigation dock and its original icons remain unchanged.",
+              "ru": "Управление подключением. Важные данные остаются на виду: состояние VPN, время сеанса, текущий маршрут и трафик. Геометрия отражает реальное состояние подключения; системное уменьшение движения и видимость приложения имеют приоритет. Докбар «Станция» и его оригинальные иконки не изменились.",
+              "zh": "专注连接操作。 清晰展示 VPN 状态、连接时长、当前路由及流量。按钮形状依据真实连接状态改变，优先遵循系统减少动态效果设置及应用可见性。站点式底部导航栏及其原有图标保持不变。"
+            },
+            {
+              "en": "Simpler appearance. Theme Studio is no longer available in the interface and previously applied Studio themes and custom feedback are inactive. Existing stored profile data is retained. The normal brightness, palette, layout and language settings remain available.",
+              "ru": "Упрощённое оформление. Студия тем больше не доступна из интерфейса, ранее применённые темы студии и пользовательский отклик не действуют. Сохранённые данные профилей остаются на устройстве. Стандартные настройки темы, палитры, расположения и языка сохранены.",
+              "zh": "简化外观。 界面不再提供主题工作室，之前应用的工作室主题和自定义反馈不再生效。已保存的主题数据仍保留在设备上。标准主题、配色、布局及语言设置仍然可用。"
             },
             {
               "en": "Compact layouts keep key labels and controls readable with large text, right-to-left layout and system reduced-motion settings.",
@@ -55,11 +50,6 @@
           "category": "reliability",
           "entries": [
             {
-              "en": "Local feedback approval is separate for the applied revision. System silence, Do Not Disturb, hardware limits and local sound/vibration controls take priority; preview-only entries do not control live events.",
-              "ru": "Согласие на отклик выдаётся отдельно для применённой редакции. Приоритет у беззвучного режима, «Не беспокоить», ограничений устройства и локальных переключателей звука и вибрации; пункты только для предпросмотра не управляют реальными событиями.",
-              "zh": "反馈授权仅针对已应用的特定版本。静音、勿扰、硬件限制与本地声音/振动开关优先；仅预览项目不控制实际事件。"
-            },
-            {
               "en": "GitHub beta opt-in includes stable releases, chooses the newest compatible verified APK, and orders RC/dev/hotfix versions correctly. The update panel shows the checked release and incoming release notes; stale offers cannot authorize installation.",
               "ru": "Бета-канал GitHub включает стабильные релизы, выбирает свежий совместимый проверенный APK и корректно сравнивает RC/dev/hotfix-версии. Панель показывает проверенный релиз и список изменений; устаревшие предложения не разрешают установку.",
               "zh": "GitHub 测试版选项同时检查稳定版，选择最新的兼容且经过验证的 APK，并正确比较 RC/dev/hotfix 版本。更新面板显示已检查的版本与更新说明；过期提示无法授权安装。"
@@ -68,6 +58,48 @@
               "en": "VPN status recovery after backgrounding or a timed-out transition is less likely to overwrite a newer connection with an old status.",
               "ru": "При возвращении в приложение или таймауте подключения устаревший статус VPN больше не должен перезаписывать новое соединение.",
               "zh": "应用切回前台或连接转换超时时，过期 VPN 状态不再应覆盖较新的连接。"
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "tag": "v2.27.4-rc.2",
+      "upstream": false,
+      "source": "docs/releases/v2.27.4-rc.2.md",
+      "sections": [
+        {
+          "category": "interface",
+          "entries": [
+            {
+              "en": "Signal. Choose Settings → Appearance → Home screen design → Signal for a new typographic dashboard with a wide, slowly evolving connection shape. The current design remains the default. Switch back at any time without restarting the VPN.",
+              "ru": "Сигнал. Выберите Настройки → Внешний вид → Дизайн главного экрана → Сигнал, чтобы получить новую композицию с крупным статусом и широкой плавно меняющей форму кнопкой подключения. Прежний дизайн остаётся стандартным. Вернуться к нему можно в любой момент без перезапуска VPN.",
+              "zh": "信号。 在 设置 → 外观 → 主页设计 → 信号 中启用新的布局，突出连接状态并使用宽幅、缓慢变形的连接按钮。原设计仍为默认选项，随时可切回，无需重新启动 VPN。"
+            },
+            {
+              "en": "Focused connection controls. Connection status, the session timer, the current route and traffic stay easy to find. The shape follows the real VPN state; system reduced-motion settings and background visibility take priority. The Station navigation dock and its original icons remain unchanged.",
+              "ru": "Управление подключением. Важные данные остаются на виду: состояние VPN, время сеанса, текущий маршрут и трафик. Геометрия отражает реальное состояние подключения; системное уменьшение движения и видимость приложения имеют приоритет. Докбар «Станция» и его оригинальные иконки не изменились.",
+              "zh": "专注连接操作。 清晰展示 VPN 状态、连接时长、当前路由及流量。按钮形状依据真实连接状态改变，优先遵循系统减少动态效果设置及应用可见性。站点式底部导航栏及其原有图标保持不变。"
+            }
+          ]
+        },
+        {
+          "category": "improvements",
+          "entries": [
+            {
+              "en": "Simpler appearance. Theme Studio is no longer available in the interface and previously applied Studio themes and custom feedback are inactive. Existing stored profile data is retained. The normal brightness, palette, layout and language settings remain available.",
+              "ru": "Упрощённое оформление. Студия тем больше не доступна из интерфейса, ранее применённые темы студии и пользовательский отклик не действуют. Сохранённые данные профилей остаются на устройстве. Стандартные настройки темы, палитры, расположения и языка сохранены.",
+              "zh": "简化外观。 界面不再提供主题工作室，之前应用的工作室主题和自定义反馈不再生效。已保存的主题数据仍保留在设备上。标准主题、配色、布局及语言设置仍然可用。"
+            }
+          ]
+        },
+        {
+          "category": "updates",
+          "entries": [
+            {
+              "en": "Updates. This is an opt-in beta. GitHub OTA, signing and the pinned sing-box-lx core are unchanged.",
+              "ru": "Обновления. Это бета-версия по явному выбору пользователя. GitHub OTA, подпись и закреплённое VPN-ядро sing-box-lx не изменились.",
+              "zh": "更新。 此版本需主动启用测试版渠道。GitHub OTA、签名和固定的 sing-box-lx VPN 核心保持不变。"
             }
           ]
         }

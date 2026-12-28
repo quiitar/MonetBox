@@ -190,9 +190,7 @@ void main() {
     );
   }
 
-  testWidgets('Studio stable notes coexist with the actual beta edition', (
-    tester,
-  ) async {
+  testWidgets('Stable notes coexist with actual beta editions', (tester) async {
     tester.view.physicalSize = const Size(320, 620);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -247,7 +245,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('installed RC shows its own notes and no invented RC2', (
+  testWidgets('installed RC1 shows its own notes beside the real RC2', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(320, 620);
@@ -294,6 +292,10 @@ void main() {
     expect(edition.hitTestable(), findsOneWidget);
     expect(
       find.byKey(const ValueKey('changelog-edition-v2.27.4-rc.2')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('changelog-edition-v2.27.4-rc.3')),
       findsNothing,
     );
     await tester.scrollUntilVisible(entry, 100, scrollable: vertical);

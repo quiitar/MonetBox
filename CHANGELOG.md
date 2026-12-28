@@ -12,33 +12,36 @@
 
 ### Added
 
-- **Theme Studio.** Start from the current or standard appearance, edit light,
-  dark and AMOLED palettes and supported interface controls, then preview and
-  save before applying. Import or export validated `.monettheme` files.
-  (RU: В студии тем можно взять за основу текущее или стандартное оформление,
-  настроить светлую, тёмную и AMOLED-палитры и поддерживаемые элементы, затем
-  посмотреть и сохранить тему перед применением. Доступны импорт и экспорт
-  проверенных файлов `.monettheme`.)
-  (简体中文：在主题工作室沿用当前或默认外观，调整浅色、深色和纯黑 AMOLED
-  配色与受支持的界面控件，在应用前预览并保存。支持导入和导出经过验证的
-  `.monettheme` 文件。)
-- **Personal feedback.** Set sound and vibration independently for supported
-  actions. Enabling feedback is separate from applying the theme, and local
-  approval is not shared with the theme file.
-  (RU: Звук и вибрация поддерживаемых действий настраиваются отдельно.
-  Разрешение на отклик не выдаётся при применении темы и не переносится с
-  её файлом.)
-  (简体中文：为受支持的操作分别设置声音与振动。应用主题不会启用反馈，
-  主题文件也不会转移本地授权。)
+- **Signal home design.** Optional expressive dashboard, selected under Appearance;
+  the original design remains the default. (RU: «Сигнал» в настройках внешнего
+  вида; прежний дизайн остаётся стандартным.) (简体中文：新增可选「信号」主页设计，原版仍为默认。)
 
 ### Changed
 
-- Refined Orbit connection motion and the server chooser. The pinned
-  sing-box-lx core and existing GitHub update mechanism are unchanged.
-  (RU: Доработали анимацию подключения Orbit и выбор сервера. Закреплённая
-  версия ядра sing-box-lx и механизм обновлений с GitHub не изменились.)
-  (简体中文：优化 Orbit 连接动效和服务器选择。固定使用的 sing-box-lx
-  核心及现有 GitHub 更新机制未变。)
+- Simplified appearance: Theme Studio is no longer offered in the application.
+  Existing saved profile data remains intact. (RU: Студия тем убрана из
+  интерфейса, сохранённые профили не удаляются.) (简体中文：界面移除主题工作室，保留已保存的配置。)
+- Refined connection motion and the server chooser. The pinned sing-box-lx
+  core and existing GitHub update mechanism are unchanged.
+  (RU: Доработали анимацию подключения и выбор сервера; ядро и обновления не менялись.)
+  (简体中文：优化连接动画和服务器选择，核心和更新机制不变。)
+
+## [2.27.4-rc.2]
+
+### Changed
+
+- Signal. Choose Settings → Appearance → Home screen design → Signal for a new typographic dashboard with a wide, slowly evolving connection shape. The current design remains the default. Switch back at any time without restarting the VPN.
+  (RU: Сигнал. Выберите Настройки → Внешний вид → Дизайн главного экрана → Сигнал, чтобы получить новую композицию с крупным статусом и широкой плавно меняющей форму кнопкой подключения. Прежний дизайн остаётся стандартным. Вернуться к нему можно в любой момент без перезапуска VPN.)
+  (简体中文：信号。 在 设置 → 外观 → 主页设计 → 信号 中启用新的布局，突出连接状态并使用宽幅、缓慢变形的连接按钮。原设计仍为默认选项，随时可切回，无需重新启动 VPN。)
+- Focused connection controls. Connection status, the session timer, the current route and traffic stay easy to find. The shape follows the real VPN state; system reduced-motion settings and background visibility take priority. The Station navigation dock and its original icons remain unchanged.
+  (RU: Управление подключением. Важные данные остаются на виду: состояние VPN, время сеанса, текущий маршрут и трафик. Геометрия отражает реальное состояние подключения; системное уменьшение движения и видимость приложения имеют приоритет. Докбар «Станция» и его оригинальные иконки не изменились.)
+  (简体中文：专注连接操作。 清晰展示 VPN 状态、连接时长、当前路由及流量。按钮形状依据真实连接状态改变，优先遵循系统减少动态效果设置及应用可见性。站点式底部导航栏及其原有图标保持不变。)
+- Simpler appearance. Theme Studio is no longer available in the interface and previously applied Studio themes and custom feedback are inactive. Existing stored profile data is retained. The normal brightness, palette, layout and language settings remain available.
+  (RU: Упрощённое оформление. Студия тем больше не доступна из интерфейса, ранее применённые темы студии и пользовательский отклик не действуют. Сохранённые данные профилей остаются на устройстве. Стандартные настройки темы, палитры, расположения и языка сохранены.)
+  (简体中文：简化外观。 界面不再提供主题工作室，之前应用的工作室主题和自定义反馈不再生效。已保存的主题数据仍保留在设备上。标准主题、配色、布局及语言设置仍然可用。)
+- Updates. This is an opt-in beta. GitHub OTA, signing and the pinned sing-box-lx core are unchanged.
+  (RU: Обновления. Это бета-версия по явному выбору пользователя. GitHub OTA, подпись и закреплённое VPN-ядро sing-box-lx не изменились.)
+  (简体中文：更新。 此版本需主动启用测试版渠道。GitHub OTA、签名和固定的 sing-box-lx VPN 核心保持不变。)
 
 ## [2.27.4-rc.1]
 

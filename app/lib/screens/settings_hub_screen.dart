@@ -40,7 +40,6 @@ import 'routing_screen.dart';
 import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'subscriptions_screen.dart';
-import 'theme_studio/app_theme_studio_services.dart';
 
 /// The Settings destination keeps daily controls up front without removing
 /// any of the engineering or support routes formerly in the navigation drawer.
@@ -226,27 +225,8 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
   );
 
   List<_SettingsSection> _dailySections(BuildContext context, String? mode) {
-    final compact =
-        MediaQuery.sizeOf(context).width < 380 &&
-        MediaQuery.textScalerOf(context).scale(16) > 22;
-    final studio = _SettingsLink(
-      key: const ValueKey('settings-studio'),
-      action: ThemeFeedbackAction.settingsStudio,
-      icon: Icons.dashboard_customize_outlined,
-      title: getLocalText.s('Theme Studio'),
-      aliasId: ThemeLabelId.settingsStudio,
-      subtitle: compact
-          ? null
-          : themeNotifier.activeProfile?.name ??
-                getLocalText.s('Standard appearance'),
-      featuredStudio: !compact,
-      searchTerms: [getLocalText.s('Customize appearance')],
-      onTap: () =>
-          _openDailyRoute((_) => AppThemeStudioScreen(notifier: themeNotifier)),
-    );
     return [
       _SettingsSection(getLocalText.s('Basics'), [
-        if (!compact) studio,
         _SettingsLink(
           key: const ValueKey('settings-appearance'),
           action: ThemeFeedbackAction.settingsAppearance,
@@ -257,6 +237,8 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
           searchTerms: [
             getLocalText.s('Theme'),
             getLocalText.s('Color palette'),
+            getLocalText.s('Home screen design'),
+            getLocalText.s('Signal'),
             getLocalText.s('Layout'),
             getLocalText.s('Language'),
             getLocalText.s('AMOLED black'),
@@ -276,9 +258,6 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
           ],
           onTap: () => _openDailyRoute((_) => DeviceIdentityScreen.global()),
         ),
-        // Large-text layouts retain the everyday device and appearance rows
-        // above the fold rather than spending scarce space on promotion.
-        if (compact) studio,
         _SettingsLink(
           key: const ValueKey('settings-adapters'),
           action: ThemeFeedbackAction.settingsAdapters,
@@ -792,17 +771,12 @@ class _SettingsSection {
           if (link.matches(query)) link,
       ]);
 
-  List<Widget> get widgets {
-    final ordinary = links.where((link) => !link.featuredStudio).toList();
-    return [
-      for (final link in links.where((link) => link.featuredStudio))
-        Block(rowTint: _settingsRowTint, children: [link]),
-      if (ordinary.isNotEmpty) ...[
-        BlockTitle(title),
-        Block(rowTint: _settingsRowTint, children: ordinary),
-      ],
-    ];
-  }
+  List<Widget> get widgets => [
+    if (links.isNotEmpty) ...[
+      BlockTitle(title),
+      Block(rowTint: _settingsRowTint, children: links),
+    ],
+  ];
 }
 
 class _SettingsLink extends StatelessWidget {
@@ -817,7 +791,6 @@ class _SettingsLink extends StatelessWidget {
     this.aliasId,
     this.action = ThemeFeedbackAction.settingsGeneric,
     this.selectionHaptic = true,
-    this.featuredStudio = false,
   });
 
   final IconData icon;
@@ -825,7 +798,6 @@ class _SettingsLink extends StatelessWidget {
   final ThemeLabelId? aliasId;
   final ThemeFeedbackAction action;
   final bool selectionHaptic;
-  final bool featuredStudio;
   final String? subtitle;
   final VoidCallback? onTap;
   final Widget? indicator;
@@ -841,30 +813,11 @@ class _SettingsLink extends StatelessWidget {
     final compact =
         MediaQuery.sizeOf(context).width < 380 &&
         MediaQuery.textScalerOf(context).scale(16) > 22;
-    final theme = Theme.of(context);
-    final row = BlockRow(
+    return BlockRow(
       title: title,
       aliasId: aliasId,
       // These are short instructions, not previews: let them wrap at large text.
-      details: featuredStudio
-          ? compact
-                ? null
-                : Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      if (subtitle != null)
-                        Text(
-                          subtitle!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      const SizedBox(height: 8),
-                      const _SettingsThemeSwatch(),
-                    ],
-                  )
-          : subtitle == null
-          ? null
-          : Text(subtitle!),
+      details: subtitle == null ? null : Text(subtitle!),
       leading: compact ? null : ExpressiveGlyphPlate(icon),
       trailing:
           indicator ??
@@ -891,16 +844,6 @@ class _SettingsLink extends StatelessWidget {
               onTap!();
             },
     );
-    return featuredStudio && !compact
-        ? Theme(
-            data: theme.copyWith(
-              textTheme: theme.textTheme.copyWith(
-                bodyLarge: theme.textTheme.titleLarge,
-              ),
-            ),
-            child: row,
-          )
-        : row;
   }
 }
 
@@ -910,50 +853,10 @@ Color? _settingsRowTint(BuildContext context, Widget row) {
   final cs = Theme.of(context).colorScheme;
   if (row is! _SettingsLink) return null;
   return switch (row.action) {
-    ThemeFeedbackAction.settingsStudio => cs.primary,
     ThemeFeedbackAction.settingsConnection ||
     ThemeFeedbackAction.settingsRouting => cs.secondary,
     _ => null,
   };
-}
-
-/// A small, non-interactive preview of the actual resolved appearance. It
-/// uses only semantic palette roles and adds no extra tap or TalkBack stop.
-class _SettingsThemeSwatch extends StatelessWidget {
-  const _SettingsThemeSwatch();
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: SizedBox(
-        key: const ValueKey('settings-theme-swatch'),
-        height: 16,
-        width: 104,
-        child: Row(
-          children: [
-            for (final (index, color) in [
-              cs.primary,
-              cs.secondaryContainer,
-              cs.tertiaryContainer,
-            ].indexed) ...[
-              if (index > 0) const SizedBox(width: 4),
-              Expanded(
-                flex: index == 0 ? 2 : 1,
-                child: DecoratedBox(
-                  decoration: BoxDecoration(
-                    color: color,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: const SizedBox.expand(),
-                ),
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
 }
 
 void _openSettingsRoute(

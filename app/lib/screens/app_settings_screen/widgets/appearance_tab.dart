@@ -3,10 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../../main.dart';
-import '../../../models/theme_personalization.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
-import '../../theme_studio/app_theme_studio_services.dart';
 import '../../../services/haptic_service.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/blocks.dart';
@@ -134,31 +132,6 @@ class AppearanceTab extends StatelessWidget {
         ),
       ),
       const SizedBox(height: 10),
-      Block(
-        margin: EdgeInsets.zero,
-        children: [
-          BlockRow(
-            key: const ValueKey('open-theme-studio'),
-            feedbackAction: ThemeFeedbackAction.settingsStudio,
-            title: getLocalText.s('Theme Studio'),
-            aliasId: ThemeLabelId.settingsStudio,
-            leading: const Icon(Icons.dashboard_customize_outlined),
-            trailing: const Icon(Icons.chevron_right_rounded),
-            onTap: () => Navigator.of(context).push<void>(
-              MaterialPageRoute(
-                builder: (_) => AppThemeStudioScreen(notifier: themeNotifier),
-              ),
-            ),
-          ),
-        ],
-      ),
-      BlockNote(
-        themeNotifier.activeProfile == null
-            ? getLocalText.s('Create and preview your own themes.')
-            : getLocalText.s(
-                'A Studio theme is applied. The palette below is used by the standard appearance.',
-              ),
-      ),
       // Accent choice is independent of brightness mode. Manual presets
       // stay available when system colors cannot currently be chosen.
       BlockTitle(getLocalText.s('Color palette')),
@@ -187,6 +160,55 @@ class AppearanceTab extends StatelessWidget {
             }
           }
         },
+      ),
+      BlockTitle(getLocalText.s('Home screen design')),
+      DpadRadioGroup<bool>(
+        groupValue: themeNotifier.signalHome,
+        onChanged: (value) async {
+          if (value == null || value == themeNotifier.signalHome || !loaded) {
+            return;
+          }
+          _selection(context, ThemeFeedbackAction.settingsGeneric);
+          try {
+            await themeNotifier.setSignalHome(value);
+          } catch (_) {
+            if (context.mounted) {
+              showExpressiveSnack(
+                context,
+                getLocalText.s('Something went wrong. Please try again.'),
+              );
+            }
+          }
+        },
+        child: Block(
+          margin: EdgeInsets.zero,
+          children: [
+            for (final signal in [false, true])
+              RadioListTile<bool>(
+                key: ValueKey(
+                  signal ? 'home-design-signal' : 'home-design-standard',
+                ),
+                enabled: loaded,
+                enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
+                value: signal,
+                selected: themeNotifier.signalHome == signal,
+                selectedTileColor: Theme.of(
+                  context,
+                ).colorScheme.secondaryContainer,
+                activeColor: themeNotifier.signalHome == signal
+                    ? Theme.of(context).colorScheme.onSecondaryContainer
+                    : Theme.of(context).colorScheme.onSurfaceVariant,
+                controlAffinity: ListTileControlAffinity.trailing,
+                title: Text(
+                  signal ? getLocalText.s('Signal') : getLocalText.s('Default'),
+                  style: expressiveListTileInk(
+                    context,
+                    onSecondaryContainer: themeNotifier.signalHome == signal,
+                  ),
+                ),
+              ),
+          ],
+        ),
       ),
       BlockTitle(getLocalText.s('Layout')),
       Block(

@@ -9,12 +9,24 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
-import 'package:lxbox/main.dart' show LxBoxApp, themeNotifier;
+import 'package:lxbox/main.dart' show themeNotifier;
 import 'package:lxbox/models/theme_profile.dart';
 import 'package:lxbox/services/theme_studio/theme_feedback_stock_clips.dart';
 import 'package:lxbox/screens/home/widgets/expressive_vpn_button.dart';
+import 'package:lxbox/screens/home_screen.dart';
+import 'package:lxbox/screens/app_settings_screen/widgets/appearance_tab.dart';
+import 'package:lxbox/screens/theme_studio/app_theme_studio_services.dart';
+import 'package:lxbox/services/haptic_service.dart';
+import 'package:lxbox/ui/theme/theme_backdrop.dart';
+import 'package:lxbox/ui/theme/theme_feedback_runtime.dart';
+import 'package:lxbox/ui/theme/theme_feedback_scope.dart';
+import 'package:lxbox/ui/theme/theme_feedback_preview_scope.dart';
+import 'package:lxbox/widgets/home_return_observer.dart';
+import 'package:lxbox/widgets/dpad_text_field_exit.dart';
+import 'package:lxbox/widgets/mouse_drag_scroll_behavior.dart';
 import 'package:lxbox/services/app_log.dart';
 import 'package:lxbox/services/debug/debug_registry.dart';
 import 'package:lxbox/services/first_run_welcome.dart';
@@ -132,9 +144,116 @@ Future<void> _frame(WidgetTester tester, String name) async {
   });
 }
 
+/// Compatibility harness for the retained private Studio codec, editor and
+/// consent lifecycle. This deliberately is not LxBoxApp: the product root
+/// neither renders a stored Studio theme nor exposes its editor/preview
+/// runtime. The explicit test route below is not a settings destination.
+class _LegacyStudioHarness extends StatefulWidget {
+  const _LegacyStudioHarness();
+
+  @override
+  State<_LegacyStudioHarness> createState() => _LegacyStudioHarnessState();
+}
+
+class _LegacyStudioHarnessState extends State<_LegacyStudioHarness>
+    with WidgetsBindingObserver {
+  late final ThemeFeedbackRuntime _feedback;
+  late Object _feedbackScene;
+
+  Object _sceneStamp() => (
+    SettingsStorage.nativePrefsGeneration.value,
+    WorkspaceController.I.generation,
+    WorkspaceController.I.busy,
+    WorkspaceController.I.switching,
+    WorkspaceController.I.restoring,
+    WorkspaceStore.I.manifestEpoch,
+  );
+
+  void _feedbackSceneChanged() {
+    final next = _sceneStamp();
+    if (next == _feedbackScene) return;
+    _feedbackScene = next;
+    _feedback.sceneChanged();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _feedback = ThemeFeedbackRuntime(
+      localState: () => themeNotifier.feedbackState,
+      legacyHapticEnabled: () => HapticService.I.enabled,
+      foreground:
+          WidgetsBinding.instance.lifecycleState == null ||
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed,
+    );
+    _feedbackScene = _sceneStamp();
+    themeNotifier.addListener(_feedback.policyChanged);
+    WorkspaceController.I.addListener(_feedbackSceneChanged);
+    SettingsStorage.nativePrefsGeneration.addListener(_feedbackSceneChanged);
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) =>
+      _feedback.setForeground(state == AppLifecycleState.resumed);
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    SettingsStorage.nativePrefsGeneration.removeListener(_feedbackSceneChanged);
+    WorkspaceController.I.removeListener(_feedbackSceneChanged);
+    themeNotifier.removeListener(_feedback.policyChanged);
+    _feedback.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+    animation: Listenable.merge([
+      themeNotifier,
+      LocaleController.I,
+      WorkspaceController.I,
+    ]),
+    builder: (context, _) => MaterialApp(
+      theme: themeNotifier.themeFor(Brightness.light),
+      darkTheme: themeNotifier.themeFor(
+        Brightness.dark,
+        amoled: themeNotifier.amoled,
+      ),
+      themeMode: themeNotifier.mode,
+      themeAnimationDuration: Duration.zero,
+      scrollBehavior: const MouseDragScrollBehavior(),
+      builder: (context, child) => ThemeFeedbackScope(
+        dispatcher: _feedback.dispatcher,
+        refresh: _feedback.refresh,
+        surfaceChanged: _feedback.surfaceChanged,
+        child: ThemeFeedbackPreviewScope(
+          service: _feedback,
+          child: ThemeBackgroundSurface(
+            image: themeNotifier.profileBackdropFor(
+              Theme.of(context).brightness,
+              amoled: themeNotifier.amoled,
+            ),
+            child: DpadTextFieldExit(child: child ?? const SizedBox.shrink()),
+          ),
+        ),
+      ),
+      locale: LocaleController.I.effective,
+      supportedLocales: LocaleController.supportedLocales,
+      localizationsDelegates: const [
+        GlobalMaterialLocalizations.delegate,
+        GlobalWidgetsLocalizations.delegate,
+        GlobalCupertinoLocalizations.delegate,
+      ],
+      navigatorObservers: [homeReturnObserver, _feedback.navigatorObserver],
+      home: HomeScreen(key: ValueKey(WorkspaceController.I.generation)),
+    ),
+  );
+}
+
 void main() {
   testWidgets(
-    'actual MonetBox: v1/v2 import/export/reopen and v3 explicit local feedback',
+    'private Studio compatibility: v1/v2 import/export/reopen and v3 explicit local feedback',
     (tester) async {
       final temp = Directory.systemTemp.createTempSync('monetbox_studio_real_');
       Directory('${temp.path}/docs').createSync();
@@ -347,7 +466,7 @@ void main() {
           Brightness.light;
       tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       await tester.pumpWidget(
-        const RepaintBoundary(key: _frameKey, child: LxBoxApp()),
+        const RepaintBoundary(key: _frameKey, child: _LegacyStudioHarness()),
       );
       await _until(
         tester,
@@ -378,7 +497,15 @@ void main() {
       Future<void> openStudio() async {
         await _tap(tester, _key('home-tab-3'));
         await _tap(tester, _key('settings-appearance'));
-        await _tap(tester, _key('open-theme-studio'));
+        expect(_key('settings-studio'), findsNothing);
+        expect(_key('open-theme-studio'), findsNothing);
+        Navigator.of(tester.element(find.byType(AppearanceTab))).push<void>(
+          MaterialPageRoute(
+            builder: (_) => AppThemeStudioScreen(notifier: themeNotifier),
+          ),
+        );
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 350));
         await _until(tester, () {
           final finder = _key('studio-import');
           return _visible(finder) &&

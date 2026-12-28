@@ -11118,9 +11118,6 @@
   "Direction changed. Close and reopen the picker.": {
     "value": "Направление изменилось. Закройте окно выбора и откройте снова."
   },
-  "A Studio theme is applied. The palette below is used by the standard appearance.": {
-    "value": "Применена тема из студии. Палитра ниже относится к стандартному оформлению."
-  },
   "AMOLED uses the dark palette and a true black surface.": {
     "value": "В режиме AMOLED используется тёмная палитра и чисто чёрный фон."
   },
@@ -11225,9 +11222,6 @@
   },
   "Create a profile, preview it, then choose whether to apply it.": {
     "value": "Создайте тему, примерьте её и решите, стоит ли её применять."
-  },
-  "Create and preview your own themes.": {
-    "value": "Создавайте и примеряйте свои темы."
   },
   "Create theme": {
     "value": "Создать тему"
@@ -12423,5 +12417,11 @@
   },
   "Preview uses the app language.": {
     "value": "Предпросмотр использует язык приложения."
+  },
+  "Home screen design": {
+    "value": "Дизайн главного экрана"
+  },
+  "Signal": {
+    "value": "Сигнал"
   }
 }

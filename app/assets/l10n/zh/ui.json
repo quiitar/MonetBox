@@ -10740,9 +10740,6 @@
   "Direction changed. Close and reopen the picker.": {
     "value": "路由方向已更改。请关闭选择器并重新打开。"
   },
-  "A Studio theme is applied. The palette below is used by the standard appearance.": {
-    "value": "主题工作室的主题已应用。下方配色仅用于标准外观。"
-  },
   "AMOLED uses the dark palette and a true black surface.": {
     "value": "AMOLED 使用深色配色和纯黑表面。"
   },
@@ -10847,9 +10844,6 @@
   },
   "Create a profile, preview it, then choose whether to apply it.": {
     "value": "创建主题，先预览，再决定是否应用。"
-  },
-  "Create and preview your own themes.": {
-    "value": "创建并预览自己的主题。"
   },
   "Create theme": {
     "value": "创建主题"
@@ -12045,5 +12039,11 @@
   },
   "Preview uses the app language.": {
     "value": "预览使用应用语言。"
+  },
+  "Home screen design": {
+    "value": "主页设计"
+  },
+  "Signal": {
+    "value": "信号"
   }
 }

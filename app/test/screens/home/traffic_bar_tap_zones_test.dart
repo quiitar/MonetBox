@@ -84,6 +84,7 @@ void main() {
     WidgetTester tester,
     HomeController home, {
     bool compact = false,
+    bool signal = false,
     Harness? feedbackHarness,
   }) async {
     final observer = _PushCounter();
@@ -116,6 +117,7 @@ void main() {
           ),
           controller: home,
           showDetails: !compact,
+          signal: signal,
         ),
       ),
     );
@@ -160,56 +162,69 @@ void main() {
     await closeAll(tester);
   });
 
-  testWidgets('dashboard compact traffic at 320 dp / 1.7× keeps both actions', (
-    tester,
-  ) async {
-    tester.view.physicalSize = const Size(320, 680);
-    tester.view.devicePixelRatio = 1;
-    addTearDown(tester.view.resetPhysicalSize);
-    addTearDown(tester.view.resetDevicePixelRatio);
-    final home = HomeController();
-    addTearDown(home.dispose);
-    final observer = await pumpBar(tester, home, compact: true);
+  for (final signal in [false, true]) {
+    testWidgets(
+      'dashboard compact traffic at 320 dp / 1.7× keeps both actions (signal=$signal)',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 680);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.resetPhysicalSize);
+        addTearDown(tester.view.resetDevicePixelRatio);
+        final home = HomeController();
+        addTearDown(home.dispose);
+        final observer = await pumpBar(
+          tester,
+          home,
+          compact: true,
+          signal: signal,
+        );
 
-    final down = find.byIcon(Icons.arrow_downward);
-    final up = find.byIcon(Icons.arrow_upward);
-    expect(
-      tester.getRect(down).bottom,
-      lessThan(tester.getRect(up).top),
-      reason: 'Accessible metric readings must not be squeezed side by side.',
-    );
-    expect(find.text('2.0 KB'), findsOneWidget);
-    final mode = tester.getSemantics(find.bySemanticsLabel('Session total'));
-    expect(mode.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    expect(mode.value, contains('Upload: 2.0 KB'));
-    expect(tester.takeException(), isNull);
-    await tester.tap(find.byIcon(Icons.arrow_downward));
-    await tester.pump();
-    expect(find.text('512 B/s'), findsOneWidget);
-    final speed = tester.getSemantics(find.bySemanticsLabel('Transfer rate'));
-    expect(speed.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
-    expect(speed.value, contains('Upload: 512 B/s'));
-    await tester.tap(find.byIcon(Icons.arrow_upward));
-    await tester.pump();
-    expect(find.text('2.0 KB'), findsOneWidget);
-    expect(observer.pushes, 0);
-    expect(tester.takeException(), isNull);
+        final down = find.byIcon(Icons.arrow_downward);
+        final up = find.byIcon(Icons.arrow_upward);
+        expect(
+          tester.getRect(down).bottom,
+          lessThan(tester.getRect(up).top),
+          reason:
+              'Accessible metric readings must not be squeezed side by side.',
+        );
+        expect(find.text('2.0 KB'), findsOneWidget);
+        final mode = tester.getSemantics(
+          find.bySemanticsLabel('Session total'),
+        );
+        expect(mode.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        expect(mode.value, contains('Upload: 2.0 KB'));
+        expect(tester.takeException(), isNull);
+        await tester.tap(find.byIcon(Icons.arrow_downward));
+        await tester.pump();
+        expect(find.text('512 B/s'), findsOneWidget);
+        final speed = tester.getSemantics(
+          find.bySemanticsLabel('Transfer rate'),
+        );
+        expect(speed.getSemanticsData().hasAction(SemanticsAction.tap), isTrue);
+        expect(speed.value, contains('Upload: 512 B/s'));
+        await tester.tap(find.byIcon(Icons.arrow_upward));
+        await tester.pump();
+        expect(find.text('2.0 KB'), findsOneWidget);
+        expect(observer.pushes, 0);
+        expect(tester.takeException(), isNull);
 
-    await tester.tap(find.byKey(const ValueKey('traffic-bar-stats-zone')));
-    await tester.pump();
-    await tester.pump(const Duration(milliseconds: 500));
-    expect(observer.pushes, 1);
-    expect(find.byType(StatsScreen), findsOneWidget);
-    final exception = tester.takeException();
-    expect(
-      exception,
-      isNull,
-      reason: exception is FlutterError
-          ? exception.toDiagnosticsNode().toStringDeep()
-          : null,
+        await tester.tap(find.byKey(const ValueKey('traffic-bar-stats-zone')));
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(observer.pushes, 1);
+        expect(find.byType(StatsScreen), findsOneWidget);
+        final exception = tester.takeException();
+        expect(
+          exception,
+          isNull,
+          reason: exception is FlutterError
+              ? exception.toDiagnosticsNode().toStringDeep()
+              : null,
+        );
+        await closeAll(tester);
+      },
     );
-    await closeAll(tester);
-  });
+  }
 
   for (final icon in [Icons.link, Icons.dns_outlined]) {
     testWidgets('tap on the $icon counter opens Statistics, mode unchanged', (

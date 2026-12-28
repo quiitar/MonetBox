@@ -418,6 +418,7 @@ class SettingsStorage {
     'node_list_two_columns', // §541 — две колонки списка узлов на широком окне
     'dynamic_color', // §735 — системные цвета (Material You)
     'theme_accent_preset', // §836 — remembered manual appearance palette
+    'home_design', // workspace-local Home layout; not a template var
     'amoled_dark',
     'app_language', // §279 — язык приложения (system|en|ru); НЕ config-var
     'region', // §425 — регион использования (auto|none|<cc>); НЕ config-var
@@ -1773,6 +1774,7 @@ class SettingsStorage {
     bool? amoled,
     bool? dynamicColor,
     String? accentPreset,
+    String? homeDesign,
   }) async {
     void checkWorkspace() {
       if (_writesHeld || generation != nativePrefsGeneration.value) {
@@ -1788,6 +1790,8 @@ class SettingsStorage {
       if (amoled != null) 'amoled_dark': amoled.toString(),
       if (dynamicColor != null) 'dynamic_color': dynamicColor.toString(),
       'theme_accent_preset': ?accentPreset,
+      if (homeDesign != null)
+        'home_design': homeDesign == 'signal' ? 'signal' : 'standard',
     };
     final nativeChanges = <String, Object>{
       if (mode != null)

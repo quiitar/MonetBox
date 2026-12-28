@@ -1,50 +1,38 @@
-# MonetBox v2.27.4-rc.1
+# MonetBox v2.27.4-rc.2
 
-**Beta preview of the redesigned interface, the Station navigation dock and Theme Studio.**
+**Choose your Home layout: original or Signal.**
 
-**Бета-версия обновлённого интерфейса, докбара «Станция» и студии тем.**
+**Выберите главный экран: привычный или «Сигнал».**
 
-**重新设计的界面、站点式底部导航栏与主题工作室测试版。**
+**选择主页布局：原版或「信号」。**
 
 <details open>
 <summary>English</summary>
 
-- **Station navigation.** Four primary areas: Home, Servers, Routes and Settings. Each station has its own recognizable shape: a soft square, an elongated capsule, a rounded diamond or a flower. One indicator travels between tabs, changes silhouette on arrival and smoothly responds to rapid selections. The original icons and touch targets stay in place; system reduced-motion settings take priority.
-- **Everyday VPN actions.** A clearer connection dashboard, focused server and subscription controls, a Routes workspace with existing editors, and a grouped Settings hub. Connection status, active route and traffic continue to reflect the VPN state. Back navigation preserves the destination and editor context.
-- **Theme Studio.** Open Settings → Appearance → Theme Studio. Start from the current or standard look, edit light, dark and AMOLED palettes, wallpaper, shapes, supported labels, navigation and animations. Preview and save drafts before applying them separately.
-- **Personal feedback and portable themes.** Configure sound and vibration independently for supported actions and explicitly preview changes. Import or export validated .monettheme profiles; browse compatible community examples on request. Applying or sharing a theme never grants local feedback permission, and system silence, vibration and Do Not Disturb settings take priority.
-- **Updates and reliability.** The GitHub beta option includes stable releases and selects compatible verified APKs in version order. The update panel displays the checked release and its own notes; stale offers cannot authorize installation. The pinned sing-box-lx VPN core remains unchanged.
-- **Release candidate.** This is an opt-in beta, not a stable release. Actual installation, sound and vibration, and OTA upgrading still need verification on a physical Android device.
-
-[Theme Studio guide](https://github.com/quiitar/MonetBox/blob/v2.27.4-rc.1/docs/THEME_STUDIO.md) · [Community Themes](https://github.com/quiitar/community-themes)
+- **Signal.** Choose **Settings → Appearance → Home screen design → Signal** for a new typographic dashboard with a wide, slowly evolving connection shape. The current design remains the default. Switch back at any time without restarting the VPN.
+- **Focused connection controls.** Connection status, the session timer, the current route and traffic stay easy to find. The shape follows the real VPN state; system reduced-motion settings and background visibility take priority. The Station navigation dock and its original icons remain unchanged.
+- **Simpler appearance.** Theme Studio is no longer available in the interface and previously applied Studio themes and custom feedback are inactive. Existing stored profile data is retained. The normal brightness, palette, layout and language settings remain available.
+- **Updates.** This is an opt-in beta. GitHub OTA, signing and the pinned sing-box-lx core are unchanged.
 
 </details>
 
 <details open>
 <summary>Русский</summary>
 
-- **Докбар «Станция».** Четыре основных раздела: Главная, Серверы, Маршруты и Настройки. У каждого своя узнаваемая форма: мягкий квадрат, вытянутая капсула, скруглённый ромб или цветок. Единый индикатор перемещается между вкладками, раскрывается в новую форму по прибытии и плавно реагирует на быстрые переключения. Прежние иконки и зоны нажатия остаются на месте; системное уменьшение движения имеет приоритет.
-- **Ежедневные действия с VPN.** Более понятный экран подключения, удобное управление серверами и подписками, отдельное пространство маршрутов с прежними редакторами и сгруппированные настройки. Состояние подключения, активный маршрут и трафик отражают состояние VPN. Возврат назад сохраняет контекст разделов и редакторов.
-- **Студия тем.** Откройте Настройки → Внешний вид → Студия тем. Возьмите за основу текущее или стандартное оформление, настройте светлую, тёмную и AMOLED-палитры, обои, формы, поддерживаемые подписи, навигацию и анимации. Сначала посмотрите результат и сохраните черновик, затем отдельно примените его.
-- **Персональный отклик и переносимые темы.** Настраивайте звук и вибрацию поддерживаемых действий независимо и явно проверяйте изменения. Импортируйте и экспортируйте проверенные профили .monettheme; открывайте совместимые примеры сообщества по запросу. Применение и передача темы не дают разрешения на отклик. Приоритет за системными настройками звука, вибрации и режима «Не беспокоить».
-- **Обновления и надёжность.** Бета-канал GitHub включает стабильные релизы и выбирает совместимый проверенный APK с учётом версии. В панели видно проверенный релиз и его собственный список изменений; устаревшие предложения не разрешают установку. Закреплённая версия VPN-ядра sing-box-lx не изменилась.
-- **Релиз-кандидат.** Это бета-версия по явному выбору пользователя, а не стабильный релиз. Фактическую установку, работу звука и вибрации и обновление по OTA ещё нужно проверить на реальном Android-устройстве.
-
-[Руководство по студии тем](https://github.com/quiitar/MonetBox/blob/v2.27.4-rc.1/docs/THEME_STUDIO.ru.md) · [Community Themes](https://github.com/quiitar/community-themes)
+- **Сигнал.** Выберите **Настройки → Внешний вид → Дизайн главного экрана → Сигнал**, чтобы получить новую композицию с крупным статусом и широкой плавно меняющей форму кнопкой подключения. Прежний дизайн остаётся стандартным. Вернуться к нему можно в любой момент без перезапуска VPN.
+- **Управление подключением.** Важные данные остаются на виду: состояние VPN, время сеанса, текущий маршрут и трафик. Геометрия отражает реальное состояние подключения; системное уменьшение движения и видимость приложения имеют приоритет. Докбар «Станция» и его оригинальные иконки не изменились.
+- **Упрощённое оформление.** Студия тем больше не доступна из интерфейса, ранее применённые темы студии и пользовательский отклик не действуют. Сохранённые данные профилей остаются на устройстве. Стандартные настройки темы, палитры, расположения и языка сохранены.
+- **Обновления.** Это бета-версия по явному выбору пользователя. GitHub OTA, подпись и закреплённое VPN-ядро sing-box-lx не изменились.
 
 </details>
 
 <details open>
 <summary>简体中文</summary>
 
-- **站点式导航栏。** 四个主要页面：主页、服务器、路由和设置。各站点具有不同轮廓：圆角方形、修长胶囊形、圆角菱形或花形。单一指示器在标签之间移动，到达后变换为目标形状，并平滑响应快速切换。原有图标及触控区域保持固定，优先遵循系统减少动态效果设置。
-- **日常 VPN 操作。** 更清晰的连接面板、专注的服务器及订阅操作、使用现有编辑器的路由工作区，以及分组设置中心。连接状态、当前路由与流量继续反映 VPN 状态。返回操作保留页面与编辑器上下文。
-- **主题工作室。** 在设置 → 外观 → 主题工作室打开。以当前或默认外观为基础，编辑浅色、深色、纯黑 AMOLED 配色、壁纸、形状、受支持的标签、导航和动效。先预览并保存草稿，再单独应用。
-- **个性化反馈与可移植主题。** 为受支持的操作独立配置声音与振动，主动预览修改。导入或导出经过验证的 .monettheme 配置，按需浏览兼容的社区示例。应用或分享主题不授予本地反馈权限；系统静音、振动和勿扰设置优先。
-- **更新与可靠性。** GitHub 测试版选项同时检查稳定版，按版本顺序选择兼容且经过验证的 APK。更新面板显示已检查的发布版本及对应更新说明；过期提示无法授权安装。固定使用的 sing-box-lx VPN 核心版本未变。
-- **候选发布版。** 这是需主动启用的测试版，并非稳定版。实际安装、声音与振动和 OTA 升级仍需在真实 Android 设备上验证。
-
-[主题工作室指南](https://github.com/quiitar/MonetBox/blob/v2.27.4-rc.1/docs/THEME_STUDIO.zh-CN.md) · [Community Themes](https://github.com/quiitar/community-themes)
+- **信号。** 在 **设置 → 外观 → 主页设计 → 信号** 中启用新的布局，突出连接状态并使用宽幅、缓慢变形的连接按钮。原设计仍为默认选项，随时可切回，无需重新启动 VPN。
+- **专注连接操作。** 清晰展示 VPN 状态、连接时长、当前路由及流量。按钮形状依据真实连接状态改变，优先遵循系统减少动态效果设置及应用可见性。站点式底部导航栏及其原有图标保持不变。
+- **简化外观。** 界面不再提供主题工作室，之前应用的工作室主题和自定义反馈不再生效。已保存的主题数据仍保留在设备上。标准主题、配色、布局及语言设置仍然可用。
+- **更新。** 此版本需主动启用测试版渠道。GitHub OTA、签名和固定的 sing-box-lx VPN 核心保持不变。
 
 </details>
 
@@ -56,4 +44,4 @@
 
 **简体中文。** 如需更新 GitHub 安装版，请打开 **设置 → 更新**，启用 **接收测试版更新**，然后选择 **立即检查**。选择 **下载 APK**，等待验证，再选择 **安装更新** 并在 Android 中确认安装。若系统提示，请在 Android 设置中允许 MonetBox 安装应用后重试。也可在此发布的附件中下载设备架构适配的 APK。覆盖更新要求应用标识和签名证书一致，且 Android 构建号更高。如果现有 APK 使用不同签名，请先将设置、订阅及所需的 HWID 配置私下备份到应用之外。为保持更新器兼容性，文件名保留 LxBox 前缀。
 
-[Previous stable release · Предыдущий стабильный релиз · 上一稳定版: v2.27.3](https://github.com/quiitar/MonetBox/releases/tag/v2.27.3)
+[Previous beta · Предыдущая бета-версия · 上一测试版: v2.27.4-rc.1](https://github.com/quiitar/MonetBox/releases/tag/v2.27.4-rc.1)

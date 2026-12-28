@@ -96,6 +96,7 @@ Widget _harness({
   bool checking = false,
   bool preparing = false,
   bool enabled = true,
+  bool signal = false,
 }) => ThemeFeedbackScope(
   dispatcher: dispatcher,
   refresh: (_) {},
@@ -108,6 +109,7 @@ Widget _harness({
     home: Scaffold(
       body: Builder(
         builder: (context) => VpnDashboardView(
+          signal: signal,
           state: state,
           needsServer: empty,
           checkingLabel: checking ? 'Checking…' : null,
@@ -161,7 +163,11 @@ void main() {
     expect(action(TunnelStatus.connected), ThemeFeedbackAction.homeDisconnect);
     expect(action(TunnelStatus.connecting), isNull);
     expect(action(TunnelStatus.stopping), isNull);
-    expect(action(TunnelStatus.unknown), isNull, reason: 'unknown native state is not permission to start a second tunnel');
+    expect(
+      action(TunnelStatus.unknown),
+      isNull,
+      reason: 'unknown native state is not permission to start a second tunnel',
+    );
     expect(action(TunnelStatus.unknown, empty: true), isNull);
     expect(action(TunnelStatus.unknown, checking: true), isNull);
     expect(action(TunnelStatus.revoked), ThemeFeedbackAction.homeConnect);
@@ -198,94 +204,97 @@ void main() {
     },
   );
 
-  testWidgets(
-    'owned hero emits only on accepted touch, canonical semantic and keyboard action',
-    (tester) async {
-      final driver = _Driver();
-      final clock = _Clock();
-      final dispatcher = ThemeFeedbackDispatcher(driver: driver, clock: clock)
-        ..setSession(_session(approved: true));
-      addTearDown(dispatcher.dispose);
-      final oldEnabled = HapticService.I.enabled;
-      HapticService.I.enabled = true;
-      addTearDown(() => HapticService.I.enabled = oldEnabled);
-      final rawCalls = <MethodCall>[];
-      tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
-        SystemChannels.platform,
-        (call) async {
-          rawCalls.add(call);
-          return null;
-        },
-      );
-      addTearDown(
-        () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+  for (final signal in [false, true]) {
+    testWidgets(
+      'owned hero emits only on accepted touch, canonical semantic and keyboard action (signal=$signal)',
+      (tester) async {
+        final driver = _Driver();
+        final clock = _Clock();
+        final dispatcher = ThemeFeedbackDispatcher(driver: driver, clock: clock)
+          ..setSession(_session(approved: true));
+        addTearDown(dispatcher.dispose);
+        final oldEnabled = HapticService.I.enabled;
+        HapticService.I.enabled = true;
+        addTearDown(() => HapticService.I.enabled = oldEnabled);
+        final rawCalls = <MethodCall>[];
+        tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
           SystemChannels.platform,
-          null,
-        ),
-      );
-      final accepted = <(ThemeFeedbackAction, bool)>[];
-      await tester.pumpWidget(
-        _harness(
-          dispatcher: dispatcher,
-          state: HomeState(),
-          accepted: accepted,
-        ),
-      );
-      final gesture = await tester.startGesture(tester.getCenter(_hero));
-      await tester.pump();
-      expect(
-        driver.deliveries,
-        isEmpty,
-        reason: 'down is never custom activation',
-      );
-      await gesture.cancel();
-      await tester.pumpAndSettle();
-      expect(accepted, isEmpty);
-      expect(driver.deliveries, isEmpty);
-
-      final drag = await tester.startGesture(tester.getCenter(_hero));
-      await drag.moveBy(const Offset(0, 48));
-      await drag.up();
-      await tester.pumpAndSettle();
-      expect(accepted, isEmpty);
-      expect(driver.deliveries, isEmpty);
-
-      await tester.tap(_hero);
-      await tester.pumpAndSettle();
-      expect(accepted, [(ThemeFeedbackAction.homeConnect, false)]);
-      expect(driver.deliveries.map((d) => d.action), [
-        ThemeFeedbackAction.homeConnect,
-      ]);
-
-      clock.advance();
-      final semantics = tester.ensureSemantics();
-      try {
-        final canonical = find.bySemanticsLabel('Connect');
-        expect(canonical, findsOneWidget);
-        tester.semantics.tap(find.semantics.byLabel('Connect'));
+          (call) async {
+            rawCalls.add(call);
+            return null;
+          },
+        );
+        addTearDown(
+          () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+            SystemChannels.platform,
+            null,
+          ),
+        );
+        final accepted = <(ThemeFeedbackAction, bool)>[];
+        await tester.pumpWidget(
+          _harness(
+            dispatcher: dispatcher,
+            signal: signal,
+            state: HomeState(),
+            accepted: accepted,
+          ),
+        );
+        final gesture = await tester.startGesture(tester.getCenter(_hero));
+        await tester.pump();
+        expect(
+          driver.deliveries,
+          isEmpty,
+          reason: 'down is never custom activation',
+        );
+        await gesture.cancel();
         await tester.pumpAndSettle();
-        expect(accepted.length, 2);
-        expect(driver.deliveries.length, 2);
-      } finally {
-        semantics.dispose();
-      }
+        expect(accepted, isEmpty);
+        expect(driver.deliveries, isEmpty);
 
-      clock.advance();
-      FocusManager.instance.primaryFocus?.unfocus();
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.tab);
-      await tester.pump();
-      await tester.sendKeyEvent(LogicalKeyboardKey.enter);
-      await tester.pumpAndSettle();
-      expect(accepted.length, 3);
-      expect(driver.deliveries.length, 3);
-      expect(
-        rawCalls.where((call) => call.method == 'HapticFeedback.vibrate'),
-        isEmpty,
-        reason: 'owned feedback must not also invoke a raw legacy pulse',
-      );
-    },
-  );
+        final drag = await tester.startGesture(tester.getCenter(_hero));
+        await drag.moveBy(const Offset(0, 48));
+        await drag.up();
+        await tester.pumpAndSettle();
+        expect(accepted, isEmpty);
+        expect(driver.deliveries, isEmpty);
+
+        await tester.tap(_hero);
+        await tester.pumpAndSettle();
+        expect(accepted, [(ThemeFeedbackAction.homeConnect, false)]);
+        expect(driver.deliveries.map((d) => d.action), [
+          ThemeFeedbackAction.homeConnect,
+        ]);
+
+        clock.advance();
+        final semantics = tester.ensureSemantics();
+        try {
+          final canonical = find.bySemanticsLabel('Connect');
+          expect(canonical, findsOneWidget);
+          tester.semantics.tap(find.semantics.byLabel('Connect'));
+          await tester.pumpAndSettle();
+          expect(accepted.length, 2);
+          expect(driver.deliveries.length, 2);
+        } finally {
+          semantics.dispose();
+        }
+
+        clock.advance();
+        FocusManager.instance.primaryFocus?.unfocus();
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+        await tester.pumpAndSettle();
+        expect(accepted.length, 3);
+        expect(driver.deliveries.length, 3);
+        expect(
+          rawCalls.where((call) => call.method == 'HapticFeedback.vibrate'),
+          isEmpty,
+          reason: 'owned feedback must not also invoke a raw legacy pulse',
+        );
+      },
+    );
+  }
 
   testWidgets(
     'empty, checking, moving, disabled and rapid reversal never emit wrong action',

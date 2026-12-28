@@ -51,11 +51,9 @@
 
 The app is available in English, Russian, and Simplified Chinese.
 
-## Theme Studio
+## Home screen design
 
-Create personal light, dark and AMOLED themes, from colors and shapes to ordinary button labels, navigation and animations. Customize sound and vibration for supported actions, including short local audio clips, or keep the standard feedback. Preview changes before applying them; sound and vibration require separate local approval.
-
-In a **MonetBox 2.27.4 build**, open **Settings → Appearance → Theme Studio**. The stable APKs for 2.27.3 and earlier do not include the Studio. Read the [Theme Studio guide](docs/THEME_STUDIO.md) for supported controls and safety limits. The [community theme gallery](https://github.com/quiitar/community-themes) remains a preview of the v1 theme format, not a catalog of v3 feedback themes.
+In the **MonetBox 2.27.4-rc.2 beta**, open **Settings → Appearance → Home screen design** to choose **Default** or **Signal**. Signal brings a more expressive dashboard with an organically morphing connection control. The original interface remains the default. Theme Studio was a preview in rc.1 and is not exposed in rc.2; saved profile data is retained. Stable 2.27.3 is unchanged.
 
 ## Documentation and contributing
 

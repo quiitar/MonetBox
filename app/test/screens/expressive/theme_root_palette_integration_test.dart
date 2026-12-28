@@ -385,6 +385,30 @@ void main() {
       expect(nativeCalls, isNot(contains('startVPN')));
       expect(DebugRegistry.I.sub!.entries, isEmpty);
 
+      // The design selection must rebuild the actual existing Home, not a
+      // second shell or VPN controller. Reduced motion keeps the hero settled.
+      final controllerBeforeDesign = DebugRegistry.I.home;
+      expect(_key('signal-hero-shape'), findsNothing);
+      await tester.runAsync(() => themeNotifier.setSignalHome(true));
+      await _idle(tester);
+      expect(_key('signal-hero-shape'), findsOneWidget);
+      expect(hero.hitTestable(), findsOneWidget);
+      expect(tester.state(home), same(homeState));
+      expect(DebugRegistry.I.home, same(controllerBeforeDesign));
+      expect(themeNotifier.accentPreset, AccentPreset.ocean);
+      _rootMatches(tester, hero, oceanAmoled);
+      await _tap(tester, _key('home-tab-1'));
+      expect(add.hitTestable(), findsOneWidget);
+      await _tap(tester, _key('home-tab-0'));
+      expect(_key('signal-hero-shape'), findsOneWidget);
+      expect(hero.hitTestable(), findsOneWidget);
+      await tester.runAsync(() => themeNotifier.setSignalHome(false));
+      await _idle(tester);
+      expect(_key('signal-hero-shape'), findsNothing);
+      expect(hero.hitTestable(), findsOneWidget);
+      expect(DebugRegistry.I.home, same(controllerBeforeDesign));
+      expect(nativeCalls, isNot(contains('startVPN')));
+
       // System appearance follows the platform while retaining the accent.
       await tester.runAsync(
         () => themeNotifier.setAppearanceMode(ExpressiveAppearance.system),

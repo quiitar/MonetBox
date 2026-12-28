@@ -70,6 +70,7 @@ class VpnDashboardView extends StatelessWidget {
     required this.headerAction,
     required this.route,
     this.checkingLabel,
+    this.signal = false,
     this.preparing = false,
     this.needsServer = false,
     this.traffic,
@@ -80,6 +81,7 @@ class VpnDashboardView extends StatelessWidget {
   });
 
   final HomeState state;
+  final bool signal;
   final VoidCallback? onToggle;
   final VpnHeroActionCallback? onHeroAction;
   final VoidCallback? onOpenDiagnostics;
@@ -166,11 +168,16 @@ class VpnDashboardView extends StatelessWidget {
         ? Text(
             key: const ValueKey('vpn-uptime'),
             _sessionClock(DateTime.now().difference(since)),
-            textAlign: TextAlign.center,
-            style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
-              fontWeight: FontWeight.w500,
-              color: cs.onSurfaceVariant,
-            ),
+            textAlign: signal ? TextAlign.start : TextAlign.center,
+            style:
+                metricStyle(
+                  signal
+                      ? theme.textTheme.titleLarge
+                      : theme.textTheme.titleMedium,
+                )?.copyWith(
+                  fontWeight: FontWeight.w500,
+                  color: cs.onSurfaceVariant,
+                ),
           )
         : const SizedBox.shrink(key: ValueKey('vpn-no-uptime'));
 
@@ -196,7 +203,11 @@ class VpnDashboardView extends StatelessWidget {
                     limits.maxWidth < 360 ||
                     MediaQuery.textScalerOf(context).scale(16) > 22 ||
                     limits.maxHeight < 520;
-                final heroTop = setup
+                final heroTop = signal
+                    ? (compact
+                          ? 12.0
+                          : (limits.maxHeight * .074).clamp(34.0, 54.0))
+                    : setup
                     ? (compact
                           ? 12.0
                           : (limits.maxHeight * .09).clamp(28.0, 48.0))
@@ -205,7 +216,7 @@ class VpnDashboardView extends StatelessWidget {
                     : (limits.maxHeight * .055).clamp(16.0, 40.0);
                 // Keep the connection instrument on the page itself. There is
                 // no frame, artificial route graphic or enclosing surface.
-                Widget field(Widget child) => setup || compact
+                Widget field(Widget child) => signal || setup || compact
                     ? child
                     : Padding(
                         key: const ValueKey('vpn-route-composition'),
@@ -217,7 +228,13 @@ class VpnDashboardView extends StatelessWidget {
                     : compact
                     ? 148.0
                     : (limits.maxWidth * .51).clamp(180.0, 208.0);
-                final statusStyle = largeText || setup
+                final statusStyle = signal
+                    ? (largeText
+                          ? theme.textTheme.headlineSmall
+                          : compact || setup
+                          ? theme.textTheme.headlineMedium
+                          : theme.textTheme.displayMedium)
+                    : largeText || setup
                     ? theme.textTheme.titleMedium
                     : compact
                     ? theme.textTheme.headlineSmall
@@ -230,17 +247,81 @@ class VpnDashboardView extends StatelessWidget {
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    if (compact && state.tunnelUp && since != null)
+                    if (!signal && compact && state.tunnelUp && since != null)
                       Padding(
                         padding: const EdgeInsets.only(top: 8),
                         child: uptime,
                       ),
                     if (traffic != null)
                       Padding(
-                        padding: const EdgeInsets.only(top: 8),
+                        padding: EdgeInsets.only(top: signal ? 22 : 8),
                         child: traffic!,
                       ),
                   ],
+                );
+                Widget heroButton() => ExpressiveVpnButton(
+                  size: heroDiameter,
+                  signal: signal,
+                  label: label,
+                  aliasId:
+                      heroAction == null ||
+                          checking ||
+                          connecting ||
+                          stopping ||
+                          needsServer
+                      ? null
+                      : state.tunnelUp
+                      ? ThemeLabelId.homeDisconnectAlias
+                      : ThemeLabelId.homeConnectAlias,
+                  icon: checking || stopping
+                      ? Icons.stop_circle_outlined
+                      : state.tunnelUp
+                      ? Icons.verified_user_outlined
+                      : needsServer && !connecting
+                      ? Icons.add_rounded
+                      : Icons.power_settings_new_rounded,
+                  active: state.tunnelUp,
+                  transitioning: connecting || stopping,
+                  disconnecting: stopping,
+                  onPressed: heroAction == null ? null : onToggle,
+                  actionIdentity: heroAction,
+                  ownsAcceptedFeedback:
+                      heroAction == null || onHeroAction == null
+                      ? null
+                      : () => ThemeFeedbackScope.ownsCurrent(
+                          context,
+                          heroAction,
+                          stock: vpnHeroStockFeedback,
+                        ),
+                  onAcceptedTap: heroAction == null || onHeroAction == null
+                      ? null
+                      : (legacyPressAttempted) =>
+                            onHeroAction!(heroAction, legacyPressAttempted),
+                );
+                Widget statusLabel() => Semantics(
+                  liveRegion: true,
+                  child: _StatusSwitch(
+                    duration: duration,
+                    alignment: signal
+                        ? AlignmentDirectional.centerStart
+                        : Alignment.center,
+                    child: WholeWordLabel(
+                      status,
+                      key: ValueKey(status),
+                      textAlign: signal ? TextAlign.start : TextAlign.center,
+                      style: statusStyle?.copyWith(
+                        fontWeight: ExpressiveThemeExtension.of(
+                          context,
+                        ).weight(FontWeight.w600),
+                        color:
+                            signal &&
+                                state.tunnel != TunnelStatus.error &&
+                                state.tunnel != TunnelStatus.revoked
+                            ? cs.onSurface
+                            : statusInk,
+                      ),
+                    ),
+                  ),
                 );
                 return SingleChildScrollView(
                   key: const PageStorageKey('vpn-dashboard-scroll'),
@@ -268,7 +349,11 @@ class VpnDashboardView extends StatelessWidget {
                               Padding(
                                 padding: EdgeInsets.only(
                                   top: heroTop,
-                                  bottom: compact ? 4 : 18,
+                                  bottom: signal
+                                      ? 18
+                                      : compact
+                                      ? 4
+                                      : 18,
                                 ),
                                 child: field(
                                   Column(
@@ -296,82 +381,31 @@ class VpnDashboardView extends StatelessWidget {
                                         ),
                                         SizedBox(height: compact ? 12 : 24),
                                       ],
-                                      Center(
-                                        child: ExpressiveVpnButton(
-                                          size: heroDiameter,
-                                          label: label,
-                                          aliasId:
-                                              heroAction == null ||
-                                                  checking ||
-                                                  connecting ||
-                                                  stopping ||
-                                                  needsServer
-                                              ? null
-                                              : state.tunnelUp
-                                              ? ThemeLabelId.homeDisconnectAlias
-                                              : ThemeLabelId.homeConnectAlias,
-                                          icon: checking || stopping
-                                              ? Icons.stop_circle_outlined
-                                              : state.tunnelUp
-                                              ? Icons.verified_user_outlined
-                                              : needsServer && !connecting
-                                              ? Icons.add_rounded
-                                              : Icons
-                                                    .power_settings_new_rounded,
-                                          active: state.tunnelUp,
-                                          transitioning: connecting || stopping,
-                                          disconnecting: stopping,
-                                          onPressed: heroAction == null
-                                              ? null
-                                              : onToggle,
-                                          actionIdentity: heroAction,
-                                          ownsAcceptedFeedback:
-                                              heroAction == null ||
-                                                  onHeroAction == null
-                                              ? null
-                                              : () =>
-                                                    ThemeFeedbackScope.ownsCurrent(
-                                                      context,
-                                                      heroAction,
-                                                      stock:
-                                                          vpnHeroStockFeedback,
-                                                    ),
-                                          onAcceptedTap:
-                                              heroAction == null ||
-                                                  onHeroAction == null
-                                              ? null
-                                              : (legacyPressAttempted) =>
-                                                    onHeroAction!(
-                                                      heroAction,
-                                                      legacyPressAttempted,
-                                                    ),
-                                        ),
-                                      ),
-                                      SizedBox(height: compact ? 6 : 12),
-                                      Semantics(
-                                        liveRegion: true,
-                                        child: _StatusSwitch(
-                                          duration: duration,
-                                          child: WholeWordLabel(
-                                            status,
-                                            key: ValueKey(status),
-                                            textAlign: TextAlign.center,
-                                            style: statusStyle?.copyWith(
-                                              fontWeight:
-                                                  ExpressiveThemeExtension.of(
-                                                    context,
-                                                  ).weight(FontWeight.w600),
-                                              color: statusInk,
-                                            ),
+                                      if (signal) ...[
+                                        statusLabel(),
+                                        if (state.tunnelUp &&
+                                            since != null) ...[
+                                          const SizedBox(height: 4),
+                                          _StatusSwitch(
+                                            duration: duration,
+                                            alignment: AlignmentDirectional
+                                                .centerStart,
+                                            child: uptime,
                                           ),
-                                        ),
-                                      ),
-                                      if (!compact) ...[
-                                        const SizedBox(height: 4),
-                                        _StatusSwitch(
-                                          duration: duration,
-                                          child: uptime,
-                                        ),
+                                        ],
+                                        SizedBox(height: compact ? 14 : 26),
+                                        heroButton(),
+                                      ] else ...[
+                                        Center(child: heroButton()),
+                                        SizedBox(height: compact ? 6 : 12),
+                                        statusLabel(),
+                                        if (!compact) ...[
+                                          const SizedBox(height: 4),
+                                          _StatusSwitch(
+                                            duration: duration,
+                                            child: uptime,
+                                          ),
+                                        ],
                                       ],
                                       if (setup) ...[
                                         const SizedBox(height: 12),
@@ -455,7 +489,7 @@ class VpnDashboardView extends StatelessWidget {
                                       ),
                                     ),
                                   if (!setup) ...[
-                                    if (!compact)
+                                    if (!compact || signal)
                                       Padding(
                                         padding:
                                             const EdgeInsetsDirectional.only(
@@ -480,7 +514,7 @@ class VpnDashboardView extends StatelessWidget {
                                           ),
                                         ),
                                       ),
-                                    if (compact)
+                                    if (compact && !signal)
                                       Semantics(label: routeLabel, child: route)
                                     else
                                       route,
@@ -598,10 +632,15 @@ String _sessionClock(Duration elapsed) {
 }
 
 class _StatusSwitch extends StatelessWidget {
-  const _StatusSwitch({required this.child, required this.duration});
+  const _StatusSwitch({
+    required this.child,
+    required this.duration,
+    this.alignment = Alignment.center,
+  });
 
   final Widget child;
   final Duration duration;
+  final AlignmentGeometry alignment;
 
   @override
   Widget build(BuildContext context) {
@@ -622,7 +661,7 @@ class _StatusSwitch extends StatelessWidget {
         curve: ExpressiveMotion.effectsCurve,
       ),
       layoutBuilder: (current, previous) => Stack(
-        alignment: Alignment.center,
+        alignment: alignment,
         children: [
           for (final outgoing in previous)
             ExcludeSemantics(child: IgnorePointer(child: outgoing)),

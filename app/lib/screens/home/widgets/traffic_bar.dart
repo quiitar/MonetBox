@@ -31,11 +31,13 @@ class TrafficBar extends StatefulWidget {
     required this.controller,
     this.subController,
     this.showDetails = true,
+    this.signal = false,
   });
 
   final HomeState state;
   final HomeController controller;
   final bool showDetails;
+  final bool signal;
 
   // §262 — прокидывается в StatsScreen → Live-таб для навигационных кнопок
   // DNS-health листа. null → кнопки навигации не показываются.
@@ -142,7 +144,7 @@ class _TrafficBarState extends State<TrafficBar> {
         animation: TrafficProfiler.I,
         builder: (context, _) => Center(
           child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 344),
+            constraints: BoxConstraints(maxWidth: widget.signal ? 488 : 344),
             child: Material(
               color: Colors.transparent,
               borderRadius: BorderRadius.circular(20),
@@ -163,12 +165,15 @@ class _TrafficBarState extends State<TrafficBar> {
                         onLongPress: () => openStats(longPress: true),
                         child: ExcludeSemantics(
                           child: Padding(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
+                            padding: EdgeInsets.symmetric(
+                              horizontal: widget.signal ? 4 : 10,
                               vertical: 8,
                             ),
                             child: Column(
                               mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: widget.signal
+                                  ? CrossAxisAlignment.start
+                                  : CrossAxisAlignment.center,
                               children: [
                                 Row(
                                   mainAxisSize: MainAxisSize.min,
@@ -176,10 +181,15 @@ class _TrafficBarState extends State<TrafficBar> {
                                     Flexible(
                                       child: Text(
                                         mode,
-                                        style: theme.textTheme.labelMedium
-                                            ?.copyWith(
-                                              color: cs.onSurfaceVariant,
-                                            ),
+                                        style:
+                                            (widget.signal
+                                                    ? theme.textTheme.labelLarge
+                                                    : theme
+                                                          .textTheme
+                                                          .labelMedium)
+                                                ?.copyWith(
+                                                  color: cs.onSurfaceVariant,
+                                                ),
                                       ),
                                     ),
                                     const SizedBox(width: 4),
@@ -190,30 +200,38 @@ class _TrafficBarState extends State<TrafficBar> {
                                     ),
                                   ],
                                 ),
+                                if (widget.signal) const SizedBox(height: 8),
                                 LayoutBuilder(
                                   builder: (context, limits) {
                                     final scaledSize =
                                         MediaQuery.textScalerOf(context).scale(
-                                          theme
-                                                  .textTheme
-                                                  .titleMedium
+                                          (widget.signal
+                                                      ? theme
+                                                            .textTheme
+                                                            .headlineSmall
+                                                      : theme
+                                                            .textTheme
+                                                            .titleMedium)
                                                   ?.fontSize ??
                                               16,
                                         );
                                     final stacked =
-                                        limits.maxWidth < 170 ||
-                                        scaledSize > 22;
+                                        limits.maxWidth <
+                                            (widget.signal ? 248 : 170) ||
+                                        scaledSize > (widget.signal ? 30 : 22);
                                     final down = _compactMetric(
                                       context,
                                       Icons.arrow_downward,
                                       download,
                                       stacked: stacked,
+                                      signal: widget.signal,
                                     );
                                     final up = _compactMetric(
                                       context,
                                       Icons.arrow_upward,
                                       upload,
                                       stacked: stacked,
+                                      signal: widget.signal,
                                     );
                                     return stacked
                                         ? Column(
@@ -383,19 +401,25 @@ class _TrafficBarState extends State<TrafficBar> {
     IconData direction,
     String value, {
     bool stacked = false,
+    bool signal = false,
   }) {
     final theme = Theme.of(context);
     final icon = Icon(
       direction,
-      size: 16,
+      size: signal ? 20 : 16,
       color: theme.colorScheme.onSurfaceVariant,
     );
     final number = Text(
       value,
-      style: metricStyle(theme.textTheme.titleMedium)?.copyWith(
-        color: theme.colorScheme.onSurface,
-        fontWeight: FontWeight.w500,
-      ),
+      style:
+          metricStyle(
+            signal
+                ? theme.textTheme.headlineSmall
+                : theme.textTheme.titleMedium,
+          )?.copyWith(
+            color: theme.colorScheme.onSurface,
+            fontWeight: signal ? FontWeight.w600 : FontWeight.w500,
+          ),
       textAlign: stacked ? TextAlign.end : TextAlign.center,
     );
     return ConstrainedBox(

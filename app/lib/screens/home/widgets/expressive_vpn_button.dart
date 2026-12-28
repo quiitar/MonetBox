@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
 
 import '../../../models/theme_appearance.dart';
 import '../../../models/theme_feedback.dart';
@@ -11,6 +12,7 @@ import '../../../ui/motion/expressive_motion.dart';
 import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../ui/theme/theme_labels.dart';
+import 'signal_hero_geometry.dart';
 
 /// The hero form is distinct; all its timings use the shared motion tokens.
 abstract final class _VpnMotion {
@@ -68,6 +70,7 @@ class ExpressiveVpnButton extends StatefulWidget {
     required this.onPressed,
     this.disconnecting = false,
     this.size = 180,
+    this.signal = false,
     this.aliasId,
     this.actionIdentity,
     this.ownsAcceptedFeedback,
@@ -82,6 +85,9 @@ class ExpressiveVpnButton extends StatefulWidget {
 
   /// The contour footprint, independent of its full-scale action caption.
   final double size;
+
+  /// Only the opt-in Signal home uses a wide, breathing geometry.
+  final bool signal;
   final VoidCallback? onPressed;
   final ThemeLabelId? aliasId;
 
@@ -148,6 +154,13 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     _confirmation,
     _tone,
   ]);
+  final _signalCanvas = GlobalKey();
+  // Created only when Signal is selected. The default hero retains its
+  // original finite choreography and schedules no ambient frames.
+  AnimationController? _signalBreath;
+  ScrollPosition? _signalScroll;
+  bool _signalVisible = true;
+  bool _signalMeasurementPending = false;
   bool? _motionAllowed;
   bool? _pressAllowed;
   _ContourSpec _contour = _defaultContour;
@@ -204,7 +217,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     _HeroStage next, {
     required bool snap,
   }) {
-    if (snap || _energy == 0) {
+    if (snap || _energy == 0 || widget.signal) {
       _turn.value = 0;
       return;
     }
@@ -384,7 +397,8 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     final visible =
         _foreground &&
         TickerMode.valuesOf(context).enabled &&
-        ModalRoute.isCurrentOf(context) != false;
+        ModalRoute.isCurrentOf(context) != false &&
+        (!widget.signal || _signalVisible);
     final pressAllowed =
         visible &&
         !ExpressiveMotion.reduce(context, group: ThemeMotionGroup.press);
@@ -395,10 +409,71 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     final allowed =
         visible &&
         !ExpressiveMotion.reduce(context, group: ThemeMotionGroup.hero);
-    if (_motionAllowed == allowed) return;
-    _motionAllowed = allowed;
-    if (!allowed) _park();
-    // Revealing an already-running native operation never replays a breath.
+    if (_motionAllowed != allowed) {
+      _motionAllowed = allowed;
+      if (!allowed) _park();
+      // Revealing a running operation never replays its confirmation.
+    }
+    _syncSignalBreathing();
+  }
+
+  /// Ambient motion is scoped to the visible action, not the Home page.
+  /// Scroll position changes schedule a single post-layout intersection
+  /// check. Each animation tick itself does no layout or visibility work.
+  void _scheduleSignalMeasurement() {
+    if (!widget.signal || _signalMeasurementPending) return;
+    _signalMeasurementPending = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _signalMeasurementPending = false;
+      if (!mounted || !widget.signal) return;
+      final render = _signalCanvas.currentContext?.findRenderObject();
+      if (render is! RenderBox || !render.attached || !render.hasSize) return;
+      final viewport = RenderAbstractViewport.maybeOf(render);
+      final visible =
+          viewport == null ||
+          MatrixUtils.transformRect(
+            render.getTransformTo(viewport),
+            render.paintBounds,
+          ).overlaps(viewport.paintBounds);
+      if (visible != _signalVisible) {
+        _signalVisible = visible;
+        _syncVisibility();
+      }
+    });
+  }
+
+  void _listenSignalScroll() {
+    final position = widget.signal
+        ? Scrollable.maybeOf(context)?.position
+        : null;
+    if (!identical(_signalScroll, position)) {
+      _signalScroll?.removeListener(_scheduleSignalMeasurement);
+      _signalScroll = position;
+      _signalScroll?.addListener(_scheduleSignalMeasurement);
+    }
+    _scheduleSignalMeasurement();
+  }
+
+  void _syncSignalBreathing() {
+    if (!widget.signal) {
+      _signalBreath?.stop();
+      return;
+    }
+    final controller = _signalBreath ??= AnimationController(
+      vsync: this,
+      duration: const Duration(seconds: 12),
+    );
+    final enabled =
+        _canAnimate &&
+        _decorative &&
+        (widget.onPressed != null || widget.transitioning);
+    if (enabled && !controller.isAnimating) {
+      controller.repeat();
+    } else if (!enabled && controller.isAnimating) {
+      // Preserve the parked phase across tab/route/scroll changes. A
+      // reduced-motion profile suppresses the phase amplitude altogether.
+      controller.stop();
+    }
   }
 
   @override
@@ -460,6 +535,8 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
       if (_pressAllowed == true && _press.isAnimating) _movePress();
     }
     _syncTones(snap: !_canAnimate);
+    _listenSignalScroll();
+    _syncSignalBreathing();
   }
 
   @override
@@ -471,6 +548,13 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
   @override
   void didUpdateWidget(ExpressiveVpnButton oldWidget) {
     super.didUpdateWidget(oldWidget);
+    if (oldWidget.signal != widget.signal) {
+      _signalVisible = true;
+      _listenSignalScroll();
+      _syncVisibility();
+    } else if (widget.signal) {
+      _scheduleSignalMeasurement();
+    }
     if (_gesturePending &&
         (oldWidget.actionIdentity != widget.actionIdentity ||
             widget.onPressed == null)) {
@@ -490,6 +574,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
       _seal.value = 1;
       if (_canAnimate &&
           _decorative &&
+          !widget.signal &&
           (next == _HeroStage.starting || next == _HeroStage.stopping)) {
         _activity.duration = ExpressiveMotion.duration(
           context,
@@ -507,7 +592,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
 
     if (next == _HeroStage.connected && !oldWidget.active) {
       if (_localConnectRequested && _canAnimate && _decorative) {
-        _seal.forward(from: 0);
+        if (!widget.signal) _seal.forward(from: 0);
         ExpressiveMotion.move(
           _confirmation,
           1,
@@ -528,6 +613,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
       _setPressed(false);
     }
     _syncTones(snap: !_canAnimate);
+    _syncSignalBreathing();
   }
 
   void _handleTap() {
@@ -629,6 +715,8 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _signalScroll?.removeListener(_scheduleSignalMeasurement);
+    _signalBreath?.dispose();
     _tone.dispose();
     _shape.dispose();
     _turn.dispose();
@@ -648,6 +736,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
 
   @override
   Widget build(BuildContext context) {
+    if (widget.signal) return _buildSignal(context);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final style = ExpressiveThemeExtension.of(context);
@@ -801,6 +890,154 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
                             type: MaterialType.transparency,
                             child: InkWell(
                               customBorder: _HeroInkBorder(geometry, dimension),
+                              onTap: widget.onPressed == null
+                                  ? null
+                                  : _handleTap,
+                              onTapCancel: _clearGestureFeedback,
+                              enableFeedback: false,
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildSignal(BuildContext context) {
+    final theme = Theme.of(context);
+    final style = ExpressiveThemeExtension.of(context);
+    final phase = _signalBreath!;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = constraints.hasBoundedWidth
+            ? math.min(488.0, constraints.maxWidth)
+            : 360.0;
+        final scale = MediaQuery.textScalerOf(context).scale(16);
+        final horizontal = width >= 312 && scale <= 21;
+        final minHeight = (width * .465).clamp(142.0, 204.0);
+        return Align(
+          alignment: AlignmentDirectional.centerStart,
+          heightFactor: 1,
+          child: SizedBox(
+            key: const ValueKey('expressive-vpn-button'),
+            width: width,
+            child: Semantics(
+              label: widget.label,
+              button: true,
+              enabled: widget.onPressed != null,
+              child: Listener(
+                onPointerDown: _pointerDown,
+                onPointerMove: _pointerMove,
+                onPointerUp: _pointerEnd,
+                onPointerCancel: _pointerEnd,
+                child: AnimatedBuilder(
+                  animation: _motion,
+                  builder: (context, _) {
+                    final mix = _currentMix;
+                    final tone = _currentTones;
+                    final painter = SignalHeroPainter(
+                      geometry: SignalHeroGeometry(
+                        starting: mix.triangle,
+                        connected: mix.flower,
+                        stopping: mix.square,
+                        energy: _decorative ? _energy : 0,
+                        direction: Directionality.of(context),
+                      ),
+                      phase: phase,
+                      background: tone.background,
+                      ink: tone.ink,
+                      // The shape alone compresses; content and action
+                      // target stay upright and fixed through every frame.
+                      scale: (_press.value * _confirmation.value).clamp(.94, 1),
+                    );
+                    final captionStyle =
+                        (horizontal
+                                ? theme.textTheme.titleLarge
+                                : theme.textTheme.titleMedium)
+                            ?.copyWith(
+                              color: tone.ink,
+                              fontWeight: style.weight(FontWeight.w600),
+                            );
+                    final id = !widget.transitioning ? widget.aliasId : null;
+                    final label = id == null
+                        ? Text(
+                            widget.label,
+                            style: captionStyle,
+                            textAlign: TextAlign.center,
+                          )
+                        : ThemeActionLabel(
+                            canonical: widget.label,
+                            id: id,
+                            style: captionStyle,
+                          );
+                    final glyph = Icon(
+                      widget.icon,
+                      key: const ValueKey('signal-hero-icon'),
+                      color: tone.ink,
+                      size: horizontal ? 44 : 34,
+                    );
+                    return Stack(
+                      children: [
+                        Positioned.fill(
+                          child: RepaintBoundary(
+                            key: _signalCanvas,
+                            child: CustomPaint(
+                              key: const ValueKey('signal-hero-shape'),
+                              painter: painter,
+                            ),
+                          ),
+                        ),
+                        ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: minHeight),
+                          child: Padding(
+                            padding: EdgeInsets.symmetric(
+                              horizontal: width * .145,
+                              vertical: horizontal ? 32 : 30,
+                            ),
+                            child: Center(
+                              child: ExcludeSemantics(
+                                child: horizontal
+                                    ? Row(
+                                        children: [
+                                          glyph,
+                                          const SizedBox(width: 19),
+                                          SizedBox(
+                                            width: 1,
+                                            height: 34,
+                                            child: ColoredBox(
+                                              color: tone.ink.withValues(
+                                                alpha: .28,
+                                              ),
+                                            ),
+                                          ),
+                                          const SizedBox(width: 17),
+                                          Expanded(child: label),
+                                        ],
+                                      )
+                                    : Column(
+                                        mainAxisSize: MainAxisSize.min,
+                                        children: [
+                                          glyph,
+                                          const SizedBox(height: 8),
+                                          label,
+                                        ],
+                                      ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              customBorder: SignalHeroInkBorder(painter),
                               onTap: widget.onPressed == null
                                   ? null
                                   : _handleTap,

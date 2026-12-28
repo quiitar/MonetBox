@@ -1455,7 +1455,12 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   );
 
   Widget _buildDashboard() => ListenableBuilder(
-    listenable: Listenable.merge([_controller, _subController, CoreRejectState.I]),
+    listenable: Listenable.merge([
+      _controller,
+      _subController,
+      CoreRejectState.I,
+      themeNotifier,
+    ]),
     builder: (context, _) {
       final real = _controller.state;
       // Debug preview is visual only, the configuration is not mutated.
@@ -1475,6 +1480,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       final canRetry = canToggle && !state.tunnelUp && !empty;
 
       return VpnDashboardView(
+        signal: themeNotifier.signalHome,
         state: state,
         needsServer: empty,
         preparing: _startingFromHero && !moving && !state.tunnelUp && !checking,
@@ -1506,6 +1512,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 controller: _controller,
                 subController: _subController,
                 showDetails: false,
+                signal: themeNotifier.signalHome,
               )
             : null,
         notices: HomeConnectionNotices(
