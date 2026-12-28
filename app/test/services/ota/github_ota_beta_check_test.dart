@@ -96,6 +96,91 @@ void main() {
     expect(result.info?.ota?.canDownload, isTrue);
   });
 
+  test('dev.14 sees Station RC1 only after opting in to GitHub beta', () async {
+    const local = '2.27.3-dev.14';
+    const candidate = 'v2.27.4-rc.1';
+    const stable = 'v2.27.3';
+    const abiChannel = MethodChannel(PlatformChannels.otaInstaller);
+    final checker = UpdateChecker.I;
+    // GitHub release metadata contains exact asset names and digests, not APK
+    // signing certificates. Signature verification remains a separate Android
+    // gate before installation; these are synthetic response fixtures.
+    final beta = _release(candidate)
+      ..['assets'] = [
+        for (final abi in ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'universal'])
+          (_release(candidate, abi: abi)['assets'] as List).single,
+        {
+          'name': 'checksums.txt',
+          'size': 392,
+          'state': 'uploaded',
+          'browser_download_url':
+              '$githubOtaReleases/download/$candidate/checksums.txt',
+        },
+      ];
+    messenger.setMockMethodCallHandler(abiChannel, (call) async {
+      expect(call.method, 'supportedAbis');
+      return ['arm64-v8a', 'armeabi-v7a'];
+    });
+    try {
+      expect(await checker.betaUpdatesEnabled(localVersion: local), isFalse);
+      final defaultCheck = await withNet(
+        () => checker.forceCheck(localVersion: local),
+        (_) => _release(stable, prerelease: false),
+      );
+      expect(log.single, Uri.parse(githubOtaLatestApi));
+      expect(defaultCheck.kind, UpdateCheckKind.upToDate);
+      expect(defaultCheck.checkedTag, stable);
+      expect(checker.latest.value, isNull);
+
+      log.clear();
+      await withNet(
+        () => checker.setBetaUpdatesEnabled(localVersion: local, enabled: true),
+        (_) => throw StateError('channel toggle must not access the network'),
+      );
+      expect(log, isEmpty);
+      expect(await checker.betaUpdatesEnabled(localVersion: local), isTrue);
+      final offered = await withNet(
+        () => checker.forceCheck(localVersion: local),
+        (_) => [_release(stable, prerelease: false), beta],
+      );
+      expect(log.single.host, 'api.github.com');
+      expect(log.single.path, _repoPath);
+      expect(log.single.queryParameters, {'per_page': '100', 'page': '1'});
+      expect(isNewerGitHubOtaBetaTag(candidate, local), isTrue);
+      expect(isNewerGitHubOtaTag(candidate, local), isFalse);
+      expect(offered.kind, UpdateCheckKind.newer);
+      expect(offered.info?.tag, candidate);
+      final release = offered.info!.ota!;
+      expect(release.canDownload, isTrue);
+      expect(release.versionName, '2.27.4-rc.1');
+      expect(
+        release.checksums,
+        Uri.parse('$githubOtaReleases/download/$candidate/checksums.txt'),
+      );
+      final apk = release.selectAsset(['arm64-v8a', 'armeabi-v7a'])!;
+      expect(apk.name, 'LxBox-v2.27.4-rc.1-arm64-v8a.apk');
+      expect(apk.sha256, 'a' * 64);
+
+      log.clear();
+      await withNet(
+        () =>
+            checker.setBetaUpdatesEnabled(localVersion: local, enabled: false),
+        (_) => throw StateError('channel toggle must not access the network'),
+      );
+      expect(log, isEmpty);
+      expect(checker.latest.value, isNull);
+      final stableOnly = await withNet(
+        () => checker.forceCheck(localVersion: local),
+        (_) => _release(stable, prerelease: false),
+      );
+      expect(log.single, Uri.parse(githubOtaLatestApi));
+      expect(stableOnly.kind, UpdateCheckKind.upToDate);
+      expect(stableOnly.checkedTag, stable);
+    } finally {
+      messenger.setMockMethodCallHandler(abiChannel, null);
+    }
+  });
+
   test('opted-in no-base dev can see a newer RC', () async {
     await SettingsStorage.setVar('ota_receive_beta', 'true');
     final result = await withNet(

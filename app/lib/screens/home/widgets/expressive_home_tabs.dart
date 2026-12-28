@@ -1,6 +1,7 @@
 import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 
 import '../../../models/theme_appearance.dart';
@@ -227,15 +228,32 @@ class ExpressiveBottomDock extends StatefulWidget {
   State<ExpressiveBottomDock> createState() => _ExpressiveBottomDockState();
 }
 
+typedef _StationPose = ({
+  // Leading-to-trailing center, normalized to the measured row width.
+  double center,
+  double width,
+  double height,
+  _StationContour contour,
+});
+
 class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     with SingleTickerProviderStateMixin {
-  // Selection is committed immediately. Only the corners of the selected
-  // station move; the old plate never travels or remains behind another icon.
+  // Visual selection is one continuous surface; logical selection remains
+  // immediate, even while the plate crosses another destination.
   late final AnimationController _station = AnimationController(
     vsync: this,
     value: 1,
-    duration: ExpressiveMotion.effects,
+    duration: ExpressiveMotion.quickSpatial,
   );
+  _StationPose? _from;
+  _StationPose? _presented;
+  ({
+    ThemeMotion mode,
+    ThemeMotionCustomization? motion,
+    ThemeDock dock,
+    int? radius,
+  })?
+  _motionTokens;
 
   bool _canMorph() =>
       !ExpressiveMotion.reduce(context, group: ThemeMotionGroup.nav) &&
@@ -245,22 +263,48 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
+    final style = ExpressiveThemeExtension.of(context);
+    final tokens = (
+      mode: ExpressiveMotion.modeOf(context),
+      motion: style.motion(ThemeMotionGroup.nav),
+      dock: style.appearance.dock,
+      radius: style.component(ThemeComponentId.dockIndicator)?.cornerRadiusDp,
+    );
+    final changed = _motionTokens != null && _motionTokens != tokens;
+    _motionTokens = tokens;
     _station.duration = ExpressiveMotion.duration(
       context,
-      ExpressiveMotion.effects,
+      ExpressiveMotion.quickSpatial,
       group: ThemeMotionGroup.nav,
     );
-    if (!_canMorph() && _station.value != 1) _station.value = 1;
+    if (!_canMorph()) {
+      _from = null;
+      if (_station.value != 1) _station.value = 1;
+    } else if (changed && _station.value < 1 && _presented != null) {
+      // Theme Studio can edit a curve, duration, intensity or footprint
+      // while the preview is moving. Rebase only for a changed token;
+      // ordinary inherited rebuilds must not restart the controller.
+      _from = _presented;
+      _station.forward(from: 0);
+    }
   }
 
   @override
   void didUpdateWidget(ExpressiveBottomDock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.index != widget.index ||
-        oldWidget.includeRoutes != widget.includeRoutes) {
-      if (_canMorph()) {
+    if (oldWidget.includeRoutes != widget.includeRoutes) {
+      // A three/four-destination change changes station identities, not
+      // merely the selection. Never traverse the former topology.
+      _from = null;
+      _station.value = 1;
+    } else if (oldWidget.index != widget.index) {
+      if (_canMorph() && _presented != null) {
+        // Use the last actually painted pose, including its current pinch
+        // and contour. Rapid retargets cannot teleport or jump in size.
+        _from = _presented;
         _station.forward(from: 0);
       } else {
+        _from = null;
         _station.value = 1;
       }
     }
@@ -275,6 +319,71 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
   static const _targetMinWidth = 48.0;
   static const _iconMarkHeight = 42.0;
   static const _iconMarkWidth = 44.0;
+  static const _glyphSize = 24.0;
+  static const _badgeSize = 8.0;
+
+  _StationContour _restContour(double width, double radius) =>
+      _StationContour.destination(
+        widget.index,
+        includeRoutes: widget.includeRoutes,
+        width: width,
+        height: _iconMarkHeight,
+        radius: radius,
+      );
+
+  _StationPose _stationPose(BuildContext context, _StationPose rest) {
+    final progress = _station.value;
+    final from = _from;
+    if (progress >= 1 || from == null) return rest;
+    final curve = ExpressiveMotion.spatialCurveFor(
+      context,
+      ThemeMotionGroup.nav,
+      baseline: const Cubic(.32, .04, .20, 1),
+    );
+    // The marker arrives before its contour finishes unfolding. The
+    // short landing morph makes the destination's shape itself readable,
+    // instead of hiding the entire transformation in the travel.
+    final positionT = curve.transform((progress / .70).clamp(0.0, 1.0));
+    final depart = Curves.easeInOutCubic.transform(
+      (progress / .34).clamp(0.0, 1.0),
+    );
+    final arrive = Curves.easeInOutCubic.transform(
+      ((progress - .64) / .36).clamp(0.0, 1.0),
+    );
+    final intensity = ExpressiveMotion.intensity(
+      context,
+      ThemeMotionGroup.nav,
+    ).clamp(0.0, 1.0);
+    final pinch = depart * (1 - arrive) * intensity;
+    final width = lerpDouble(from.width, rest.width, positionT)!;
+    final height = lerpDouble(from.height, rest.height, positionT)!;
+    // Keep a floor based on the resting size, not multiplied on every
+    // rapid retarget. The sampled contour is also the next origin.
+    final pinchedWidth = lerpDouble(
+      width,
+      math.min(width, rest.width * .78),
+      pinch,
+    )!;
+    final pinchedHeight = lerpDouble(
+      height,
+      math.min(height, rest.height * .76),
+      pinch,
+    )!;
+    final neutral = _StationContour.lerp(
+      _StationContour.lerp(from.contour, rest.contour, .5),
+      _StationContour.circle,
+      intensity,
+    );
+    final contour = progress < .34
+        ? _StationContour.lerp(from.contour, neutral, depart)
+        : _StationContour.lerp(neutral, rest.contour, arrive);
+    return (
+      center: lerpDouble(from.center, rest.center, positionT)!,
+      width: pinchedWidth,
+      height: pinchedHeight,
+      contour: contour,
+    );
+  }
 
   // Prefer the scheme's paired ink and never interpolate across a polarity
   // change. An imported custom palette can have a nonstandard role pair.
@@ -488,37 +597,121 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                               captionWidth,
                               maxLines: 1,
                             );
-                        final iconRow = IntrinsicHeight(
-                          child: Row(
-                            crossAxisAlignment: CrossAxisAlignment.stretch,
-                            children: [
-                              for (var i = 0; i < tabs.length; i++)
-                                SizedBox(
-                                  width: widths[i],
-                                  child: _destination(
+                        final rowWidth = widths.fold<double>(
+                          0,
+                          (a, b) => a + b,
+                        );
+                        final direction = Directionality.of(context);
+                        final centers = <double>[];
+                        var leading = 0.0;
+                        for (final width in widths) {
+                          centers.add(leading + width / 2);
+                          leading += width;
+                        }
+                        double physicalCenter(double leadingCenter) =>
+                            direction == TextDirection.ltr
+                            ? leadingCenter
+                            : rowWidth - leadingCenter;
+                        final radius =
+                            style
+                                .component(ThemeComponentId.dockIndicator)
+                                ?.cornerRadiusDp
+                                ?.toDouble() ??
+                            16;
+                        final rest = (
+                          center: rowWidth == 0
+                              ? .5
+                              : centers[widget.index] / rowWidth,
+                          width: math.min(markWidth, widths[widget.index]),
+                          height: _iconMarkHeight,
+                          contour: _restContour(
+                            math.min(markWidth, widths[widget.index]),
+                            radius,
+                          ),
+                        );
+                        final displayLabels = [
+                          for (var i = 0; i < tabs.length; i++)
+                            compactCaption
+                                ? null
+                                : style.labelForWidth(
                                     context,
-                                    i,
+                                    tabs[i].$4,
                                     tabs[i].$1,
-                                    tabs[i].$2,
-                                    tabs[i].$3,
-                                    markWidth: math.min(markWidth, widths[i]),
-                                    background: composite,
-                                    displayLabel: compactCaption
-                                        ? null
-                                        : style.labelForWidth(
-                                            context,
-                                            tabs[i].$4,
-                                            tabs[i].$1,
-                                            labelStyle,
-                                            widths[i] - labelInset * 2,
-                                            maxLines: 2,
-                                          ),
-                                    labelInset: labelInset,
-                                    labelStyle: labelStyle,
+                                    labelStyle,
+                                    widths[i] - labelInset * 2,
+                                    maxLines: 2,
+                                  ),
+                        ];
+                        final iconRow = AnimatedBuilder(
+                          animation: _station,
+                          builder: (context, _) {
+                            final pose = _stationPose(context, rest);
+                            final width = math.min(pose.width, rowWidth);
+                            final center = physicalCenter(
+                              pose.center * rowWidth,
+                            ).clamp(width / 2, rowWidth - width / 2);
+                            _presented = pose;
+                            final bounds = Rect.fromCenter(
+                              center: Offset(center, _iconMarkHeight / 2),
+                              width: width,
+                              height: pose.height,
+                            );
+                            final shape = _StationShapeBorder(pose.contour);
+                            // The identical cubic contour drives paint and
+                            // overlapping glyph ink, including concave petals.
+                            final plate = shape.getOuterPath(bounds);
+                            final plateBounds = plate.getBounds();
+                            return Stack(
+                              clipBehavior: Clip.none,
+                              children: [
+                                Positioned.fromRect(
+                                  rect: bounds,
+                                  child: ExcludeSemantics(
+                                    child: IgnorePointer(
+                                      child: DecoratedBox(
+                                        key: const ValueKey(
+                                          'home-dock-active-pill',
+                                        ),
+                                        decoration: ShapeDecoration(
+                                          color: cs.primary,
+                                          shape: shape,
+                                        ),
+                                      ),
+                                    ),
                                   ),
                                 ),
-                            ],
-                          ),
+                                IntrinsicHeight(
+                                  child: Row(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.stretch,
+                                    children: [
+                                      for (var i = 0; i < tabs.length; i++)
+                                        SizedBox(
+                                          width: widths[i],
+                                          child: _destination(
+                                            context,
+                                            i,
+                                            tabs[i].$1,
+                                            tabs[i].$2,
+                                            tabs[i].$3,
+                                            glyphCenter: Offset(
+                                              physicalCenter(centers[i]),
+                                              _iconMarkHeight / 2,
+                                            ),
+                                            plate: plate,
+                                            plateBounds: plateBounds,
+                                            background: composite,
+                                            displayLabel: displayLabels[i],
+                                            labelInset: labelInset,
+                                            labelStyle: labelStyle,
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            );
+                          },
                         );
                         if (!compactCaption) return iconRow;
                         // The caption can span the whole dock while the
@@ -581,7 +774,9 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     IconData inactive,
     IconData active, {
     required String? displayLabel,
-    required double markWidth,
+    required Offset glyphCenter,
+    required Path plate,
+    required Rect plateBounds,
     required Color background,
     required double labelInset,
     required TextStyle labelStyle,
@@ -589,78 +784,87 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     final cs = Theme.of(context).colorScheme;
     final style = ExpressiveThemeExtension.of(context);
     final selected = widget.index == destination;
-    final preferred = selected ? cs.onPrimary : cs.onSurfaceVariant;
-    final ink = _readableInk(preferred, selected ? cs.primary : background);
-    final glyph = Icon(
-      selected ? active : inactive,
-      key: ValueKey('home-dock-icon-$destination'),
-      color: ink,
-      size: 24,
+    final onPlate = _readableInk(cs.onPrimary, cs.primary);
+    final offPlate = _readableInk(cs.onSurfaceVariant, background);
+    final glyphRect = Rect.fromCenter(
+      center: glyphCenter,
+      width: _glyphSize,
+      height: _glyphSize,
     );
-    final badgedGlyph =
+    final overlap = plateBounds.overlaps(glyphRect);
+    // Four corners alone do not prove full coverage for concave shapes.
+    // Test the difference only after a cheap bounds/corner rejection.
+    final fullyCovered =
+        overlap &&
+        plate.contains(glyphRect.topLeft) &&
+        plate.contains(glyphRect.topRight) &&
+        plate.contains(glyphRect.bottomLeft) &&
+        plate.contains(glyphRect.bottomRight) &&
+        Path.combine(
+          PathOperation.difference,
+          Path()..addRect(glyphRect),
+          plate,
+        ).getBounds().isEmpty;
+    final partial = overlap && !fullyCovered;
+    final glyphData = selected ? active : inactive;
+    final baseGlyph = Icon(
+      glyphData,
+      key: ValueKey('home-dock-icon-$destination'),
+      color: fullyCovered ? onPlate : offPlate,
+      size: _glyphSize,
+      applyTextScaling: false,
+    );
+    final Widget glyph = partial
+        ? Stack(
+            alignment: Alignment.center,
+            children: [
+              baseGlyph,
+              // Repaint identical strokes only where the actual plate is
+              // underneath. A partially covered icon cannot use one ink
+              // for two contrasting backgrounds. This visual overlay is
+              // neither a second semantic destination nor a hit target.
+              Positioned.fill(
+                child: ExcludeSemantics(
+                  child: IgnorePointer(
+                    child: ClipPath(
+                      clipper: _StationInkClipper(
+                        plate.shift(-glyphRect.topLeft),
+                      ),
+                      child: Icon(
+                        glyphData,
+                        color: onPlate,
+                        size: _glyphSize,
+                        applyTextScaling: false,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          )
+        : baseGlyph;
+    final badgeAlignment =
+        (BadgeTheme.of(context).alignment ?? AlignmentDirectional.topEnd)
+            .resolve(Directionality.of(context));
+    // Label-less Material Badge lays out from the icon's top-start with
+    // no label offset. Pick its ink using its actual physical dot center.
+    final badgeCenter =
+        glyphRect.topLeft +
+        badgeAlignment.alongOffset(
+          const Offset(_glyphSize - _badgeSize, _glyphSize),
+        ) +
+        const Offset(_badgeSize / 2, _badgeSize / 2);
+    final badgeOnPlate = plate.contains(badgeCenter);
+    final icon =
         destination == (widget.includeRoutes ? 3 : 2) && widget.showUnreadBadge
         ? UnreadChatBadge(
             chat: widget.chat,
-            backgroundColor: selected
-                ? ink
+            backgroundColor: badgeOnPlate
+                ? onPlate
                 : _readableInk(cs.primary, background),
             child: glyph,
           )
         : glyph;
-    final icon = Stack(
-      clipBehavior: Clip.none,
-      alignment: Alignment.center,
-      children: [
-        if (selected)
-          ExcludeSemantics(
-            child: IgnorePointer(
-              child: AnimatedBuilder(
-                animation: _station,
-                builder: (context, _) {
-                  final radius =
-                      style
-                          .component(ThemeComponentId.dockIndicator)
-                          ?.cornerRadiusDp
-                          ?.toDouble() ??
-                      16;
-                  final intensity = ExpressiveMotion.intensity(
-                    context,
-                    ThemeMotionGroup.nav,
-                  );
-                  final t = ExpressiveMotion.effectsCurve.transform(
-                    _station.value,
-                  );
-                  // The footprint and color are constant from the first
-                  // frame; only a directional corner is sculpted.
-                  final start = Radius.circular(
-                    radius + (21 - radius) * intensity * (1 - t),
-                  );
-                  final end = Radius.circular(
-                    radius / 2 + (21 - radius / 2) * intensity * (1 - t),
-                  );
-                  return SizedBox(
-                    width: markWidth,
-                    height: _iconMarkHeight,
-                    child: DecoratedBox(
-                      key: const ValueKey('home-dock-active-pill'),
-                      decoration: BoxDecoration(
-                        color: cs.primary,
-                        borderRadius: BorderRadiusDirectional.only(
-                          topStart: start,
-                          topEnd: end,
-                          bottomStart: start,
-                          bottomEnd: start,
-                        ).resolve(Directionality.of(context)),
-                      ),
-                    ),
-                  );
-                },
-              ),
-            ),
-          ),
-        badgedGlyph,
-      ],
-    );
     final destinationButton = Semantics(
       button: true,
       label: label,
@@ -732,4 +936,183 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
           )
         : destinationButton;
   }
+}
+
+/// Clips the paired glyph ink to the actual painted station surface, in the
+/// glyph's local coordinate system. The marker itself is drawn once.
+class _StationInkClipper extends CustomClipper<Path> {
+  const _StationInkClipper(this.plate);
+
+  final Path plate;
+
+  @override
+  Path getClip(Size size) => plate;
+
+  @override
+  bool shouldReclip(covariant _StationInkClipper oldClipper) =>
+      oldClipper.plate != plate;
+}
+
+/// Shared polar control samples. Every destination is star-shaped with the
+/// same angular correspondence, so mixed contours remain closed and smooth
+/// even after repeated interruption. Values are in the nominal plate ellipse;
+/// only the contour changes, never the station's layout footprint.
+class _StationContour {
+  _StationContour(this.radii);
+
+  static const _sampleCount = 64;
+  static final _directions = List<Offset>.generate(_sampleCount, (i) {
+    final angle = 2 * math.pi * i / _sampleCount;
+    return Offset(math.cos(angle), math.sin(angle));
+  }, growable: false);
+  static final circle = _StationContour(
+    List<double>.filled(_sampleCount, 1, growable: false),
+  );
+
+  final List<double> radii;
+
+  factory _StationContour.destination(
+    int index, {
+    required bool includeRoutes,
+    required double width,
+    required double height,
+    required double radius,
+  }) {
+    // All four families use the existing 12–16 radius token to adjust
+    // softness (or capsule thickness/petal depth). No new wire values.
+    final softness = ((radius - 12) / 4).clamp(0.0, 1.0);
+    final exponent = index == 0
+        ? lerpDouble(5.5, 4.2, softness)!
+        : lerpDouble(1.48, 1.66, softness)!;
+    final isRoutes = includeRoutes && index == 2;
+    final capsuleHalfHeight =
+        height *
+        (width <= 36 ? .728 + softness * .026 : .733 + softness * .05) /
+        2;
+    final capsuleHalfStraight = math.max(0.0, width / 2 - capsuleHalfHeight);
+    final petalDepth = lerpDouble(.125, .10, softness)!;
+    return _StationContour(
+      List<double>.generate(_sampleCount, (i) {
+        final d = _directions[i];
+        if (index == 0 || isRoutes) {
+          // A superellipse above exponent 2 is a soft square; below 2
+          // is a soft diamond. The four cardinal anchors remain fixed.
+          return math
+              .pow(
+                math.pow(d.dx.abs(), exponent) + math.pow(d.dy.abs(), exponent),
+                -1 / exponent,
+              )
+              .toDouble();
+        }
+        if (index == 1) {
+          // Exact radial intersection with a horizontal capsule: first
+          // consider the flat segment, otherwise the rounded endcap.
+          final x = d.dx.abs() * width / 2;
+          final y = d.dy.abs() * height / 2;
+          if (y > 1e-8) {
+            final flat = capsuleHalfHeight / y;
+            if (flat * x <= capsuleHalfStraight) return flat;
+          }
+          final a = x * x + y * y;
+          if (a == 0) return 1;
+          final b = x * capsuleHalfStraight;
+          final discriminant =
+              b * b -
+              a *
+                  (capsuleHalfStraight * capsuleHalfStraight -
+                      capsuleHalfHeight * capsuleHalfHeight);
+          return (b + math.sqrt(math.max(0.0, discriminant))) / a;
+        }
+        // Eight rounded petals. Cardinal and diagonal peaks leave space
+        // around the glyph; valleys between them identify Settings from
+        // a generic circle. The same petal shape is naturally RTL-safe.
+        final angle = 2 * math.pi * i / _sampleCount;
+        return 1 - petalDepth * (1 - math.cos(8 * angle));
+      }, growable: false),
+    );
+  }
+
+  static _StationContour lerp(_StationContour a, _StationContour b, double t) {
+    if (t <= 0) return a;
+    if (t >= 1) return b;
+    return _StationContour(
+      List<double>.generate(
+        _sampleCount,
+        (i) => lerpDouble(a.radii[i], b.radii[i], t)!,
+        growable: false,
+      ),
+    );
+  }
+
+  Path path(Rect bounds) {
+    final path = Path();
+    if (bounds.isEmpty) return path;
+    final points = List<Offset>.generate(_sampleCount, (i) {
+      final direction = _directions[i];
+      final radial = radii[i];
+      return bounds.center +
+          Offset(
+            direction.dx * radial * bounds.width / 2,
+            direction.dy * radial * bounds.height / 2,
+          );
+    }, growable: false);
+    Offset inside(Offset point) => Offset(
+      point.dx.clamp(bounds.left, bounds.right),
+      point.dy.clamp(bounds.top, bounds.bottom),
+    );
+
+    path.moveTo(points.first.dx, points.first.dy);
+    for (var i = 0; i < _sampleCount; i++) {
+      final previous = points[(i + _sampleCount - 1) % _sampleCount];
+      final current = points[i];
+      final next = points[(i + 1) % _sampleCount];
+      final after = points[(i + 2) % _sampleCount];
+      // Closed Catmull–Rom spline converted to cubic Béziers. Unlike a
+      // polygon this maintains a continuous tangent at every sample.
+      final firstControl = inside(current + (next - previous) / 6);
+      final secondControl = inside(next - (after - current) / 6);
+      path.cubicTo(
+        firstControl.dx,
+        firstControl.dy,
+        secondControl.dx,
+        secondControl.dy,
+        next.dx,
+        next.dy,
+      );
+    }
+    return path..close();
+  }
+}
+
+/// ShapeDecoration fills this border's outer path; the border has no stroke.
+/// The same path is used by the glyph clipper in the dock row.
+class _StationShapeBorder extends ShapeBorder {
+  const _StationShapeBorder(this.contour);
+
+  final _StationContour contour;
+
+  @override
+  EdgeInsetsGeometry get dimensions => EdgeInsets.zero;
+
+  @override
+  ShapeBorder scale(double t) => this;
+
+  @override
+  Path getOuterPath(Rect rect, {TextDirection? textDirection}) =>
+      contour.path(rect);
+
+  @override
+  Path getInnerPath(Rect rect, {TextDirection? textDirection}) =>
+      getOuterPath(rect, textDirection: textDirection);
+
+  @override
+  void paint(Canvas canvas, Rect rect, {TextDirection? textDirection}) {}
+
+  @override
+  bool operator ==(Object other) =>
+      other is _StationShapeBorder &&
+      listEquals(contour.radii, other.contour.radii);
+
+  @override
+  int get hashCode => Object.hashAll(contour.radii);
 }

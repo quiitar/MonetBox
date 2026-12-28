@@ -1,3 +1,5 @@
+import 'dart:ui' show Tristate;
+
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/screens/home/widgets/expressive_home_tabs.dart';
@@ -5,6 +7,46 @@ import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 
 Finder _tab(int index) => find.byKey(ValueKey('home-tab-$index'));
 Finder _page(int index) => find.byKey(ValueKey('exercise-page-$index'));
+
+// Sample the actual painted outline rather than its class name or corner
+// tokens. This catches shapes that are nominally different but visually
+// indistinguishable, and works for both legacy and modern decorations.
+Path _markerPath(WidgetTester tester, Finder marker, TextDirection direction) {
+  final decoration = tester.widget<DecoratedBox>(marker).decoration;
+  return decoration.getClipPath(
+    Offset.zero & tester.getSize(marker),
+    direction,
+  );
+}
+
+List<bool> _silhouette(
+  WidgetTester tester,
+  Finder marker,
+  TextDirection direction,
+) {
+  final path = _markerPath(tester, marker, direction);
+  final size = tester.getSize(marker);
+  const samples = 40;
+  return [
+    for (var y = 0; y < samples; y++)
+      for (var x = 0; x < samples; x++)
+        path.contains(
+          Offset(
+            (x + .5) * size.width / samples,
+            (y + .5) * size.height / samples,
+          ),
+        ),
+  ];
+}
+
+double _shapeDifference(List<bool> before, List<bool> after) {
+  assert(before.length == after.length);
+  var different = 0;
+  for (var i = 0; i < before.length; i++) {
+    if (before[i] != after[i]) different++;
+  }
+  return different / before.length;
+}
 
 Widget _app({
   required bool reduceMotion,
@@ -102,7 +144,7 @@ void main() {
   );
 
   testWidgets(
-    'station selects immediately, morphs only its corners, and never moves tap targets',
+    'station travels and morphs continuously while selections and targets remain fixed',
     (tester) async {
       tester.view.devicePixelRatio = 1;
       tester.view.physicalSize = const Size(400, 800);
@@ -111,38 +153,180 @@ void main() {
         _app(reduceMotion: false, fourDestinations: true),
       );
       final targets = [for (var i = 0; i < 4; i++) tester.getRect(_tab(i))];
+      final icons = [
+        for (var i = 0; i < 4; i++) find.byKey(ValueKey('home-dock-icon-$i')),
+      ];
+      final iconCenters = [for (final icon in icons) tester.getCenter(icon)];
       final marker = find.byKey(const ValueKey('home-dock-active-pill'));
-      BorderRadius radii() =>
-          (tester.widget<DecoratedBox>(marker).decoration as BoxDecoration)
-              .borderRadius!
-              .resolve(TextDirection.ltr);
-      expect(tester.getSize(marker), const Size(44, 42));
-      expect(radii().topRight.x, closeTo(8, .01));
-      expect(radii().topLeft.x, closeTo(16, .01));
-      for (final next in [3, 1, 2]) {
-        await tester.tap(_tab(next));
-        await tester.pump();
-        expect(marker, findsOneWidget);
-        expect(
-          tester.getRect(marker).center.dx,
-          closeTo(targets[next].center.dx, 1),
-        );
-        expect(tester.getSize(marker), const Size(44, 42));
-        final icon = find.byKey(ValueKey('home-dock-icon-$next'));
-        expect(tester.getRect(icon).center, tester.getRect(marker).center);
-        expect(radii().topRight.x, greaterThan(8));
-        await tester.pump(const Duration(milliseconds: 32));
-        expect(
-          tester.getRect(marker).center.dx,
-          closeTo(targets[next].center.dx, 1),
-        );
-        expect(tester.getSize(marker), const Size(44, 42));
+      List<bool> silhouette() => _silhouette(tester, marker, TextDirection.ltr);
+      void expectSelected(int selected) {
         for (var i = 0; i < 4; i++) {
-          expect(tester.getRect(_tab(i)), targets[i]);
+          final destination = tester.getSemantics(_tab(i));
+          expect(
+            destination.flagsCollection.isSelected,
+            i == selected ? Tristate.isTrue : Tristate.isFalse,
+          );
         }
       }
+
+      void expectFixedTargets() {
+        expect(marker, findsOneWidget);
+        for (var i = 0; i < 4; i++) {
+          expect(tester.getRect(_tab(i)), targets[i]);
+          expect(icons[i], findsOneWidget);
+          expect(tester.getCenter(icons[i]), iconCenters[i]);
+        }
+      }
+
+      expect(tester.getSize(marker), const Size(44, 42));
+      final stationShapes = <int, List<bool>>{0: silhouette()};
+      final stationPaths = <int, Path>{
+        0: _markerPath(tester, marker, TextDirection.ltr),
+      };
+      expectSelected(0);
+      var previous = 0;
+      for (final next in [3, 1, 2, 0]) {
+        final from = tester.getRect(marker);
+        final fromShape = silhouette();
+        expect(from.center.dx, closeTo(targets[previous].center.dx, 1));
+        await tester.tap(_tab(next));
+        await tester.pump();
+        expectSelected(next);
+        expectFixedTargets();
+        expect(
+          tester.getRect(marker),
+          from,
+          reason: 'Selection must not teleport the visible plate.',
+        );
+        expect(
+          silhouette(),
+          orderedEquals(fromShape),
+          reason: 'The new motion starts at the painted outline.',
+        );
+        final to = targets[next].center.dx;
+        final low = from.center.dx < to ? from.center.dx : to;
+        final high = from.center.dx > to ? from.center.dx : to;
+        var sawTransit = false;
+        var sawCompression = false;
+        var sawMorph = false;
+        List<bool>? arrivedShape;
+        for (var frame = 0; frame < 24; frame++) {
+          await tester.pump(const Duration(milliseconds: 16));
+          expectFixedTargets();
+          expectSelected(next);
+          final pose = tester.getRect(marker);
+          expect(pose.center.dx, inInclusiveRange(low - .1, high + .1));
+          if (pose.center.dx > low + 1 && pose.center.dx < high - 1) {
+            sawTransit = true;
+            if (pose.width < from.width - 3 || pose.height < from.height - 3) {
+              sawCompression = true;
+            }
+            if (_shapeDifference(silhouette(), fromShape) > .04) {
+              sawMorph = true;
+            }
+          }
+          if ((pose.center.dx - to).abs() <= 1) {
+            arrivedShape ??= silhouette();
+          }
+        }
+        expect(sawTransit, isTrue, reason: 'The marker crosses the gap.');
+        expect(
+          sawCompression,
+          isTrue,
+          reason: 'The shape visibly compresses while crossing.',
+        );
+        expect(
+          sawMorph,
+          isTrue,
+          reason: 'The outline changes continuously during travel.',
+        );
+        await tester.pumpAndSettle();
+        expect(tester.getRect(marker).center, iconCenters[next]);
+        expect(tester.getSize(marker), const Size(44, 42));
+        stationShapes[next] = silhouette();
+        expect(arrivedShape, isNotNull);
+        expect(
+          _shapeDifference(arrivedShape!, stationShapes[next]!),
+          greaterThan(.02),
+          reason:
+              'Once the plate arrives, Station $next must visibly unfold into its resting shape.',
+        );
+        stationPaths[next] = _markerPath(tester, marker, TextDirection.ltr);
+        previous = next;
+      }
+      expect(stationShapes, hasLength(4));
+      for (var a = 0; a < 4; a++) {
+        for (var b = a + 1; b < 4; b++) {
+          expect(
+            _shapeDifference(stationShapes[a]!, stationShapes[b]!),
+            greaterThan(.055),
+            reason:
+                'Station $a and $b must look substantially different, not merely have different corners.',
+          );
+        }
+      }
+      final serverBounds = stationPaths[1]!.getBounds();
+      expect(
+        serverBounds.width / serverBounds.height,
+        greaterThan(1.25),
+        reason: 'Servers must visibly form a wide capsule.',
+      );
+      // The visible contours have recognizable landmarks, rather than only
+      // different mask areas: a broad square, a low capsule, a soft diamond
+      // and an eight-lobed bloom with valleys between its rounded lobes.
+      bool has(int station, double x, double y) =>
+          stationPaths[station]!.contains(Offset(x * 44, y * 42));
+      for (var index = 0; index < 4; index++) {
+        expect(has(index, .5, .5), isTrue);
+      }
+      expect(has(0, .13, .13), isTrue, reason: 'Home has broad shoulders.');
+      expect(has(1, .5, .025), isFalse, reason: 'Servers capsule is low.');
+      expect(has(2, .5, .025), isTrue, reason: 'Routes reaches its top tip.');
+      expect(has(2, .13, .13), isFalse, reason: 'Routes has diamond corners.');
+      expect(
+        has(3, .916, .672),
+        isFalse,
+        reason: 'Settings flower has a valley between lobes.',
+      );
+      expect(
+        has(3, .832, .832),
+        isTrue,
+        reason: 'Settings has diagonal lobes.',
+      );
+      expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'enabling reduced motion during transit snaps one marker to the selected station',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(reduceMotion: false, fourDestinations: true),
+      );
+      final marker = find.byKey(const ValueKey('home-dock-active-pill'));
+      final home = tester.getCenter(_tab(0)).dx;
+      final settings = tester.getCenter(_tab(3)).dx;
+      await tester.tap(_tab(3));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 48));
+      expect(
+        tester.getCenter(marker).dx,
+        allOf(greaterThan(home + 1), lessThan(settings - 1)),
+        reason: 'Confirm the accessibility setting changes while in transit.',
+      );
+
+      await tester.pumpWidget(_app(reduceMotion: true, fourDestinations: true));
+      expect(marker, findsOneWidget);
+      expect(tester.getCenter(marker).dx, closeTo(settings, .01));
+      expect(tester.getSize(marker), const Size(44, 42));
+      for (var i = 0; i < 4; i++) {
+        expect(_page(i).hitTestable(), i == 3 ? findsOneWidget : findsNothing);
+      }
       await tester.pumpAndSettle();
-      expect(radii().topRight.x, closeTo(8, .01));
       expect(tester.binding.hasScheduledFrame, isFalse);
       expect(tester.takeException(), isNull);
     },
@@ -230,10 +414,25 @@ void main() {
           expect(tester.takeException(), isNull);
         }
 
+        List<bool> silhouette() => _silhouette(tester, pill, direction);
+
         Future<void> retarget(int next) async {
           final before = pageFrames();
+          final markerBefore = tester.getRect(pill);
+          final shapeBefore = silhouette();
           await tester.tap(_tab(next));
           await tester.pump();
+          expect(pill, findsOneWidget);
+          expect(
+            tester.getRect(pill),
+            markerBefore,
+            reason: 'Retarget smoothly from the actual painted position.',
+          );
+          expect(
+            silhouette(),
+            orderedEquals(shapeBefore),
+            reason: 'Retarget smoothly from the actual painted contour.',
+          );
           final after = pageFrames();
           for (var i = 0; i < 3; i++) {
             if (before[i].opacity > .08) {
@@ -249,9 +448,19 @@ void main() {
           await tester.pump(const Duration(milliseconds: 16));
           sample();
         }
+        final transitCenter = tester.getRect(pill).center.dx;
+        final homeCenter = targets[0].center.dx;
+        final settingsCenter = targets[2].center.dx;
         expect(
-          tester.getRect(pill).center.dx,
-          closeTo(targets[2].center.dx, 1),
+          transitCenter,
+          direction == TextDirection.ltr
+              ? allOf(greaterThan(homeCenter + 1), lessThan(settingsCenter - 1))
+              : allOf(
+                  lessThan(homeCenter - 1),
+                  greaterThan(settingsCenter + 1),
+                ),
+          reason:
+              'At 80 ms the marker is between stations in either direction.',
         );
         await retarget(1);
         await tester.pump(const Duration(milliseconds: 32));

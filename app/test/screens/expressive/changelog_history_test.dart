@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/services/changelog_history.dart';
+import 'package:lxbox/services/ota/github_ota_notes.dart';
 
 void main() {
   late ReleaseHistory history;
@@ -41,17 +42,40 @@ void main() {
     },
   );
 
-  test('Studio stable release has no invented revision tags', () {
-    final stable = history.find('2.27.4');
-    expect(stable, isNotNull);
-    expect(stable!.version.channel, ReleaseChannel.stable);
-    expect(stable.version.revisionLabel, isNull);
-    expect(stable.upstream, isFalse);
-    expect(stable.source, 'docs/releases/v2.27.4.md');
-    expect(history.initial('2.27.4'), same(stable));
-    expect(history.editions('2.27.4').map((r) => r.version.tag), ['v2.27.4']);
-    expect(history.find('2.27.4-rc.1'), isNull);
-    expect(history.find('2.27.4-rc.2'), isNull);
+  test(
+    'Studio stable notes and the real beta release retain distinct tags',
+    () {
+      final stable = history.find('2.27.4');
+      expect(stable, isNotNull);
+      expect(stable!.version.channel, ReleaseChannel.stable);
+      expect(stable.version.revisionLabel, isNull);
+      expect(stable.upstream, isFalse);
+      expect(stable.source, 'docs/releases/v2.27.4.md');
+      expect(history.initial('2.27.4'), same(stable));
+      expect(history.editions('2.27.4').map((r) => r.version.tag), [
+        'v2.27.4-rc.1',
+        'v2.27.4',
+      ]);
+      final candidate = history.find('2.27.4-rc.1');
+      expect(candidate, isNotNull);
+      expect(candidate!.version.channel, ReleaseChannel.rc);
+      expect(candidate.version.revisionLabel, 'v1');
+      expect(candidate.upstream, isFalse);
+      expect(candidate.source, 'docs/releases/v2.27.4-rc.1.md');
+      expect(history.initial('2.27.4-rc.1'), same(candidate));
+      expect(history.find('2.27.4-rc.2'), isNull);
+    },
+  );
+
+  test('published beta notes parse for the exact tag in all languages', () {
+    final body = File('../RELEASE_NOTES.md').readAsStringSync();
+    expect(body, File('../docs/releases/v2.27.4-rc.1.md').readAsStringSync());
+    final notes = GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.1');
+    expect(notes, isNotNull);
+    expect(notes!.forLanguage('en'), contains('Station navigation'));
+    expect(notes.forLanguage('ru'), contains('Докбар «Станция»'));
+    expect(notes.forLanguage('zh'), contains('站点式导航栏'));
+    expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4'), isNull);
   });
 
   test(

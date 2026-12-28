@@ -1,3 +1,4 @@
+import 'dart:math' as math;
 import 'dart:ui' show SemanticsAction, Tristate;
 
 import 'package:flutter/material.dart';
@@ -13,6 +14,173 @@ import '../../support/android_tonal_palette_fixture.dart';
 Finder _tab(int index) => find.byKey(ValueKey('home-tab-$index'));
 final _indicator = find.byKey(const ValueKey('home-dock-active-pill'));
 final _dock = find.byKey(const ValueKey('home-floating-dock'));
+
+Finder _glyph(int index) => find.byKey(ValueKey('home-dock-icon-$index'));
+
+Color _markerColor(Decoration decoration) => switch (decoration) {
+  BoxDecoration(:final color) => color!,
+  ShapeDecoration(:final color) => color!,
+  _ => throw StateError('Expected a solid filled Station decoration'),
+};
+
+Path _markerPath(WidgetTester tester, TextDirection direction) {
+  final marker = tester.getRect(_indicator);
+  // Decoration painters work in box-local coordinates. Translate that
+  // exact path to the screen before comparing it to the glyph clipper.
+  return tester
+      .widget<DecoratedBox>(_indicator)
+      .decoration
+      .getClipPath(Offset.zero & marker.size, direction)
+      .shift(marker.topLeft);
+}
+
+// Normalized radial length measured from the real decoration path. Its
+// landmarks test the silhouette, independently of the ShapeBorder subclass
+// or exact Bezier approximation used to draw it.
+double _shapeRadius(Path path, Rect footprint, double angle) {
+  var lower = 0.0;
+  var upper = 1.5;
+  for (var iteration = 0; iteration < 16; iteration++) {
+    final mid = (lower + upper) / 2;
+    final point =
+        footprint.center +
+        Offset(
+          math.cos(angle) * footprint.width * mid / 2,
+          math.sin(angle) * footprint.height * mid / 2,
+        );
+    if (path.contains(point)) {
+      lower = mid;
+    } else {
+      upper = mid;
+    }
+  }
+  return lower;
+}
+
+void _expectStationSilhouette(Path path, Rect marker, int destination) {
+  final bounds = path.getBounds();
+  expect(bounds.left, greaterThanOrEqualTo(marker.left - .25));
+  expect(bounds.right, lessThanOrEqualTo(marker.right + .25));
+  expect(bounds.top, greaterThanOrEqualTo(marker.top - .25));
+  expect(bounds.bottom, lessThanOrEqualTo(marker.bottom + .25));
+  expect(path.contains(marker.center), isTrue);
+  final axis = _shapeRadius(path, marker, 0);
+  final vertical = _shapeRadius(path, marker, math.pi / 2);
+  final diagonal = _shapeRadius(path, marker, math.pi / 4);
+  switch (destination) {
+    case 0:
+      // Home is a soft/squircle, visibly square even at diagonal samples.
+      expect(diagonal, greaterThan(math.min(axis, vertical) + .06));
+    case 1:
+      // Servers occupies a distinctly wider, flatter pill inside the
+      // shared station footprint, not another full-height rounded square.
+      expect(vertical, lessThan(axis * .9));
+    case 2:
+      // Routes is a rounded diamond, narrower on the diagonal than its
+      // cardinal directions.
+      expect(diagonal, lessThan(math.min(axis, vertical) - .02));
+    case 3:
+      // Settings has real petals: the trough between adjacent lobes is
+      // visibly inset relative to both petals.
+      for (var petal = 0; petal < 8; petal++) {
+        final before = _shapeRadius(path, marker, petal * math.pi / 4);
+        final after = _shapeRadius(path, marker, (petal + 1) * math.pi / 4);
+        final trough = _shapeRadius(path, marker, (petal + .5) * math.pi / 4);
+        expect(
+          trough,
+          lessThan(math.min(before, after) - .03),
+          reason: 'Settings must have a distinct petal/trough at each sector.',
+        );
+      }
+  }
+}
+
+double _contrast(Color first, Color second) {
+  final a = first.computeLuminance();
+  final b = second.computeLuminance();
+  return a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+}
+
+// Sample the actual painted stationary/travelling plate against every
+// glyph's clipped ink layer. Matching ink to the nominal marker rectangle
+// would miss the gaps between petals and the inset edges of the pill.
+bool _expectGlyphInk(
+  WidgetTester tester, {
+  required int index,
+  required Path platePath,
+  required Color plate,
+  required Color background,
+}) {
+  final glyph = _glyph(index);
+  expect(glyph, findsOneWidget);
+  final bounds = tester.getRect(glyph);
+  final base = tester.widget<Icon>(glyph);
+  final overlay = find.descendant(
+    of: _tab(index),
+    matching: find.byWidgetPredicate(
+      (widget) =>
+          widget is Icon && widget.key == null && widget.icon == base.icon,
+    ),
+  );
+  expect(overlay.evaluate().length, lessThanOrEqualTo(1));
+  final samples = [
+    for (final x in [.05, .2, .35, .5, .65, .8, .95])
+      for (final y in [.05, .2, .35, .5, .65, .8, .95])
+        Offset(bounds.left + bounds.width * x, bounds.top + bounds.height * y),
+  ];
+  final covered = samples.where(platePath.contains).length;
+  final partial = covered > 0 && covered < samples.length;
+  if (partial) expect(overlay, findsOneWidget);
+  Path? overlayPath;
+  Rect? clipRect;
+  Color? onInk;
+  if (overlay.evaluate().isNotEmpty) {
+    onInk = tester.widget<Icon>(overlay).color!;
+    expect(_contrast(onInk, plate), greaterThanOrEqualTo(4.5));
+    expect(_contrast(base.color!, background), greaterThanOrEqualTo(4.5));
+    final clip = find.ancestor(
+      of: overlay,
+      matching: find.byWidgetPredicate(
+        (widget) => widget is ClipPath && widget.clipper != null,
+      ),
+    );
+    expect(clip, findsOneWidget);
+    clipRect = tester.getRect(clip);
+    overlayPath = tester.widget<ClipPath>(clip).clipper!.getClip(clipRect.size);
+    expect(
+      find.ancestor(of: overlay, matching: find.byType(IgnorePointer)),
+      findsWidgets,
+    );
+    expect(
+      find.ancestor(of: overlay, matching: find.byType(ExcludeSemantics)),
+      findsWidgets,
+    );
+  }
+  for (final sample in samples) {
+    final inside = platePath.contains(sample);
+    final overlayCovers =
+        overlayPath?.contains(sample - clipRect!.topLeft) ?? false;
+    if (overlayPath != null) {
+      expect(
+        overlayCovers,
+        inside,
+        reason: 'Paired ink must follow the actual decorated plate path.',
+      );
+    }
+    expect(
+      _contrast(
+        overlayCovers ? onInk! : base.color!,
+        inside ? plate : background,
+      ),
+      greaterThanOrEqualTo(4.5),
+      reason:
+          'Glyph $index ink must contrast at $sample: inside=$inside, '
+          'overlay=$overlayCovers, base=${base.color}, onInk=$onInk, '
+          'plate=$plate, background=$background.',
+    );
+  }
+  return partial;
+}
 
 Widget _app({
   bool reduced = false,
@@ -237,7 +405,9 @@ void main() {
         await tester.pumpAndSettle();
         final marker = tester.getRect(_indicator);
         final target = tester.getRect(_tab(index));
-        final iconRect = tester.getRect(find.byIcon(icon));
+        final glyph = _glyph(index);
+        expect(tester.widget<Icon>(glyph).icon, icon);
+        final iconRect = tester.getRect(glyph);
         expect(marker.center.dx, closeTo(target.center.dx, 1));
         expect(marker.center.dy, closeTo(iconRect.center.dy, 1));
         expect(marker.bottom, lessThan(tester.getRect(find.text(label)).top));
@@ -358,22 +528,11 @@ void main() {
               tester.getRect(_indicator).center.dx,
               closeTo(target.center.dx, 1),
             );
-            final box =
-                tester.widget<DecoratedBox>(_indicator).decoration
-                    as BoxDecoration;
-            final radius = box.borderRadius!.resolve(direction);
-            expect(
-              direction == TextDirection.ltr
-                  ? radius.topRight.x
-                  : radius.topLeft.x,
-              closeTo(8, .01),
-            );
-            expect(
-              direction == TextDirection.ltr
-                  ? radius.topLeft.x
-                  : radius.topRight.x,
-              closeTo(16, .01),
-            );
+            // Distinct silhouettes must survive small widths, both writing
+            // directions and large text without changing the tap geometry.
+            final marker = tester.getRect(_indicator);
+            final shape = _markerPath(tester, direction);
+            _expectStationSilhouette(shape, marker, index);
             final visibleLabel = find.text(labels[index]);
             expect(visibleLabel, findsOneWidget);
             final paragraph = tester.renderObject<RenderParagraph>(
@@ -443,13 +602,20 @@ void main() {
     final badge = tester.widget<Badge>(
       find.descendant(of: _tab(3), matching: find.byType(Badge)),
     );
-    final plate =
-        (tester.widget<DecoratedBox>(_indicator).decoration as BoxDecoration)
-            .color!;
-    final a = badge.backgroundColor!.computeLuminance();
-    final b = plate.computeLuminance();
-    final ratio = a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
-    expect(ratio, greaterThanOrEqualTo(3));
+    final decoration = tester.widget<DecoratedBox>(_indicator).decoration;
+    final plate = _markerColor(decoration);
+    final background = Color.alphaBlend(
+      tester.widget<Material>(_dock).color!,
+      theme.colorScheme.surface,
+    );
+    final anchor = tester.getCenter(_glyph(3)) + const Offset(8, -8);
+    final underDot = _markerPath(tester, TextDirection.ltr).contains(anchor)
+        ? plate
+        : background;
+    expect(
+      _contrast(badge.backgroundColor!, underDot),
+      greaterThanOrEqualTo(3),
+    );
     expect(
       find.descendant(of: _tab(2), matching: find.byType(Badge)),
       findsNothing,
@@ -503,23 +669,117 @@ void main() {
             textScale: 1,
           ),
         );
+        // MaterialApp animates between the supplied palettes. Measure the
+        // actual settled dock substrate, never the color from the old theme
+        // at the first frame of the new MaterialApp.
+        await tester.pumpAndSettle();
+        for (var selected = 0; selected < 4; selected++) {
+          await tester.tap(_tab(selected));
+          await tester.pumpAndSettle();
+          final background = Color.alphaBlend(
+            tester.widget<Material>(_dock).color!,
+            Theme.of(tester.element(_dock)).colorScheme.surface,
+          );
+          for (final label in ['Home', 'Servers', 'Routes', 'Settings']) {
+            final foreground = tester
+                .widget<Text>(find.text(label))
+                .style!
+                .color!;
+            expect(ratio(foreground, background), greaterThanOrEqualTo(4.5));
+          }
+          final markColor = _markerColor(
+            tester.widget<DecoratedBox>(_indicator).decoration,
+          );
+          final shape = _markerPath(tester, TextDirection.ltr);
+          _expectStationSilhouette(shape, tester.getRect(_indicator), selected);
+          for (var index = 0; index < 4; index++) {
+            _expectGlyphInk(
+              tester,
+              index: index,
+              platePath: shape,
+              plate: markColor,
+              background: background,
+            );
+          }
+        }
+      }
+    },
+  );
+
+  testWidgets(
+    'the travelling Station plate preserves glyph contrast at partial overlaps',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      double ratio(Color first, Color second) {
+        final a = first.computeLuminance();
+        final b = second.computeLuminance();
+        return a > b ? (a + .05) / (b + .05) : (b + .05) / (a + .05);
+      }
+
+      for (final (theme, direction) in [
+        (expressiveTheme(brightness: Brightness.light), TextDirection.ltr),
+        (
+          expressiveTheme(brightness: Brightness.dark, amoled: true),
+          TextDirection.rtl,
+        ),
+      ]) {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pumpWidget(
+          _app(theme: theme, direction: direction, fourDestinations: true),
+        );
+        await tester.pumpAndSettle();
         final background = Color.alphaBlend(
           tester.widget<Material>(_dock).color!,
           theme.colorScheme.surface,
         );
-        for (final label in ['Home', 'Servers', 'Routes', 'Settings']) {
-          final foreground = tester
-              .widget<Text>(find.text(label))
-              .style!
-              .color!;
-          expect(ratio(foreground, background), greaterThanOrEqualTo(4.5));
+        await tester.tap(_tab(3));
+        await tester.pump();
+        var partialFrames = 0;
+        for (var frame = 0; frame < 60; frame++) {
+          final plate = _markerColor(
+            tester.widget<DecoratedBox>(_indicator).decoration,
+          );
+          final shape = _markerPath(tester, direction);
+          for (var index = 0; index < 4; index++) {
+            if (_expectGlyphInk(
+              tester,
+              index: index,
+              platePath: shape,
+              plate: plate,
+              background: background,
+            )) {
+              partialFrames++;
+            }
+          }
+          // The unread dot keeps one badge and uses the visible substrate
+          // below its real top-trailing anchor, not the selected index.
+          final settings = tester.getRect(
+            find.byKey(const ValueKey('home-dock-icon-3')),
+          );
+          final badgeFinder = find.descendant(
+            of: _tab(3),
+            matching: find.byType(Badge),
+          );
+          expect(badgeFinder, findsOneWidget);
+          final dotCenter =
+              settings.center +
+              Offset(direction == TextDirection.ltr ? 8 : -8, -8);
+          final dot = tester.widget<Badge>(badgeFinder);
+          expect(
+            ratio(
+              dot.backgroundColor!,
+              shape.contains(dotCenter) ? plate : background,
+            ),
+            greaterThanOrEqualTo(3),
+          );
+          if (!tester.binding.hasScheduledFrame) break;
+          await tester.pump(const Duration(milliseconds: 6));
         }
-        final pill = tester.widget<DecoratedBox>(_indicator);
-        final markColor = (pill.decoration as BoxDecoration).color!;
-        final icon = tester
-            .widget<Icon>(find.byIcon(Icons.home_rounded))
-            .color!;
-        expect(ratio(icon, markColor), greaterThanOrEqualTo(4.5));
+        expect(partialFrames, greaterThan(0));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull);
       }
     },
   );

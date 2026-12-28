@@ -74,6 +74,58 @@
       ]
     },
     {
+      "tag": "v2.27.4-rc.1",
+      "upstream": false,
+      "source": "docs/releases/v2.27.4-rc.1.md",
+      "sections": [
+        {
+          "category": "interface",
+          "entries": [
+            {
+              "en": "The Station navigation dock has four individual shapes: Home is a soft square, Servers a capsule, Routes a rounded diamond, Settings a flower. The indicator travels and morphs between tabs while icons and touch targets stay fixed.",
+              "ru": "У каждого раздела докбара «Станция» своя форма: на Главной мягкий квадрат, на Серверах капсула, на Маршрутах скруглённый ромб, в Настройках цветок. Индикатор перетекает между вкладками, иконки и зоны нажатия остаются на месте.",
+              "zh": "站点式导航栏各页面拥有独立形状：主页为圆角方形，服务器为胶囊形，路由为圆角菱形，设置为花形。指示器在标签间移动变形，图标及触控区域保持固定。"
+            },
+            {
+              "en": "Four primary areas separate connection, servers and subscriptions, route editors and grouped settings. Compact and large-text layouts and system reduced-motion preferences remain supported.",
+              "ru": "Четыре основных раздела разделяют подключение, серверы и подписки, редакторы маршрутов и сгруппированные настройки. Сохраняется поддержка компактных экранов, крупного текста и системного уменьшения движения.",
+              "zh": "四个主要页面分别承载连接、服务器与订阅、路由编辑器和分组设置。继续支持紧凑布局、大字体及系统减少动态效果设置。"
+            }
+          ]
+        },
+        {
+          "category": "new",
+          "entries": [
+            {
+              "en": "Theme Studio supports personalized palettes, wallpaper, shapes, labels, navigation and animation. Preview, save a draft and apply separately.",
+              "ru": "Студия тем поддерживает персональные палитры, обои, формы, подписи, навигацию и анимации. Предпросмотр, сохранение черновика и применение выполняются отдельно.",
+              "zh": "主题工作室支持个性化配色、壁纸、形状、标签、导航和动效，可独立预览、保存草稿与应用。"
+            },
+            {
+              "en": "Configure sound and vibration for supported actions, preview feedback locally and import or export validated portable themes. Theme files do not transfer feedback approval.",
+              "ru": "Настраивайте звук и вибрацию поддерживаемых действий, проверяйте отклик локально и импортируйте или экспортируйте проверенные переносимые темы. Файлы тем не переносят согласие на отклик.",
+              "zh": "配置受支持操作的声音与振动，本地预览反馈并导入或导出经过验证的可移植主题。主题文件不会转移反馈授权。"
+            }
+          ]
+        },
+        {
+          "category": "reliability",
+          "entries": [
+            {
+              "en": "Enable Receive beta updates in the GitHub update panel for release candidates. The combined beta feed considers stable releases too and verifies compatible APK metadata before Android installation.",
+              "ru": "Чтобы получать релиз-кандидаты, включите «Получать бета-обновления» в панели обновлений GitHub. Бета-канал учитывает и стабильные релизы, проверяя метаданные совместимого APK до установки Android.",
+              "zh": "在 GitHub 更新面板中启用接收测试版更新以获取候选发布版。组合测试版渠道也检查稳定版，在 Android 安装前验证兼容 APK 的元数据。"
+            },
+            {
+              "en": "This is an opt-in beta, not a stable release. The pinned VPN core remains unchanged; actual OTA installation and touch feedback still need physical-device verification.",
+              "ru": "Это бета-версия по явному выбору пользователя, а не стабильный релиз. VPN-ядро не менялось; фактическое обновление по OTA и работу отклика ещё нужно проверить на устройстве.",
+              "zh": "这是需主动启用的测试版，并非稳定版。固定的 VPN 核心未变；实际 OTA 安装和触摸反馈仍需在真实设备验证。"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "v2.27.3",
       "upstream": false,
       "source": "docs/releases/v2.27.3.md",

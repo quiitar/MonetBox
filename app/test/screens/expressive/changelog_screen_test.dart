@@ -190,59 +190,121 @@ void main() {
     );
   }
 
-  testWidgets(
-    'Studio stable build shows localized notes without a fabricated revision',
-    (tester) async {
-      tester.view.physicalSize = const Size(320, 620);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      await tester.runAsync(() => LocaleController.I.bootstrap('ru'));
-      await tester.pumpWidget(
-        MaterialApp(
-          theme: expressiveTheme(brightness: Brightness.light),
-          builder: (context, navigator) => MediaQuery(
-            data: MediaQuery.of(
-              context,
-            ).copyWith(textScaler: const TextScaler.linear(1.7)),
-            child: navigator!,
-          ),
-          home: ChangelogScreen(
-            installedVersion: '2.27.4',
-            loadHistory: () async => history,
-          ),
+  testWidgets('Studio stable notes coexist with the actual beta edition', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 620);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() => LocaleController.I.bootstrap('ru'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: expressiveTheme(brightness: Brightness.light),
+        builder: (context, navigator) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.7)),
+          child: navigator!,
         ),
-      );
-      await tester.pumpAndSettle();
-      final selected = find.byKey(const ValueKey('changelog-selected-tag'));
-      expect(tester.widget<Text>(selected).data, contains('v2.27.4'));
-      expect(
-        find.byKey(const ValueKey('changelog-installed-not-included')),
-        findsNothing,
-      );
-      expect(
-        find.byKey(const ValueKey('changelog-editions-2.27.4')),
-        findsNothing,
-        reason: 'one real revision, not a fabricated list',
-      );
-      final entry = find.byKey(
-        const ValueKey('changelog-note-v2.27.4-newFeatures-0'),
-      );
-      final vertical = find
-          .byWidgetPredicate(
-            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
-          )
-          .first;
-      await tester.scrollUntilVisible(entry, 100, scrollable: vertical);
-      await tester.ensureVisible(entry);
-      await tester.pumpAndSettle();
-      expect(
-        tester.widget<Text>(entry).data,
-        history.initial('2.27.4').sections.first.entries.first.textFor('ru'),
-      );
-      expect(tester.takeException(), isNull);
-    },
-  );
+        home: ChangelogScreen(
+          installedVersion: '2.27.4',
+          loadHistory: () async => history,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final selected = find.byKey(const ValueKey('changelog-selected-tag'));
+    expect(tester.widget<Text>(selected).data, contains('v2.27.4'));
+    expect(
+      find.byKey(const ValueKey('changelog-installed-not-included')),
+      findsNothing,
+    );
+    final vertical = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .first;
+    final editions = find.byKey(const ValueKey('changelog-editions-2.27.4'));
+    await tester.scrollUntilVisible(editions, 100, scrollable: vertical);
+    await tester.ensureVisible(editions);
+    await tester.pumpAndSettle();
+    expect(
+      editions,
+      findsOneWidget,
+      reason: 'both the stable notes and actual RC have their own edition',
+    );
+    final entry = find.byKey(
+      const ValueKey('changelog-note-v2.27.4-newFeatures-0'),
+    );
+    await tester.scrollUntilVisible(entry, 100, scrollable: vertical);
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(entry).data,
+      history.initial('2.27.4').sections.first.entries.first.textFor('ru'),
+    );
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('installed RC shows its own notes and no invented RC2', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(320, 620);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    await tester.runAsync(() => LocaleController.I.bootstrap('ru'));
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: expressiveTheme(brightness: Brightness.light),
+        builder: (context, navigator) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: const TextScaler.linear(1.7)),
+          child: navigator!,
+        ),
+        home: ChangelogScreen(
+          installedVersion: '2.27.4-rc.1',
+          loadHistory: () async => history,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final selected = find.byKey(const ValueKey('changelog-selected-tag'));
+    expect(tester.widget<Text>(selected).data, contains('v2.27.4-rc.1'));
+    expect(
+      find.byKey(const ValueKey('changelog-installed-not-included')),
+      findsNothing,
+    );
+    final entry = find.byKey(
+      const ValueKey('changelog-note-v2.27.4-rc.1-interface-0'),
+    );
+    final vertical = find
+        .byWidgetPredicate(
+          (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+        )
+        .first;
+    final edition = find.byKey(
+      const ValueKey('changelog-edition-v2.27.4-rc.1'),
+    );
+    await tester.scrollUntilVisible(edition, 100, scrollable: vertical);
+    await tester.ensureVisible(edition);
+    await tester.pumpAndSettle();
+    expect(edition.hitTestable(), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('changelog-edition-v2.27.4-rc.2')),
+      findsNothing,
+    );
+    await tester.scrollUntilVisible(entry, 100, scrollable: vertical);
+    await tester.ensureVisible(entry);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<Text>(entry).data,
+      history.initial('2.27.4-rc.1').sections.first.entries.first.textFor('ru'),
+    );
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets(
     'unknown installed build never receives an Installed badge on old notes',

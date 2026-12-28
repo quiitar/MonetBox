@@ -18,11 +18,12 @@ import 'package:lxbox/widgets/expressive/expressive_widgets.dart';
 ThemeData _theme(
   ThemePersonalization p, {
   ThemeMotion motion = ThemeMotion.normal,
+  ThemeDock dock = ThemeDock.mattePill,
 }) => expressiveTheme(
   brightness: Brightness.light,
   resolved: ResolvedThemeAppearance(
     colors: expressiveTheme(brightness: Brightness.light).colorScheme,
-    appearance: ThemeAppearance.legacy.copyWith(motion: motion),
+    appearance: ThemeAppearance.legacy.copyWith(motion: motion, dock: dock),
     personalization: p,
   ),
 );
@@ -34,8 +35,10 @@ Widget _app(
   bool rtl = false,
   bool reduce = false,
   double textScale = 1.7,
+  Duration themeAnimationDuration = kThemeAnimationDuration,
 }) => MaterialApp(
   theme: theme,
+  themeAnimationDuration: themeAnimationDuration,
   locale: locale,
   supportedLocales: const [Locale('en'), Locale('ru'), Locale('zh')],
   localizationsDelegates: GlobalMaterialLocalizations.delegates,
@@ -51,6 +54,33 @@ Widget _app(
   ),
   home: child,
 );
+
+// Read the actual decorated surface's outer path, not a station token or
+// a copied production radius formula. Pixel-centre sampling also lets the
+// test compare two independently created paths through a motion rebase.
+List<bool> _stationMask(WidgetTester tester, Finder marker) {
+  final bounds = Offset.zero & tester.getSize(marker);
+  final decoration = tester.widget<DecoratedBox>(marker).decoration;
+  final direction = Directionality.of(tester.element(marker));
+  final outline = switch (decoration) {
+    ShapeDecoration(:final shape) => shape.getOuterPath(
+      bounds,
+      textDirection: direction,
+    ),
+    BoxDecoration(:final borderRadius) =>
+      Path()..addRRect(
+        (borderRadius ?? BorderRadius.zero).resolve(direction).toRRect(bounds),
+      ),
+    _ => throw StateError('Expected a painted Station outer contour'),
+  };
+  return [
+    for (var y = 0; y < 42; y++)
+      for (var x = 0; x < 44; x++)
+        outline.contains(
+          Offset(bounds.width * (x + .5) / 44, bounds.height * (y + .5) / 42),
+        ),
+  ];
+}
 
 void main() {
   testWidgets(
@@ -95,12 +125,9 @@ void main() {
           .resolve(TextDirection.ltr);
       expect(surfaceShape.topLeft.x, 30);
       expect(surfaceShape.bottomLeft.x, 0);
-      final stationShape =
-          (tester.widget<DecoratedBox>(marker).decoration as BoxDecoration)
-              .borderRadius!
-              .resolve(TextDirection.ltr);
-      expect(stationShape.topLeft.x, 12);
-      expect(stationShape.topRight.x, 6);
+      final personalizedOutline = _stationMask(tester, marker);
+      expect(personalizedOutline, contains(true));
+      expect(personalizedOutline, contains(false));
       expect(tester.getSize(marker), const Size(44, 42));
       final label = find.text('Routes');
       expect(
@@ -116,6 +143,190 @@ void main() {
         tester.getRect(find.byKey(const ValueKey('home-tab-0'))).left,
         closeTo(32, .1),
       );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Studio radius and distinct silhouettes survive both Station modes',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final marker = find.byKey(const ValueKey('home-dock-active-pill'));
+
+      Future<List<bool>> show(int index, int radius, ThemeDock mode) async {
+        await tester.pumpWidget(
+          _app(
+            _theme(
+              ThemePersonalization(
+                components: {
+                  ThemeComponentId.dockIndicator: ThemeComponentCustomization(
+                    cornerRadiusDp: radius,
+                  ),
+                },
+              ),
+              dock: mode,
+            ),
+            Scaffold(
+              bottomNavigationBar: ExpressiveBottomDock(
+                index: index,
+                onSelect: (_) {},
+                includeRoutes: true,
+                showUnreadBadge: false,
+              ),
+            ),
+            reduce: true,
+            textScale: 1,
+            themeAnimationDuration: Duration.zero,
+          ),
+        );
+        await tester.pumpAndSettle();
+        expect(
+          tester.getSize(marker),
+          mode == ThemeDock.compactIndicator
+              ? const Size(36, 42)
+              : const Size(44, 42),
+        );
+        expect(
+          tester.getCenter(marker),
+          tester.getCenter(find.byKey(ValueKey('home-dock-icon-$index'))),
+        );
+        return _stationMask(tester, marker);
+      }
+
+      int maskDifference(List<bool> first, List<bool> second) => [
+        for (var i = 0; i < first.length; i++)
+          if (first[i] != second[i]) i,
+      ].length;
+
+      for (final mode in ThemeDock.values) {
+        final outlines = <List<bool>>[];
+        for (var index = 0; index < 4; index++) {
+          final sharper = await show(index, 12, mode);
+          // Studio range endpoints must change the rendered contour, not only
+          // a stored JSON field or a private parameter. Keep at least 0.5%
+          // visibly different samples of the nominal marker.
+          final softer = await show(index, 16, mode);
+          expect(
+            maskDifference(sharper, softer),
+            greaterThanOrEqualTo(10),
+            reason: '$mode station $index must respond visibly to radius',
+          );
+          outlines.add(softer);
+        }
+        // Every resting outline has a visibly different silhouette even in
+        // the smaller compact presentation (sample resolution is normalized).
+        for (var first = 0; first < outlines.length; first++) {
+          for (var second = first + 1; second < outlines.length; second++) {
+            expect(
+              maskDifference(outlines[first], outlines[second]),
+              greaterThanOrEqualTo(90),
+              reason: '$mode stations $first/$second must look distinct',
+            );
+          }
+        }
+      }
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Station nav duration and disabled motion settings affect the live dock',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final marker = find.byKey(const ValueKey('home-dock-active-pill'));
+      Offset center(int index) =>
+          tester.getCenter(find.byKey(ValueKey('home-dock-icon-$index')));
+      void expectAt(int index) {
+        expect(
+          (tester.getCenter(marker) - center(index)).distance,
+          lessThan(.1),
+        );
+      }
+
+      Future<void> show(int index, ThemeMotionCustomization nav) async {
+        final theme = _theme(
+          ThemePersonalization(motion: {ThemeMotionGroup.nav: nav}),
+        );
+        await tester.pumpWidget(
+          _app(
+            theme,
+            Scaffold(
+              bottomNavigationBar: ExpressiveBottomDock(
+                index: index,
+                onSelect: (_) {},
+                includeRoutes: true,
+                showUnreadBadge: false,
+              ),
+            ),
+            textScale: 1,
+            // Live MonetBox and the Theme Studio preview apply new theme
+            // tokens atomically, not through MaterialApp interpolation.
+            themeAnimationDuration: Duration.zero,
+          ),
+        );
+      }
+
+      // 250 ms baseline scaled by 1250 permille -> 313 ms. Programmatic
+      // selection avoids unrelated Material pressed-state animation.
+      final extended = ThemeMotionCustomization(durationPermille: 1250);
+      await show(0, extended);
+      await show(3, extended);
+      expectAt(0);
+      await tester.pump(const Duration(milliseconds: 180));
+      expect((tester.getCenter(marker) - center(3)).distance, greaterThan(.5));
+      await tester.pump(const Duration(milliseconds: 70));
+      // The centre deliberately lands before the final silhouette unfolds.
+      // At the default 250 ms budget the customized (313 ms) pose must still
+      // be changing rather than showing the resting marker.
+      expectAt(3);
+      expect(tester.getSize(marker).width, lessThan(44));
+      expect(tester.binding.hasScheduledFrame, isTrue);
+      await tester.pump(const Duration(milliseconds: 64));
+      expectAt(3);
+      expect(tester.getSize(marker), const Size(44, 42));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // Keep the frame continuous when an author changes live motion
+      // settings from Studio while the selected station is still moving.
+      await show(0, extended);
+      await tester.pump(const Duration(milliseconds: 48));
+      final movingRect = tester.getRect(marker);
+      final movingOutline = _stationMask(tester, marker);
+      final shortened = ThemeMotionCustomization(
+        durationPermille: 750,
+        intensityPermille: 300,
+        spatialStyle: ThemeSpatialStyle.settle,
+      );
+      await show(0, shortened);
+      expect(tester.getRect(marker), movingRect);
+      expect(_stationMask(tester, marker), movingOutline);
+      await tester.pump(const Duration(milliseconds: 189));
+      expectAt(0);
+      expect(tester.getSize(marker), const Size(44, 42));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      // A zero-intensity override must snap even if the previous transition
+      // is in flight, not merely suppress the transient deformation.
+      await show(3, extended);
+      await tester.pump(const Duration(milliseconds: 48));
+      expect((tester.getCenter(marker) - center(3)).distance, greaterThan(.5));
+      final zeroIntensity = ThemeMotionCustomization(intensityPermille: 0);
+      await show(3, zeroIntensity);
+      expectAt(3);
+      expect(tester.getSize(marker), const Size(44, 42));
+      await show(2, zeroIntensity);
+      expectAt(2);
+      expect(tester.binding.hasScheduledFrame, isFalse);
+
+      final disabled = ThemeMotionCustomization(enabled: false);
+      await show(1, disabled);
+      expectAt(1);
+      expect(tester.getSize(marker), const Size(44, 42));
+      expect(tester.binding.hasScheduledFrame, isFalse);
       expect(tester.takeException(), isNull);
     },
   );

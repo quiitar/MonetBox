@@ -40,6 +40,37 @@
   (简体中文：优化 Orbit 连接动效和服务器选择。固定使用的 sing-box-lx
   核心及现有 GitHub 更新机制未变。)
 
+## [2.27.4-rc.1]
+
+### Changed
+
+- **Station navigation and a redesigned interface.** Four primary areas,
+  a traveling indicator with a distinct silhouette at each station,
+  fixed original icons and touch targets, and reduced-motion support.
+  Home, Servers, Routes and Settings have clearer roles.
+  (RU: Докбар «Станция» и обновлённый интерфейс: четыре основных раздела,
+  единый индикатор с собственной формой у каждой вкладки, неподвижные
+  прежние иконки и зоны нажатия, поддержка уменьшенного движения.
+  Главная, Серверы, Маршруты и Настройки имеют более понятные задачи.)
+  (简体中文：站点式导航栏与重新设计的界面：四个主要页面、在各站点变换为
+  不同形状的指示器、固定的原有图标和触控区域，并支持减少动态效果设置。
+  主页、服务器、路由和设置的职责更加清晰。)
+- **Theme Studio beta.** Personalize and preview the workspace before
+  applying changes, configure supported feedback, and share verified
+  portable themes without transferring local permission.
+  (RU: Бета-версия студии тем: настройка и предпросмотр оформления перед
+  применением, настройка поддерживаемого отклика, обмен проверенными
+  переносимыми темами без передачи локального согласия.)
+  (简体中文：主题工作室测试版：应用前自定义并预览外观，配置受支持的反馈，
+  分享经过验证的可移植主题而不转移本地授权。)
+- **Beta OTA.** Enable Receive beta updates and then Check now in Settings →
+  Updates. The release candidate is opt-in; the stable channel is unchanged.
+  (RU: Бета-обновления по OTA: включите «Получать бета-обновления», затем
+  «Проверить сейчас» в настройках обновлений. Релиз-кандидат доступен по
+  явному выбору пользователя, стабильный канал не изменён.)
+  (简体中文：测试版 OTA：在设置 → 更新启用接收测试版更新，再选择立即检查。
+  候选发布版需主动启用，稳定渠道未变。)
+
 ## [2.27.3] — 2026-12-27
 
 ### Added
