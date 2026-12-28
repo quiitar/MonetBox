@@ -17,7 +17,7 @@ import 'theme_studio_feedback_binding.dart';
 String studioFeedbackPresetLabel(StudioFeedbackPreset value) => switch (value) {
   StudioFeedbackPreset.standard => getLocalText.s('Standard'),
   StudioFeedbackPreset.subtle => getLocalText.s('Gentle'),
-  StudioFeedbackPreset.silent => getLocalText.s('Silent'),
+  StudioFeedbackPreset.silent => getLocalText.s('Silent defaults'),
 };
 String studioFeedbackOriginLabel(StudioFeedbackOrigin value) => switch (value) {
   StudioFeedbackOrigin.system => getLocalText.s('App and device defaults'),
@@ -92,13 +92,17 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
   final _redo = <ThemeFeedback>[];
   final _token = Object();
   final _search = TextEditingController();
+  final _actionScroll = ScrollController();
   StudioFeedbackTarget? _target;
   bool _wide = false;
   StudioFeedbackTarget? get _visibleTarget =>
       _target ?? (_wide ? const StudioFeedbackTarget.defaults() : null);
-  ThemeFeedbackGroup? _group = ThemeFeedbackGroup.home;
+  ThemeFeedbackGroup? _group;
+  bool _showPresets = false;
+  bool _showDevice = false;
   StudioFeedbackLocalStatus? _local;
   StudioFeedbackAuditionResult? _result;
+  bool _combinedReceipt = false;
   String? _notice;
   bool _busy = false;
   bool _closed = false;
@@ -132,6 +136,7 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
   void dispose() {
     _closePreview();
     _search.dispose();
+    _actionScroll.dispose();
     super.dispose();
   }
 
@@ -195,6 +200,7 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
 
   void _inspect(StudioFeedbackTarget? target) {
     if (_busy) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     setState(() {
       _quiet();
       _notice = null;
@@ -218,6 +224,7 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
   Future<void> _previewSelect() async {
     final select = widget.onEditByPreview;
     if (_busy || select == null) return;
+    FocusManager.instance.primaryFocus?.unfocus();
     _quiet();
     widget.actions.endPreview(_token);
     final target = await select(_draft);
@@ -280,6 +287,7 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
     if (cue.isEmpty) {
       setState(() {
         _clearReceipt();
+        _combinedReceipt = sound && haptic;
         _notice = null;
         _result = StudioFeedbackAuditionResult(
           sound: soundOff
@@ -294,6 +302,7 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
     }
     setState(() {
       _clearReceipt();
+      _combinedReceipt = sound && haptic;
       _notice = null;
     });
     final ticket = _epoch;
@@ -414,138 +423,247 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
     onTap: _busy || choice == selected ? null : () => change(choice),
   );
 
-  Widget _status(
-    BuildContext context,
-  ) => _section(context, getLocalText.s('Device feedback'), [
-    if (_local case final local?)
-      Wrap(
-        spacing: 12,
-        runSpacing: 4,
-        children: [
-          Text(
-            '${getLocalText.s('Sound')}: ${local.soundEnabled ? getLocalText.s('On') : getLocalText.s('Off')}',
-          ),
-          Text(
-            '${getLocalText.s('Vibration')}: ${local.hapticEnabled ? getLocalText.s('On') : getLocalText.s('Off')}',
-          ),
-        ],
-      )
-    else
-      Text(getLocalText.s('Device status unavailable')),
-    const SizedBox(height: 8),
-    Text(
-      getLocalText.s(
-        'These are local settings. System silence, Do Not Disturb and hardware limits always take priority.',
+  void _refreshActions() {
+    if (_actionScroll.hasClients) _actionScroll.jumpTo(0);
+    setState(() {});
+  }
+
+  void _selectGroup(ThemeFeedbackGroup? group) {
+    // When browsing chips, keep their position and nearby category defaults.
+    // A cross-category search, in contrast, starts a new result list.
+    if (_search.text.trim().isNotEmpty) {
+      _group = group;
+      _refreshActions();
+    } else {
+      setState(() => _group = group);
+    }
+  }
+
+  Widget _searchField() => Padding(
+    padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+    child: TextField(
+      key: const ValueKey('feedback-search'),
+      controller: _search,
+      textInputAction: TextInputAction.search,
+      decoration: InputDecoration(
+        labelText: getLocalText.s('Find an action'),
+        prefixIcon: const Icon(Icons.search_rounded),
+        suffixIcon: _search.text.isEmpty
+            ? null
+            : IconButton(
+                key: const ValueKey('feedback-clear-search'),
+                tooltip: getLocalText.s('Clear'),
+                icon: const Icon(Icons.close_rounded),
+                onPressed: () {
+                  _search.clear();
+                  _refreshActions();
+                },
+              ),
       ),
-      style: Theme.of(context).textTheme.bodySmall,
+      onChanged: (_) => _refreshActions(),
     ),
-  ]);
-  Widget _overview(BuildContext context) {
-    final edited = _draft.actions.length + _draft.groups.length;
+  );
+
+  Widget _status(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      if (_local case final local?)
+        Wrap(
+          spacing: 12,
+          runSpacing: 4,
+          children: [
+            Text(
+              '${getLocalText.s('Sound')}: ${local.soundEnabled ? getLocalText.s('On') : getLocalText.s('Off')}',
+            ),
+            Text(
+              '${getLocalText.s('Vibration')}: ${local.hapticEnabled ? getLocalText.s('On') : getLocalText.s('Off')}',
+            ),
+          ],
+        )
+      else
+        Text(getLocalText.s('Device status unavailable')),
+      const SizedBox(height: 8),
+      Text(
+        getLocalText.s(
+          'These are local settings. System silence, Do Not Disturb and hardware limits always take priority.',
+        ),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+    ],
+  );
+
+  Widget _disclosure({
+    required String keyName,
+    required String title,
+    required bool expanded,
+    required VoidCallback onTap,
+    required Widget child,
+  }) => Semantics(
+    expanded: expanded,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        ListTile(
+          key: ValueKey(keyName),
+          contentPadding: const EdgeInsets.symmetric(horizontal: 12),
+          title: Text(title),
+          trailing: Icon(
+            expanded ? Icons.expand_less_rounded : Icons.expand_more_rounded,
+          ),
+          onTap: onTap,
+        ),
+        if (expanded)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+            child: child,
+          ),
+      ],
+    ),
+  );
+
+  Widget _overview(BuildContext context, int resultCount) {
+    final overrides = _draft.actions.length + _draft.groups.length;
+    final edited = overrides + (_draft.defaults.isEmpty ? 0 : 1);
+    final searching = _search.text.trim().isNotEmpty;
+    final text = Theme.of(context).textTheme;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _section(context, getLocalText.s('Feedback presets'), [
-          Text(
-            getLocalText.s(
-              'Choose a starting point. Existing category and action edits stay intact.',
+        if (!searching) ...[
+          if (widget.onEditByPreview != null)
+            FilledButton.tonalIcon(
+              key: const ValueKey('feedback-edit-by-preview'),
+              onPressed: _previewSelect,
+              icon: const Icon(Icons.touch_app_outlined),
+              label: Text(getLocalText.s('Edit by preview')),
             ),
-          ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 6,
-            runSpacing: 4,
-            children: [
-              for (final preset in StudioFeedbackPreset.values)
-                StudioChoicePill(
-                  key: ValueKey('feedback-preset-${preset.name}'),
-                  selected: _draft.defaults == studioFeedbackPresetCue(preset),
-                  label: Text(studioFeedbackPresetLabel(preset)),
-                  onTap: _draft.defaults == studioFeedbackPresetCue(preset)
-                      ? null
-                      : () =>
-                            _change(studioFeedbackApplyPreset(_draft, preset)),
-                ),
-            ],
-          ),
-          if (edited > 0)
-            Text(getLocalText.s(r'%d existing overrides are kept.', edited)),
-          const SizedBox(height: 6),
           OutlinedButton.icon(
             key: const ValueKey('feedback-defaults'),
             icon: const Icon(Icons.tune_rounded),
             label: Text(getLocalText.s('Edit default feedback')),
             onPressed: () => _inspect(const StudioFeedbackTarget.defaults()),
           ),
-          TextButton(
-            onPressed: _draft.isEmpty ? null : _resetAll,
-            child: Text(getLocalText.s('Reset all feedback')),
-          ),
-        ]),
-        _status(context),
-        if (widget.onEditByPreview != null)
-          OutlinedButton.icon(
-            key: const ValueKey('feedback-edit-by-preview'),
-            onPressed: _previewSelect,
-            icon: const Icon(Icons.touch_app_outlined),
-            label: Text(getLocalText.s('Edit by preview')),
-          ),
-        const SizedBox(height: 10),
-        Text(
-          getLocalText.s('Customize actions'),
-          style: Theme.of(context).textTheme.titleLarge,
-        ),
-        Text(
-          getLocalText.s(r'Edited scopes: %d', edited),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-        const SizedBox(height: 8),
-        TextField(
-          key: const ValueKey('feedback-search'),
-          controller: _search,
-          decoration: InputDecoration(
-            labelText: getLocalText.s('Find an action'),
-            prefixIcon: const Icon(Icons.search_rounded),
-          ),
-          onChanged: (_) => setState(() {}),
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 6,
-          runSpacing: 4,
-          children: [
-            _choice<ThemeFeedbackGroup?>(
-              'group',
-              null,
-              _group,
-              getLocalText.s('All categories'),
-              'all',
-              (v) => setState(() => _group = v),
+          const SizedBox(height: 8),
+          Material(
+            color: Theme.of(context).colorScheme.surfaceContainerLow,
+            borderRadius: BorderRadius.circular(20),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _disclosure(
+                  keyName: 'feedback-presets-expand',
+                  title: getLocalText.s('Feedback presets'),
+                  expanded: _showPresets,
+                  onTap: () => setState(() => _showPresets = !_showPresets),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        getLocalText.s(
+                          'Choose a starting point. Existing category and action edits stay intact.',
+                        ),
+                      ),
+                      const SizedBox(height: 10),
+                      Wrap(
+                        spacing: 6,
+                        runSpacing: 4,
+                        children: [
+                          for (final preset in StudioFeedbackPreset.values)
+                            StudioChoicePill(
+                              key: ValueKey('feedback-preset-${preset.name}'),
+                              selected:
+                                  _draft.defaults ==
+                                  studioFeedbackPresetCue(preset),
+                              label: Text(studioFeedbackPresetLabel(preset)),
+                              onTap:
+                                  _draft.defaults ==
+                                      studioFeedbackPresetCue(preset)
+                                  ? null
+                                  : () => _change(
+                                      studioFeedbackApplyPreset(_draft, preset),
+                                    ),
+                            ),
+                        ],
+                      ),
+                      if (overrides > 0)
+                        Text(
+                          getLocalText.s(
+                            r'%d existing overrides are kept.',
+                            overrides,
+                          ),
+                        ),
+                      TextButton(
+                        onPressed: _draft.isEmpty ? null : _resetAll,
+                        child: Text(getLocalText.s('Reset all feedback')),
+                      ),
+                    ],
+                  ),
+                ),
+                _disclosure(
+                  keyName: 'feedback-device-expand',
+                  title: getLocalText.s('Device feedback'),
+                  expanded: _showDevice,
+                  onTap: () => setState(() => _showDevice = !_showDevice),
+                  child: _status(context),
+                ),
+              ],
             ),
-            for (final group in ThemeFeedbackGroup.values)
+          ),
+          const SizedBox(height: 14),
+          Text(getLocalText.s('Customize actions'), style: text.titleLarge),
+          Text(
+            getLocalText.s(r'Edited scopes: %d', edited),
+            style: text.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 6,
+            runSpacing: 4,
+            children: [
               _choice<ThemeFeedbackGroup?>(
                 'group',
-                group,
+                null,
                 _group,
-                studioFeedbackGroupLabel(group),
-                group.name,
-                (v) => setState(() => _group = v),
+                getLocalText.s('All categories'),
+                'all',
+                _selectGroup,
               ),
-          ],
-        ),
-        if (_group case final group?)
-          OutlinedButton.icon(
-            key: const ValueKey('feedback-category-defaults'),
-            icon: const Icon(Icons.settings_suggest_outlined),
-            label: Text(getLocalText.s('Edit category defaults')),
-            onPressed: () => _inspect(StudioFeedbackTarget.category(group)),
+              for (final group in ThemeFeedbackGroup.values)
+                _choice<ThemeFeedbackGroup?>(
+                  'group',
+                  group,
+                  _group,
+                  studioFeedbackGroupLabel(group),
+                  group.name,
+                  _selectGroup,
+                ),
+            ],
           ),
-        const SizedBox(height: 8),
+          if (_group case final group?)
+            OutlinedButton.icon(
+              key: const ValueKey('feedback-category-defaults'),
+              icon: const Icon(Icons.settings_suggest_outlined),
+              label: Text(getLocalText.s('Edit category defaults')),
+              onPressed: () => _inspect(StudioFeedbackTarget.category(group)),
+            ),
+          const SizedBox(height: 8),
+        ] else ...[
+          Text(
+            _group == null
+                ? getLocalText.s('All categories')
+                : studioFeedbackGroupLabel(_group!),
+            style: text.titleSmall,
+          ),
+          if (_group != null)
+            TextButton(
+              key: const ValueKey('feedback-search-all'),
+              onPressed: () => _selectGroup(null),
+              child: Text(getLocalText.s('Search all categories')),
+            ),
+        ],
         Text(
-          getLocalText.s(
-            'Other controls inherit their category feedback when no individual action is mapped.',
-          ),
-          style: Theme.of(context).textTheme.bodySmall,
+          getLocalText.s(r'%d actions found', resultCount),
+          style: text.bodySmall,
         ),
         const SizedBox(height: 6),
       ],
@@ -734,6 +852,8 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
           ),
         ),
       const SizedBox(height: 8),
+      _axisAudition(sound: true),
+      const SizedBox(height: 8),
       Text(
         getLocalText.s('Local audio clips'),
         style: Theme.of(context).textTheme.titleSmall,
@@ -869,6 +989,8 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
         ),
       if (mode == ThemeFeedbackHapticMode.pattern)
         _pattern(context, own, value!.pulses),
+      const SizedBox(height: 8),
+      _axisAudition(sound: false),
     ]);
   }
 
@@ -967,71 +1089,77 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
     );
   }
 
-  Widget _auditionPanel(
-    BuildContext context,
-  ) => _section(context, getLocalText.s('Try this feedback'), [
-    Text(
-      getLocalText.s(
-        'Nothing plays automatically. Testing respects local device controls.',
-      ),
-    ),
-    Wrap(
-      spacing: 8,
-      runSpacing: 4,
-      children: [
-        FilledButton.tonalIcon(
-          key: const ValueKey('feedback-play-sound'),
-          onPressed: () => _audition(sound: true, haptic: false),
-          icon: const Icon(Icons.play_arrow_rounded),
-          label: Text(getLocalText.s('Play sound')),
-        ),
-        FilledButton.tonalIcon(
-          key: const ValueKey('feedback-vibrate'),
-          onPressed: () => _audition(sound: false, haptic: true),
-          icon: const Icon(Icons.vibration_outlined),
-          label: Text(getLocalText.s('Vibrate')),
-        ),
-        OutlinedButton.icon(
-          key: const ValueKey('feedback-try-both'),
-          onPressed: () => _audition(sound: true, haptic: true),
-          icon: const Icon(Icons.touch_app_outlined),
-          label: Text(getLocalText.s('Try both')),
-        ),
-      ],
-    ),
-    if (_result case final result?)
-      Padding(
-        padding: const EdgeInsets.only(top: 8),
-        child: Semantics(
-          liveRegion: true,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (result.sound != StudioFeedbackChannel.notRequested)
-                Text(
-                  '${getLocalText.s('Sound')}: ${studioFeedbackChannelLabel(result.sound)}',
+  Widget _receipt({required bool sound, required bool haptic}) {
+    final result = _result;
+    if (result == null) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Semantics(
+        liveRegion: true,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            if (sound && result.sound != StudioFeedbackChannel.notRequested)
+              Text(
+                '${getLocalText.s('Sound')}: ${studioFeedbackChannelLabel(result.sound)}',
+              ),
+            if (haptic && result.haptic != StudioFeedbackChannel.notRequested)
+              Text(
+                '${getLocalText.s('Vibration')}: ${studioFeedbackChannelLabel(result.haptic)}',
+              ),
+            if (haptic &&
+                result.haptic == StudioFeedbackChannel.unsupported &&
+                _visibleTarget != null &&
+                studioFeedbackResolve(
+                      _draft,
+                      _visibleTarget!,
+                    ).cue.haptic?.mode ==
+                    ThemeFeedbackHapticMode.pattern)
+              Text(
+                getLocalText.s(
+                  'This device cannot reproduce adjustable custom pulses. Choose a vibration preset instead.',
                 ),
-              if (result.haptic != StudioFeedbackChannel.notRequested)
-                Text(
-                  '${getLocalText.s('Vibration')}: ${studioFeedbackChannelLabel(result.haptic)}',
-                ),
-              if (result.haptic == StudioFeedbackChannel.unsupported &&
-                  _visibleTarget != null &&
-                  studioFeedbackResolve(
-                        _draft,
-                        _visibleTarget!,
-                      ).cue.haptic?.mode ==
-                      ThemeFeedbackHapticMode.pattern)
-                Text(
-                  getLocalText.s(
-                    'This device cannot reproduce adjustable custom pulses. Choose a vibration preset instead.',
-                  ),
-                ),
-            ],
-          ),
+              ),
+          ],
         ),
       ),
-  ]);
+    );
+  }
+
+  Widget _axisAudition({required bool sound}) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      FilledButton.tonalIcon(
+        key: ValueKey(sound ? 'feedback-play-sound' : 'feedback-vibrate'),
+        onPressed: () => _audition(sound: sound, haptic: !sound),
+        icon: Icon(sound ? Icons.play_arrow_rounded : Icons.vibration_outlined),
+        label: Text(
+          sound ? getLocalText.s('Play sound') : getLocalText.s('Vibrate'),
+        ),
+      ),
+      if (!_combinedReceipt) _receipt(sound: sound, haptic: !sound),
+    ],
+  );
+
+  Widget _auditionPanel(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Text(
+        getLocalText.s(
+          'Nothing plays automatically. Testing respects local device controls.',
+        ),
+        style: Theme.of(context).textTheme.bodySmall,
+      ),
+      OutlinedButton.icon(
+        key: const ValueKey('feedback-try-both'),
+        onPressed: () => _audition(sound: true, haptic: true),
+        icon: const Icon(Icons.touch_app_outlined),
+        label: Text(getLocalText.s('Try both')),
+      ),
+      if (_combinedReceipt) _receipt(sound: true, haptic: true),
+    ],
+  );
+
   Widget _inspector(BuildContext context, StudioFeedbackTarget target) {
     final own = studioFeedbackCueAt(_draft, target);
     final effective = studioFeedbackResolve(_draft, target);
@@ -1096,16 +1224,35 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
 
   Widget _actionList(BuildContext context, {required String listKey}) {
     final results = studioFeedbackSearch(_search.text, _group);
-    return ListView.builder(
-      key: ValueKey(listKey),
-      primary: false,
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 20).withSafeBottom(context),
-      itemCount: 1 + (results.isEmpty ? 1 : results.length),
-      itemBuilder: (context, index) {
-        if (index == 0) return _overview(context);
-        if (results.isEmpty) return Text(getLocalText.s('No matching actions'));
-        return _actionRow(context, results[index - 1]);
-      },
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _searchField(),
+        Expanded(
+          child: KeyedSubtree(
+            key: const PageStorageKey('feedback-action-scroll'),
+            child: ListView.builder(
+              key: ValueKey(listKey),
+              controller: _actionScroll,
+              primary: false,
+              padding: const EdgeInsets.fromLTRB(
+                12,
+                8,
+                12,
+                20,
+              ).withSafeBottom(context),
+              itemCount: 1 + (results.isEmpty ? 1 : results.length),
+              itemBuilder: (context, index) {
+                if (index == 0) return _overview(context, results.length);
+                if (results.isEmpty) {
+                  return Text(getLocalText.s('No matching actions'));
+                }
+                return _actionRow(context, results[index - 1]);
+              },
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -1145,74 +1292,87 @@ class _ThemeFeedbackWorkbenchState extends State<ThemeFeedbackWorkbench> {
   }
 
   @override
-  Widget build(BuildContext context) => StudioQuiet(
-    child: PopScope(
-      canPop: false,
-      onPopInvokedWithResult: (didPop, _) {
-        if (!didPop) _back();
-      },
-      child: Scaffold(
-        key: const ValueKey('studio-feedback-workbench'),
-        appBar: ExpressiveTopBar(
-          title: Text(getLocalText.s('Feedback')),
-          leading: ExpressiveIconButton(
-            icon: const BackButtonIcon(),
-            tooltip: MaterialLocalizations.of(context).backButtonTooltip,
-            onPressed: _busy ? null : _back,
+  Widget build(BuildContext context) {
+    // On small displays a large-text, two-row toolbar and Done button can
+    // consume the entire viewport under the keyboard. Search needs neither
+    // history actions nor the save-draft footer; restore both on dismissal.
+    final keyboardOpen = MediaQuery.viewInsetsOf(context).bottom > 0;
+    return StudioQuiet(
+      child: PopScope(
+        canPop: false,
+        onPopInvokedWithResult: (didPop, _) {
+          if (!didPop) _back();
+        },
+        child: Scaffold(
+          key: const ValueKey('studio-feedback-workbench'),
+          appBar: ExpressiveTopBar(
+            title: Text(getLocalText.s('Sound and vibration')),
+            leading: ExpressiveIconButton(
+              icon: const BackButtonIcon(),
+              tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+              onPressed: _busy ? null : _back,
+            ),
+            actions: [
+              if (!keyboardOpen) ...[
+                ExpressiveIconButton(
+                  key: const ValueKey('feedback-undo'),
+                  icon: const Icon(Icons.undo_rounded),
+                  tooltip: getLocalText.s('Undo'),
+                  onPressed: _busy || _undo.isEmpty
+                      ? null
+                      : () => _history(false),
+                ),
+                ExpressiveIconButton(
+                  key: const ValueKey('feedback-redo'),
+                  icon: const Icon(Icons.redo_rounded),
+                  tooltip: getLocalText.s('Redo'),
+                  onPressed: _busy || _redo.isEmpty
+                      ? null
+                      : () => _history(true),
+                ),
+              ],
+            ],
           ),
-          actions: [
-            ExpressiveIconButton(
-              key: const ValueKey('feedback-undo'),
-              icon: const Icon(Icons.undo_rounded),
-              tooltip: getLocalText.s('Undo'),
-              onPressed: _busy || _undo.isEmpty ? null : () => _history(false),
-            ),
-            ExpressiveIconButton(
-              key: const ValueKey('feedback-redo'),
-              icon: const Icon(Icons.redo_rounded),
-              tooltip: getLocalText.s('Redo'),
-              onPressed: _busy || _redo.isEmpty ? null : () => _history(true),
-            ),
-          ],
-        ),
-        body: SafeArea(
-          top: false,
-          child: Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
-              child: Column(
-                children: [
-                  if (_notice case final notice?)
-                    Padding(
-                      padding: const EdgeInsets.all(8),
-                      child: Semantics(liveRegion: true, child: Text(notice)),
-                    ),
-                  Expanded(
-                    child: IgnorePointer(
-                      ignoring: _busy,
-                      child: LayoutBuilder(
-                        builder: (context, box) =>
-                            _workbench(context, box.maxWidth >= 820),
+          body: SafeArea(
+            top: false,
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 1120),
+                child: Column(
+                  children: [
+                    if (_notice case final notice?)
+                      Padding(
+                        padding: const EdgeInsets.all(8),
+                        child: Semantics(liveRegion: true, child: Text(notice)),
+                      ),
+                    Expanded(
+                      child: IgnorePointer(
+                        ignoring: _busy,
+                        child: LayoutBuilder(
+                          builder: (context, box) =>
+                              _workbench(context, box.maxWidth >= 820),
+                        ),
                       ),
                     ),
-                  ),
-                  Padding(
-                    padding: const EdgeInsets.all(10),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: FilledButton(
-                        key: const ValueKey('feedback-done'),
-                        onPressed: _busy ? null : _done,
-                        child: Text(getLocalText.s('Done')),
+                    if (!keyboardOpen)
+                      Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: SizedBox(
+                          width: double.infinity,
+                          child: FilledButton(
+                            key: const ValueKey('feedback-done'),
+                            onPressed: _busy ? null : _done,
+                            child: Text(getLocalText.s('Done')),
+                          ),
+                        ),
                       ),
-                    ),
-                  ),
-                ],
+                  ],
+                ),
               ),
             ),
           ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

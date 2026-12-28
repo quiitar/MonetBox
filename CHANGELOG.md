@@ -8,6 +8,38 @@
 
 ## [Unreleased]
 
+## [2.27.4]
+
+### Added
+
+- **Theme Studio.** Start from the current or standard appearance, edit light,
+  dark and AMOLED palettes and supported interface controls, then preview and
+  save before applying. Import or export validated `.monettheme` files.
+  (RU: В студии тем можно взять за основу текущее или стандартное оформление,
+  настроить светлую, тёмную и AMOLED-палитры и поддерживаемые элементы, затем
+  посмотреть и сохранить тему перед применением. Доступны импорт и экспорт
+  проверенных файлов `.monettheme`.)
+  (简体中文：在主题工作室沿用当前或默认外观，调整浅色、深色和纯黑 AMOLED
+  配色与受支持的界面控件，在应用前预览并保存。支持导入和导出经过验证的
+  `.monettheme` 文件。)
+- **Personal feedback.** Set sound and vibration independently for supported
+  actions. Enabling feedback is separate from applying the theme, and local
+  approval is not shared with the theme file.
+  (RU: Звук и вибрация поддерживаемых действий настраиваются отдельно.
+  Разрешение на отклик не выдаётся при применении темы и не переносится с
+  её файлом.)
+  (简体中文：为受支持的操作分别设置声音与振动。应用主题不会启用反馈，
+  主题文件也不会转移本地授权。)
+
+### Changed
+
+- Refined Orbit connection motion and the server chooser. The pinned
+  sing-box-lx core and existing GitHub update mechanism are unchanged.
+  (RU: Доработали анимацию подключения Orbit и выбор сервера. Закреплённая
+  версия ядра sing-box-lx и механизм обновлений с GitHub не изменились.)
+  (简体中文：优化 Orbit 连接动效和服务器选择。固定使用的 sing-box-lx
+  核心及现有 GitHub 更新机制未变。)
+
 ## [2.27.3] — 2026-12-27
 
 ### Added

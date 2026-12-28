@@ -32,33 +32,27 @@ void main() {
         'v6',
         null,
       ]);
-      expect(history.initial('2.99.9-beta.7'), same(stable));
+      expect(
+        history.initial('2.99.9-beta.7').version.tag,
+        'v2.27.4',
+        reason: 'unknown versions default to the newest included stable notes',
+      );
       expect(history.bases, ['2.27.4', '2.27.3', '2.27.2', '2.27.1', '2.27.0']);
     },
   );
 
-  test(
-    'planned RC has its exact notes and v1 revision without inventing releases',
-    () {
-      final rc = history.find('2.27.4-rc.1');
-      expect(rc, isNotNull);
-      expect(rc!.version.channel, ReleaseChannel.rc);
-      expect(rc.version.revisionLabel, 'v1');
-      expect(rc.upstream, isFalse);
-      expect(
-        rc.date,
-        isNull,
-        reason: 'a planned RC must not claim a publication date',
-      );
-      expect(history.initial('2.27.4-rc.1'), same(rc));
-      expect(history.editions('2.27.4').map((r) => r.version.tag), [
-        'v2.27.4-rc.1',
-      ]);
-      expect(history.find('2.27.4'), isNull);
-      expect(history.find('2.27.4-rc.2'), isNull);
-      expect(history.initial('2.27.3').version.channel, ReleaseChannel.stable);
-    },
-  );
+  test('Studio stable release has no invented revision tags', () {
+    final stable = history.find('2.27.4');
+    expect(stable, isNotNull);
+    expect(stable!.version.channel, ReleaseChannel.stable);
+    expect(stable.version.revisionLabel, isNull);
+    expect(stable.upstream, isFalse);
+    expect(stable.source, 'docs/releases/v2.27.4.md');
+    expect(history.initial('2.27.4'), same(stable));
+    expect(history.editions('2.27.4').map((r) => r.version.tag), ['v2.27.4']);
+    expect(history.find('2.27.4-rc.1'), isNull);
+    expect(history.find('2.27.4-rc.2'), isNull);
+  });
 
   test(
     'every shipped summary has RU, EN and ZH and unknown locale falls back',

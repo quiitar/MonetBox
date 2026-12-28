@@ -576,6 +576,16 @@ class StudioLabelControls extends StatelessWidget {
         onChanged: onLocaleChanged,
         keyPrefix: 'label-locale',
       ),
+      if ((Localizations.maybeLocaleOf(context)?.languageCode ??
+              LocaleController.I.effective.languageCode) !=
+          locale.name)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: Text(
+            getLocalText.s('Preview uses the app language.'),
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+        ),
       FutureBuilder<GetLocalText?>(
         key: ValueKey(locale),
         future: _labelDictionary(locale),

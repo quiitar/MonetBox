@@ -183,6 +183,110 @@ Future<void> _capture(WidgetTester tester, String name) async {
 }
 
 void main() {
+  testWidgets(
+    'search starts across all categories, recovers and retains position',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final io = _FeedbackIo();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: expressiveTheme(brightness: Brightness.light),
+          home: ThemeFeedbackWorkbench(
+            initial: ThemeFeedback.empty,
+            actions: io,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(key('feedback-search').hitTestable(), findsOneWidget);
+      expect(
+        tester.widget<StudioChoicePill>(key('feedback-group-all')).selected,
+        isTrue,
+      );
+      await tester.enterText(key('feedback-search'), 'subscription');
+      await tester.pumpAndSettle();
+      await tap(tester, 'feedback-action-sourceReorder');
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        tester.widget<TextField>(key('feedback-search')).controller!.text,
+        'subscription',
+      );
+      expect(
+        key('feedback-action-sourceReorder').hitTestable(),
+        findsOneWidget,
+      );
+      await tap(tester, 'feedback-clear-search');
+      expect(
+        tester.widget<TextField>(key('feedback-search')).controller!.text,
+        isEmpty,
+      );
+      await Scrollable.ensureVisible(
+        tester.element(key('feedback-group-home')),
+        alignment: 0.1,
+      );
+      await tester.pumpAndSettle();
+      final scroll = tester
+          .widget<ListView>(key('feedback-inspector'))
+          .controller!;
+      final chipOffset = scroll.offset;
+      expect(chipOffset, greaterThan(0));
+      await tester.tap(key('feedback-group-home'));
+      await tester.pumpAndSettle();
+      expect(scroll.offset, closeTo(chipOffset, 1));
+      expect(key('feedback-group-home').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(key('feedback-category-defaults'));
+      expect(key('feedback-category-defaults').hitTestable(), findsOneWidget);
+      await tester.ensureVisible(key('feedback-search'));
+      await tester.enterText(key('feedback-search'), 'HWID');
+      await tester.pumpAndSettle();
+      await tap(tester, 'feedback-search-all');
+      await tap(tester, 'feedback-action-deviceCopyHwid');
+      expect(io.auditions, 0);
+    },
+  );
+
+  testWidgets(
+    'sound and vibration can be explicitly tried beside their controls',
+    (tester) async {
+      final io = _FeedbackIo();
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: expressiveTheme(brightness: Brightness.light),
+          home: ThemeFeedbackWorkbench(
+            initial: ThemeFeedback.empty,
+            actions: io,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tap(tester, 'feedback-defaults');
+      await tap(tester, 'feedback-sound-builtIn');
+      expect(
+        tester.getTopLeft(key('feedback-play-sound')).dy,
+        greaterThan(tester.getTopLeft(key('feedback-sound-builtIn')).dy),
+      );
+      await tap(tester, 'feedback-haptic-preset');
+      expect(
+        tester.getTopLeft(key('feedback-vibrate')).dy,
+        greaterThan(tester.getTopLeft(key('feedback-haptic-preset')).dy),
+      );
+      expect(io.auditions, 0);
+      await tap(tester, 'feedback-play-sound');
+      expect(io.lastCue?.sound?.mode, ThemeFeedbackSoundMode.builtIn);
+      expect(io.lastCue?.haptic, isNull);
+      await tap(tester, 'feedback-vibrate');
+      expect(io.lastCue?.sound, isNull);
+      expect(io.lastCue?.haptic?.mode, ThemeFeedbackHapticMode.preset);
+      await tap(tester, 'feedback-try-both');
+      expect(io.lastCue?.sound?.mode, ThemeFeedbackSoundMode.builtIn);
+      expect(io.lastCue?.haptic?.mode, ThemeFeedbackHapticMode.preset);
+      expect(io.auditions, 3);
+    },
+  );
+
   testWidgets('draft axes edit, undo and explicit audition are independent', (
     tester,
   ) async {
@@ -270,7 +374,7 @@ void main() {
     expect(io.auditions, 1);
   });
 
-  for (final (language, title) in [('ru', 'Отклик'), ('zh', '反馈')]) {
+  for (final language in ['ru', 'zh']) {
     testWidgets('$language 320dp / 1.7× bounded pattern editor', (
       tester,
     ) async {
@@ -312,7 +416,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text(title), findsOneWidget);
+      expect(find.text(getLocalText.s('Sound and vibration')), findsOneWidget);
       void expectSafeInspector() {
         final list = key('feedback-inspector');
         expect(MediaQuery.paddingOf(tester.element(list)).bottom, 0);
@@ -337,6 +441,20 @@ void main() {
       if (language == 'ru') {
         await _capture(tester, '03-feedback-compact-presets-ru');
       }
+      // The pinned search must remain usable with a real-size keyboard inset.
+      await tester.showKeyboard(key('feedback-search'));
+      tester.view.viewInsets = const FakeViewPadding(bottom: 270);
+      await tester.enterText(key('feedback-search'), 'HWID');
+      await tester.pumpAndSettle();
+      expect(key('feedback-clear-search').hitTestable(), findsOneWidget);
+      expect(key('feedback-done'), findsNothing);
+      expect(tester.takeException(), isNull);
+      await tester.tap(key('feedback-clear-search'));
+      FocusManager.instance.primaryFocus?.unfocus();
+      tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(key('feedback-done').hitTestable(), findsOneWidget);
+      expect(io.auditions, 0);
       await tap(tester, 'feedback-defaults');
       expectSafeInspector();
       await tap(tester, 'feedback-haptic-pattern');
@@ -513,6 +631,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
+    await tap(tester, 'feedback-presets-expand');
     final reset = find.text('Reset all feedback');
     await tester.ensureVisible(reset);
     await tester.pumpAndSettle();
@@ -561,7 +680,10 @@ void main() {
     expect(key('feedback-inspector'), findsOneWidget);
     expect(io.auditions, 0);
     await _capture(tester, '01-feedback-wide-overview');
-    await tap(tester, 'feedback-group-all');
+    expect(
+      tester.widget<StudioChoicePill>(key('feedback-group-all')).selected,
+      isTrue,
+    );
     await tester.ensureVisible(key('feedback-search'));
     await tester.enterText(key('feedback-search'), 'Refresh all subscriptions');
     await tester.pumpAndSettle();
@@ -601,6 +723,12 @@ void main() {
       );
       await tester.pumpAndSettle();
       expect(io.approvals, 0);
+      expect(key('feedback-approval-status'), findsOneWidget);
+      expect(key('feedback-device-controls'), findsOneWidget);
+      expect(
+        tester.getTopLeft(key('feedback-approval-status')).dy,
+        lessThan(tester.getTopLeft(key('feedback-master-sound')).dy),
+      );
       await tap(tester, 'feedback-master-sound');
       expect(io.sound, isFalse);
       expect(io.haptic, isTrue);

@@ -13,7 +13,7 @@ internal names and settings use the upstream spelling.
 
 **MonetBox quick start:** [English](QUICK_START.md) · [Русский](QUICK_START.ru.md) · [简体中文](QUICK_START.zh-CN.md).
 
-**Theme Studio (development preview):** [English](THEME_STUDIO.md) · [Русский](THEME_STUDIO.ru.md) · [简体中文](THEME_STUDIO.zh-CN.md).
+**Theme Studio (MonetBox 2.27.4 builds):** [English](THEME_STUDIO.md) · [Русский](THEME_STUDIO.ru.md) · [简体中文](THEME_STUDIO.zh-CN.md).
 
 ## Automation and control
 

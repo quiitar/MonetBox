@@ -22,8 +22,9 @@ enum _LibraryAction { apply, rename, duplicate, export, archive }
 /// It reads only lightweight local summaries, loads one selected profile,
 /// and never starts a network request simply because it was opened.
 class ThemeStudioScreen extends StatefulWidget {
-  const ThemeStudioScreen({super.key, required this.services});
+  const ThemeStudioScreen({super.key, required this.services, this.appAmoled});
   final ThemeStudioServices services;
+  final bool? appAmoled;
 
   @override
   State<ThemeStudioScreen> createState() => _ThemeStudioScreenState();
@@ -37,13 +38,23 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
   bool _stale = false;
   String? _notice;
   bool _noticeFailure = false;
+  final _libraryScroll = ScrollController();
 
   ThemeStudioServices get _service => widget.services;
+  // A retained library is a useful recovery view, but a failed refresh may
+  // have left stale profile refs or a stale workspace lease.
+  bool get _blocked => _busy || _loading || _failed;
 
   @override
   void initState() {
     super.initState();
     unawaited(_load(initial: true));
+  }
+
+  @override
+  void dispose() {
+    _libraryScroll.dispose();
+    super.dispose();
   }
 
   Future<void> _load({bool initial = false}) async {
@@ -56,7 +67,16 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
         _failed = false;
       });
     } catch (_) {
-      if (mounted) setState(() => _failed = true);
+      if (mounted) {
+        setState(() => _failed = true);
+        // Return the reader to the recovery banner after a failed refresh,
+        // even if they had opened a theme deep in a long library.
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted && _failed && _libraryScroll.hasClients) {
+            _libraryScroll.jumpTo(0);
+          }
+        });
+      }
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -72,7 +92,7 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
   }
 
   Future<void> _operation(Future<void> Function() action) async {
-    if (_busy || _loading) return;
+    if (_blocked) return;
     setState(() {
       _busy = true;
       _notice = null;
@@ -104,11 +124,44 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
           initial: profile,
           ref: ref,
           session: library.session,
+          appAmoled: widget.appAmoled,
         ),
       ),
     );
     if (mounted) await _load();
   }
+
+  StudioProfileRef? _editableCurrentRef(StudioLibrary library) {
+    final applied = library.session.appliedRef;
+    return applied != null &&
+            library.activeProfile != null &&
+            library.profiles.any((item) => item.ref == applied)
+        ? applied
+        : null;
+  }
+
+  /// A saved current revision can be edited directly. The applied copy can
+  /// instead be older than the library's latest revision (or archived in a
+  /// different workspace); don't edit that revision in place or overwrite the
+  /// newer saved one.
+  Future<void> _customizeCurrent() => _operation(() async {
+    final library = _library;
+    if (library == null || _stale) return;
+    final ref = _editableCurrentRef(library);
+    if (ref != null) {
+      final profile = await _service.loadProfile(ref);
+      if (mounted) await _openEditor(profile, ref: ref);
+      return;
+    }
+    final current = library.activeProfile;
+    final name = current == null
+        ? getLocalText.s('New theme')
+        : '${String.fromCharCodes(current.name.runes.take(48))} · ${getLocalText.s('Copy')}';
+    await _openEditor(
+      current?.copyWith(name: name) ??
+          _service.createDraft(fromCurrent: true, name: name),
+    );
+  });
 
   Future<void> _create() => _operation(() async {
     final current = await showExpressiveBottomSheet<bool>(
@@ -229,12 +282,24 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
   Future<void> _community() => _operation(() async {
     final catalog = _service.community;
     if (catalog == null) return;
-    final candidate = await Navigator.of(context).push<ThemeProfile>(
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
-        builder: (_) => StudioCommunityScreen(catalog: catalog),
+        builder: (_) => StudioCommunityScreen(
+          catalog: catalog,
+          onTryTheme: (profile, stillCurrent) async {
+            // A previous editor may have failed to refresh the library.
+            // Retain catalog context without handing stale leases to a draft.
+            if (!stillCurrent()) return;
+            if (_failed) await _load();
+            if (!stillCurrent()) return;
+            if (!mounted || _failed || _stale) {
+              throw StateError('Studio library is not available');
+            }
+            await _openEditor(profile);
+          },
+        ),
       ),
     );
-    if (candidate != null && mounted) await _openEditor(candidate);
   });
 
   Future<void> _mutate(
@@ -418,6 +483,28 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
                 ),
               ],
             ),
+            const SizedBox(height: 12),
+            FilledButton(
+              key: const ValueKey('studio-customize-current'),
+              style: studioMaterialTapStyle(context),
+              onPressed: _blocked || _stale
+                  ? null
+                  : studioAccepted(
+                      context,
+                      _editableCurrentRef(library) != null
+                          ? ThemeFeedbackAction.studioSelectTheme
+                          : ThemeFeedbackAction.studioCreate,
+                      _customizeCurrent,
+                    ),
+              child: Text(
+                _editableCurrentRef(library) != null
+                    ? getLocalText.s('Edit theme')
+                    : active
+                    ? getLocalText.s('Customize a copy')
+                    : getLocalText.s('Customize appearance'),
+                textAlign: TextAlign.center,
+              ),
+            ),
             if (library.activeUnavailable)
               Text(
                 getLocalText.s(
@@ -429,7 +516,7 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
               OutlinedButton(
                 key: const ValueKey('studio-default'),
                 style: studioMaterialTapStyle(context),
-                onPressed: _busy || _stale
+                onPressed: _blocked || _stale
                     ? null
                     : studioAccepted(
                         context,
@@ -443,6 +530,18 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
         ),
       ),
     );
+  }
+
+  /// Lead with the selected theme without disturbing the rest of the
+  /// repository's ordering or claiming an unavailable revision is applied.
+  Iterable<StudioProfileSummary> _orderedProfiles(StudioLibrary library) sync* {
+    final selected = library.session.activeRef?.profileId;
+    for (final item in library.profiles) {
+      if (item.ref.profileId == selected) yield item;
+    }
+    for (final item in library.profiles) {
+      if (item.ref.profileId != selected) yield item;
+    }
   }
 
   Widget _profileTile(
@@ -464,117 +563,211 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
       child: Material(
         color: applied ? scheme.secondaryContainer : scheme.surfaceContainerLow,
         borderRadius: BorderRadius.circular(24),
-        child: Row(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: ExpressivePressable(
-                key: ValueKey('studio-profile-${item.ref.profileId}'),
-                feedbackAction: ThemeFeedbackAction.studioSelectTheme,
-                borderRadius: BorderRadius.circular(24),
-                padding: const EdgeInsets.all(14),
-                onTap: _busy
-                    ? null
-                    : () => unawaited(
-                        _operation(() async {
-                          final profile = await _service.loadProfile(item.ref);
-                          if (mounted) {
-                            await _openEditor(profile, ref: item.ref);
-                          }
-                        }),
-                      ),
-                child: Row(
-                  children: [
-                    Icon(
-                      applied
-                          ? Icons.check_circle_outline
-                          : Icons.palette_outlined,
-                      color: applied
-                          ? scheme.onSecondaryContainer
-                          : scheme.primary,
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            item.name,
-                            style: Theme.of(context).textTheme.titleMedium
-                                ?.copyWith(
-                                  color: applied
-                                      ? scheme.onSecondaryContainer
-                                      : scheme.onSurface,
-                                ),
+            Row(
+              children: [
+                Expanded(
+                  child: ExpressivePressable(
+                    key: ValueKey('studio-profile-${item.ref.profileId}'),
+                    feedbackAction: ThemeFeedbackAction.studioSelectTheme,
+                    borderRadius: BorderRadius.circular(24),
+                    padding: const EdgeInsets.all(14),
+                    onTap: _blocked
+                        ? null
+                        : () => unawaited(
+                            _operation(() async {
+                              final profile = await _service.loadProfile(
+                                item.ref,
+                              );
+                              if (mounted) {
+                                await _openEditor(profile, ref: item.ref);
+                              }
+                            }),
                           ),
-                          if (applied || olderApplied || selectedUnavailable)
-                            Text(
-                              applied
-                                  ? getLocalText.s('Applied')
-                                  : olderApplied
-                                  ? getLocalText.s('Older revision applied')
-                                  : getLocalText.s(
-                                      'Selected revision unavailable',
+                    child: Row(
+                      children: [
+                        Icon(
+                          applied
+                              ? Icons.check_circle_outline
+                              : Icons.palette_outlined,
+                          color: applied
+                              ? scheme.onSecondaryContainer
+                              : scheme.primary,
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                item.name,
+                                style: Theme.of(context).textTheme.titleMedium
+                                    ?.copyWith(
+                                      color: applied
+                                          ? scheme.onSecondaryContainer
+                                          : scheme.onSurface,
                                     ),
-                              style: Theme.of(context).textTheme.bodySmall
-                                  ?.copyWith(
+                              ),
+                              Text(
+                                applied
+                                    ? getLocalText.s('Applied')
+                                    : olderApplied
+                                    ? getLocalText.s('Older revision applied')
+                                    : selectedUnavailable
+                                    ? getLocalText.s(
+                                        'Selected revision unavailable',
+                                      )
+                                    : getLocalText.s('Saved, not applied'),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      color: applied
+                                          ? scheme.onSecondaryContainer
+                                          : scheme.onSurfaceVariant,
+                                    ),
+                              ),
+                              const SizedBox(height: 4),
+                              Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.edit_outlined,
+                                    size: 16,
                                     color: applied
                                         ? scheme.onSecondaryContainer
-                                        : scheme.onSurfaceVariant,
+                                        : scheme.primary,
                                   ),
-                            ),
-                        ],
-                      ),
+                                  const SizedBox(width: 4),
+                                  Flexible(
+                                    child: Text(
+                                      getLocalText.s('Edit'),
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .labelMedium
+                                          ?.copyWith(
+                                            color: applied
+                                                ? scheme.onSecondaryContainer
+                                                : scheme.primary,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
-                  ],
+                  ),
+                ),
+                ExpressiveIconButton(
+                  key: ValueKey('studio-profile-menu-${item.ref.profileId}'),
+                  tooltip: getLocalText.s('More options'),
+                  icon: const Icon(Icons.more_vert),
+                  feedbackAction: ThemeFeedbackAction.commonMenu,
+                  onPressed: _blocked
+                      ? null
+                      : () async {
+                          final action =
+                              await studioActionMenu<_LibraryAction>(context, [
+                                StudioMenuEntry(
+                                  value: _LibraryAction.apply,
+                                  enabled: !applied && !_stale,
+                                  label: canRetrySelected
+                                      ? getLocalText.s('Retry applying')
+                                      : getLocalText.s('Apply'),
+                                  action: ThemeFeedbackAction.studioApply,
+                                ),
+                                StudioMenuEntry(
+                                  value: _LibraryAction.rename,
+                                  label: getLocalText.s('Rename'),
+                                  action: ThemeFeedbackAction.studioEditField,
+                                ),
+                                StudioMenuEntry(
+                                  value: _LibraryAction.duplicate,
+                                  label: getLocalText.s('Duplicate'),
+                                  action: ThemeFeedbackAction.studioCreate,
+                                ),
+                                if (_service.portable != null)
+                                  StudioMenuEntry(
+                                    value: _LibraryAction.export,
+                                    label: getLocalText.s('Export'),
+                                    action: ThemeFeedbackAction.studioExport,
+                                  ),
+                                StudioMenuEntry(
+                                  value: _LibraryAction.archive,
+                                  enabled: !_stale,
+                                  label: getLocalText.s('Remove'),
+                                  action: ThemeFeedbackAction.studioReset,
+                                ),
+                              ]);
+                          if (action != null && mounted) {
+                            await _act(item, action);
+                          }
+                        },
+                ),
+                const SizedBox(width: 4),
+              ],
+            ),
+            if (!applied)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(14, 0, 14, 8),
+                child: FilledButton.tonal(
+                  key: ValueKey('studio-profile-apply-${item.ref.profileId}'),
+                  style: studioMaterialTapStyle(context),
+                  onPressed: _blocked || _stale
+                      ? null
+                      : studioAccepted(
+                          context,
+                          ThemeFeedbackAction.studioApply,
+                          () => unawaited(_operation(() => _apply(item.ref))),
+                        ),
+                  child: Text(
+                    getLocalText.s('Apply theme'),
+                    textAlign: TextAlign.center,
+                  ),
                 ),
               ),
-            ),
-            ExpressiveIconButton(
-              key: ValueKey('studio-profile-menu-${item.ref.profileId}'),
-              tooltip: getLocalText.s('More options'),
-              icon: const Icon(Icons.more_vert),
-              feedbackAction: ThemeFeedbackAction.commonMenu,
-              onPressed: _busy
-                  ? null
-                  : () async {
-                      final action =
-                          await studioActionMenu<_LibraryAction>(context, [
-                            StudioMenuEntry(
-                              value: _LibraryAction.apply,
-                              enabled: !applied && !_stale,
-                              label: canRetrySelected
-                                  ? getLocalText.s('Retry applying')
-                                  : getLocalText.s('Apply'),
-                              action: ThemeFeedbackAction.studioApply,
-                            ),
-                            StudioMenuEntry(
-                              value: _LibraryAction.rename,
-                              label: getLocalText.s('Rename'),
-                              action: ThemeFeedbackAction.studioEditField,
-                            ),
-                            StudioMenuEntry(
-                              value: _LibraryAction.duplicate,
-                              label: getLocalText.s('Duplicate'),
-                              action: ThemeFeedbackAction.studioCreate,
-                            ),
-                            if (_service.portable != null)
-                              StudioMenuEntry(
-                                value: _LibraryAction.export,
-                                label: getLocalText.s('Export'),
-                                action: ThemeFeedbackAction.studioExport,
-                              ),
-                            StudioMenuEntry(
-                              value: _LibraryAction.archive,
-                              enabled: !_stale,
-                              label: getLocalText.s('Remove'),
-                              action: ThemeFeedbackAction.studioReset,
-                            ),
-                          ]);
-                      if (action != null && mounted) await _act(item, action);
-                    },
-            ),
-            const SizedBox(width: 4),
           ],
+        ),
+      ),
+    );
+  }
+
+  Widget _refreshError(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      key: const ValueKey('studio-library-refresh-error'),
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: scheme.errorContainer,
+        borderRadius: BorderRadius.circular(20),
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Semantics(
+                liveRegion: true,
+                child: Text(
+                  getLocalText.s(
+                    'Could not refresh your themes. Showing the last loaded library.',
+                  ),
+                  style: TextStyle(color: scheme.onErrorContainer),
+                ),
+              ),
+              const SizedBox(height: 4),
+              TextButton(
+                key: const ValueKey('studio-library-retry'),
+                style: TextButton.styleFrom(
+                  foregroundColor: scheme.onErrorContainer,
+                ),
+                onPressed: _busy || _loading ? null : _load,
+                child: Text(getLocalText.s('Retry')),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -596,7 +789,7 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
                 feedbackAction: ThemeFeedbackAction.studioImport,
                 tooltip: getLocalText.s('Import'),
                 icon: const Icon(Icons.upload_file_outlined),
-                onPressed: _busy || _loading ? null : _import,
+                onPressed: _blocked ? null : _import,
               ),
           ],
         ),
@@ -607,6 +800,7 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 620),
                 child: ListView(
+                  controller: _libraryScroll,
                   padding: const EdgeInsets.fromLTRB(
                     // bottom-inset: handled — body SafeArea consumes the inset.
                     16,
@@ -624,36 +818,7 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
                         child: Text(getLocalText.s('Retry')),
                       ),
                     ] else if (library != null) ...[
-                      FilledButton.icon(
-                        key: const ValueKey('studio-create'),
-                        style: studioMaterialTapStyle(context),
-                        onPressed: _busy || _loading
-                            ? null
-                            : studioAccepted(
-                                context,
-                                ThemeFeedbackAction.studioCreate,
-                                _create,
-                              ),
-                        icon: const Icon(Icons.add_rounded),
-                        label: Text(
-                          getLocalText.s('Create theme'),
-                          textAlign: TextAlign.center,
-                        ),
-                      ),
-                      if (_service.community != null)
-                        OutlinedButton.icon(
-                          key: const ValueKey('studio-community'),
-                          style: studioMaterialTapStyle(context),
-                          onPressed: _busy || _loading
-                              ? null
-                              : studioAccepted(
-                                  context,
-                                  ThemeFeedbackAction.studioBrowseCommunity,
-                                  _community,
-                                ),
-                          icon: const Icon(Icons.public_rounded),
-                          label: Text(getLocalText.s('Community themes')),
-                        ),
+                      if (_failed) _refreshError(context),
                       if (_notice != null)
                         Padding(
                           padding: const EdgeInsets.symmetric(vertical: 8),
@@ -681,12 +846,59 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
                             ),
                           ),
                         ),
-                      const SizedBox(height: 12),
                       _activeCard(context, library),
+                      const SizedBox(height: 8),
+                      Wrap(
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          OutlinedButton.icon(
+                            key: const ValueKey('studio-create'),
+                            style: studioMaterialTapStyle(context),
+                            onPressed: _blocked
+                                ? null
+                                : studioAccepted(
+                                    context,
+                                    ThemeFeedbackAction.studioCreate,
+                                    _create,
+                                  ),
+                            icon: const Icon(Icons.add_rounded),
+                            label: Text(getLocalText.s('Create theme')),
+                          ),
+                          if (_service.portable != null)
+                            OutlinedButton.icon(
+                              key: const ValueKey('studio-import-text'),
+                              style: studioMaterialTapStyle(context),
+                              onPressed: _blocked
+                                  ? null
+                                  : studioAccepted(
+                                      context,
+                                      ThemeFeedbackAction.studioImport,
+                                      _import,
+                                    ),
+                              icon: const Icon(Icons.upload_file_outlined),
+                              label: Text(getLocalText.s('Import theme')),
+                            ),
+                          if (_service.community != null)
+                            OutlinedButton.icon(
+                              key: const ValueKey('studio-community'),
+                              style: studioMaterialTapStyle(context),
+                              onPressed: _blocked
+                                  ? null
+                                  : studioAccepted(
+                                      context,
+                                      ThemeFeedbackAction.studioBrowseCommunity,
+                                      _community,
+                                    ),
+                              icon: const Icon(Icons.public_rounded),
+                              label: Text(getLocalText.s('Community themes')),
+                            ),
+                        ],
+                      ),
                       if (_service.feedback != null)
                         OutlinedButton.icon(
                           key: const ValueKey('studio-manage-feedback'),
-                          onPressed: _busy || _loading || _stale
+                          onPressed: _blocked || _stale
                               ? null
                               : _reviewFeedback,
                           icon: const Icon(Icons.vibration_outlined),
@@ -726,7 +938,7 @@ class _ThemeStudioScreenState extends State<ThemeStudioScreen> {
                           ),
                         )
                       else
-                        for (final item in library.profiles)
+                        for (final item in _orderedProfiles(library))
                           _profileTile(context, library, item),
                     ],
                   ],

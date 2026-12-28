@@ -48,7 +48,8 @@ class _AppThemeStudioScreenState extends State<AppThemeStudioScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => ThemeStudioScreen(services: _services);
+  Widget build(BuildContext context) =>
+      ThemeStudioScreen(services: _services, appAmoled: widget.notifier.amoled);
 }
 
 final class AppThemeStudioServices implements ThemeStudioServices {

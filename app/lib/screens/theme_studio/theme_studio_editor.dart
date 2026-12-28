@@ -23,6 +23,32 @@ import 'theme_studio_documents.dart';
 
 enum _Section { color, shapes, type, motion, feedback }
 
+enum _EditorExit { save, discard }
+
+String _sectionTitle(_Section section) => switch (section) {
+  _Section.color => getLocalText.s('Color and wallpaper'),
+  _Section.shapes => getLocalText.s('Shapes and layout'),
+  _Section.type => getLocalText.s('Typography and labels'),
+  _Section.motion => getLocalText.s('Motion'),
+  _Section.feedback => getLocalText.s('Sound and vibration'),
+};
+
+String _sectionSubtitle(_Section section) => switch (section) {
+  _Section.color => getLocalText.s('Palettes, surfaces and backgrounds'),
+  _Section.shapes => getLocalText.s('Corners, spacing and navigation'),
+  _Section.type => getLocalText.s('Font, emphasis and custom labels'),
+  _Section.motion => getLocalText.s('Speed and transitions'),
+  _Section.feedback => getLocalText.s('Sound, vibration and action cues'),
+};
+
+IconData _sectionIcon(_Section section) => switch (section) {
+  _Section.color => Icons.palette_outlined,
+  _Section.shapes => Icons.dashboard_customize_outlined,
+  _Section.type => Icons.text_fields_rounded,
+  _Section.motion => Icons.motion_photos_on_outlined,
+  _Section.feedback => Icons.vibration_outlined,
+};
+
 /// Prompt owns the text controller for the complete dialog route lifetime.
 Future<String?> showStudioNameDialog(
   BuildContext context,
@@ -164,12 +190,14 @@ class ThemeStudioEditorScreen extends StatefulWidget {
     required this.initial,
     required this.session,
     this.ref,
+    this.appAmoled,
   });
 
   final ThemeStudioServices services;
   final ThemeProfile initial;
   final StudioSession session;
   final StudioProfileRef? ref;
+  final bool? appAmoled;
 
   @override
   State<ThemeStudioEditorScreen> createState() =>
@@ -184,7 +212,7 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
   final _history = <ThemeProfile>[];
   final _redoHistory = <ThemeProfile>[];
   _Section? _section = _Section.color;
-  StudioVariant _variant = StudioVariant.light;
+  late StudioVariant _variant = _appVariant();
   ThemeComponentId _component = ThemeComponentId.hero;
   ThemeMotionGroup _motion = ThemeMotionGroup.hero;
   ThemeLabelLocale _labelLocale =
@@ -201,20 +229,77 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
   String? _message;
   bool _failure = false;
   int _page = 0;
+  var _sectionEpoch = 0;
   final _groupKeys = {for (final group in _Section.values) group: GlobalKey()};
+  final _groupFocus = {for (final group in _Section.values) group: FocusNode()};
+  final _componentControlsKey = GlobalKey();
+  String? _sliderKey;
+  ThemeProfile? _sliderOrigin;
+
+  StudioVariant _appVariant() {
+    final colors = Theme.of(context).colorScheme;
+    if (colors.brightness == Brightness.light) return StudioVariant.light;
+    final amoled =
+        widget.appAmoled ??
+        (colors.surface == Colors.black &&
+            colors.surfaceDim == Colors.black &&
+            colors.surfaceContainerLowest == Colors.black);
+    return amoled ? StudioVariant.amoled : StudioVariant.dark;
+  }
+
+  @override
+  void dispose() {
+    for (final node in _groupFocus.values) {
+      node.dispose();
+    }
+    super.dispose();
+  }
 
   ThemeStudioServices get _service => widget.services;
   bool get _dirty => _saved == null || _draft != _saved;
   bool get _applied => _ref != null && _session.appliedRef == _ref;
   bool get _valid => _service.canSaveProfile(_draft);
-  ThemeProfile get _displayProfile => _compare ? widget.initial : _draft;
+  ThemeProfile get _original => _saved ?? widget.initial;
+  ThemeProfile get _displayProfile => _compare ? _original : _draft;
+
+  void _remember(ThemeProfile previous) {
+    _history.add(previous);
+    if (_history.length > 32) _history.removeAt(0);
+    _redoHistory.clear();
+  }
+
+  void _sliderStarted(String key) {
+    if (_sliderKey == key || _busy) return;
+    if (_sliderKey case final previous?) _sliderEnded(previous, true);
+    _sliderKey = key;
+    _sliderOrigin = _draft;
+  }
+
+  void _sliderEnded(String key, bool changed) {
+    if (_sliderKey != key) return;
+    final origin = _sliderOrigin;
+    _sliderKey = null;
+    _sliderOrigin = null;
+    if (origin != null && origin != _draft && mounted) {
+      setState(() {
+        if (changed) {
+          _remember(origin);
+        } else {
+          // A drag back to an inherited value must not pin an override.
+          _draft = origin;
+        }
+      });
+    }
+  }
+
+  void _finishSlider() {
+    if (_sliderKey case final key?) _sliderEnded(key, true);
+  }
 
   void _change(ThemeProfile value) {
     if (_busy || value == _draft) return;
     setState(() {
-      _history.add(_draft);
-      if (_history.length > 32) _history.removeAt(0);
-      _redoHistory.clear();
+      if (_sliderKey == null) _remember(_draft);
       _draft = value;
       _compare = false;
       _message = null;
@@ -222,6 +307,7 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
   }
 
   void _undo() {
+    _finishSlider();
     if (_busy || _history.isEmpty) return;
     setState(() {
       _redoHistory.add(_draft);
@@ -232,6 +318,7 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
   }
 
   void _redo() {
+    _finishSlider();
     if (_busy || _redoHistory.isEmpty) return;
     setState(() {
       _history.add(_draft);
@@ -275,14 +362,16 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
     if (name != null && mounted) _change(_draft.copyWith(name: name));
   }
 
-  Future<void> _save({bool asNew = false}) async {
-    if (_busy || !_valid) return;
+  Future<bool> _save({bool asNew = false}) async {
+    _finishSlider();
+    if (_busy || !_valid) return false;
     var snapshot = _draft;
     if (asNew) {
       final name = await showStudioNameDialog(context, snapshot);
-      if (name == null || !mounted) return;
+      if (name == null || !mounted) return false;
       snapshot = snapshot.copyWith(name: name);
     }
+    var saved = false;
     await _operation(() async {
       final ref = await _service.saveProfile(
         snapshot,
@@ -297,8 +386,10 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
         _redoHistory.clear();
         _compare = false;
       });
+      saved = true;
       _report(getLocalText.s('Theme saved. Apply it when ready.'));
     });
+    return saved;
   }
 
   Future<void> _apply() async {
@@ -362,63 +453,98 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
 
   Future<void> _leave() async {
     if (_busy || _leaveDialog) return;
+    _finishSlider();
     if (!_dirty) {
       Navigator.of(context).pop();
       return;
     }
     _leaveDialog = true;
-    final discard = await _confirm(
-      context,
-      getLocalText.s('Discard draft?'),
-      getLocalText.s(
-        'Unsaved changes will be lost. The applied theme stays unchanged.',
-      ),
-      getLocalText.s('Discard'),
-    );
-    _leaveDialog = false;
-    if (discard && mounted) Navigator.of(context).pop();
+    try {
+      final result = await showDialog<_EditorExit>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          scrollable: true,
+          title: Text(getLocalText.s('Unsaved draft')),
+          content: Text(
+            getLocalText.s(
+              'Save the draft to edit it later. Your applied theme will not change.',
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: Text(getLocalText.s('Keep editing')),
+            ),
+            TextButton(
+              key: const ValueKey('studio-exit-discard'),
+              onPressed: () => Navigator.pop(ctx, _EditorExit.discard),
+              child: Text(getLocalText.s('Discard')),
+            ),
+            FilledButton(
+              key: const ValueKey('studio-exit-save'),
+              onPressed: _valid
+                  ? () => Navigator.pop(ctx, _EditorExit.save)
+                  : null,
+              child: Text(getLocalText.s('Save and close')),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || result == null) return;
+      final shouldClose = result == _EditorExit.discard || await _save();
+      if (mounted && shouldClose) Navigator.of(context).pop();
+    } finally {
+      _leaveDialog = false;
+    }
+  }
+
+  void _goToSection(_Section section, {ThemeComponentId? component}) {
+    _finishSlider();
+    setState(() {
+      _section = section;
+      // A section jump anchors against the final expanded geometry, not an
+      // outgoing accordion whose height is changing above the destination.
+      _sectionEpoch++;
+      if (component != null) _component = component;
+    });
+    final epoch = _sectionEpoch;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || _sectionEpoch != epoch || _section != section) return;
+      final target = component == null
+          ? _groupKeys[section]?.currentContext
+          : _componentControlsKey.currentContext;
+      if (component == null) _groupFocus[section]?.requestFocus();
+      if (target != null) unawaited(Scrollable.ensureVisible(target));
+    });
   }
 
   void _inspect(String target) {
     final component = ThemeComponentId.values
         .where((c) => c.name == target)
         .firstOrNull;
-    setState(() {
-      _section = switch (target) {
-        'typography' => _Section.type,
-        'appearance' => _Section.color,
-        _ => component == null ? _Section.color : _Section.shapes,
-      };
-      if (component != null) _component = component;
-    });
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      final ctx = _groupKeys[_section]?.currentContext;
-      if (mounted && ctx != null) {
-        unawaited(Scrollable.ensureVisible(ctx));
-      }
-    });
+    final section = switch (target) {
+      'typography' => _Section.type,
+      'appearance' => _Section.color,
+      _ => component == null ? _Section.color : _Section.shapes,
+    };
+    _goToSection(section, component: component);
   }
 
   Future<void> _openPreview({int? page, ThemeMotionGroup? motionStage}) async {
     if (_busy) return;
+    _finishSlider();
     final target = await Navigator.of(context).push<String>(
       MaterialPageRoute(
         builder: (_) => _FullscreenPreview(
           services: _service,
           draft: _draft,
-          before: widget.initial,
+          before: _original,
           initialVariant: _variant,
           initialPage: page ?? _page,
           initialCompare: _compare,
           motionStage: motionStage,
-          onChanged: (variant, page, compare) {
-            if (mounted) {
-              setState(() {
-                _variant = variant;
-                _page = page;
-                _compare = compare;
-              });
-            }
+          onPageChanged: (page) {
+            if (mounted) setState(() => _page = page);
           },
         ),
       ),
@@ -442,7 +568,9 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
   );
 
   void _variantChanged(StudioVariant next) {
-    if (!_busy) setState(() => _variant = next);
+    if (_busy) return;
+    _finishSlider();
+    setState(() => _variant = next);
   }
 
   void _updateVariant(ThemeVariant variant) =>
@@ -572,6 +700,47 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
           style: Theme.of(context).textTheme.titleSmall,
         ),
         StudioVariantPicker(variant: _variant, onChanged: _variantChanged),
+        const SizedBox(height: 10),
+        // A small resolved sample updates in place, without another specimen.
+        ExcludeSemantics(
+          child: Material(
+            key: const ValueKey('studio-palette-sample'),
+            color: preview.theme.colorScheme.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.all(8),
+              child: Row(
+                children: [
+                  for (final tone in [
+                    preview.theme.colorScheme.primary,
+                    preview.theme.colorScheme.secondaryContainer,
+                    preview.theme.colorScheme.tertiaryContainer,
+                    preview.theme.colorScheme.surfaceContainerHigh,
+                  ])
+                    Expanded(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 2),
+                        child: SizedBox(
+                          height: 24,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: tone,
+                              borderRadius: BorderRadius.circular(10),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+          ),
+        ),
         const SizedBox(height: 10),
         if (inherited) ...[
           Text(
@@ -703,13 +872,48 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
               icon: const Icon(Icons.image_outlined),
               label: Text(getLocalText.s('Choose local image')),
             ),
-            if (variant.background != null)
+            if (variant.background != null) ...[
+              if (_draft.appearance.backdropOpacityPermille == 0)
+                FilledButton.tonalIcon(
+                  key: const ValueKey('studio-background-show'),
+                  style: studioMaterialTapStyle(context),
+                  onPressed: studioAccepted(
+                    context,
+                    ThemeFeedbackAction.studioEditField,
+                    () => _changeAppearance(
+                      _draft.appearance.copyWith(backdropOpacityPermille: 120),
+                    ),
+                  ),
+                  icon: const Icon(Icons.visibility_outlined),
+                  label: Text(getLocalText.s('Show wallpaper')),
+                ),
+              StudioSlider(
+                label: getLocalText.s('Wallpaper opacity'),
+                value: _draft.appearance.backdropOpacityPermille,
+                min: 0,
+                max: 180,
+                display: studioPercent,
+                controlKey: 'backdrop-opacity',
+                onChanged: (v) => _changeAppearance(
+                  _draft.appearance.copyWith(backdropOpacityPermille: v),
+                ),
+                onReset: () => _changeAppearance(
+                  _draft.appearance.copyWith(backdropOpacityPermille: 0),
+                ),
+              ),
+              Text(
+                getLocalText.s(
+                  'Wallpaper opacity is shared by light and dark.',
+                ),
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
               TextButton(
                 key: const ValueKey('studio-background-remove'),
                 onPressed: () =>
                     _updateVariant(variant.copyWith(clearBackground: true)),
                 child: Text(getLocalText.s('Remove wallpaper')),
               ),
+            ],
           ],
         ],
         StudioSlider(
@@ -747,20 +951,6 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
               style: Theme.of(context).textTheme.bodySmall,
             ),
           ),
-        StudioSlider(
-          label: getLocalText.s('Wallpaper opacity'),
-          value: _draft.appearance.backdropOpacityPermille,
-          min: 0,
-          max: 180,
-          display: studioPercent,
-          controlKey: 'backdrop-opacity',
-          onChanged: (v) => _changeAppearance(
-            _draft.appearance.copyWith(backdropOpacityPermille: v),
-          ),
-          onReset: () => _changeAppearance(
-            _draft.appearance.copyWith(backdropOpacityPermille: 0),
-          ),
-        ),
       ],
     );
   }
@@ -829,11 +1019,17 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
           keyPrefix: 'hero',
           onChanged: (v) => _changeAppearance(appearance.copyWith(hero: v)),
         ),
-        StudioComponentControls(
-          profile: _draft,
-          selected: _component,
-          onSelect: (v) => setState(() => _component = v),
-          onChanged: _change,
+        KeyedSubtree(
+          key: _componentControlsKey,
+          child: StudioComponentControls(
+            profile: _draft,
+            selected: _component,
+            onSelect: (v) {
+              _finishSlider();
+              setState(() => _component = v);
+            },
+            onChanged: _change,
+          ),
         ),
       ],
     );
@@ -956,148 +1152,264 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
     ],
   );
 
-  Widget _inspector(
-    BuildContext context, {
-    required bool compact,
-    bool inlineFooter = false,
-  }) => ListView(
-    key: const ValueKey('studio-inspector'),
-    padding: const EdgeInsets.fromLTRB(16, 8, 16, 16).withSafeBottom(context),
-    children: [
-      ExpressivePressable(
-        key: const ValueKey('studio-name'),
-        feedbackAction: ThemeFeedbackAction.studioEditField,
-        color: Theme.of(context).colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(24),
-        padding: const EdgeInsets.all(16),
-        onTap: _busy ? null : _rename,
-        child: Row(
+  Future<void> _pickSection() async {
+    _finishSlider();
+    final selected = await showExpressiveBottomSheet<_Section>(
+      context: context,
+      builder: (ctx) => SingleChildScrollView(
+        padding: const EdgeInsets.all(
+          16,
+        ), // bottom-inset: handled by the sheet.
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    _draft.name,
-                    style: Theme.of(context).textTheme.titleLarge,
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    _dirty
-                        ? getLocalText.s('Unsaved draft')
-                        : _applied
-                        ? getLocalText.s('Applied')
-                        : getLocalText.s('Saved, not applied'),
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
+            Text(
+              getLocalText.s('Editor sections'),
+              style: Theme.of(ctx).textTheme.titleLarge,
             ),
-            const SizedBox(width: 8),
-            const Icon(Icons.edit_outlined),
+            const SizedBox(height: 8),
+            for (final section in _Section.values)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 3),
+                child: Semantics(
+                  selected: _section == section,
+                  child: ExpressivePressable(
+                    key: ValueKey('studio-section-${section.name}'),
+                    feedbackAction: ThemeFeedbackAction.studioSelectComponent,
+                    color: Theme.of(ctx).colorScheme.surfaceContainerHigh,
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 8,
+                    ),
+                    onTap: () => Navigator.pop(ctx, section),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(minHeight: 48),
+                      child: Row(
+                        children: [
+                          Icon(_sectionIcon(section)),
+                          const SizedBox(width: 12),
+                          Expanded(child: Text(_sectionTitle(section))),
+                          if (_section == section)
+                            const Icon(Icons.check_rounded),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
-      if (compact) ...[
-        const SizedBox(height: 10),
-        FilledButton.tonalIcon(
-          key: const ValueKey('studio-preview'),
-          style: studioMaterialTapStyle(context),
-          onPressed: _busy
-              ? null
-              : studioAccepted(
-                  context,
-                  ThemeFeedbackAction.studioPreview,
-                  () => unawaited(_openPreview()),
+    );
+    if (mounted && selected != null) _goToSection(selected);
+  }
+
+  Widget _previewAction(BuildContext context, {bool iconOnly = false}) {
+    final onPressed = _busy
+        ? null
+        : studioAccepted(
+            context,
+            ThemeFeedbackAction.studioPreview,
+            () => unawaited(_openPreview()),
+          );
+    if (iconOnly) {
+      return IconButton(
+        key: const ValueKey('studio-preview'),
+        tooltip: getLocalText.s('Preview'),
+        icon: const Icon(Icons.preview_outlined),
+        onPressed: onPressed,
+        style: studioMaterialTapStyle(context),
+      );
+    }
+    return OutlinedButton(
+      key: const ValueKey('studio-preview'),
+      onPressed: onPressed,
+      style: studioMaterialTapStyle(context),
+      child: Text(getLocalText.s('Preview'), textAlign: TextAlign.center),
+    );
+  }
+
+  Widget _sectionBar(BuildContext context, {required bool inlineFooter}) {
+    final section = _section;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 2),
+      child: Row(
+        children: [
+          Expanded(
+            child: Tooltip(
+              message: getLocalText.s('Editor sections'),
+              child: FilledButton.tonal(
+                key: const ValueKey('studio-section-picker'),
+                style: studioMaterialTapStyle(context),
+                onPressed: _busy
+                    ? null
+                    : studioAccepted(
+                        context,
+                        ThemeFeedbackAction.studioSelectComponent,
+                        _pickSection,
+                      ),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Row(
+                    children: [
+                      Icon(
+                        section == null
+                            ? Icons.tune_rounded
+                            : _sectionIcon(section),
+                      ),
+                      const SizedBox(width: 8),
+                      Expanded(
+                        child: Text(
+                          section == null
+                              ? getLocalText.s('Editor sections')
+                              : _sectionTitle(section),
+                        ),
+                      ),
+                      const Icon(Icons.arrow_drop_down_rounded),
+                    ],
+                  ),
                 ),
-          icon: const Icon(Icons.preview_outlined),
-          label: Text(getLocalText.s('Preview')),
+              ),
+            ),
+          ),
+          if (inlineFooter) ...[
+            const SizedBox(width: 8),
+            _previewAction(context, iconOnly: true),
+          ],
+        ],
+      ),
+    );
+  }
+
+  Widget _inspector(
+    BuildContext context, {
+    required bool inlineFooter,
+    required bool inlineNavigation,
+  }) => StudioSliderHistory(
+    onStart: _sliderStarted,
+    onEnd: _sliderEnded,
+    child: ListView(
+      key: const ValueKey('studio-inspector'),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 16).withSafeBottom(context),
+      children: [
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (inlineNavigation) _sectionBar(context, inlineFooter: true),
+            Tooltip(
+              message: getLocalText.s('Rename'),
+              child: ExpressivePressable(
+                key: const ValueKey('studio-name'),
+                feedbackAction: ThemeFeedbackAction.studioEditField,
+                color: Theme.of(context).colorScheme.surfaceContainerHigh,
+                borderRadius: BorderRadius.circular(24),
+                padding: const EdgeInsets.all(16),
+                onTap: _busy ? null : _rename,
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _draft.name,
+                            style: Theme.of(context).textTheme.titleLarge,
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            _dirty
+                                ? getLocalText.s('Unsaved draft')
+                                : _applied
+                                ? getLocalText.s('Applied')
+                                : getLocalText.s('Saved, not applied'),
+                            style: Theme.of(context).textTheme.bodySmall,
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    const Icon(Icons.edit_outlined),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            for (final section in _Section.values)
+              StudioInspectorGroup(
+                controlKey: section.name,
+                title: _sectionTitle(section),
+                subtitle: _sectionSubtitle(section),
+                icon: _sectionIcon(section),
+                headerKey: _groupKeys[section],
+                headerFocus: _groupFocus[section],
+                expansionEpoch: _sectionEpoch,
+                expanded: section == _section,
+                onToggle: () {
+                  if (_section == section) {
+                    _finishSlider();
+                    setState(() => _section = null);
+                  } else {
+                    _goToSection(section);
+                  }
+                },
+                child: switch (section) {
+                  _Section.color => _colors(context),
+                  _Section.shapes => _shapes(context),
+                  _Section.type => _type(context),
+                  _Section.motion => StudioMotionControls(
+                    profile: _draft,
+                    selected: _motion,
+                    onSelect: (v) {
+                      _finishSlider();
+                      setState(() => _motion = v);
+                    },
+                    onChanged: _change,
+                    onTry: _tryMotion,
+                  ),
+                  _Section.feedback => _feedbackControls(context),
+                },
+              ),
+            if (inlineFooter) _footer(context, preview: false),
+          ],
         ),
       ],
-      const SizedBox(height: 14),
-      for (final section in _Section.values)
-        KeyedSubtree(
-          key: _groupKeys[section],
-          child: StudioInspectorGroup(
-            controlKey: section.name,
-            title: switch (section) {
-              _Section.color => getLocalText.s('Color and wallpaper'),
-              _Section.shapes => getLocalText.s('Shapes and layout'),
-              _Section.type => getLocalText.s('Typography and labels'),
-              _Section.motion => getLocalText.s('Motion'),
-              _Section.feedback => getLocalText.s('Feedback'),
-            },
-            subtitle: switch (section) {
-              _Section.color => getLocalText.s(
-                'Palettes, surfaces and backgrounds',
-              ),
-              _Section.shapes => getLocalText.s(
-                'Corners, spacing and navigation',
-              ),
-              _Section.type => getLocalText.s(
-                'Font, emphasis and custom labels',
-              ),
-              _Section.motion => getLocalText.s('Feedback and transitions'),
-              _Section.feedback => getLocalText.s(
-                'Sound, vibration and action cues',
-              ),
-            },
-            icon: switch (section) {
-              _Section.color => Icons.palette_outlined,
-              _Section.shapes => Icons.dashboard_customize_outlined,
-              _Section.type => Icons.text_fields_rounded,
-              _Section.motion => Icons.motion_photos_on_outlined,
-              _Section.feedback => Icons.vibration_outlined,
-            },
-            expanded: section == _section,
-            onToggle: () =>
-                setState(() => _section = _section == section ? null : section),
-            child: switch (section) {
-              _Section.color => _colors(context),
-              _Section.shapes => _shapes(context),
-              _Section.type => _type(context),
-              _Section.motion => StudioMotionControls(
-                profile: _draft,
-                selected: _motion,
-                onSelect: (v) => setState(() => _motion = v),
-                onChanged: _change,
-                onTry: _tryMotion,
-              ),
-              _Section.feedback => _feedbackControls(context),
-            },
-          ),
-        ),
-      if (inlineFooter) _footer(context),
-    ],
+    ),
   );
 
-  Widget _footer(BuildContext context) {
+  Widget _footer(BuildContext context, {required bool preview}) {
     final valid = _valid;
     final color = Theme.of(context).colorScheme;
-    final save = FilledButton.tonal(
-      key: const ValueKey('studio-save'),
-      style: studioMaterialTapStyle(context),
-      onPressed: !_busy && _dirty && valid
-          ? studioAccepted(
-              context,
-              ThemeFeedbackAction.studioSave,
-              () => unawaited(_save()),
-            )
-          : null,
-      child: Text(getLocalText.s('Save'), textAlign: TextAlign.center),
-    );
-    final apply = FilledButton(
-      key: const ValueKey('studio-apply'),
-      style: studioMaterialTapStyle(context),
-      onPressed: !_busy && !_workspaceChanged && !_dirty && !_applied && valid
-          ? studioAccepted(
-              context,
-              ThemeFeedbackAction.studioApply,
-              () => unawaited(_apply()),
-            )
-          : null,
-      child: Text(getLocalText.s('Apply'), textAlign: TextAlign.center),
-    );
+    final primary = _dirty
+        ? FilledButton(
+            key: const ValueKey('studio-save'),
+            style: studioMaterialTapStyle(context),
+            onPressed: !_busy && valid
+                ? studioAccepted(
+                    context,
+                    ThemeFeedbackAction.studioSave,
+                    () => unawaited(_save()),
+                  )
+                : null,
+            child: Text(
+              getLocalText.s('Save draft'),
+              textAlign: TextAlign.center,
+            ),
+          )
+        : !_applied
+        ? FilledButton(
+            key: const ValueKey('studio-apply'),
+            style: studioMaterialTapStyle(context),
+            onPressed: !_busy && !_workspaceChanged && valid
+                ? studioAccepted(
+                    context,
+                    ThemeFeedbackAction.studioApply,
+                    () => unawaited(_apply()),
+                  )
+                : null,
+            child: Text(getLocalText.s('Apply'), textAlign: TextAlign.center),
+          )
+        : null;
     return Material(
       color: color.surface,
       child: Padding(
@@ -1135,26 +1447,34 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
                 icon: const Icon(Icons.security_rounded),
                 label: Text(getLocalText.s('Review local feedback')),
               ),
-            LayoutBuilder(
-              builder: (context, box) {
-                final stack =
-                    box.maxWidth < 260 ||
-                    (box.maxWidth < 360 &&
-                        MediaQuery.textScalerOf(context).scale(16) > 21);
-                return stack
-                    ? Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [save, const SizedBox(height: 4), apply],
-                      )
-                    : Row(
-                        children: [
-                          Expanded(child: save),
-                          const SizedBox(width: 8),
-                          Expanded(child: apply),
-                        ],
-                      );
-              },
-            ),
+            if (!preview && primary != null) primary,
+            if (preview && primary == null) _previewAction(context),
+            if (preview && primary != null)
+              LayoutBuilder(
+                builder: (context, box) {
+                  final previewAction = _previewAction(context);
+                  final stack =
+                      box.maxWidth < 260 ||
+                      (box.maxWidth < 360 &&
+                          MediaQuery.textScalerOf(context).scale(16) > 21);
+                  return stack
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            previewAction,
+                            const SizedBox(height: 4),
+                            primary,
+                          ],
+                        )
+                      : Row(
+                          children: [
+                            Expanded(child: previewAction),
+                            const SizedBox(width: 8),
+                            Expanded(child: primary),
+                          ],
+                        );
+                },
+              ),
           ],
         ),
       ),
@@ -1177,7 +1497,12 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
         child: Scaffold(
           key: const ValueKey('studio-editor'),
           appBar: ExpressiveTopBar(
-            title: Text(getLocalText.s('Edit theme')),
+            title: Text(
+              MediaQuery.sizeOf(context).width < 400 &&
+                      MediaQuery.textScalerOf(context).scale(16) > 21
+                  ? getLocalText.s('Theme')
+                  : getLocalText.s('Edit theme'),
+            ),
             leading: ExpressiveIconButton(
               tooltip: MaterialLocalizations.of(context).backButtonTooltip,
               icon: const BackButtonIcon(),
@@ -1244,17 +1569,20 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
             child: LayoutBuilder(
               builder: (context, box) {
                 final wide = box.maxWidth >= 800;
-                final inlineFooter = box.maxHeight < 390;
+                final inlineFooter = box.maxHeight < 320;
+                final inlineNavigation = !wide && box.maxHeight < 160;
                 final inspector = IgnorePointer(
                   ignoring: _busy,
                   child: _inspector(
                     context,
-                    compact: !wide,
                     inlineFooter: inlineFooter,
+                    inlineNavigation: inlineNavigation,
                   ),
                 );
                 return Column(
                   children: [
+                    if (!wide && !inlineNavigation)
+                      _sectionBar(context, inlineFooter: inlineFooter),
                     Expanded(
                       child: wide
                           ? Row(
@@ -1289,7 +1617,7 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
                             )
                           : inspector,
                     ),
-                    if (!inlineFooter) _footer(context),
+                    if (!inlineFooter) _footer(context, preview: !wide),
                   ],
                 );
               },
@@ -1326,80 +1654,142 @@ class _PreviewPanel extends StatelessWidget {
   final ThemeMotionGroup? motionStage;
 
   @override
-  Widget build(BuildContext context) => Column(
-    crossAxisAlignment: CrossAxisAlignment.stretch,
-    children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
-        child: Text(
-          getLocalText.s('Demo data. No VPN connection.'),
-          style: Theme.of(context).textTheme.bodySmall,
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12),
-        child: StudioVariantPicker(
-          variant: variant,
-          onChanged: onVariantChanged,
-          trailing: StudioChoicePill(
-            key: const ValueKey('studio-compare'),
-            selected: compare,
-            feedbackAction: ThemeFeedbackAction.studioCompare,
-            onTap: () => onCompare(!compare),
-            label: Text(
-              compare ? getLocalText.s('After') : getLocalText.s('Before'),
-            ),
-          ),
-        ),
-      ),
+  Widget build(BuildContext context) {
+    final textStyle = Theme.of(context).textTheme.bodySmall;
+    final notes = [
       if (!preview.valid || preview.deviceFallback)
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(
-            !preview.valid
-                ? getLocalText.s('Preview uses safe fallback colors.')
-                : getLocalText.s(
-                    'Device colors are unavailable. The seed color is used.',
-                  ),
-          ),
+        Text(
+          !preview.valid
+              ? getLocalText.s('Preview uses safe fallback colors.')
+              : getLocalText.s(
+                  'Device colors are unavailable. The seed color is used.',
+                ),
+          style: textStyle,
         ),
       if (preview.cardOpacityLimited)
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(
-            getLocalText.s(
-              'Cards stay opaque in this palette to keep text readable.',
-            ),
-            key: const ValueKey('studio-preview-card-opacity-warning'),
-            style: Theme.of(context).textTheme.bodySmall,
+        Text(
+          getLocalText.s(
+            'Cards stay opaque in this palette to keep text readable.',
           ),
+          key: const ValueKey('studio-preview-card-opacity-warning'),
+          style: textStyle,
         ),
       if (preview.wallpaperSuppressed)
-        Padding(
-          padding: const EdgeInsets.all(8),
-          child: Text(
-            getLocalText.s(
-              'Wallpaper is hidden in this palette to keep text readable.',
-            ),
-            style: Theme.of(context).textTheme.bodySmall,
+        Text(
+          getLocalText.s(
+            'Wallpaper is hidden in this palette to keep text readable.',
           ),
+          style: textStyle,
         ),
-      const SizedBox(height: 6),
-      Expanded(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: StudioSpecimen(
-            profile: profile,
-            preview: preview,
-            page: page,
-            onPageChanged: onPageChanged,
-            onInspect: onInspect,
-            motionStage: motionStage,
-          ),
-        ),
+    ];
+    Widget noteList() => Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (final note in notes)
+          Padding(padding: const EdgeInsets.only(bottom: 6), child: note),
+      ],
+    );
+
+    final specimen = ClipRRect(
+      borderRadius: BorderRadius.circular(28),
+      child: StudioSpecimen(
+        profile: profile,
+        preview: preview,
+        page: page,
+        onPageChanged: onPageChanged,
+        onInspect: onInspect,
+        motionStage: motionStage,
       ),
-    ],
-  );
+    );
+    return LayoutBuilder(
+      builder: (context, box) {
+        final compactNotes = box.maxWidth < 380 || box.maxHeight < 460;
+        final controls = Padding(
+          padding: const EdgeInsets.fromLTRB(12, 4, 12, 6),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                getLocalText.s('Demo data. No VPN connection.'),
+                style: textStyle,
+              ),
+              const SizedBox(height: 6),
+              StudioVariantPicker(
+                variant: variant,
+                onChanged: onVariantChanged,
+                trailing: StudioChoicePill(
+                  key: const ValueKey('studio-compare'),
+                  selected: compare,
+                  feedbackAction: ThemeFeedbackAction.studioCompare,
+                  onTap: () => onCompare(!compare),
+                  label: Text(getLocalText.s('Show original theme')),
+                ),
+              ),
+              if (notes.isNotEmpty)
+                if (compactNotes)
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: TextButton.icon(
+                      key: const ValueKey('studio-preview-notes'),
+                      style: studioMaterialTapStyle(context),
+                      onPressed: () => showDialog<void>(
+                        context: context,
+                        builder: (ctx) => AlertDialog(
+                          scrollable: true,
+                          title: Text(getLocalText.s('Preview notes')),
+                          content: noteList(),
+                          actions: [
+                            TextButton(
+                              key: const ValueKey('studio-preview-notes-close'),
+                              style: studioMaterialTapStyle(ctx),
+                              onPressed: () => Navigator.pop(ctx),
+                              child: Text(getLocalText.s('Close')),
+                            ),
+                          ],
+                        ),
+                      ),
+                      icon: const Icon(Icons.info_outline),
+                      label: Text(getLocalText.s('Preview notes')),
+                    ),
+                  )
+                else
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: noteList(),
+                  ),
+            ],
+          ),
+        );
+
+        // At small heights, keep the full controls reachable with bounded
+        // scrolling and reserve room for the sampled interface.
+        if (box.maxHeight < 240) {
+          return SingleChildScrollView(
+            primary: false,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                controls,
+                SizedBox(height: 280, child: specimen),
+              ],
+            ),
+          );
+        }
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: box.maxHeight * .45),
+              child: SingleChildScrollView(primary: false, child: controls),
+            ),
+            Expanded(child: specimen),
+          ],
+        );
+      },
+    );
+  }
 }
 
 class _FullscreenPreview extends StatefulWidget {
@@ -1410,7 +1800,7 @@ class _FullscreenPreview extends StatefulWidget {
     required this.initialVariant,
     required this.initialPage,
     required this.initialCompare,
-    required this.onChanged,
+    required this.onPageChanged,
     this.motionStage,
   });
 
@@ -1421,7 +1811,7 @@ class _FullscreenPreview extends StatefulWidget {
   final int initialPage;
   final bool initialCompare;
   final ThemeMotionGroup? motionStage;
-  final void Function(StudioVariant variant, int page, bool compare) onChanged;
+  final ValueChanged<int> onPageChanged;
 
   @override
   State<_FullscreenPreview> createState() => _FullscreenPreviewState();
@@ -1438,7 +1828,7 @@ class _FullscreenPreviewState extends State<_FullscreenPreview> {
       _page = page ?? _page;
       _compare = compare ?? _compare;
     });
-    widget.onChanged(_variant, _page, _compare);
+    if (page != null) widget.onPageChanged(_page);
   }
 
   @override

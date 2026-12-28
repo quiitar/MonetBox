@@ -10728,9 +10728,6 @@
   "Action details": {
     "value": "动作详情"
   },
-  "After": {
-    "value": "调整后"
-  },
   "Amsterdam": {
     "value": "阿姆斯特丹"
   },
@@ -10740,17 +10737,11 @@
   "Applied in this workspace": {
     "value": "已应用到此工作区"
   },
-  "Before": {
-    "value": "调整前"
-  },
   "Bottom sheets": {
     "value": "底部面板"
   },
   "Browse catalog": {
     "value": "浏览目录"
-  },
-  "Browse themes verified against the MonetBox catalog. Preview any theme before deciding whether to save it.": {
-    "value": "浏览通过 MonetBox 目录验证的主题。保存前可先预览。"
   },
   "Card opacity": {
     "value": "卡片不透明度"
@@ -10881,9 +10872,6 @@
   "Device colors are unavailable. The seed color is used.": {
     "value": "设备配色不可用，将使用种子颜色。"
   },
-  "Discard draft?": {
-    "value": "舍弃草稿？"
-  },
   "Disconnected shape": {
     "value": "未连接时的形状"
   },
@@ -10916,9 +10904,6 @@
   },
   "Fallback color": {
     "value": "备用颜色"
-  },
-  "Feedback and transitions": {
-    "value": "反馈与过渡"
   },
   "Finish the open file action first.": {
     "value": "请先完成当前的文件操作。"
@@ -10967,9 +10952,6 @@
   },
   "License: %s": {
     "value": "许可证：%s"
-  },
-  "Load preview image": {
-    "value": "加载预览图片"
   },
   "Lobe depth": {
     "value": "花瓣深度"
@@ -11108,12 +11090,6 @@
   },
   "Retry": {
     "value": "重试"
-  },
-  "Review opens an unsaved draft. It never applies a theme.": {
-    "value": "预览仅打开未保存的草稿，不会应用主题。"
-  },
-  "Review theme": {
-    "value": "预览主题"
   },
   "Rounded": {
     "value": "圆润"
@@ -11321,9 +11297,6 @@
   },
   "Typography and labels": {
     "value": "字体与标签"
-  },
-  "Unsaved changes will be lost. The applied theme stays unchanged.": {
-    "value": "未保存的更改将丢失，已应用的主题保持不变。"
   },
   "Unsaved draft": {
     "value": "未保存的草稿"
@@ -11815,9 +11788,6 @@
   "Nothing plays automatically. Testing respects local device controls.": {
     "value": "不会自动播放任何内容。测试会遵循本地设备设置。"
   },
-  "Other controls inherit their category feedback when no individual action is mapped.": {
-    "value": "未单独映射操作的其他控件会继承所属类别的反馈。"
-  },
   "Pattern": {
     "value": "模式"
   },
@@ -11856,9 +11826,6 @@
   },
   "Short PCM WAV only, 20–500 ms. Importing never plays or selects a clip.": {
     "value": "仅支持 20–500 毫秒的 PCM WAV。导入不会播放或自动选择音频。"
-  },
-  "Silent": {
-    "value": "无反馈"
   },
   "Soft tone": {
     "value": "柔和提示音"
@@ -11901,9 +11868,6 @@
   },
   "Try both": {
     "value": "同时试听与试振"
-  },
-  "Try this feedback": {
-    "value": "试用此反馈"
   },
   "Vibrate": {
     "value": "试振"
@@ -11952,5 +11916,110 @@
   },
   "Review the individual feedback settings below. You can turn approval off at any time.": {
     "value": "请在下方查看各项反馈设置。您可以随时撤销批准。"
+  },
+  "Customize appearance": {
+    "value": "自定义外观"
+  },
+  "Customize a copy": {
+    "value": "自定义副本"
+  },
+  "Could not refresh your themes. Showing the last loaded library.": {
+    "value": "无法刷新主题列表。正在显示上次加载的主题。"
+  },
+  "Selected color": {
+    "value": "已选颜色"
+  },
+  "Suggested colors": {
+    "value": "推荐颜色"
+  },
+  "Color code": {
+    "value": "颜色代码"
+  },
+  "Use color": {
+    "value": "使用此颜色"
+  },
+  "Sound and vibration": {
+    "value": "声音与振动"
+  },
+  "Silent defaults": {
+    "value": "默认静默"
+  },
+  "Search all categories": {
+    "value": "搜索所有类别"
+  },
+  "Theme feedback enabled": {
+    "value": "主题反馈已启用"
+  },
+  "Theme feedback not enabled": {
+    "value": "主题反馈未启用"
+  },
+  "For all themes on this device": {
+    "value": "适用于此设备上的所有主题"
+  },
+  "%d actions found": {
+    "value": "找到 %d 个操作"
+  },
+  "Load the verified catalog to explore themes. Pictures and theme files load only when you choose them.": {
+    "value": "打开经过验证的主题目录。仅在您主动选择时加载图片和主题文件。"
+  },
+  "Loading catalog…": {
+    "value": "正在加载目录…"
+  },
+  "Show preview picture": {
+    "value": "查看预览图片"
+  },
+  "Retry preview picture": {
+    "value": "重试加载预览图片"
+  },
+  "Try in studio": {
+    "value": "在工作室中试用"
+  },
+  "Retry opening theme": {
+    "value": "重试打开主题"
+  },
+  "Try the theme as an unsaved draft. Saving and applying are separate actions.": {
+    "value": "以未保存草稿试用主题。保存和应用是独立操作。"
+  },
+  "Verifying theme…": {
+    "value": "正在验证主题…"
+  },
+  "Preview picture": {
+    "value": "主题预览图片"
+  },
+  "See a picture without opening the theme editor.": {
+    "value": "无需打开主题编辑器即可查看图片。"
+  },
+  "Loading preview picture…": {
+    "value": "正在加载预览图片…"
+  },
+  "Editor sections": {
+    "value": "编辑分类"
+  },
+  "Preview notes": {
+    "value": "预览提示"
+  },
+  "Save and close": {
+    "value": "保存并退出"
+  },
+  "Save draft": {
+    "value": "保存草稿"
+  },
+  "Save the draft to edit it later. Your applied theme will not change.": {
+    "value": "保存草稿以便稍后编辑。已应用的主题不会改变。"
+  },
+  "Show original theme": {
+    "value": "显示原主题"
+  },
+  "Show wallpaper": {
+    "value": "显示壁纸"
+  },
+  "Speed and transitions": {
+    "value": "速度与转场"
+  },
+  "Wallpaper opacity is shared by light and dark.": {
+    "value": "浅色与深色模式共用壁纸不透明度。"
+  },
+  "Preview uses the app language.": {
+    "value": "预览使用应用语言。"
   }
 }

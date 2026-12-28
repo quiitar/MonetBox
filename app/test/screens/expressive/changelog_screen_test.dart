@@ -191,7 +191,7 @@ void main() {
   }
 
   testWidgets(
-    'exact Studio RC shows its localized notes without false old or future revisions',
+    'Studio stable build shows localized notes without a fabricated revision',
     (tester) async {
       tester.view.physicalSize = const Size(320, 620);
       tester.view.devicePixelRatio = 1;
@@ -208,14 +208,14 @@ void main() {
             child: navigator!,
           ),
           home: ChangelogScreen(
-            installedVersion: '2.27.4-rc.1',
+            installedVersion: '2.27.4',
             loadHistory: () async => history,
           ),
         ),
       );
       await tester.pumpAndSettle();
       final selected = find.byKey(const ValueKey('changelog-selected-tag'));
-      expect(tester.widget<Text>(selected).data, contains('v2.27.4-rc.1'));
+      expect(tester.widget<Text>(selected).data, contains('v2.27.4'));
       expect(
         find.byKey(const ValueKey('changelog-installed-not-included')),
         findsNothing,
@@ -226,7 +226,7 @@ void main() {
         reason: 'one real revision, not a fabricated list',
       );
       final entry = find.byKey(
-        const ValueKey('changelog-note-v2.27.4-rc.1-newFeatures-0'),
+        const ValueKey('changelog-note-v2.27.4-newFeatures-0'),
       );
       final vertical = find
           .byWidgetPredicate(
@@ -238,13 +238,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(
         tester.widget<Text>(entry).data,
-        history
-            .initial('2.27.4-rc.1')
-            .sections
-            .first
-            .entries
-            .first
-            .textFor('ru'),
+        history.initial('2.27.4').sections.first.entries.first.textFor('ru'),
       );
       expect(tester.takeException(), isNull);
     },

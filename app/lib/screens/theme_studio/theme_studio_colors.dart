@@ -2,6 +2,9 @@ import 'package:flutter/material.dart';
 
 import '../../models/theme_profile.dart';
 import '../../services/l10n/locale_controller.dart';
+import '../../widgets/app_theme_seed.dart';
+import '../../widgets/expressive/expressive_widgets.dart';
+import 'theme_studio_feedback_binding.dart';
 import 'theme_studio_services.dart';
 
 ThemeProfile setStudioVariant(
@@ -113,9 +116,28 @@ class _SeedDialog extends StatefulWidget {
 }
 
 class _SeedDialogState extends State<_SeedDialog> {
+  late int _selected = widget.seed;
+  bool _showCode = false;
   late final _field = TextEditingController(
     text: ThemeColorRoles.encode(widget.seed),
   );
+
+  void _selectPreset(AccentPreset preset) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _selected = _presetRgb(preset);
+      _field.text = ThemeColorRoles.encode(_selected);
+    });
+  }
+
+  void _toggleCode() {
+    if (_showCode) {
+      FocusScope.of(context).unfocus();
+      // Leaving exact entry discards an unfinished code, not the last color.
+      _field.text = ThemeColorRoles.encode(_selected);
+    }
+    setState(() => _showCode = !_showCode);
+  }
 
   @override
   void dispose() {
@@ -125,32 +147,127 @@ class _SeedDialogState extends State<_SeedDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final value = _parseColor(_field.text);
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final selectedPreset = AccentPreset.values
+        .where((preset) => _presetRgb(preset) == _selected)
+        .firstOrNull;
+    final valid = !_showCode || _parseColor(_field.text) != null;
     return AlertDialog(
       scrollable: true,
-      title: Text(getLocalText.s('Seed color')),
-      content: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          StudioColorSample(color: value == null ? null : studioRgb(value)),
-          const SizedBox(height: 12),
-          TextField(
-            key: const ValueKey('studio-seed-input'),
-            controller: _field,
-            textCapitalization: TextCapitalization.characters,
-            autocorrect: false,
-            decoration: InputDecoration(
-              labelText: getLocalText.s('Color'),
-              // l10n-exempt: standard hexadecimal RGB syntax
-              hintText: '#RRGGBB',
-              errorText: value == null
-                  ? getLocalText.s('Enter a valid hexadecimal color.')
-                  : null,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
+      contentPadding: const EdgeInsets.fromLTRB(20, 12, 20, 16),
+      title: Text(getLocalText.s('Color')),
+      content: SizedBox(
+        width: 340,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MergeSemantics(
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  color: colors.surfaceContainerHigh,
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(12),
+                  child: Row(
+                    children: [
+                      StudioColorSample(color: studioRgb(_selected)),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              getLocalText.s('Selected color'),
+                              style: theme.textTheme.bodySmall?.copyWith(
+                                color: colors.onSurfaceVariant,
+                              ),
+                            ),
+                            Text(
+                              selectedPreset == null
+                                  ? ThemeColorRoles.encode(_selected)
+                                  : _presetLabel(selectedPreset),
+                              style: theme.textTheme.titleMedium,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
             ),
-            onChanged: (_) => setState(() {}),
-          ),
-        ],
+            const SizedBox(height: 14),
+            Text(
+              getLocalText.s('Suggested colors'),
+              style: theme.textTheme.titleSmall,
+            ),
+            const SizedBox(height: 6),
+            for (var index = 0; index < AccentPreset.values.length; index += 2)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 6),
+                child: Row(
+                  children: [
+                    for (final (column, preset)
+                        in AccentPreset.values.skip(index).take(2).indexed) ...[
+                      if (column == 1) const SizedBox(width: 6),
+                      Expanded(
+                        child: _SeedChoice(
+                          preset: preset,
+                          selected: selectedPreset == preset,
+                          onTap: _selectPreset,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: Semantics(
+                expanded: _showCode,
+                child: TextButton.icon(
+                  key: const ValueKey('studio-seed-code-toggle'),
+                  icon: const Icon(Icons.code_rounded),
+                  label: Text(getLocalText.s('Color code')),
+                  style: studioMaterialTapStyle(context),
+                  onPressed: studioAccepted(
+                    context,
+                    ThemeFeedbackAction.studioEditField,
+                    _toggleCode,
+                  ),
+                ),
+              ),
+            ),
+            if (_showCode)
+              TextField(
+                key: const ValueKey('studio-seed-input'),
+                controller: _field,
+                textCapitalization: TextCapitalization.characters,
+                autocorrect: false,
+                enableSuggestions: false,
+                keyboardType: TextInputType.visiblePassword,
+                decoration: InputDecoration(
+                  labelText: getLocalText.s('Color code'),
+                  // l10n-exempt: standard hexadecimal RGB syntax
+                  hintText: '#RRGGBB',
+                  errorMaxLines: 3,
+                  errorText: valid
+                      ? null
+                      : getLocalText.s('Enter a valid hexadecimal color.'),
+                ),
+                onChanged: (text) {
+                  final exact = _parseColor(text);
+                  setState(() {
+                    if (exact != null) _selected = exact;
+                  });
+                },
+              ),
+          ],
+        ),
       ),
       actions: [
         TextButton(
@@ -159,10 +276,94 @@ class _SeedDialogState extends State<_SeedDialog> {
         ),
         FilledButton(
           key: const ValueKey('studio-seed-confirm'),
-          onPressed: value == null ? null : () => Navigator.pop(context, value),
-          child: Text(getLocalText.s('Apply')),
+          onPressed: valid ? () => Navigator.pop(context, _selected) : null,
+          child: Text(getLocalText.s('Use color'), textAlign: TextAlign.center),
         ),
       ],
+    );
+  }
+}
+
+int _presetRgb(AccentPreset preset) => preset.seed.toARGB32() & 0xffffff;
+
+String _presetLabel(AccentPreset preset) => switch (preset) {
+  AccentPreset.copper => getLocalText.s('Copper'),
+  AccentPreset.ocean => getLocalText.s('Ocean'),
+  AccentPreset.forest => getLocalText.s('Forest'),
+  AccentPreset.iris => getLocalText.s('Iris'),
+  AccentPreset.rose => getLocalText.s('Rose'),
+  AccentPreset.slate => getLocalText.s('Slate'),
+};
+
+class _SeedChoice extends StatelessWidget {
+  const _SeedChoice({
+    required this.preset,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final AccentPreset preset;
+  final bool selected;
+  final ValueChanged<AccentPreset> onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final ink = selected ? colors.onSecondaryContainer : colors.onSurface;
+    return Semantics(
+      selected: selected,
+      inMutuallyExclusiveGroup: true,
+      button: true,
+      child: ExpressivePressable(
+        component: ThemeComponentId.titlePill,
+        feedbackAction: ThemeFeedbackAction.studioEditField,
+        color: selected ? colors.secondaryContainer : colors.surfaceContainer,
+        borderRadius: BorderRadius.circular(18),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 8),
+        onTap: selected ? null : () => onTap(preset),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(minHeight: 40),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              ExcludeSemantics(
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: preset.seed,
+                    border: Border.all(color: colors.outlineVariant),
+                  ),
+                  child: SizedBox.square(
+                    dimension: 24,
+                    child: selected
+                        ? Icon(
+                            Icons.check_rounded,
+                            size: 16,
+                            color:
+                                ThemeColorRoles.contrast(
+                                      _presetRgb(preset),
+                                      0xffffff,
+                                    ) >=
+                                    4.5
+                                ? Colors.white
+                                : Colors.black,
+                          )
+                        : null,
+                  ),
+                ),
+              ),
+              const SizedBox(height: 4),
+              Text(
+                _presetLabel(preset),
+                style: theme.textTheme.labelLarge?.copyWith(color: ink),
+                textAlign: TextAlign.center,
+              ),
+            ],
+          ),
+        ),
+      ),
     );
   }
 }

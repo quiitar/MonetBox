@@ -87,6 +87,26 @@ class StudioControlTitle extends StatelessWidget {
   );
 }
 
+/// Treat a drag on any embedded appearance slider as one undoable edit.
+class StudioSliderHistory extends InheritedWidget {
+  const StudioSliderHistory({
+    super.key,
+    required this.onStart,
+    required this.onEnd,
+    required super.child,
+  });
+
+  final ValueChanged<String> onStart;
+  final void Function(String key, bool changed) onEnd;
+
+  static StudioSliderHistory? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<StudioSliderHistory>();
+
+  @override
+  bool updateShouldNotify(StudioSliderHistory oldWidget) =>
+      onStart != oldWidget.onStart || onEnd != oldWidget.onEnd;
+}
+
 class StudioSlider extends StatefulWidget {
   const StudioSlider({
     super.key,
@@ -136,6 +156,7 @@ class _StudioSliderState extends State<StudioSlider> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final history = StudioSliderHistory.maybeOf(context);
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Column(
@@ -197,10 +218,12 @@ class _StudioSliderState extends State<StudioSlider> {
               semanticFormatterCallback: (v) => display(v.round()),
               onChangeStart: (v) {
                 _dragStart = value;
+                if (onDragStart == null) history?.onStart(controlKey);
                 onDragStart?.call(v.round());
               },
               onChangeEnd: (v) {
-                if (_dragStart != null && _dragStart != v.round()) {
+                final changed = _dragStart != null && _dragStart != v.round();
+                if (changed) {
                   ThemeFeedbackScope.recordAccepted(
                     context,
                     ThemeFeedbackAction.studioEditField,
@@ -208,6 +231,7 @@ class _StudioSliderState extends State<StudioSlider> {
                   );
                 }
                 _dragStart = null;
+                if (onDragEnd == null) history?.onEnd(controlKey, changed);
                 onDragEnd?.call(v.round());
               },
               onChanged: max > min ? (v) => onChanged(v.round()) : null,
@@ -236,6 +260,9 @@ class StudioInspectorGroup extends StatelessWidget {
     required this.expanded,
     required this.onToggle,
     required this.child,
+    this.headerKey,
+    this.headerFocus,
+    this.expansionEpoch = 0,
   });
 
   final String controlKey;
@@ -245,6 +272,9 @@ class StudioInspectorGroup extends StatelessWidget {
   final bool expanded;
   final VoidCallback onToggle;
   final Widget child;
+  final Key? headerKey;
+  final FocusNode? headerFocus;
+  final int expansionEpoch;
 
   @override
   Widget build(BuildContext context) {
@@ -261,9 +291,11 @@ class StudioInspectorGroup extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Semantics(
+              key: headerKey,
               expanded: expanded,
               child: ExpressivePressable(
                 key: ValueKey('studio-group-$controlKey'),
+                focusNode: headerFocus,
                 padding: const EdgeInsets.all(14),
                 borderRadius: BorderRadius.circular(24),
                 onTap: onToggle,
@@ -304,6 +336,7 @@ class StudioInspectorGroup extends StatelessWidget {
               ),
             ),
             ExpressiveExpansion(
+              key: ValueKey(expansionEpoch),
               expanded: expanded,
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(14, 8, 14, 14),

@@ -2,22 +2,22 @@
   "schema": 1,
   "releases": [
     {
-      "tag": "v2.27.4-rc.1",
+      "tag": "v2.27.4",
       "upstream": false,
-      "source": "docs/releases/v2.27.4-rc.1.md",
+      "source": "docs/releases/v2.27.4.md",
       "sections": [
         {
           "category": "new",
           "entries": [
             {
-              "en": "Theme Studio creates separate light, dark and AMOLED profiles with custom colors, wallpaper, shapes, supported labels, navigation and animations. Preview and Save are separate from Apply.",
-              "ru": "В студии тем можно создать отдельные светлые, тёмные и AMOLED-профили, настроить цвета, обои, формы, поддерживаемые подписи, навигацию и анимации. Предпросмотр и сохранение не применяют тему.",
-              "zh": "主题工作室可独立创建浅色、深色和纯黑 AMOLED 配置，自定义配色、壁纸、形状、支持的标签、导航和动效。预览、保存与应用相互独立。"
+              "en": "Theme Studio is available in Settings → Appearance. Start with your current or standard look, edit colors, wallpaper, shapes and supported labels, choose named colors or exact HEX, preview from any section, and save without applying.",
+              "ru": "Студия тем доступна в разделе «Настройки → Внешний вид». Возьмите за основу текущее или стандартное оформление, настройте цвета, обои, формы и поддерживаемые подписи, выберите готовые цвета или точный HEX-код, откройте предпросмотр из любого раздела и сохраните тему без применения.",
+              "zh": "在「设置 → 外观」打开主题工作室。以当前或默认外观为基础，自定义配色、壁纸、形状和受支持的标签。可选择预设颜色或输入精确 HEX，从任意分类打开预览；预览和保存都不会应用主题。"
             },
             {
-              "en": "Set independent sound and vibration for supported actions: presets, short built-in cues, local PCM WAV and bounded vibration patterns. Explicitly try a draft before applying it.",
-              "ru": "Настраивайте звук и вибрацию для поддерживаемых действий независимо: пресеты, короткие встроенные звуки, локальный PCM WAV и вибропаттерны с ограничениями. Проверяйте черновик явным действием.",
-              "zh": "为受支持的操作独立配置声音与振动：预设、内置短音效、本地 PCM WAV 和受限振动波形。通过主动操作试听草稿。"
+              "en": "Search all supported actions and set independent sound and vibration: presets, short built-in cues, local PCM WAV and bounded vibration patterns. Explicitly try a draft before applying it.",
+              "ru": "Ищите поддерживаемые действия общим поиском и настраивайте звук и вибрацию независимо: пресеты, короткие встроенные звуки, локальный PCM WAV и вибропаттерны с ограничениями. Проверяйте черновик явным действием.",
+              "zh": "搜索全部受支持的操作并独立配置声音与振动：预设、内置短音效、本地 PCM WAV 和受限振动波形。通过主动操作试听草稿。"
             },
             {
               "en": "Import and export verified portable theme files and browse the compatible community catalog on request. Theme files never grant access to subscriptions or transfer feedback approval.",
@@ -60,9 +60,9 @@
               "zh": "反馈授权仅针对已应用的特定版本。静音、勿扰、硬件限制与本地声音/振动开关优先；仅预览项目不控制实际事件。"
             },
             {
-              "en": "Existing appearance preferences and workspace selections remain preserved. This planned release candidate is not a stable release; physical installation, actual sound/vibration and OTA still require device verification.",
-              "ru": "Существующие параметры оформления и выбор рабочего пространства сохраняются. Это запланированный релиз-кандидат, а не стабильный релиз; установку, фактический звук и вибрацию и OTA ещё нужно проверить на устройстве.",
-              "zh": "保留现有外观设置与工作空间选择。这是计划中的候选发布版，并非稳定版；仍需在真实设备上验证安装、实际声音与振动及 OTA 升级。"
+              "en": "A compatible signed GitHub installation can check for stable updates in Settings → Updates. Keep the beta switch off for the stable channel and confirm the APK installation in Android.",
+              "ru": "В совместимой подписанной GitHub-сборке проверьте стабильные обновления в разделе «Настройки → Обновления». Оставьте бета-канал выключенным и подтвердите установку APK в Android.",
+              "zh": "在兼容的 GitHub 签名版中，可在「设置 → 更新」检查稳定版更新。请关闭测试版更新选项，并在 Android 中确认安装 APK。"
             }
           ]
         }

@@ -26,8 +26,23 @@ String _catalogMessage(Object error) => switch (error) {
 /// The pinned catalog stays empty until the user actually chooses to browse.
 /// Verification and selection do not write to the user's theme library.
 class StudioCommunityScreen extends StatefulWidget {
-  const StudioCommunityScreen({super.key, required this.catalog});
+  const StudioCommunityScreen({
+    super.key,
+    required this.catalog,
+    required this.onTryTheme,
+  });
   final StudioCommunityActions catalog;
+
+  /// Open the verified candidate on a route above the catalog. Keeping the
+  /// caller's editor entry point preserves the library's workspace lease and
+  /// the catalog's pinned snapshot, detail page and list position. The caller
+  /// must recheck `stillCurrent` after asynchronous library recovery, before
+  /// navigating, so that a user who left the detail is not pulled back.
+  final Future<void> Function(
+    ThemeProfile profile,
+    bool Function() stillCurrent,
+  )
+  onTryTheme;
 
   @override
   State<StudioCommunityScreen> createState() => _StudioCommunityScreenState();
@@ -58,16 +73,17 @@ class _StudioCommunityScreenState extends State<StudioCommunityScreen> {
     StudioCommunitySnapshot snapshot,
     StudioCommunityEntry item,
   ) async {
-    final candidate = await Navigator.of(context).push<ThemeProfile>(
+    if (ModalRoute.of(context)?.isCurrent != true) return;
+    await Navigator.of(context).push<void>(
       MaterialPageRoute(
         builder: (_) => _CommunityDetail(
           catalog: widget.catalog,
           snapshot: snapshot,
           item: item,
+          onTryTheme: widget.onTryTheme,
         ),
       ),
     );
-    if (candidate != null && mounted) Navigator.pop(context, candidate);
   }
 
   @override
@@ -83,13 +99,14 @@ class _StudioCommunityScreenState extends State<StudioCommunityScreen> {
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 620),
             child: ListView(
+              key: const PageStorageKey('studio-community-list'),
               padding: const EdgeInsets.all(
                 16,
               ), // bottom-inset: handled — body SafeArea consumes the navigation inset.
               children: [
                 Text(
                   getLocalText.s(
-                    'Browse themes verified against the MonetBox catalog. Preview any theme before deciding whether to save it.',
+                    'Load the verified catalog to explore themes. Pictures and theme files load only when you choose them.',
                   ),
                   style: theme.textTheme.bodyMedium,
                 ),
@@ -100,25 +117,24 @@ class _StudioCommunityScreenState extends State<StudioCommunityScreen> {
                   icon: const Icon(Icons.refresh_rounded),
                   label: Text(
                     snapshot == null
-                        ? getLocalText.s('Browse catalog')
+                        ? _error == null
+                              ? getLocalText.s('Browse catalog')
+                              : getLocalText.s('Retry')
                         : getLocalText.s('Refresh'),
                   ),
                 ),
                 if (_loading) ...[
                   const SizedBox(height: 8),
-                  Text(getLocalText.s('Loading…')),
+                  _CatalogProgress(label: getLocalText.s('Loading catalog…')),
                 ],
                 if (_error case final error?) ...[
                   const SizedBox(height: 8),
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
+                  _CatalogError(
+                    message: error,
+                    detail: snapshot == null
+                        ? null
+                        : getLocalText.s('Showing the last verified catalog.'),
                   ),
-                  if (snapshot != null)
-                    Text(getLocalText.s('Showing the last verified catalog.')),
                 ],
                 if (snapshot case final pinned?) ...[
                   const SizedBox(height: 14),
@@ -180,10 +196,16 @@ class _CommunityDetail extends StatefulWidget {
     required this.catalog,
     required this.snapshot,
     required this.item,
+    required this.onTryTheme,
   });
   final StudioCommunityActions catalog;
   final StudioCommunitySnapshot snapshot;
   final StudioCommunityEntry item;
+  final Future<void> Function(
+    ThemeProfile profile,
+    bool Function() stillCurrent,
+  )
+  onTryTheme;
 
   @override
   State<_CommunityDetail> createState() => _CommunityDetailState();
@@ -191,15 +213,19 @@ class _CommunityDetail extends StatefulWidget {
 
 class _CommunityDetailState extends State<_CommunityDetail> {
   ImageProvider? _image;
+  ThemeProfile? _candidate;
   bool _loadingPreview = false;
   bool _reviewing = false;
-  String? _error;
+  String? _previewError;
+  String? _reviewError;
+
+  bool get _busy => _loadingPreview || _reviewing;
 
   Future<void> _preview() async {
-    if (_loadingPreview || _reviewing) return;
+    if (_busy) return;
     setState(() {
       _loadingPreview = true;
-      _error = null;
+      _previewError = null;
     });
     try {
       final image = await widget.catalog.fetchPreview(
@@ -208,36 +234,55 @@ class _CommunityDetailState extends State<_CommunityDetail> {
       );
       if (mounted) setState(() => _image = image);
     } catch (error) {
-      if (mounted) setState(() => _error = _catalogMessage(error));
+      if (mounted) setState(() => _previewError = _catalogMessage(error));
     } finally {
       if (mounted) setState(() => _loadingPreview = false);
     }
   }
 
   Future<void> _review() async {
-    if (_loadingPreview || _reviewing) return;
+    if (_busy) return;
+    final route = ModalRoute.of(context);
+    bool stillCurrent() => mounted && route?.isCurrent == true;
     setState(() {
       _reviewing = true;
-      _error = null;
+      _reviewError = null;
     });
     try {
-      final profile = await widget.catalog.fetchTheme(
-        widget.snapshot,
-        widget.item,
-      );
-      if (mounted) Navigator.pop(context, profile);
+      final profile =
+          _candidate ??
+          await widget.catalog.fetchTheme(widget.snapshot, widget.item);
+      // A route that was popped is temporarily still mounted while its exit
+      // transition finishes. A late verification must never reopen an editor
+      // after the user chose Back.
+      if (!stillCurrent()) return;
+      _candidate = profile;
+      await widget.onTryTheme(profile, stillCurrent);
     } catch (error) {
-      if (mounted) setState(() => _error = _catalogMessage(error));
+      if (mounted) setState(() => _reviewError = _catalogMessage(error));
     } finally {
       if (mounted) setState(() => _reviewing = false);
     }
   }
+
+  Widget _pictureButton() => OutlinedButton.icon(
+    key: const ValueKey('studio-community-preview-image'),
+    onPressed: _busy ? null : _preview,
+    icon: const Icon(Icons.image_outlined),
+    label: Text(
+      _previewError == null
+          ? getLocalText.s('Show preview picture')
+          : getLocalText.s('Retry preview picture'),
+      textAlign: TextAlign.center,
+    ),
+  );
 
   @override
   Widget build(BuildContext context) {
     final item = widget.item;
     final theme = Theme.of(context);
     return Scaffold(
+      key: const ValueKey('studio-community-detail'),
       appBar: ExpressiveTopBar(title: Text(getLocalText.s('Community theme'))),
       body: SafeArea(
         top: false,
@@ -250,54 +295,188 @@ class _CommunityDetailState extends State<_CommunityDetail> {
               ), // bottom-inset: handled — body SafeArea consumes the navigation inset.
               children: [
                 Text(item.name, style: theme.textTheme.headlineSmall),
-                const SizedBox(height: 8),
-                Text(getLocalText.s('Catalog author: %s', item.author)),
+                const SizedBox(height: 4),
+                Text(
+                  getLocalText.s('Catalog author: %s', item.author),
+                  style: theme.textTheme.bodyMedium,
+                ),
+                const SizedBox(height: 16),
+                FilledButton.icon(
+                  key: const ValueKey('studio-community-review'),
+                  onPressed: _busy ? null : _review,
+                  icon: const Icon(Icons.palette_outlined),
+                  label: Text(
+                    _reviewError == null
+                        ? getLocalText.s('Try in studio')
+                        : getLocalText.s('Retry opening theme'),
+                    textAlign: TextAlign.center,
+                  ),
+                ),
+                // Both explicit choices are close to the title even at
+                // large text sizes; supplemental metadata stays below.
+                if (_image == null) ...[
+                  const SizedBox(height: 6),
+                  _pictureButton(),
+                ],
+                if (_reviewing) ...[
+                  const SizedBox(height: 10),
+                  _CatalogProgress(label: getLocalText.s('Verifying theme…')),
+                ],
+                if (_reviewError case final error?) ...[
+                  const SizedBox(height: 8),
+                  _CatalogError(message: error),
+                ],
+                if (_loadingPreview) ...[
+                  const SizedBox(height: 8),
+                  _CatalogProgress(
+                    label: getLocalText.s('Loading preview picture…'),
+                  ),
+                ],
+                if (_previewError case final error?) ...[
+                  const SizedBox(height: 8),
+                  _CatalogError(message: error),
+                ],
+                if (_image case final image?) ...[
+                  const SizedBox(height: 16),
+                  Material(
+                    color: theme.colorScheme.surfaceContainerLow,
+                    borderRadius: BorderRadius.circular(24),
+                    clipBehavior: Clip.antiAlias,
+                    child: Padding(
+                      padding: const EdgeInsets.all(14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Text(
+                            getLocalText.s('Preview picture'),
+                            style: theme.textTheme.titleMedium,
+                          ),
+                          const SizedBox(height: 6),
+                          ClipRRect(
+                            borderRadius: BorderRadius.circular(14),
+                            child: ConstrainedBox(
+                              constraints: const BoxConstraints(maxHeight: 360),
+                              child: Image(
+                                image: image,
+                                fit: BoxFit.contain,
+                                semanticLabel: getLocalText.s(
+                                  'Preview picture',
+                                ),
+                                errorBuilder: (context, _, _) => Column(
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
+                                  children: [
+                                    Text(
+                                      getLocalText.s(
+                                        'Preview image is unavailable.',
+                                      ),
+                                    ),
+                                    _pictureButton(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 10),
+                Text(
+                  getLocalText.s(
+                    'Try the theme as an unsaved draft. Saving and applying are separate actions.',
+                  ),
+                  style: theme.textTheme.bodyMedium,
+                ),
+                if (_image == null) ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    getLocalText.s(
+                      'See a picture without opening the theme editor.',
+                    ),
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ],
+                const SizedBox(height: 16),
                 Text(getLocalText.s('License: %s', item.license)),
                 Text(getLocalText.s('Theme format: v%d', item.profileVersion)),
                 Text(getLocalText.s('Source: MonetBox community catalog')),
-                const SizedBox(height: 16),
-                if (_image case final image?)
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(22),
-                    child: Image(
-                      image: image,
-                      fit: BoxFit.contain,
-                      errorBuilder: (context, _, _) =>
-                          Text(getLocalText.s('Preview image is unavailable.')),
-                    ),
-                  )
-                else
-                  OutlinedButton.icon(
-                    key: const ValueKey('studio-community-preview-image'),
-                    onPressed: _loadingPreview || _reviewing ? null : _preview,
-                    icon: const Icon(Icons.image_outlined),
-                    label: Text(getLocalText.s('Load preview image')),
-                  ),
-                const SizedBox(height: 10),
-                FilledButton.icon(
-                  key: const ValueKey('studio-community-review'),
-                  onPressed: _loadingPreview || _reviewing ? null : _review,
-                  icon: const Icon(Icons.preview_outlined),
-                  label: Text(getLocalText.s('Review theme')),
-                ),
-                if (_loadingPreview || _reviewing)
-                  Text(getLocalText.s('Loading…')),
-                if (_error case final error?)
-                  Semantics(
-                    liveRegion: true,
-                    child: Text(
-                      error,
-                      style: TextStyle(color: theme.colorScheme.error),
-                    ),
-                  ),
-                const SizedBox(height: 8),
-                Text(
-                  getLocalText.s(
-                    'Review opens an unsaved draft. It never applies a theme.',
-                  ),
-                ),
               ],
             ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CatalogProgress extends StatelessWidget {
+  const _CatalogProgress({required this.label});
+  final String label;
+
+  @override
+  Widget build(BuildContext context) => Semantics(
+    liveRegion: true,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!MediaQuery.disableAnimationsOf(context)) ...[
+          const LinearProgressIndicator(),
+          const SizedBox(height: 6),
+        ],
+        Text(label, style: Theme.of(context).textTheme.bodySmall),
+      ],
+    ),
+  );
+}
+
+class _CatalogError extends StatelessWidget {
+  const _CatalogError({required this.message, this.detail});
+  final String message;
+  final String? detail;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Semantics(
+      liveRegion: true,
+      child: Material(
+        color: theme.colorScheme.errorContainer,
+        borderRadius: BorderRadius.circular(16),
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(
+                Icons.error_outline_rounded,
+                color: theme.colorScheme.onErrorContainer,
+              ),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      message,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: theme.colorScheme.onErrorContainer,
+                      ),
+                    ),
+                    if (detail case final text?) ...[
+                      const SizedBox(height: 4),
+                      Text(
+                        text,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onErrorContainer,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ],
           ),
         ),
       ),

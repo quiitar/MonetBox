@@ -150,7 +150,7 @@ class _ThemeFeedbackReviewScreenState extends State<ThemeFeedbackReviewScreen> {
     ),
   );
 
-  Widget _details(BuildContext context, StudioFeedbackReview review) {
+  Widget _summary(BuildContext context, StudioFeedbackReview review) {
     final feedback = review.profile.feedback;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -160,6 +160,19 @@ class _ThemeFeedbackReviewScreenState extends State<ThemeFeedbackReviewScreen> {
           style: Theme.of(context).textTheme.headlineSmall,
         ),
         const SizedBox(height: 8),
+        Semantics(
+          liveRegion: true,
+          child: Text(
+            review.local.approved
+                ? getLocalText.s('Theme feedback enabled')
+                : getLocalText.s('Theme feedback not enabled'),
+            key: const ValueKey('feedback-approval-status'),
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
+              color: Theme.of(context).colorScheme.primary,
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
         Text(
           review.local.approved
               ? getLocalText.s(
@@ -174,7 +187,9 @@ class _ThemeFeedbackReviewScreenState extends State<ThemeFeedbackReviewScreen> {
         Text(
           getLocalText.s(
             r'Edited scopes: %d',
-            feedback.actions.length + feedback.groups.length,
+            feedback.actions.length +
+                feedback.groups.length +
+                (feedback.defaults.isEmpty ? 0 : 1),
           ),
         ),
         Text(
@@ -201,7 +216,15 @@ class _ThemeFeedbackReviewScreenState extends State<ThemeFeedbackReviewScreen> {
             icon: const Icon(Icons.check_rounded),
             label: Text(getLocalText.s('Enable theme feedback')),
           ),
-        const SizedBox(height: 12),
+      ],
+    );
+  }
+
+  Widget _details(BuildContext context, StudioFeedbackReview review) {
+    final feedback = review.profile.feedback;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
         if (feedback.defaults.isEmpty == false)
           _cue(
             context,
@@ -237,7 +260,7 @@ class _ThemeFeedbackReviewScreenState extends State<ThemeFeedbackReviewScreen> {
       child: Scaffold(
         key: const ValueKey('studio-feedback-review'),
         appBar: ExpressiveTopBar(
-          title: Text(getLocalText.s('Feedback')),
+          title: Text(getLocalText.s('Sound and vibration')),
           leading: ExpressiveIconButton(
             icon: const BackButtonIcon(),
             tooltip: MaterialLocalizations.of(context).backButtonTooltip,
@@ -264,7 +287,16 @@ class _ThemeFeedbackReviewScreenState extends State<ThemeFeedbackReviewScreen> {
                             ),
                       ),
                     ),
+                  if (_review case final review?) ...[
+                    _summary(context, review),
+                    const SizedBox(height: 20),
+                  ],
                   if (_local case final local?) ...[
+                    Text(
+                      getLocalText.s('For all themes on this device'),
+                      key: const ValueKey('feedback-device-controls'),
+                      style: Theme.of(context).textTheme.titleMedium,
+                    ),
                     Card(
                       child: Column(
                         children: [

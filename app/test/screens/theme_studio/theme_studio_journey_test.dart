@@ -74,6 +74,23 @@ class _Community implements StudioCommunityActions {
   }
 }
 
+class _WallpaperPicker implements StudioPortableActions {
+  _WallpaperPicker(this.background);
+  final ThemeBackground background;
+
+  @override
+  Future<ThemeBackground?> pickBackground() async => background;
+
+  @override
+  Future<ThemeProfile?> importProfile() async => null;
+
+  @override
+  Future<StudioExportReceipt> exportProfile(
+    ThemeProfile profile,
+    StudioExportTarget target,
+  ) async => StudioExportReceipt.cancelled;
+}
+
 ThemeProfile _profile(String name) => ThemeProfile(
   name: name,
   appearance: ThemeAppearance.legacy,
@@ -92,6 +109,7 @@ class _FakeServices implements ThemeStudioServices {
   bool failSave = false;
   bool activeUnavailable = false;
   bool cardOpacityLimited = false;
+  bool forcePreviewWarnings = false;
   ThemeProfile? previewed;
   StudioVariant? previewMode;
   StudioPortableActions? actions;
@@ -206,7 +224,8 @@ class _FakeServices implements ThemeStudioServices {
         amoled: variant.isAmoled,
         resolved: resolved,
       ),
-      deviceFallback: resolved.devicePaletteUnavailable,
+      deviceFallback: forcePreviewWarnings || resolved.devicePaletteUnavailable,
+      wallpaperSuppressed: forcePreviewWarnings,
       cardOpacityLimited: cardOpacityLimited,
     );
   }
@@ -229,8 +248,13 @@ Future<void> _tap(WidgetTester tester, String key) async {
       of: _key('studio-inspector'),
       matching: find.byType(Scrollable),
     );
-    if (inspector.evaluate().isNotEmpty) {
-      final scroll = tester.state<ScrollableState>(inspector.first);
+    final library = find.descendant(
+      of: _key('studio-library'),
+      matching: find.byType(Scrollable),
+    );
+    final scrollable = inspector.evaluate().isNotEmpty ? inspector : library;
+    if (scrollable.evaluate().isNotEmpty) {
+      final scroll = tester.state<ScrollableState>(scrollable.first);
       scroll.position.jumpTo(0);
       await _idle(tester);
       if (finder.evaluate().isEmpty) {
@@ -238,7 +262,7 @@ Future<void> _tap(WidgetTester tester, String key) async {
           finder,
           200,
           maxScrolls: 28,
-          scrollable: inspector.first,
+          scrollable: scrollable.first,
         );
       }
     }
@@ -259,6 +283,8 @@ Future<void> _open(
   bool reduced = false,
   TextDirection direction = TextDirection.ltr,
   String locale = 'en',
+  Brightness brightness = Brightness.light,
+  bool amoled = false,
   Widget Function(Widget)? wrap,
 }) async {
   tester.view.physicalSize = size;
@@ -272,7 +298,7 @@ Future<void> _open(
       locale: Locale(locale),
       supportedLocales: LocaleController.supportedLocales,
       localizationsDelegates: GlobalMaterialLocalizations.delegates,
-      theme: expressiveTheme(brightness: Brightness.light),
+      theme: expressiveTheme(brightness: brightness, amoled: amoled),
       builder: (context, child) => MediaQuery(
         data: MediaQuery.of(context).copyWith(
           disableAnimations: reduced,
@@ -294,14 +320,192 @@ Future<void> _create(WidgetTester tester) async {
 }
 
 void main() {
+  testWidgets(
+    'phone keeps sections and preview reachable deep in the inspector',
+    (tester) async {
+      final services = _FakeServices();
+      await _open(
+        tester,
+        services,
+        size: const Size(320, 704),
+        scale: 1.7,
+        reduced: true,
+        brightness: Brightness.dark,
+        amoled: true,
+      );
+      await _create(tester);
+      expect(services.previewMode, StudioVariant.amoled);
+      await _tap(tester, 'studio-section-picker');
+      await _tap(tester, 'studio-section-shapes');
+      await _tap(tester, 'studio-component-hero-cookieLobes-increase');
+      final scroll = tester.state<ScrollableState>(
+        find
+            .descendant(
+              of: _key('studio-inspector'),
+              matching: find.byType(Scrollable),
+            )
+            .first,
+      );
+      final offset = scroll.position.pixels;
+      expect(offset, greaterThan(0));
+      expect(_key('studio-section-picker').hitTestable(), findsOneWidget);
+      expect(_key('studio-preview').hitTestable(), findsOneWidget);
+      await tester.tap(_key('studio-preview'));
+      await _idle(tester);
+      await _tap(tester, 'studio-variant-light');
+      expect(services.previewMode, StudioVariant.light);
+      await tester.pageBack();
+      await _idle(tester);
+      expect(scroll.position.pixels, closeTo(offset, 1));
+      expect(services.applies, 0);
+      await tester.tap(_key('studio-preview'));
+      await _idle(tester);
+      expect(services.previewMode, StudioVariant.amoled);
+    },
+  );
+
+  testWidgets('leaving can save without applying and a failed save stays put', (
+    tester,
+  ) async {
+    final services = _FakeServices()..failSave = true;
+    await _open(tester, services, size: const Size(320, 704), scale: 1.7);
+    await _create(tester);
+    await tester.pageBack();
+    await _idle(tester);
+    await _tap(tester, 'studio-exit-save');
+    expect(_key('studio-editor'), findsOneWidget);
+    expect(services.records, isEmpty);
+    expect(services.applies, 0);
+    services.failSave = false;
+    await tester.pageBack();
+    await _idle(tester);
+    await _tap(tester, 'studio-exit-save');
+    expect(_key('studio-library'), findsOneWidget);
+    expect(_key('studio-editor'), findsNothing);
+    expect(services.saves, 1);
+    expect(services.applies, 0);
+  });
+
+  testWidgets('one slider drag is one undo and one redo', (tester) async {
+    final services = _FakeServices();
+    await _open(tester, services, reduced: true);
+    await _create(tester);
+    await _tap(tester, 'studio-group-shapes');
+    await _tap(tester, 'studio-shape-soft');
+    final slider = _key('studio-corner-radius');
+    await tester.ensureVisible(slider);
+    await _idle(tester);
+    final rect = tester.getRect(slider);
+    final drag = await tester.startGesture(
+      Offset(rect.left + rect.width * .72, rect.center.dy),
+    );
+    for (var i = 0; i < 10; i++) {
+      await drag.moveBy(Offset(-rect.width * .04, 0));
+      await tester.pump();
+    }
+    await drag.up();
+    await _idle(tester);
+    final finalRadius = services.previewed!.appearance.cornerRadiusDp;
+    expect(finalRadius, isNot(28));
+    await _tap(tester, 'studio-undo');
+    expect(services.previewed!.appearance.cornerRadiusDp, 28);
+    expect(services.previewed!.appearance.shapeFamily, ThemeShapeFamily.soft);
+    await _tap(tester, 'studio-undo');
+    expect(
+      services.previewed!.appearance.shapeFamily,
+      ThemeShapeFamily.expressive,
+    );
+    await _tap(tester, 'studio-redo');
+    await _tap(tester, 'studio-redo');
+    expect(services.previewed!.appearance.cornerRadiusDp, finalRadius);
+  });
+
+  testWidgets('dragging back to inherited value does not pin an override', (
+    tester,
+  ) async {
+    final services = _FakeServices();
+    await _open(tester, services, reduced: true);
+    await _create(tester);
+    await _tap(tester, 'studio-group-shapes');
+    await _tap(tester, 'studio-shape-soft');
+    await _tap(tester, 'studio-undo');
+    final slider = _key('studio-component-hero-cookieLobes');
+    tester.widget<Slider>(slider).onChangeStart!(8);
+    tester.widget<Slider>(slider).onChanged!(9);
+    await _idle(tester);
+    tester.widget<Slider>(slider).onChanged!(8);
+    await _idle(tester);
+    tester.widget<Slider>(slider).onChangeEnd!(8);
+    await _idle(tester);
+    expect(services.previewed!.personalization.components, isEmpty);
+    await _tap(tester, 'studio-redo');
+    expect(services.previewed!.appearance.shapeFamily, ThemeShapeFamily.soft);
+    expect(services.previewed!.personalization.components, isEmpty);
+  });
+
+  testWidgets('short Russian preview fits with all diagnostic notes present', (
+    tester,
+  ) async {
+    await tester.runAsync(() => LocaleController.I.bootstrap('ru'));
+    addTearDown(LocaleController.I.resetForTesting);
+    final services = _FakeServices()
+      ..forcePreviewWarnings = true
+      ..cardOpacityLimited = true;
+    await _open(
+      tester,
+      services,
+      size: const Size(320, 520),
+      scale: 1.7,
+      reduced: true,
+      locale: 'ru',
+    );
+    await _create(tester);
+    await _tap(tester, 'studio-preview');
+    expect(_key('studio-preview-surface'), findsOneWidget);
+    await _tap(tester, 'studio-preview-notes');
+    expect(_key('studio-preview-card-opacity-warning'), findsOneWidget);
+    await _tap(tester, 'studio-preview-notes-close');
+    await _idle(tester);
+    expect(_key('studio-preview-surface'), findsOneWidget);
+    expect(services.applies, 0);
+  });
+
+  testWidgets('picked wallpaper can be made visible without another editor', (
+    tester,
+  ) async {
+    final fixture = ThemeProfile.fromJson(
+      jsonDecode(
+            File(
+              'test/fixtures/theme_studio/harbor-glass-background.monettheme',
+            ).readAsStringSync(),
+          )
+          as Map<String, Object?>,
+    );
+    final services = _FakeServices()
+      ..actions = _WallpaperPicker(fixture.light.background!);
+    await _open(tester, services, reduced: true);
+    await _create(tester);
+    await _tap(tester, 'studio-background-pick');
+    expect(services.previewed!.light.background, isNotNull);
+    expect(services.previewed!.appearance.backdropOpacityPermille, 0);
+    await _tap(tester, 'studio-background-show');
+    expect(
+      services.previewed!.appearance.backdropOpacityPermille,
+      greaterThan(0),
+    );
+    expect(services.applies, 0);
+    await _tap(tester, 'studio-undo');
+    expect(services.previewed!.appearance.backdropOpacityPermille, 0);
+    expect(services.previewed!.light.background, isNotNull);
+  });
+
   testWidgets('draft is not active until separate saved Apply', (tester) async {
     final services = _FakeServices();
     await _open(tester, services);
     await _create(tester);
     expect(services.saves, 0);
     expect(services.applies, 0);
-    final initiallyDisabled = tester.widget<FilledButton>(_key('studio-apply'));
-    expect(initiallyDisabled.onPressed, isNull);
+    expect(_key('studio-apply'), findsNothing);
     await _tap(tester, 'studio-group-shapes');
     await _tap(tester, 'studio-shape-soft');
     expect(services.previewed!.appearance.shapeFamily, ThemeShapeFamily.soft);
@@ -334,6 +538,16 @@ void main() {
     await _open(tester, services);
     await _create(tester);
     await _tap(tester, 'studio-group-type');
+    expect(find.text('Preview uses the app language.'), findsNothing);
+    // The global asset cache also serves later locale-bootstrap tests.
+    // Do not leave its first Chinese load tied to this fake-async zone.
+    await tester.runAsync(
+      () => rootBundle.loadString('assets/l10n/zh/ui.json'),
+    );
+    await _tap(tester, 'studio-label-locale-zh');
+    expect(find.text('Preview uses the app language.'), findsOneWidget);
+    await _tap(tester, 'studio-label-locale-en');
+    expect(find.text('Preview uses the app language.'), findsNothing);
     await _tap(tester, 'studio-label-navHome');
     await tester.enterText(_key('studio-label-input'), 'My space');
     await _idle(tester);
@@ -403,7 +617,7 @@ void main() {
     await _create(tester);
     await _tap(tester, 'studio-save');
     expect(services.records, isEmpty);
-    expect(tester.widget<FilledButton>(_key('studio-apply')).onPressed, isNull);
+    expect(_key('studio-apply'), findsNothing);
     services.failSave = false;
     await _tap(tester, 'studio-save');
     services.stale = true;
@@ -556,8 +770,8 @@ void main() {
   );
 
   for (final (language, studio, edit, home) in [
-    ('ru', 'Студия тем', 'Редактировать тему', 'Главная'),
-    ('zh', '主题工作室', '编辑主题', '首页'),
+    ('ru', 'Студия тем', 'Тема', 'Главная'),
+    ('zh', '主题工作室', '主题', '首页'),
   ]) {
     testWidgets('$language stays localized at 320 dp and 1.7×', (tester) async {
       await tester.runAsync(() => LocaleController.I.bootstrap(language));
@@ -597,6 +811,21 @@ void main() {
       await _create(tester);
       expect(find.text(edit), findsOneWidget);
       expectSafeList(_key('studio-inspector'), 16);
+      await _tap(tester, 'studio-name');
+      tester.view.viewInsets = const FakeViewPadding(bottom: 280);
+      await _idle(tester);
+      await tester.enterText(
+        _key('studio-name-input'),
+        language == 'ru' ? 'Лесной свет' : '林间光',
+      );
+      await _idle(tester);
+      await _tap(tester, 'studio-name-confirm');
+      tester.view.resetViewInsets();
+      await _idle(tester);
+      expect(
+        find.text(language == 'ru' ? 'Лесной свет' : '林间光'),
+        findsOneWidget,
+      );
       await _tap(tester, 'studio-preview');
       expect(find.text(home), findsWidgets);
       if (language == 'ru') await _capture(tester, '05-studio-compact-ru');

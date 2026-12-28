@@ -11106,9 +11106,6 @@
   "Action details": {
     "value": "Параметры действия"
   },
-  "After": {
-    "value": "После"
-  },
   "Amsterdam": {
     "value": "Амстердам"
   },
@@ -11118,17 +11115,11 @@
   "Applied in this workspace": {
     "value": "Применена в этом рабочем пространстве"
   },
-  "Before": {
-    "value": "До"
-  },
   "Bottom sheets": {
     "value": "Нижние панели"
   },
   "Browse catalog": {
     "value": "Открыть каталог"
-  },
-  "Browse themes verified against the MonetBox catalog. Preview any theme before deciding whether to save it.": {
-    "value": "Просматривайте темы из проверенного каталога MonetBox. Перед сохранением любую тему можно примерить."
   },
   "Card opacity": {
     "value": "Непрозрачность карточек"
@@ -11259,9 +11250,6 @@
   "Device colors are unavailable. The seed color is used.": {
     "value": "Цвета устройства недоступны. Используется исходный цвет."
   },
-  "Discard draft?": {
-    "value": "Отменить правки в черновике?"
-  },
   "Disconnected shape": {
     "value": "Форма без подключения"
   },
@@ -11294,9 +11282,6 @@
   },
   "Fallback color": {
     "value": "Запасной цвет"
-  },
-  "Feedback and transitions": {
-    "value": "Отклик и переходы"
   },
   "Finish the open file action first.": {
     "value": "Сначала завершите открытое действие с файлом."
@@ -11345,9 +11330,6 @@
   },
   "License: %s": {
     "value": "Лицензия: %s"
-  },
-  "Load preview image": {
-    "value": "Загрузить изображение для просмотра"
   },
   "Lobe depth": {
     "value": "Глубина лепестков"
@@ -11486,12 +11468,6 @@
   },
   "Retry": {
     "value": "Повторить"
-  },
-  "Review opens an unsaved draft. It never applies a theme.": {
-    "value": "Предпросмотр открывает черновик и не применяет тему."
-  },
-  "Review theme": {
-    "value": "Примерить тему"
   },
   "Rounded": {
     "value": "Скруглённая"
@@ -11699,9 +11675,6 @@
   },
   "Typography and labels": {
     "value": "Шрифты и подписи"
-  },
-  "Unsaved changes will be lost. The applied theme stays unchanged.": {
-    "value": "Несохранённые правки будут потеряны. Применённая тема не изменится."
   },
   "Unsaved draft": {
     "value": "Несохранённый черновик"
@@ -12193,9 +12166,6 @@
   "Nothing plays automatically. Testing respects local device controls.": {
     "value": "Ничего не воспроизводится автоматически. При тестировании учитываются локальные настройки."
   },
-  "Other controls inherit their category feedback when no individual action is mapped.": {
-    "value": "Остальные элементы наследуют отклик своей категории, если для них нет отдельного действия."
-  },
   "Pattern": {
     "value": "Схема"
   },
@@ -12234,9 +12204,6 @@
   },
   "Short PCM WAV only, 20–500 ms. Importing never plays or selects a clip.": {
     "value": "Только короткий PCM WAV, 20–500 мс. При импорте звук не воспроизводится и не назначается."
-  },
-  "Silent": {
-    "value": "Без отклика"
   },
   "Soft tone": {
     "value": "Мягкий звук"
@@ -12279,9 +12246,6 @@
   },
   "Try both": {
     "value": "Проверить оба"
-  },
-  "Try this feedback": {
-    "value": "Проверить отклик"
   },
   "Vibrate": {
     "value": "Проверить вибрацию"
@@ -12330,5 +12294,110 @@
   },
   "Review the individual feedback settings below. You can turn approval off at any time.": {
     "value": "Ниже можно проверить отклик отдельных действий. Разрешение можно отозвать в любой момент."
+  },
+  "Customize appearance": {
+    "value": "Настроить оформление"
+  },
+  "Customize a copy": {
+    "value": "Настроить копию"
+  },
+  "Could not refresh your themes. Showing the last loaded library.": {
+    "value": "Не удалось обновить список тем. Показаны последние загруженные темы."
+  },
+  "Selected color": {
+    "value": "Выбранный цвет"
+  },
+  "Suggested colors": {
+    "value": "Готовые цвета"
+  },
+  "Color code": {
+    "value": "Код цвета"
+  },
+  "Use color": {
+    "value": "Выбрать цвет"
+  },
+  "Sound and vibration": {
+    "value": "Звук и вибрация"
+  },
+  "Silent defaults": {
+    "value": "Без отклика по умолчанию"
+  },
+  "Search all categories": {
+    "value": "Искать во всех категориях"
+  },
+  "Theme feedback enabled": {
+    "value": "Отклик темы включён"
+  },
+  "Theme feedback not enabled": {
+    "value": "Отклик темы не включён"
+  },
+  "For all themes on this device": {
+    "value": "Для всех тем на этом устройстве"
+  },
+  "%d actions found": {
+    "value": "Найдено действий: %d"
+  },
+  "Load the verified catalog to explore themes. Pictures and theme files load only when you choose them.": {
+    "value": "Откройте проверенный каталог тем. Изображения и файлы тем загружаются только по вашему выбору."
+  },
+  "Loading catalog…": {
+    "value": "Загрузка каталога…"
+  },
+  "Show preview picture": {
+    "value": "Показать изображение"
+  },
+  "Retry preview picture": {
+    "value": "Загрузить изображение повторно"
+  },
+  "Try in studio": {
+    "value": "Попробовать в студии"
+  },
+  "Retry opening theme": {
+    "value": "Повторить открытие темы"
+  },
+  "Try the theme as an unsaved draft. Saving and applying are separate actions.": {
+    "value": "Попробуйте тему как черновик. Сохранение и применение выполняются отдельно."
+  },
+  "Verifying theme…": {
+    "value": "Проверка темы…"
+  },
+  "Preview picture": {
+    "value": "Изображение темы"
+  },
+  "See a picture without opening the theme editor.": {
+    "value": "Посмотрите изображение, не открывая редактор темы."
+  },
+  "Loading preview picture…": {
+    "value": "Загрузка изображения…"
+  },
+  "Editor sections": {
+    "value": "Разделы редактора"
+  },
+  "Preview notes": {
+    "value": "Примечания к предпросмотру"
+  },
+  "Save and close": {
+    "value": "Сохранить и выйти"
+  },
+  "Save draft": {
+    "value": "Сохранить черновик"
+  },
+  "Save the draft to edit it later. Your applied theme will not change.": {
+    "value": "Сохраните черновик, чтобы вернуться к нему позже. Применённая тема не изменится."
+  },
+  "Show original theme": {
+    "value": "Показать исходную тему"
+  },
+  "Show wallpaper": {
+    "value": "Показать обои"
+  },
+  "Speed and transitions": {
+    "value": "Скорость и переходы"
+  },
+  "Wallpaper opacity is shared by light and dark.": {
+    "value": "Непрозрачность обоев общая для светлой и тёмной тем."
+  },
+  "Preview uses the app language.": {
+    "value": "Предпросмотр использует язык приложения."
   }
 }

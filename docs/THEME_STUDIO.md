@@ -1,21 +1,21 @@
-# Theme Studio (development preview)
+# Theme Studio
 
 **English** · [Русский](THEME_STUDIO.ru.md) · [简体中文](THEME_STUDIO.zh-CN.md)
 
-This guide describes the Theme Studio in development. It is not available in the current stable APK; the instructions below apply to development builds that include the Studio. The ordinary MonetBox appearance remains available without downloading a theme or enabling extra feedback.
+This guide applies to MonetBox 2.27.4 builds. The ordinary MonetBox appearance remains available without downloading a theme or enabling extra feedback.
 
 ## Design your own appearance
 
-1. Open **Settings → Appearance → Theme Studio**. Create a theme using the standard appearance as a starting point or import a `.monettheme` file.
-2. Edit light, dark and AMOLED variants, seed or device colours, semantic colours, wallpaper and card opacity. Tune shape, spacing, font, emphasis, navigation dock, connection button and motion for supported components. Some visual labels and ordinary action aliases are editable; truthful connection status, security prompts and other critical labels are not.
-3. Preview a simulated Home, Servers or Settings screen, compare with the original, and replay supported motion. This does not start a VPN connection or change the applied theme.
-4. **Save** stores a revision in your theme library. **Apply** changes the appearance for the active workspace. Switch back to the standard appearance from the library at any time.
+1. Open **Settings → Appearance → Theme Studio**. Choose **Customize appearance** from your current theme, create from the standard MonetBox design, or import a `.monettheme` file. Saved themes can be edited or applied directly from the library.
+2. Edit light, dark and AMOLED variants, base or device colours, individual interface colours, wallpaper and card opacity. Pick a named colour visually or enter its exact HEX code. Tune shape, spacing, font, emphasis, navigation dock, connection button and motion for supported components. Some visual labels and ordinary action aliases are editable; truthful connection status, security prompts and other critical labels are not.
+3. Open **Preview** at any point in the editor to see a simulated Home, Servers or Settings screen, compare with the original, and replay supported motion. This does not start a VPN connection or change the applied theme.
+4. **Save draft** stores a revision in your theme library. **Apply** changes the appearance for the active workspace. Switch back to the standard appearance from the library at any time.
 
 The preview and the applied interface respect accessibility, text size, contrast and system reduced-motion settings. Decorative spacing, opacity or aliases may be adjusted when necessary to keep content readable and controls reachable.
 
 ## Personal sound and vibration
 
-Open the **Feedback** editor inside a theme. Start from a preset, edit theme defaults, then refine a category or an individual action. Sound and vibration inherit independently: an action override takes priority over its category, then the theme defaults, then its actual app baseline. Select **Off** to explicitly silence an axis, or **Inherit** to remove that particular override. Presets update the defaults; existing category and action overrides remain intact.
+Open **Sound and vibration** inside a theme. Search across all actions, choose a category, or start with a preset and refine an individual effect. Sound and vibration inherit independently: an action override takes priority over its category, then the theme defaults, then its actual app baseline. Select **Off** to explicitly silence an axis, or **Inherit** to remove that particular override. Presets update the defaults; existing category and action overrides remain intact.
 
 You can select a system cue, one of four short built-in sounds, or import your own short PCM WAV file (20–500 ms after normalization). Adjust relative sound volume, choose a vibration preset or design a bounded pulse pattern with duration, strength and pauses. The supported action list includes navigation, VPN button, subscriptions, settings and Studio actions; items marked preview-only do not drive live actions yet. Automatic VPN connection outcomes use the existing system feedback until they can be reliably attributed to a manual action.
 
