@@ -56,6 +56,12 @@ enum ThemeFeedbackAction {
     ThemeFeedbackStock.selection,
   ),
 
+  navRoutes(
+    'nav.routes',
+    ThemeFeedbackGroup.navigation,
+    ThemeFeedbackStock.selection,
+  ),
+
   homeGeneric('home.generic', ThemeFeedbackGroup.home),
   homeConnect(
     'home.connect',

@@ -9,6 +9,7 @@ String studioFeedbackActionLabel(
   ThemeFeedbackAction.navHome => getLocalText.s('Open Home tab'),
   ThemeFeedbackAction.navServers => getLocalText.s('Open Servers tab'),
   ThemeFeedbackAction.navSettings => getLocalText.s('Open Settings tab'),
+  ThemeFeedbackAction.navRoutes => getLocalText.s('Open Routes tab'),
   ThemeFeedbackAction.homeGeneric => getLocalText.s('Other Home controls'),
   ThemeFeedbackAction.homeConnect => getLocalText.s('Connect'),
   ThemeFeedbackAction.homeCancel => getLocalText.s('Cancel connection'),

@@ -38,7 +38,7 @@ Widget _app({bool reduced = false, ThemeData? theme}) {
 }
 
 void main() {
-  testWidgets('a short title pill leaves breathing room before its actions', (
+  testWidgets('a clean title aligns with content instead of drawing a default pill', (
     tester,
   ) async {
     tester.view.physicalSize = const Size(400, 800);
@@ -72,8 +72,9 @@ void main() {
     );
     expect(
       tester.getRect(pill).width,
-      closeTo(tester.getRect(title).width + 32, 1),
+      closeTo(tester.getRect(title).width + 8, 1),
     );
+    expect(tester.widget<Material>(pill).color, Colors.transparent);
     expect(
       tester.getRect(find.byTooltip('Refresh')).left -
           tester.getRect(pill).right,

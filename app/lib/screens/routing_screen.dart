@@ -77,6 +77,7 @@ class RoutingScreen extends StatefulWidget {
     this.focusDirectionTag,
     this.initialTab = RoutingTab.directions,
     this.rulesLink,
+    this.focusedDestination = false,
   });
 
   final SubscriptionController subController;
@@ -90,6 +91,10 @@ class RoutingScreen extends StatefulWidget {
   /// FakeIP» (юзер видит каталог, находит FakeIP); §655 — DNS из листа
   /// DNS-health и nudge-ссылок `route:dns`, `route:routing/dns`.
   final RoutingTab initialTab;
+
+  /// A Routes workspace entry is one dedicated editor; legacy deep links
+  /// and settings routes retain their full navigation tabs.
+  final bool focusedDestination;
 
   /// Задача 819 — ссылка `lxbox://rules/…`, открытая снаружи: после загрузки
   /// экрана сразу идёт её импорт (предпросмотр с подтверждением).
@@ -415,11 +420,21 @@ class _RoutingScreenState extends State<RoutingScreen>
   List<RoutingOutboundOption> _outboundOptions() =>
       _cachedOutboundOptions ??= RoutingHelpers.outboundOptions(_directions);
 
+  String _editorTitle() => !widget.focusedDestination
+      ? getLocalText.s('Routing')
+      : switch (widget.initialTab) {
+          RoutingTab.directions => getLocalText.s('Directions'),
+          RoutingTab.presets => getLocalText.s('Presets'),
+          RoutingTab.rules => getLocalText.s('Rules'),
+          RoutingTab.dns => getLocalText.s('DNS'),
+          RoutingTab.tunnelApps => getLocalText.s('Tunnel apps'),
+        };
+
   @override
   Widget build(BuildContext context) {
     if (_loading) {
       return Scaffold(
-        appBar: ExpressiveTopBar(title: Text(getLocalText.s("Routing"))),
+        appBar: ExpressiveTopBar(title: Text(_editorTitle())),
         body: const Center(child: CircularProgressIndicator()),
       );
     }
@@ -430,7 +445,7 @@ class _RoutingScreenState extends State<RoutingScreen>
     // §262/§655 — начальная вкладка задаётся в initState (`initialTab`).
     return Scaffold(
       appBar: ExpressiveTopBar(
-        title: Text(getLocalText.s("Routing")),
+        title: Text(_editorTitle()),
         actions: [
           // §396 — меню экспорта/импорта правил. Живёт в AppBar (решение
           // владельца: «⋮ на самом верху, напротив Routing»), но видно
@@ -456,7 +471,7 @@ class _RoutingScreenState extends State<RoutingScreen>
             },
           ),
         ],
-        bottom: TabBar(
+        bottom: widget.focusedDestination ? null : TabBar(
           controller: _tabController,
           isScrollable: true,
           tabAlignment: TabAlignment.start,
@@ -471,6 +486,7 @@ class _RoutingScreenState extends State<RoutingScreen>
       ),
       body: FocusSafeTabBarView(
         controller: _tabController,
+        physics: widget.focusedDestination ? const NeverScrollableScrollPhysics() : null,
         children: [
           // ─── Directions: Направления (CRUD) + Auto tuning ───
           RoutingDirectionsTab(

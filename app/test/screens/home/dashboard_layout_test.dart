@@ -116,7 +116,33 @@ void main() {
     expectNoLayoutException(tester);
   });
 
-  testWidgets('route state reflects only the confirmed native route', (tester) async {
+  testWidgets(
+    'connection recovery offers direct diagnostics without starting a tunnel',
+    (tester) async {
+      var diagnostics = 0;
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: expressiveTheme(brightness: Brightness.light),
+          home: Scaffold(
+            body: VpnDashboardView(
+              state: HomeState(tunnel: TunnelStatus.unknown),
+              onToggle: () => fail('unknown tunnel must not issue start'),
+              headerAction: const SizedBox.shrink(),
+              route: const SizedBox.shrink(),
+              onOpenDiagnostics: () => diagnostics++,
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('home-recovery-diagnostics')));
+      expect(diagnostics, 1);
+    },
+  );
+
+  testWidgets('route state reflects only the confirmed native route', (
+    tester,
+  ) async {
     tester.view.physicalSize = const Size(400, 840);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.resetPhysicalSize);
@@ -152,7 +178,9 @@ void main() {
     expect(find.byKey(const ValueKey('route-state-confirmed')), findsOneWidget);
     expect(tester.getTopLeft(hero).dy, closeTo(origin.dy, .5));
     expect(tester.binding.hasScheduledFrame, isFalse);
-    await tester.pumpWidget(app(TunnelStatus.stopping, route: 'Tallinn', reduced: true));
+    await tester.pumpWidget(
+      app(TunnelStatus.stopping, route: 'Tallinn', reduced: true),
+    );
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('route-state-open')), findsOneWidget);
     expect(find.byKey(const ValueKey('route-state-confirmed')), findsNothing);
@@ -334,6 +362,14 @@ void main() {
         expect(find.text('MonetBox'), findsOneWidget);
         final setupGuide = find.byKey(const ValueKey('vpn-setup-guide'));
         expect(setupGuide, findsOneWidget);
+        expect(find.byKey(const ValueKey('vpn-setup-heading')), findsOneWidget);
+        expect(
+          tester
+              .widget<ExpressiveVpnButton>(find.byType(ExpressiveVpnButton))
+              .size,
+          lessThanOrEqualTo(160),
+          reason: 'setup has a clear compact primary import affordance',
+        );
         expect(find.byKey(const ValueKey('active-route-card')), findsNothing);
         expect(
           tester.getTopLeft(setupGuide).dy - tester.getBottomRight(hero).dy,
@@ -351,11 +387,15 @@ void main() {
           final field = find.byKey(const ValueKey('vpn-route-composition'));
           final route = find.byKey(const ValueKey('active-route-card'));
           expect(field, findsOneWidget);
-          expect(find.byKey(const ValueKey('route-state-open')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('route-state-open')),
+            findsOneWidget,
+          );
           expect(
             tester.getTopLeft(route).dy - tester.getBottomRight(field).dy,
             inInclusiveRange(0, 68),
-            reason: 'The current route belongs to the connection field, not a distant island.',
+            reason:
+                'The current route belongs to the connection field, not a distant island.',
           );
           expect(route.hitTestable(), findsOneWidget);
         }
@@ -369,7 +409,10 @@ void main() {
             closeTo(idleHeroTop, .5),
             reason: 'Connection feedback must not move the primary target.',
           );
-          expect(find.byKey(const ValueKey('route-state-confirmed')), findsOneWidget);
+          expect(
+            find.byKey(const ValueKey('route-state-confirmed')),
+            findsOneWidget,
+          );
         }
         final route = find.byKey(const ValueKey('active-route-card'));
         await tester.ensureVisible(route);

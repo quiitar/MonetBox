@@ -4878,6 +4878,21 @@
   "Route through another server first": {
     "value": "Сначала пропустить трафик через другой сервер"
   },
+  "Choose where traffic goes": {
+    "value": "Выберите, куда направляется трафик"
+  },
+  "Manage routing rules": {
+    "value": "Управляйте правилами маршрутизации"
+  },
+  "Use ready-made rules": {
+    "value": "Используйте готовые наборы правил"
+  },
+  "Configure name resolution": {
+    "value": "Настройте разрешение доменных имён"
+  },
+  "Routes": {
+    "value": "Маршруты"
+  },
   "Routing": {
     "value": "Маршрутизация"
   },
@@ -10785,6 +10800,9 @@
   "Android could not install this update.": {
     "value": "Android не смог установить обновление."
   },
+  "VPN is not set up yet": {
+    "value": "VPN ещё не настроен"
+  },
   "VPN only": {
     "value": "Только VPN"
   },
@@ -11748,6 +11766,9 @@
   },
   "Open Servers tab": {
     "value": "Открытие вкладки серверов"
+  },
+  "Open Routes tab": {
+    "value": "Открытие вкладки маршрутов"
   },
   "Open Settings tab": {
     "value": "Открытие вкладки настроек"

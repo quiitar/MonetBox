@@ -28,9 +28,11 @@ void main() {
     });
     home = HomeController()
       ..debugSeedNodeState(group: 'vpn-1', activeNode: 'a', groups: ['vpn-1'])
-      ..debugSetConfigRaw('{"outbounds":['
-          '{"type":"selector","tag":"vpn-1","outbounds":["a"]},'
-          '{"type":"vless","tag":"a"}]}');
+      ..debugSetConfigRaw(
+        '{"outbounds":['
+        '{"type":"selector","tag":"vpn-1","outbounds":["a"]},'
+        '{"type":"vless","tag":"a"}]}',
+      );
   });
   tearDown(() {
     home.dispose();
@@ -38,11 +40,16 @@ void main() {
   });
 
   Widget app(Widget child, {double scale = 1}) => MaterialApp(
-        home: MediaQuery.withClampedTextScaling(
-            minScaleFactor: scale, maxScaleFactor: scale, child: child),
-      );
+    home: MediaQuery.withClampedTextScaling(
+      minScaleFactor: scale,
+      maxScaleFactor: scale,
+      child: child,
+    ),
+  );
 
-  testWidgets('список и новые экраны на 320 точках с крупным шрифтом', (t) async {
+  testWidgets('список и новые экраны на 320 точках с крупным шрифтом', (
+    t,
+  ) async {
     t.view
       ..devicePixelRatio = 1
       ..physicalSize = const Size(320, 640);
@@ -56,22 +63,34 @@ void main() {
       DiagnosticsTool.wireguardKeys,
       DiagnosticsTool.uuid,
     ]) {
-      await t.pumpWidget(app(
+      await t.pumpWidget(
+        app(
           DiagnosticsScreen(
-              key: ValueKey(tool), homeController: home, tool: tool),
-          scale: 1.6));
+            key: ValueKey(tool),
+            homeController: home,
+            tool: tool,
+          ),
+          scale: 1.6,
+        ),
+      );
       await t.pump(const Duration(milliseconds: 50));
       expect(t.takeException(), isNull, reason: '$tool');
     }
-    await t.pumpWidget(app(
+    await t.pumpWidget(
+      app(
         Scaffold(
-            body: TimeTool(
-                check: () async => ExactTimeResult(
-                    deviceTime: DateTime.utc(2026, 12, 26),
-                    offset: const Duration(seconds: -42),
-                    source: ExactTimeSource.ntp,
-                    server: 'time.x'))),
-        scale: 1.6));
+          body: TimeTool(
+            check: () async => ExactTimeResult(
+              deviceTime: DateTime.utc(2026, 12, 26),
+              offset: const Duration(seconds: -42),
+              source: ExactTimeSource.ntp,
+              server: 'time.x',
+            ),
+          ),
+        ),
+        scale: 1.6,
+      ),
+    );
     await t.pump();
     await t.pump();
     expect(t.takeException(), isNull);
@@ -79,16 +98,47 @@ void main() {
     expect(find.text('behind by 42 s'), findsOneWidget);
   });
 
-  testWidgets('остановленный обход: сколько проверено, строки без ответа нет',
-      (t) async {
+  testWidgets(
+    'diagnostics search filters destinations and restores query after returning',
+    (t) async {
+      t.view.devicePixelRatio = 1;
+      t.view.physicalSize = const Size(400, 840);
+      addTearDown(t.view.reset);
+      await t.pumpWidget(app(DiagnosticsScreen(homeController: home)));
+      await t.tap(find.byKey(const ValueKey('diagnostics-search')));
+      await t.pumpAndSettle();
+      final field = find.byKey(const ValueKey('diagnostics-search-input'));
+      await t.enterText(field, 'packet size');
+      await t.pumpAndSettle();
+      expect(find.byKey(const ValueKey('diagnostics-pathMtu')), findsOneWidget);
+      expect(find.byKey(const ValueKey('diagnostics-speedTest')), findsNothing);
+      await t.tap(find.text('Packet size'));
+      await t.pumpAndSettle();
+      expect(
+        t.widget<DiagnosticsScreen>(find.byType(DiagnosticsScreen)).tool,
+        DiagnosticsTool.pathMtu,
+      );
+      await t.pageBack();
+      await t.pumpAndSettle();
+      expect(t.widget<TextField>(field).controller?.text, 'packet size');
+    },
+  );
+
+  testWidgets('остановленный обход: сколько проверено, строки без ответа нет', (
+    t,
+  ) async {
     final hang = Completer<Object?>();
-    messenger.setMockMethodCallHandler(methods, (c) async => switch (c.method) {
-          'getVpnStatus' => 'Started',
-          'ccConnectionTestOnce' => await hang.future,
-          _ => null,
-        });
-    await t.pumpWidget(app(
-        DiagnosticsScreen(homeController: home, tool: DiagnosticsTool.exits)));
+    messenger.setMockMethodCallHandler(
+      methods,
+      (c) async => switch (c.method) {
+        'getVpnStatus' => 'Started',
+        'ccConnectionTestOnce' => await hang.future,
+        _ => null,
+      },
+    );
+    await t.pumpWidget(
+      app(DiagnosticsScreen(homeController: home, tool: DiagnosticsTool.exits)),
+    );
     await t.enterText(find.byType(TextField).first, 'a.com');
     await t.testTextInput.receiveAction(TextInputAction.go);
     await t.pump(const Duration(milliseconds: 50));

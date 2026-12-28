@@ -562,7 +562,7 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
         ThemeMotionGroup.sheets ||
         ThemeMotionGroup.reorder ||
         ThemeMotionGroup.refresh => 1,
-        ThemeMotionGroup.expand => 2,
+        ThemeMotionGroup.expand => 3,
       },
     ),
   );
@@ -1902,7 +1902,8 @@ class _FeedbackTapPreviewState extends State<_FeedbackTapPreview> {
                   for (final (index, label) in [
                     (0, getLocalText.s('Home')),
                     (1, getLocalText.s('Servers')),
-                    (2, getLocalText.s('Settings')),
+                    (2, getLocalText.s('Routes')),
+                    (3, getLocalText.s('Settings')),
                   ])
                     StudioChoicePill(
                       key: ValueKey('feedback-preview-page-$index'),

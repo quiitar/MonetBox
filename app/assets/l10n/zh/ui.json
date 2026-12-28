@@ -4599,6 +4599,21 @@
   "Route through another server first": {
     "value": "先经另一台服务器转发"
   },
+  "Choose where traffic goes": {
+    "value": "选择流量的去向"
+  },
+  "Manage routing rules": {
+    "value": "管理路由规则"
+  },
+  "Use ready-made rules": {
+    "value": "使用现成的规则集"
+  },
+  "Configure name resolution": {
+    "value": "配置域名解析"
+  },
+  "Routes": {
+    "value": "路由"
+  },
   "Routing": {
     "value": "路由"
   },
@@ -10416,6 +10431,9 @@
   "Android could not install this update.": {
     "value": "Android 无法安装此更新。"
   },
+  "VPN is not set up yet": {
+    "value": "尚未配置 VPN"
+  },
   "VPN only": {
     "value": "仅 VPN"
   },
@@ -11370,6 +11388,9 @@
   },
   "Open Servers tab": {
     "value": "打开服务器标签页"
+  },
+  "Open Routes tab": {
+    "value": "打开路由标签页"
   },
   "Open Settings tab": {
     "value": "打开设置标签页"

@@ -9,6 +9,7 @@ Finder _page(int index) => find.byKey(ValueKey('exercise-page-$index'));
 Widget _app({
   required bool reduceMotion,
   TextDirection direction = TextDirection.ltr,
+  bool fourDestinations = false,
 }) => MaterialApp(
   theme: expressiveTheme(brightness: Brightness.light),
   builder: (context, child) => MediaQuery(
@@ -18,11 +19,13 @@ Widget _app({
     ),
     child: Directionality(textDirection: direction, child: child!),
   ),
-  home: const _Harness(),
+  home: _Harness(fourDestinations: fourDestinations),
 );
 
 class _Harness extends StatefulWidget {
-  const _Harness();
+  const _Harness({required this.fourDestinations});
+
+  final bool fourDestinations;
 
   @override
   State<_Harness> createState() => _HarnessState();
@@ -35,10 +38,12 @@ class _HarnessState extends State<_Harness> {
   Widget build(BuildContext context) => ExpressiveHomeTabs(
     selectedIndex: _index,
     onSelect: (index) => setState(() => _index = index),
-    pages: const [
-      _Page(key: ValueKey('exercise-page-0')),
-      _Page(key: ValueKey('exercise-page-1')),
-      _Page(key: ValueKey('exercise-page-2')),
+    pages: [
+      const _Page(key: ValueKey('exercise-page-0')),
+      const _Page(key: ValueKey('exercise-page-1')),
+      const _Page(key: ValueKey('exercise-page-2')),
+      if (widget.fourDestinations)
+        const _Page(key: ValueKey('exercise-page-3')),
     ],
   );
 }
@@ -64,6 +69,38 @@ class _PageState extends State<_Page> {
 }
 
 void main() {
+  testWidgets(
+    'four destinations preserve the active screen and back returns home at compact size',
+    (tester) async {
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(320, 640);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      addTearDown(tester.view.resetPhysicalSize);
+      await tester.pumpWidget(_app(reduceMotion: true, fourDestinations: true));
+      expect(tester.takeException(), isNull);
+      for (final index in [0, 1, 2, 3]) {
+        expect(_tab(index), findsOneWidget);
+        expect(tester.getSize(_tab(index)).width, greaterThanOrEqualTo(48));
+      }
+      await tester.tap(_tab(2));
+      await tester.pumpAndSettle();
+      expect(_page(2), findsOneWidget);
+      expect(_page(3), findsNothing);
+      await tester.tap(find.byTooltip('Count: 0'));
+      await tester.pump();
+      await tester.tap(_tab(3));
+      await tester.pumpAndSettle();
+      expect(_page(3), findsOneWidget);
+      await tester.tap(_tab(2));
+      await tester.pumpAndSettle();
+      expect(find.byTooltip('Count: 1'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(_page(0), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets(
     'dock selection gives one restrained icon settle, not a moving hit target',
     (tester) async {

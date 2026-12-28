@@ -13,7 +13,7 @@ import '../../../widgets/double_back_to_exit.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import 'unread_chat_badge.dart';
 
-/// The sole top-level navigator. All three pages remain mounted while the
+/// The sole top-level navigator. All opened pages remain mounted while the
 /// previous page fades out; only the selected destination accepts input,
 /// exposes semantics/focus or runs tickers.
 class ExpressiveHomeTabs extends StatefulWidget {
@@ -23,8 +23,8 @@ class ExpressiveHomeTabs extends StatefulWidget {
     required this.onSelect,
     required this.pages,
     this.chat,
-  }) : assert(pages.length == 3),
-       assert(selectedIndex >= 0 && selectedIndex < 3);
+  }) : assert(pages.length == 3 || pages.length == 4),
+       assert(selectedIndex >= 0 && selectedIndex < pages.length);
 
   final int selectedIndex;
   final ValueChanged<int> onSelect;
@@ -51,7 +51,8 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
   Curve _spatialCurve = ExpressiveMotion.spatialCurve;
 
   List<_PageFrame> _restFrames(int target) => [
-    for (var i = 0; i < 3; i++) (opacity: i == target ? 1.0 : 0.0, offset: 0.0),
+    for (var i = 0; i < widget.pages.length; i++)
+      (opacity: i == target ? 1.0 : 0.0, offset: 0.0),
   ];
 
   /// A small low-opacity overlap prevents a blank flash at the crossover.
@@ -115,7 +116,7 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
       _snap();
       return;
     }
-    final previous = [for (var i = 0; i < 3; i++) _frame(i)];
+    final previous = [for (var i = 0; i < widget.pages.length; i++) _frame(i)];
     final next = widget.selectedIndex;
     // Keep the new target and the strongest actual outgoing frame. The fast
     // exit guarantees that any third frame is already visually negligible
@@ -159,7 +160,7 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
             builder: (context, _) => Stack(
               fit: StackFit.expand,
               children: [
-                for (var i = 0; i < 3; i++)
+                for (var i = 0; i < widget.pages.length; i++)
                   _pageLayer(i, active: i == index, rtl: rtl),
               ],
             ),
@@ -168,6 +169,7 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
             index: index,
             onSelect: widget.onSelect,
             chat: widget.chat,
+            includeRoutes: widget.pages.length == 4,
           ),
         ),
       ),
@@ -212,12 +214,14 @@ class ExpressiveBottomDock extends StatefulWidget {
     required this.onSelect,
     this.chat,
     this.showUnreadBadge = true,
-  }) : assert(index >= 0 && index < 3);
+    this.includeRoutes = false,
+  }) : assert(index >= 0 && index < (includeRoutes ? 4 : 3));
 
   final int index;
   final ValueChanged<int> onSelect;
   final AiChatController? chat;
   final bool showUnreadBadge;
+  final bool includeRoutes;
 
   @override
   State<ExpressiveBottomDock> createState() => _ExpressiveBottomDockState();
@@ -284,7 +288,8 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
   @override
   void didUpdateWidget(ExpressiveBottomDock oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.index != widget.index) {
+    if (oldWidget.index != widget.index ||
+        oldWidget.includeRoutes != widget.includeRoutes) {
       _retarget(
         reduce: ExpressiveMotion.reduce(context, group: ThemeMotionGroup.nav),
       );
@@ -372,6 +377,13 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
         Icons.dns_rounded,
         ThemeLabelId.navServers,
       ),
+      if (widget.includeRoutes)
+        (
+          getLocalText.s('Routes'),
+          Icons.alt_route_outlined,
+          Icons.alt_route_rounded,
+          ThemeLabelId.navRoutes,
+        ),
       (
         getLocalText.s('Settings'),
         Icons.settings_outlined,
@@ -512,7 +524,7 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                                             .clamp(0.0, 6.0)
                                       : 0.0;
                                   final width = math.min(
-                                    limits.maxWidth,
+                                    widths[math.min(position.round(), last)],
                                     markWidth + stretch,
                                   );
                                   return Stack(
@@ -605,7 +617,8 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                               child: showCaption
                                   ? Align(
                                       alignment: AlignmentDirectional(
-                                        widget.index - 1.0,
+                                        2.0 * widget.index / (tabs.length - 1) -
+                                            1.0,
                                         0,
                                       ),
                                       child: ExcludeSemantics(
@@ -734,7 +747,9 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                 SizedBox(
                   height: _iconMarkHeight,
                   child: Center(
-                    child: destination == 2 && widget.showUnreadBadge
+                    child:
+                        destination == (widget.includeRoutes ? 3 : 2) &&
+                            widget.showUnreadBadge
                         ? UnreadChatBadge(chat: widget.chat, child: icon)
                         : icon,
                   ),

@@ -106,7 +106,8 @@ void main() {
       );
       // A type in the portable registry is not a promise of a live hook.
       // These four intentionally remain audition-only on this source version.
-      expect(studioFeedbackBoundActions, hasLength(84));
+      expect(studioFeedbackBoundActions, hasLength(85));
+      expect(studioFeedbackCoverage(ThemeFeedbackAction.navRoutes), StudioFeedbackCoverage.bound);
       expect(studioFeedbackPreviewOnlyActions, {
         ThemeFeedbackAction.homeConnected,
         ThemeFeedbackAction.homeDisconnected,
@@ -125,7 +126,7 @@ void main() {
   );
 
   test('canonical searchable registry covers every stable action', () {
-    expect(ThemeFeedbackAction.values.length, 94);
+    expect(ThemeFeedbackAction.values.length, 95);
     final titles = <String>{};
     for (final action in ThemeFeedbackAction.values) {
       final label = studioFeedbackActionLabel(action);

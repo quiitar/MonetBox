@@ -148,6 +148,8 @@ void main() {
     expect(feature, findsOneWidget);
     expect(find.byKey(const ValueKey('settings-adapters')), findsOneWidget);
     expect(find.text('Routing and DNS'), findsNothing);
+    expect(find.byKey(const ValueKey('settings-split-tunnel')), findsNothing);
+    expect(find.byKey(const ValueKey('settings-route-mode')), findsNothing);
 
     final device = find.byKey(const ValueKey('settings-device'));
     expect(
@@ -169,6 +171,12 @@ void main() {
     expect(find.byType(UpdateStatusRow), findsOneWidget);
     await tester.binding.handlePopRoute();
     await tester.pumpAndSettle();
+    final preferences = find.byKey(const ValueKey('settings-app-prefs'));
+    await _reveal(tester, preferences);
+    expect(preferences.hitTestable(), findsOneWidget);
+    final chats = find.byKey(const ValueKey('settings-support-chats'));
+    await _reveal(tester, chats);
+    expect(chats.hitTestable(), findsOneWidget);
     final advanced = find.byKey(const ValueKey('settings-advanced'));
     await _reveal(tester, advanced);
     await tester.tap(advanced);

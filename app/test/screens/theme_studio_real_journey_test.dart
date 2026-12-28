@@ -376,7 +376,7 @@ void main() {
       final beforeDirty = SettingsStorage.configDirty;
 
       Future<void> openStudio() async {
-        await _tap(tester, _key('home-tab-2'));
+        await _tap(tester, _key('home-tab-3'));
         await _tap(tester, _key('settings-appearance'));
         await _tap(tester, _key('open-theme-studio'));
         await _until(tester, () {

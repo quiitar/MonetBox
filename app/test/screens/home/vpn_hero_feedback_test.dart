@@ -161,6 +161,11 @@ void main() {
     expect(action(TunnelStatus.connected), ThemeFeedbackAction.homeDisconnect);
     expect(action(TunnelStatus.connecting), isNull);
     expect(action(TunnelStatus.stopping), isNull);
+    expect(action(TunnelStatus.unknown), isNull, reason: 'unknown native state is not permission to start a second tunnel');
+    expect(action(TunnelStatus.unknown, empty: true), isNull);
+    expect(action(TunnelStatus.unknown, checking: true), isNull);
+    expect(action(TunnelStatus.revoked), ThemeFeedbackAction.homeConnect);
+    expect(action(TunnelStatus.error), ThemeFeedbackAction.homeConnect);
     expect(action(TunnelStatus.connecting, checking: true), isNull);
     expect(action(TunnelStatus.stopping, checking: true), isNull);
     expect(action(TunnelStatus.disconnected, preparing: true), isNull);

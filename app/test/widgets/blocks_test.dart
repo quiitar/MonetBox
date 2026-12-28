@@ -182,6 +182,15 @@ void main() {
     });
   }
 
+  testWidgets('navigation row description activates the same destination once', (tester) async {
+    var opens = 0;
+    await host(tester, [BlockLinkRow(title: 'Address check', subtitle: 'Where a site goes', icon: Icons.public, onTap: () => opens++)]);
+    await tester.tap(find.text('Where a site goes'));
+    await tester.pump();
+    expect(opens, 1);
+    expect(find.byType(BlockHint), findsNothing);
+  });
+
   testWidgets('главная кнопка и «добавить» не ниже 48', (tester) async {
     await host(tester, [
       BlockMainButton(label: 'Check', onPressed: () {}),

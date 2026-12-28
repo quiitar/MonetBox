@@ -212,6 +212,7 @@ final feedbackCases = <String, void Function()>{
           (ThemeFeedbackAction.navHome, 'nav.home'),
           (ThemeFeedbackAction.navServers, 'nav.servers'),
           (ThemeFeedbackAction.navSettings, 'nav.settings'),
+          (ThemeFeedbackAction.navRoutes, 'nav.routes'),
           (ThemeFeedbackAction.homeCancel, 'home.cancel'),
           (ThemeFeedbackAction.homeStop, 'home.stop'),
           (ThemeFeedbackAction.sourceRefreshOne, 'source.refreshOne'),

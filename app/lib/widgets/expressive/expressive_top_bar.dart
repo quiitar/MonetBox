@@ -242,7 +242,12 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
       ExpressiveThemeExtension.of(
         context,
       ).component(ThemeComponentId.titlePill)?.paddingDp?.toDouble() ??
-      16;
+      (ExpressiveThemeExtension.of(
+                context,
+              ).component(ThemeComponentId.titlePill) ==
+              null
+          ? 4
+          : 16);
   double _titleVerticalInset(BuildContext context) =>
       ExpressiveThemeExtension.of(
         context,
@@ -305,15 +310,23 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   Widget _titlePill(BuildContext context, double rowHeight) {
     final theme = Theme.of(context);
+    final personalized =
+        ExpressiveThemeExtension.of(
+          context,
+        ).component(ThemeComponentId.titlePill) !=
+        null;
     final style = (theme.textTheme.titleLarge ?? const TextStyle(fontSize: 22))
         .copyWith(color: theme.colorScheme.onSurface);
-    // The slot reserves the action positions. Let short titles sit on their
-    // own surface instead of filling that slot with a long empty lozenge.
+    // Ordinary headers use the reading surface and align with content;
+    // explicit Studio title-pill customizations retain their tonal material.
+    // The slot still reserves the real action positions.
     return Semantics(
       header: true,
       child: Material(
         animationDuration: Duration.zero,
-        color: theme.colorScheme.surfaceContainerHigh,
+        color: personalized
+            ? theme.colorScheme.surfaceContainerHigh
+            : Colors.transparent,
         // A tall multiline pill turns into an expressive rounded block.
         // A 999dp radius on a narrow six-line heading masks the ink at its
         // top and bottom corners even if the paragraph itself fits.

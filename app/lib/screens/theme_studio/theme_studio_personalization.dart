@@ -471,6 +471,7 @@ String _canonicalKey(ThemeLabelId id) => switch (id) {
   ThemeLabelId.navHome => 'Home',
   ThemeLabelId.navServers => 'Servers',
   ThemeLabelId.navSettings => 'Settings',
+  ThemeLabelId.navRoutes => 'Routes',
   ThemeLabelId.serversTabNodes => 'Nodes',
   ThemeLabelId.serversTabSources => 'Sources',
   ThemeLabelId.settingsAppearance => 'Appearance',

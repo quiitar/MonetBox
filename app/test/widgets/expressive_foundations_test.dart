@@ -46,6 +46,15 @@ void main() {
         expect(theme.textTheme.titleLarge?.fontWeight, FontWeight.w600);
         expect(theme.textTheme.titleMedium?.fontWeight, FontWeight.w500);
         expect(theme.textTheme.bodyMedium?.fontWeight, FontWeight.w400);
+        final field = theme.inputDecorationTheme;
+        expect(field.filled, isTrue);
+        expect(field.fillColor, colors.surfaceContainerLow);
+        expect(field.border, isA<OutlineInputBorder>());
+        expect((field.border as OutlineInputBorder).borderRadius, BorderRadius.circular(18));
+        expect(theme.dialogTheme.backgroundColor, colors.surfaceContainerHigh);
+        expect(theme.popupMenuTheme.color, colors.surfaceContainerHigh);
+        expect(theme.progressIndicatorTheme.color, colors.primary);
+        expect(theme.progressIndicatorTheme.linearTrackColor, colors.surfaceContainerHighest);
       }
       expect(
         expressiveTheme(

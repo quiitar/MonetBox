@@ -653,6 +653,8 @@ void main() {
     await _tap(tester, 'home-tab-1');
     expect(_key('studio-preview-servers'), findsOneWidget);
     await _tap(tester, 'home-tab-2');
+    expect(_key('studio-preview-routes'), findsOneWidget);
+    await _tap(tester, 'home-tab-3');
     expect(_key('studio-preview-settings'), findsOneWidget);
     expect(services.saves, 0);
     expect(services.applies, 0);
@@ -748,7 +750,7 @@ void main() {
             .first,
       );
       expect(tween.curve, isNot(same(ExpressiveMotion.spatialCurve)));
-      await _tap(tester, 'home-tab-2');
+      await _tap(tester, 'home-tab-3');
       final expand = _key('studio-demo-expand-chevron');
       expect(tester.widget<AnimatedRotation>(expand).duration, Duration.zero);
       final card = _key('studio-demo-card');

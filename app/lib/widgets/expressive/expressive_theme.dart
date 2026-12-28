@@ -372,6 +372,17 @@ ThemeData expressiveTheme({
         color: scheme.onSurfaceVariant,
       ),
     ),
+    // A shared tonal field applies to full-screen editors and inline forms.
+    // Field-level decorations, validation and native focus state keep their
+    // own authority; Material resolves the focus/error outline from roles.
+    inputDecorationTheme: InputDecorationThemeData(
+      filled: true,
+      fillColor: scheme.surfaceContainerLow,
+      border: OutlineInputBorder(
+        borderRadius: style.radius(BorderRadius.circular(18)),
+      ),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+    ),
     appBarTheme: AppBarTheme(
       backgroundColor: scheme.surface,
       scrolledUnderElevation: 0,
@@ -431,6 +442,23 @@ ThemeData expressiveTheme({
         const BorderRadius.all(Radius.circular(24)),
         component: ThemeComponentId.snack,
       ),
+    ),
+    // Stock Material controls used by deeper editors share the same palette
+    // and shape vocabulary as the new primary shell.
+    dialogTheme: DialogThemeData(
+      backgroundColor: scheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      shape: style.shape(BorderRadius.circular(28)),
+    ),
+    popupMenuTheme: PopupMenuThemeData(
+      color: scheme.surfaceContainerHigh,
+      surfaceTintColor: Colors.transparent,
+      shape: style.shape(BorderRadius.circular(18)),
+    ),
+    progressIndicatorTheme: ProgressIndicatorThemeData(
+      color: scheme.primary,
+      linearTrackColor: scheme.surfaceContainerHighest,
+      circularTrackColor: scheme.surfaceContainerHighest,
     ),
     bottomSheetTheme: BottomSheetThemeData(
       backgroundColor: scheme.surfaceContainerLow,

@@ -632,7 +632,9 @@ class BlockLinkRow extends StatelessWidget {
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return BlockRow(
       title: title,
-      subtitle: subtitle,
+      // All of a navigation row opens its destination. Descriptive text is
+      // not a separate expand/collapse control.
+      details: subtitle == null ? null : Text(subtitle!),
       onTap: onTap,
       leading: icon == null ? null : Icon(icon, size: 22, color: muted),
       trailing: Icon(Icons.chevron_right, size: 20, color: muted),

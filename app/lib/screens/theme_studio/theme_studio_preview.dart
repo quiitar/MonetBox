@@ -12,6 +12,7 @@ import '../../widgets/blocks.dart';
 import '../../widgets/expressive/expressive_widgets.dart';
 import '../home/widgets/expressive_dashboard.dart';
 import '../home/widgets/expressive_home_tabs.dart';
+import '../routes_workspace_screen.dart';
 import '../subscriptions_screen/widgets/subscription_meters.dart';
 import 'theme_studio_services.dart';
 import 'theme_studio_quiet.dart';
@@ -513,6 +514,18 @@ class _StudioSpecimenState extends State<StudioSpecimen> {
     );
   }
 
+  Widget _routes(BuildContext context) => RoutesWorkspaceContent(
+    key: const ValueKey('studio-preview-routes'),
+    modeLabel: getLocalText.s('VPN only'),
+    feedbackManagedByOwner: true,
+    onOpen: (target) => _selectFeedback(
+      target == RoutesWorkspaceTarget.apps
+          ? ThemeFeedbackAction.settingsConnection
+          : ThemeFeedbackAction.settingsRouting,
+      () => widget.onInspect?.call('island'),
+    ),
+  );
+
   Widget _settings(BuildContext context) => Column(
     key: const ValueKey('studio-preview-settings'),
     crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -618,11 +631,11 @@ class _StudioSpecimenState extends State<StudioSpecimen> {
         if (widget.page != 0) widget.onPageChanged(0);
         _toggle();
       case ThemeMotionGroup.nav:
-        widget.onPageChanged((widget.page + 1) % 3);
+        widget.onPageChanged((widget.page + 1) % 4);
       case ThemeMotionGroup.sheets:
         unawaited(_demoSheet(context));
       case ThemeMotionGroup.expand:
-        if (widget.page != 2) widget.onPageChanged(2);
+        if (widget.page != 3) widget.onPageChanged(3);
         setState(() => _expanded = !_expanded);
       case ThemeMotionGroup.reorder:
         if (widget.page != 1) widget.onPageChanged(1);
@@ -681,6 +694,7 @@ class _StudioSpecimenState extends State<StudioSpecimen> {
           title: Text(switch (widget.page) {
             0 => kAppName,
             1 => getLocalText.s('Servers'),
+            2 => getLocalText.s('Routes'),
             _ => getLocalText.s('Settings'),
           }),
           actions: [
@@ -728,6 +742,7 @@ class _StudioSpecimenState extends State<StudioSpecimen> {
               switch (widget.page) {
                 0 => _home(context),
                 1 => _servers(context),
+                2 => _routes(context),
                 _ => _settings(context),
               },
             ],
@@ -740,11 +755,13 @@ class _StudioSpecimenState extends State<StudioSpecimen> {
             [
               ThemeFeedbackAction.navHome,
               ThemeFeedbackAction.navServers,
+              ThemeFeedbackAction.navRoutes,
               ThemeFeedbackAction.navSettings,
             ][page],
             () => widget.onPageChanged(page),
           ),
           showUnreadBadge: false,
+          includeRoutes: true,
         );
         return Material(
           key: const ValueKey('studio-preview-surface'),

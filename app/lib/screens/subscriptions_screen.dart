@@ -132,22 +132,13 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   final _nodesScrollController = ScrollController();
   bool _sourceSearchOpen = false;
   String _sourceQuery = '';
-  _ServersMode? _modeIntent;
-  bool _hasRoutes = false;
+  // Choose the initial workspace once. Native/config updates can change
+  // the available nodes, but must never steal the user's current workspace.
+  late _ServersMode _modeIntent;
 
   bool get _split => widget.embedded && widget.serverSlivers.isNotEmpty;
-  _ServersMode get _mode => !_split
-      ? _ServersMode.sources
-      : _modeIntent ?? (_hasRoutes ? _ServersMode.nodes : _ServersMode.sources);
+  _ServersMode get _mode => !_split ? _ServersMode.sources : _modeIntent;
   bool get _showingSources => _mode == _ServersMode.sources;
-
-  void _onHomeRoutesChanged() {
-    if (!_split) return;
-    final available = DashboardRoutes.hasAvailable(widget.homeController.state);
-    if (available != _hasRoutes && mounted) {
-      setState(() => _hasRoutes = available);
-    }
-  }
 
   void _selectMode(_ServersMode mode) {
     if (_mode == mode) return;
@@ -263,8 +254,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   @override
   void initState() {
     super.initState();
-    _hasRoutes =
-        _split && DashboardRoutes.hasAvailable(widget.homeController.state);
+    _modeIntent = _split && DashboardRoutes.hasAvailable(widget.homeController.state)
+        ? _ServersMode.nodes
+        : _ServersMode.sources;
     if (widget.focusEntryId != null ||
         widget.initialInput != null ||
         widget.link != null ||
@@ -273,7 +265,6 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         widget.addRequest > 0) {
       _modeIntent = _ServersMode.sources;
     }
-    widget.homeController.addListener(_onHomeRoutesChanged);
     unawaited(_loadAutoUpdateFlag());
     unawaited(_loadCameraAvailability());
     unawaited(_loadSourceOrder());
@@ -320,12 +311,6 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   @override
   void didUpdateWidget(covariant SubscriptionsScreen oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.homeController != widget.homeController) {
-      oldWidget.homeController.removeListener(_onHomeRoutesChanged);
-      widget.homeController.addListener(_onHomeRoutesChanged);
-      _hasRoutes =
-          _split && DashboardRoutes.hasAvailable(widget.homeController.state);
-    }
     if (widget.addRequest > 0 && widget.addRequest != oldWidget.addRequest) {
       _scheduleAddSheet();
     }
@@ -818,7 +803,6 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
 
   @override
   void dispose() {
-    widget.homeController.removeListener(_onHomeRoutesChanged);
     widget.subController.removeListener(_onControllerForSourceOrder);
     _inputController.removeListener(_onInputForHighlightDismiss);
     _scrollController.removeListener(_onScrollForHighlightDismiss);

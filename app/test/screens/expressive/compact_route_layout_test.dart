@@ -707,6 +707,51 @@ void main() {
     },
   );
 
+  testWidgets(
+    'source workspace stays selected when routes appear in the background',
+    (tester) async {
+      await localeAndSize(tester, 'ru', 400, 1);
+      final home = HomeController()..debugSetConfigRaw('{}');
+      final updater = AutoUpdater(sources);
+      addTearDown(home.dispose);
+      addTearDown(updater.dispose);
+      await tester.pumpWidget(
+        themed(
+          SubscriptionsScreen(
+            subController: sources,
+            homeController: home,
+            autoUpdater: updater,
+            embedded: true,
+            serverSlivers: [
+              DashboardRouteSlivers(
+                listenable: home,
+                stateOf: () => home.state,
+                onSelect: (_) {},
+                onDetails: (_) {},
+                onManage: () {},
+                onLatency: () {},
+              ),
+            ],
+          ),
+          1,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(_key('servers-add').hitTestable(), findsOneWidget);
+      home.debugSetConfigRaw(_config);
+      await tester.pumpAndSettle();
+      expect(
+        _key('servers-add').hitTestable(),
+        findsOneWidget,
+        reason:
+            'config rebuild must not unexpectedly replace the user’s source workspace',
+      );
+      await tester.tap(_key('servers-mode-nodes'));
+      await tester.pumpAndSettle();
+      expect(_key('servers-add').hitTestable(), findsNothing);
+    },
+  );
+
   testWidgets('RU Nodes/Sources segments never split words at 320/1.7', (
     tester,
   ) async {

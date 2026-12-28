@@ -9,6 +9,7 @@ enum ThemeLabelId {
   navHome('nav.home', 20),
   navServers('nav.servers', 20),
   navSettings('nav.settings', 20),
+  navRoutes('nav.routes', 20),
   serversTabNodes('servers.tabNodes', 32),
   serversTabSources('servers.tabSources', 32),
   settingsAppearance('settings.appearance', 32),

@@ -22,6 +22,7 @@ import '../services/subscription/subscription_identity.dart';
 import '../services/version_info.dart';
 import '../services/subscription/auto_updater.dart';
 import '../widgets/blocks.dart';
+import '../widgets/expressive/expressive_glyph_plate.dart';
 import '../widgets/expressive/expressive_theme.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'about_screen.dart';
@@ -207,7 +208,12 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
 
   @override
   Widget build(BuildContext context) => ListenableBuilder(
-    listenable: Listenable.merge([themeNotifier, LocaleController.I]),
+    listenable: Listenable.merge([
+      themeNotifier,
+      LocaleController.I,
+      AiChatController.I,
+      LxboxChat.I,
+    ]),
     builder: (context, _) => _buildHub(context),
   );
 
@@ -351,6 +357,7 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
                 : null;
             final daily = _dailySections(context, mode.data);
             final advanced = _advancedScreen();
+            final primarySections = advanced.sections(context).skip(2).toList();
             final advancedLink = _SettingsLink(
               key: const ValueKey('settings-advanced'),
               action: ThemeFeedbackAction.settingsAdvanced,
@@ -422,12 +429,19 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
                           key: const PageStorageKey('settings-list'),
                           padding: listPadding,
                           children: [
-                            for (final section in daily) ...section.widgets,
+                            // Routes now has its own destination. Keep the
+                            // old connection rows indexed by search below.
+                            ...daily.first.widgets,
                             BlockTitle(getLocalText.s('General')),
                             Block(
                               rowTint: _settingsRowTint,
-                              children: [updates, advancedLink],
+                              children: [
+                                updates,
+                                ...primarySections.first.links,
+                                advancedLink,
+                              ],
                             ),
+                            ...primarySections.last.widgets,
                           ],
                         )
                       : ListenableBuilder(
@@ -582,7 +596,7 @@ class SettingsReleaseFooter extends StatelessWidget {
             MediaQuery.sizeOf(context).width < 380 &&
                 MediaQuery.textScalerOf(context).scale(16) > 22
             ? null
-            : const _SettingsGlyph(Icons.system_update_alt_rounded),
+            : const ExpressiveGlyphPlate(Icons.system_update_alt_rounded),
         trailing: const Icon(Icons.chevron_right_rounded),
         onTap: onUpdates,
       ),
@@ -698,6 +712,7 @@ class _AdvancedSettingsScreen extends StatelessWidget {
       ]),
       _SettingsSection(getLocalText.s('General'), [
         _SettingsLink(
+          key: const ValueKey('settings-app-prefs'),
           icon: Icons.settings_outlined,
           title: getLocalText.s('App Settings'),
           subtitle: getLocalText.s('Updates, notifications and startup'),
@@ -707,6 +722,7 @@ class _AdvancedSettingsScreen extends StatelessWidget {
       ]),
       _SettingsSection(getLocalText.s('Support'), [
         _SettingsLink(
+          key: const ValueKey('settings-support-chats'),
           icon: Icons.forum_outlined,
           title: getLocalText.s('Chats'),
           subtitle: getLocalText.s('Ask for help with the setup'),
@@ -724,6 +740,7 @@ class _AdvancedSettingsScreen extends StatelessWidget {
           ),
         ),
         _SettingsLink(
+          key: const ValueKey('settings-about'),
           icon: Icons.info_outline,
           title: getLocalText.s('About'),
           onTap: () => _openSettingsRoute(context, (_) => const AboutScreen()),
@@ -744,13 +761,13 @@ class _AdvancedSettingsScreen extends StatelessWidget {
             bottom: 24 + MediaQuery.paddingOf(context).bottom,
           ),
           children: [
-            for (final group in groups.take(groups.length - 1))
-              ...group.widgets,
+            // App preferences and support are directly in Settings now;
+            // only connection engineering and diagnostics live here.
+            for (final group in groups.take(2)) ...group.widgets,
             if (stopForWorkspaceSwitch case final stop?) ...[
               BlockTitle(getLocalText.s('Workspaces')),
               Block(children: [WorkspaceMenuButton(stopVpn: stop)]),
             ],
-            ...groups.last.widgets,
           ],
         ),
       );
@@ -848,7 +865,7 @@ class _SettingsLink extends StatelessWidget {
           : subtitle == null
           ? null
           : Text(subtitle!),
-      leading: compact ? null : _SettingsGlyph(icon),
+      leading: compact ? null : ExpressiveGlyphPlate(icon),
       trailing:
           indicator ??
           Icon(
@@ -884,30 +901,6 @@ class _SettingsLink extends StatelessWidget {
             child: row,
           )
         : row;
-  }
-}
-
-/// The existing MonetBox monochrome 36dp icon treatment, shared with the
-/// update row so text aligns consistently throughout Settings.
-class _SettingsGlyph extends StatelessWidget {
-  const _SettingsGlyph(this.icon);
-  final IconData icon;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    return ExcludeSemantics(
-      child: Container(
-        width: 36,
-        height: 36,
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: cs.surfaceContainerHighest,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Icon(icon, size: 21, color: cs.onSurfaceVariant),
-      ),
-    );
   }
 }
 

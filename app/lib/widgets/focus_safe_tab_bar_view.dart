@@ -16,10 +16,12 @@ class FocusSafeTabBarView extends StatelessWidget {
   const FocusSafeTabBarView({
     super.key,
     this.controller,
+    this.physics,
     required this.children,
   });
 
   final TabController? controller;
+  final ScrollPhysics? physics;
   final List<Widget> children;
 
   @override
@@ -27,6 +29,7 @@ class FocusSafeTabBarView extends StatelessWidget {
     final ctl = controller ?? DefaultTabController.of(context);
     return TabBarView(
       controller: controller,
+      physics: physics,
       children: [
         for (var i = 0; i < children.length; i++)
           ListenableBuilder(

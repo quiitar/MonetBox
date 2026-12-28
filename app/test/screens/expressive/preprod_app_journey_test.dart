@@ -8,6 +8,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/screens/home_screen.dart';
+import 'package:lxbox/screens/routing_screen.dart';
+import 'package:lxbox/screens/settings_screen.dart';
 import 'package:lxbox/screens/payloads/device_identity_screen.dart';
 import 'package:lxbox/services/debug/debug_registry.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
@@ -154,7 +156,7 @@ void main() {
         '1',
         flush: false,
       );
-      await LocaleController.I.bootstrap('en');
+      await LocaleController.I.bootstrap(Platform.environment['MONETBOX_PREPROD_LOCALE'] ?? 'en');
       if (_capture.isNotEmpty) {
         final font = FontLoader('Onest');
         for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
@@ -251,6 +253,16 @@ void main() {
       await _idle(tester);
     }
 
+    Future<void> openEditor(Finder target, Finder screen) async {
+      expect(target.hitTestable(), findsOneWidget);
+      await tester.tap(target.hitTestable());
+      await tester.pump();
+      await tester.pump();
+      // Like Settings search, this proves the canonical route without waiting
+      // on async storage/template loading in the fake widget clock.
+      expect(screen, findsOneWidget);
+    }
+
     Future<void> back() async {
       await tester.binding.handlePopRoute();
       await _idle(tester);
@@ -270,7 +282,7 @@ void main() {
     await back();
     expect(sheet, findsNothing);
     expect(add.hitTestable(), findsOneWidget);
-    await tap(_tab(2));
+    await tap(_tab(3));
     expect(device.hitTestable(), findsOneWidget);
     await tap(_tab(1));
     await tap(add);
@@ -286,8 +298,8 @@ void main() {
       expect(scheme.brightness, mode.brightness, reason: mode.name);
       if (mode.amoled) expect(scheme.surface, Colors.black);
       expect(find.byType(Drawer), findsNothing);
-      expect(_tab(3), findsNothing);
-      for (var index = 0; index < 3; index++) {
+      expect(_tab(3), findsOneWidget);
+      for (var index = 0; index < 4; index++) {
         final tab = _tab(index);
         expect(tab.hitTestable(), findsOneWidget);
         final rect = tester.getRect(tab);
@@ -301,6 +313,10 @@ void main() {
       expect(hero.hitTestable(), findsNothing);
       await _saveFrame(tester, '${mode.name}-servers');
       await tap(_tab(2));
+      expect(_key('routes-workspace').hitTestable(), findsOneWidget);
+      expect(_key('routes-mode').hitTestable(), findsOneWidget);
+      await _saveFrame(tester, '${mode.name}-routes');
+      await tap(_tab(3));
       expect(appearance.hitTestable(), findsOneWidget);
       expect(add.hitTestable(), findsNothing);
       await _saveFrame(tester, '${mode.name}-settings');
@@ -313,6 +329,19 @@ void main() {
       await back();
       expect(hero.hitTestable(), findsOneWidget);
     }
+    await tap(_tab(2));
+    await openEditor(_key('routes-mode'), find.byType(SettingsScreen));
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    await back();
+    expect(_key('routes-workspace').hitTestable(), findsOneWidget);
+    await tester.ensureVisible(_key('routes-dns'));
+    await _idle(tester);
+    await openEditor(_key('routes-dns'), find.byType(RoutingScreen));
+    final editor = tester.widget<RoutingScreen>(find.byType(RoutingScreen));
+    expect(editor.initialTab, RoutingTab.dns);
+    expect(find.descendant(of: find.byType(RoutingScreen), matching: find.text(getLocalText.s('DNS'))), findsOneWidget, reason: 'workspace destination is a focused editor, not another navigation hierarchy');
+    await back();
+    expect(_key('routes-workspace').hitTestable(), findsOneWidget);
     await tester.pumpWidget(const SizedBox.shrink());
     await _idle(tester);
   });

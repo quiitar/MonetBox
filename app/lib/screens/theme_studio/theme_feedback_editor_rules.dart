@@ -260,6 +260,7 @@ const studioFeedbackBoundActions = <ThemeFeedbackAction>{
   ThemeFeedbackAction.navHome,
   ThemeFeedbackAction.navServers,
   ThemeFeedbackAction.navSettings,
+  ThemeFeedbackAction.navRoutes,
   ThemeFeedbackAction.nodeAutoSelect,
   ThemeFeedbackAction.nodeDetail,
   ThemeFeedbackAction.nodeMenu,

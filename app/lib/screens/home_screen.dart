@@ -42,6 +42,7 @@ import 'home/widgets/expressive_home_tabs.dart';
 import 'home/widgets/home_connection_notices.dart';
 import 'home/widgets/vpn_dashboard_view.dart';
 import 'settings_hub_screen.dart';
+import 'routes_workspace_screen.dart';
 import 'about_screen.dart';
 import 'app_settings_screen.dart';
 import 'config_screen.dart';
@@ -1384,6 +1385,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         _openedDestinations.contains(2)
             ? ThemeFeedbackRoleScope(
                 group: ThemeFeedbackGroup.settings,
+                child: RoutesWorkspaceScreen(
+                  homeController: _controller,
+                  subController: _subController,
+                ),
+              )
+            : const SizedBox.shrink(),
+        _openedDestinations.contains(3)
+            ? ThemeFeedbackRoleScope(
+                group: ThemeFeedbackGroup.settings,
                 child: ExpressiveSettingsScreen(
                   controller: _controller,
                   subController: _subController,
@@ -1412,6 +1422,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     final action = switch (index) {
       0 => ThemeFeedbackAction.navHome,
       1 => ThemeFeedbackAction.navServers,
+      2 => ThemeFeedbackAction.navRoutes,
       _ => ThemeFeedbackAction.navSettings,
     };
     final binding = !fromHeroAdd && (fromDock || fromRouteCard)
@@ -1474,6 +1485,9 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
               )
             : null,
         onToggle: checking || canToggle ? _toggleHero : null,
+        onOpenDiagnostics: () => unawaited(Navigator.of(context).push(
+          MaterialPageRoute<void>(builder: (_) => DiagnosticsScreen(homeController: _controller)),
+        )),
         onHeroAction: (action, legacyPressAttempted) => _toggleHero(
           expectedAction: action,
           legacyPressAttempted: legacyPressAttempted,
