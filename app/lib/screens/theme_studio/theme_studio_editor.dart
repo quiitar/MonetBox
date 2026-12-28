@@ -1006,8 +1006,8 @@ class _ThemeStudioEditorScreenState extends State<ThemeStudioEditorScreen> {
           options: ThemeDock.values,
           selected: appearance.dock,
           caption: (v) => v == ThemeDock.mattePill
-              ? getLocalText.s('Matte pill')
-              : getLocalText.s('Compact indicator'),
+              ? getLocalText.s('Station')
+              : getLocalText.s('Compact station'),
           keyPrefix: 'dock',
           onChanged: (v) => _changeAppearance(appearance.copyWith(dock: v)),
         ),

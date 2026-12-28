@@ -291,12 +291,10 @@ void main() {
       const mark = ValueKey('home-dock-active-pill');
       await tester.pumpWidget(page(ThemeDock.mattePill));
       final legacySize = tester.getSize(find.byKey(mark));
+      expect(legacySize, const Size(44, 42));
       await tester.pumpWidget(page(ThemeDock.compactIndicator));
       await tester.pumpAndSettle();
-      expect(
-        tester.getSize(find.byKey(mark)).width,
-        lessThan(legacySize.width),
-      );
+      expect(tester.getSize(find.byKey(mark)), const Size(36, 42));
       for (var i = 0; i < 3; i++) {
         final target = find.byKey(ValueKey('home-tab-$i'));
         expect(tester.getSize(target).width, greaterThanOrEqualTo(48));

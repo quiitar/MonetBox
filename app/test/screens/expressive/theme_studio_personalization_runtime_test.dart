@@ -53,6 +53,73 @@ Widget _app(
 );
 
 void main() {
+  testWidgets(
+    'Station honors the existing dock component adjustments and wire modes',
+    (tester) async {
+      tester.view.physicalSize = const Size(400, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final personalized = ThemePersonalization(
+        components: {
+          ThemeComponentId.dockSurface: ThemeComponentCustomization(
+            cornerRadiusDp: 30,
+            paddingDp: 16,
+            gapDp: 10,
+          ),
+          ThemeComponentId.dockIndicator: ThemeComponentCustomization(
+            cornerRadiusDp: 12,
+          ),
+        },
+      );
+      final theme = _theme(personalized);
+      await tester.pumpWidget(
+        _app(
+          theme,
+          Scaffold(
+            bottomNavigationBar: ExpressiveBottomDock(
+              index: 2,
+              onSelect: (_) {},
+              includeRoutes: true,
+              showUnreadBadge: false,
+            ),
+          ),
+          reduce: true,
+          textScale: 1,
+        ),
+      );
+      final dock = find.byKey(const ValueKey('home-floating-dock'));
+      final marker = find.byKey(const ValueKey('home-dock-active-pill'));
+      final surfaceShape = tester
+          .widget<Material>(dock)
+          .borderRadius!
+          .resolve(TextDirection.ltr);
+      expect(surfaceShape.topLeft.x, 30);
+      expect(surfaceShape.bottomLeft.x, 0);
+      final stationShape =
+          (tester.widget<DecoratedBox>(marker).decoration as BoxDecoration)
+              .borderRadius!
+              .resolve(TextDirection.ltr);
+      expect(stationShape.topLeft.x, 12);
+      expect(stationShape.topRight.x, 6);
+      expect(tester.getSize(marker), const Size(44, 42));
+      final label = find.text('Routes');
+      expect(
+        tester.getRect(label).top - tester.getRect(marker).bottom,
+        greaterThanOrEqualTo(9),
+      );
+      for (var i = 0; i < 4; i++) {
+        final target = tester.getRect(find.byKey(ValueKey('home-tab-$i')));
+        expect(target.width, greaterThanOrEqualTo(48));
+        expect(target.height, greaterThanOrEqualTo(48));
+      }
+      expect(
+        tester.getRect(find.byKey(const ValueKey('home-tab-0'))).left,
+        closeTo(32, .1),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   test('specific component geometry overrides inherit all other v1 tokens', () {
     final style = ExpressiveThemeExtension(
       appearance: ThemeAppearance.legacy,

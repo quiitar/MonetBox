@@ -189,7 +189,7 @@ final class ThemeComponentCustomization {
         ThemeComponentField.seamDp,
         ThemeComponentField.minRowHeightDp,
       },
-      // The dock indicator remains a small capsule. Title pill radius is
+      // The station indicator has a bounded corner radius. Title pill radius is
       // applied only to its multiline form; single line always stays a pill.
       ThemeComponentId.dockIndicator => const {
         ThemeComponentField.cornerRadiusDp,

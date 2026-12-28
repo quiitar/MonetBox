@@ -229,60 +229,28 @@ class ExpressiveBottomDock extends StatefulWidget {
 
 class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     with SingleTickerProviderStateMixin {
-  late final AnimationController _position = AnimationController.unbounded(
+  // Selection is committed immediately. Only the corners of the selected
+  // station move; the old plate never travels or remains behind another icon.
+  late final AnimationController _station = AnimationController(
     vsync: this,
-    value: widget.index.toDouble(),
+    value: 1,
+    duration: ExpressiveMotion.effects,
   );
 
-  ThemeMotion? _motionMode;
-  ThemeMotionCustomization? _navOverride;
-
-  bool _indicatorCanTravel() {
-    final theme = Theme.of(context);
-    if (theme.extension<ExpressiveThemeExtension>() == null) return true;
-    final cs = theme.colorScheme;
-    final style = ExpressiveThemeExtension.of(context);
-    final dock = Color.alphaBlend(
-      style.cardSurface(cs, cs.surfaceContainerHigh),
-      cs.surface,
-    );
-    return [cs.onSurface, cs.onSurfaceVariant, cs.onPrimaryContainer].any(
-      (ink) =>
-          ExpressiveMotion.contrastRatio(ink, dock) >= 3 &&
-          ExpressiveMotion.contrastRatio(ink, cs.primaryContainer) >= 3,
-    );
-  }
-
-  void _retarget({required bool reduce}) => ExpressiveMotion.move(
-    _position,
-    widget.index.toDouble(),
-    // Without a common ink, a travelling indicator could bisect a glyph.
-    // Change the role atomically on that custom palette instead.
-    reduceMotion: reduce || !_indicatorCanTravel(),
-    motionContext: context,
-    group: ThemeMotionGroup.nav,
-    profile: ExpressiveMotion.quickSpring,
-  );
+  bool _canMorph() =>
+      !ExpressiveMotion.reduce(context, group: ThemeMotionGroup.nav) &&
+      ExpressiveMotion.intensity(context, ThemeMotionGroup.nav) > 0 &&
+      (_station.duration ?? Duration.zero) > Duration.zero;
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    final mode = ExpressiveMotion.modeOf(context);
-    if (!_indicatorCanTravel() && _position.isAnimating) {
-      _retarget(reduce: true);
-    }
-    final nav = ExpressiveThemeExtension.of(
+    _station.duration = ExpressiveMotion.duration(
       context,
-    ).motion(ThemeMotionGroup.nav);
-    if (mode != _motionMode || nav != _navOverride) {
-      _motionMode = mode;
-      _navOverride = nav;
-      final reduce = ExpressiveMotion.reduce(
-        context,
-        group: ThemeMotionGroup.nav,
-      );
-      if (reduce || _position.isAnimating) _retarget(reduce: reduce);
-    }
+      ExpressiveMotion.effects,
+      group: ThemeMotionGroup.nav,
+    );
+    if (!_canMorph() && _station.value != 1) _station.value = 1;
   }
 
   @override
@@ -290,21 +258,35 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     super.didUpdateWidget(oldWidget);
     if (oldWidget.index != widget.index ||
         oldWidget.includeRoutes != widget.includeRoutes) {
-      _retarget(
-        reduce: ExpressiveMotion.reduce(context, group: ThemeMotionGroup.nav),
-      );
+      if (_canMorph()) {
+        _station.forward(from: 0);
+      } else {
+        _station.value = 1;
+      }
     }
   }
 
   @override
   void dispose() {
-    _position.dispose();
+    _station.dispose();
     super.dispose();
   }
 
   static const _targetMinWidth = 48.0;
-  static const _iconMarkHeight = 32.0;
-  static const _iconMarkWidth = 54.0;
+  static const _iconMarkHeight = 42.0;
+  static const _iconMarkWidth = 44.0;
+
+  // Prefer the scheme's paired ink and never interpolate across a polarity
+  // change. An imported custom palette can have a nonstandard role pair.
+  Color _readableInk(Color preferred, Color background) {
+    if (ExpressiveMotion.contrastRatio(preferred, background) >= 4.5) {
+      return preferred;
+    }
+    return ExpressiveMotion.contrastRatio(Colors.black, background) >=
+            ExpressiveMotion.contrastRatio(Colors.white, background)
+        ? Colors.black
+        : Colors.white;
+  }
 
   // Keep the original three fixed zones whenever the real labels fit.
   // If they cannot all fit, use equal icon-only cells and one full-width
@@ -408,238 +390,182 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
             max: compact ? 8 : 24,
             component: ThemeComponentId.dockSurface,
           );
-    final navIntensity = ExpressiveMotion.intensity(
-      context,
-      ThemeMotionGroup.nav,
-    );
+    final dockSurface = style.cardSurface(cs, cs.surfaceContainerHigh);
+    final composite = Color.alphaBlend(dockSurface, cs.surface);
     return ColoredBox(
       color: cs.surface,
-      child: SafeArea(
-        top: false,
-        child: Padding(
-          padding: EdgeInsets.fromLTRB(inset, 4, inset, 8),
+      child: Material(
+        key: const ValueKey('home-floating-dock'),
+        color: dockSurface,
+        borderRadius: style.radius(
+          const BorderRadius.vertical(top: Radius.circular(24)),
+          component: ThemeComponentId.dockSurface,
+        ),
+        clipBehavior: Clip.antiAlias,
+        // The dock is attached to the screen edge, including the system
+        // bottom area. Only the content receives safe and horizontal insets.
+        child: SafeArea(
+          top: false,
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 520),
-              child: Material(
-                key: const ValueKey('home-floating-dock'),
-                color: style.cardSurface(cs, cs.surfaceContainerHigh),
-                borderRadius: style.radius(
-                  BorderRadius.circular(28),
-                  component: ThemeComponentId.dockSurface,
-                ),
-                clipBehavior: Clip.antiAlias,
-                child: Padding(
-                  padding: EdgeInsets.all(dockPadding),
-                  child: LayoutBuilder(
-                    builder: (context, limits) {
-                      final layout = _cellWidths(
-                        context,
-                        limits.maxWidth,
-                        [for (final tab in tabs) tab.$1],
-                        labelStyle,
-                        labelInset,
-                      );
-                      final widths = layout.widths;
-                      final compactCaption = layout.compactCaption;
-                      final selected = tabs[widget.index];
-                      final captionWidth = limits.maxWidth - labelInset * 2;
-                      final caption = style.labelForWidth(
-                        context,
-                        selected.$4,
-                        selected.$1,
-                        labelStyle,
-                        captionWidth,
-                        maxLines: 1,
-                      );
-                      // Reserve one line for whichever canonical or
-                      // user-localized glyphs are selected. Mixed CJK/Latin
-                      // fallback fonts can have different vertical metrics.
-                      var captionHeight = 0.0;
-                      if (compactCaption) {
-                        for (final tab in tabs) {
-                          final candidate = style.labelForWidth(
-                            context,
-                            tab.$4,
-                            tab.$1,
-                            labelStyle,
-                            captionWidth,
-                            maxLines: 1,
-                          );
-                          final painter = TextPainter(
-                            text: TextSpan(text: candidate, style: labelStyle),
-                            textDirection: Directionality.of(context),
-                            textScaler: MediaQuery.textScalerOf(context),
-                            locale: Localizations.maybeLocaleOf(context),
-                            maxLines: 1,
-                          )..layout(maxWidth: math.max(0, captionWidth));
-                          captionHeight = math.max(
-                            captionHeight,
-                            painter.height,
-                          );
-                          painter.dispose();
+              child: LayoutBuilder(
+                builder: (context, outerLimits) {
+                  final horizontal = math.min(
+                    inset + dockPadding,
+                    math.max(
+                      0.0,
+                      (outerLimits.maxWidth - _targetMinWidth * tabs.length) /
+                          2,
+                    ),
+                  );
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(
+                      horizontal,
+                      dockPadding + 4,
+                      horizontal,
+                      dockPadding + 4,
+                    ),
+                    child: LayoutBuilder(
+                      builder: (context, limits) {
+                        final layout = _cellWidths(
+                          context,
+                          limits.maxWidth,
+                          [for (final tab in tabs) tab.$1],
+                          labelStyle,
+                          labelInset,
+                        );
+                        final widths = layout.widths;
+                        final compactCaption = layout.compactCaption;
+                        final selected = tabs[widget.index];
+                        final captionWidth = limits.maxWidth - labelInset * 2;
+                        final caption = style.labelForWidth(
+                          context,
+                          selected.$4,
+                          selected.$1,
+                          labelStyle,
+                          captionWidth,
+                          maxLines: 1,
+                        );
+                        // Reserve one line for whichever canonical or
+                        // user-localized glyphs are selected. Mixed CJK/Latin
+                        // fallback fonts can have different vertical metrics.
+                        var captionHeight = 0.0;
+                        if (compactCaption) {
+                          for (final tab in tabs) {
+                            final candidate = style.labelForWidth(
+                              context,
+                              tab.$4,
+                              tab.$1,
+                              labelStyle,
+                              captionWidth,
+                              maxLines: 1,
+                            );
+                            final painter = TextPainter(
+                              text: TextSpan(
+                                text: candidate,
+                                style: labelStyle,
+                              ),
+                              textDirection: Directionality.of(context),
+                              textScaler: MediaQuery.textScalerOf(context),
+                              locale: Localizations.maybeLocaleOf(context),
+                              maxLines: 1,
+                            )..layout(maxWidth: math.max(0, captionWidth));
+                            captionHeight = math.max(
+                              captionHeight,
+                              painter.height,
+                            );
+                            painter.dispose();
+                          }
                         }
-                      }
-                      final showCaption =
-                          compactCaption &&
-                          ExpressiveThemeExtension.labelFits(
-                            context,
-                            caption,
-                            labelStyle,
-                            captionWidth,
-                            maxLines: 1,
-                          );
-                      var left = 0.0;
-                      final centers = <double>[];
-                      for (final width in widths) {
-                        centers.add(left + width / 2);
-                        left += width;
-                      }
-                      final iconRow = Stack(
-                        children: [
-                          Positioned.fill(
-                            child: IgnorePointer(
-                              child: AnimatedBuilder(
-                                animation: _position,
-                                builder: (context, _) {
-                                  final last = centers.length - 1;
-                                  final position = _position.value
-                                      .clamp(0.0, last.toDouble())
-                                      .toDouble();
-                                  final from = position.floor();
-                                  final center = lerpDouble(
-                                    centers[from],
-                                    centers[math.min(from + 1, last)],
-                                    position - from,
-                                  )!;
-                                  final stretch =
-                                      ExpressiveMotion.decorative(
-                                        context,
-                                        group: ThemeMotionGroup.nav,
-                                      )
-                                      ? (_position.velocity.abs() *
-                                                .55 *
-                                                navIntensity)
-                                            .clamp(0.0, 6.0)
-                                      : 0.0;
-                                  final width = math.min(
-                                    widths[math.min(position.round(), last)],
-                                    markWidth + stretch,
-                                  );
-                                  return Stack(
-                                    children: [
-                                      PositionedDirectional(
-                                        top: 0,
-                                        start: (center - width / 2)
-                                            .clamp(0.0, limits.maxWidth - width)
-                                            .toDouble(),
-                                        width: width,
-                                        height: _iconMarkHeight,
-                                        child: DecoratedBox(
-                                          key: const ValueKey(
-                                            'home-dock-active-pill',
+                        final showCaption =
+                            compactCaption &&
+                            ExpressiveThemeExtension.labelFits(
+                              context,
+                              caption,
+                              labelStyle,
+                              captionWidth,
+                              maxLines: 1,
+                            );
+                        final iconRow = IntrinsicHeight(
+                          child: Row(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              for (var i = 0; i < tabs.length; i++)
+                                SizedBox(
+                                  width: widths[i],
+                                  child: _destination(
+                                    context,
+                                    i,
+                                    tabs[i].$1,
+                                    tabs[i].$2,
+                                    tabs[i].$3,
+                                    markWidth: math.min(markWidth, widths[i]),
+                                    background: composite,
+                                    displayLabel: compactCaption
+                                        ? null
+                                        : style.labelForWidth(
+                                            context,
+                                            tabs[i].$4,
+                                            tabs[i].$1,
+                                            labelStyle,
+                                            widths[i] - labelInset * 2,
+                                            maxLines: 2,
                                           ),
-                                          decoration: BoxDecoration(
-                                            color: cs.primaryContainer,
-                                            // Opens slightly during travel; the
-                                            // selected resting mark is a pill.
-                                            borderRadius: BorderRadius.circular(
-                                              (style
-                                                          .component(
-                                                            ThemeComponentId
-                                                                .dockIndicator,
-                                                          )
-                                                          ?.cornerRadiusDp
-                                                          ?.toDouble() ??
-                                                      _iconMarkHeight / 2) -
-                                                  stretch / 3,
+                                    labelInset: labelInset,
+                                    labelStyle: labelStyle,
+                                  ),
+                                ),
+                            ],
+                          ),
+                        );
+                        if (!compactCaption) return iconRow;
+                        // The caption can span the whole dock while the
+                        // station centers and all click targets stay fixed.
+                        // Reserve the budget even for an oversized caption.
+                        return Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            iconRow,
+                            Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: labelInset,
+                              ),
+                              child: SizedBox(
+                                height: captionHeight,
+                                child: showCaption
+                                    ? Align(
+                                        alignment: AlignmentDirectional(
+                                          2.0 *
+                                                  widget.index /
+                                                  (tabs.length - 1) -
+                                              1.0,
+                                          0,
+                                        ),
+                                        child: ExcludeSemantics(
+                                          child: Text(
+                                            caption,
+                                            maxLines: 1,
+                                            textAlign: TextAlign.center,
+                                            style: labelStyle.copyWith(
+                                              color: _readableInk(
+                                                cs.onSurface,
+                                                composite,
+                                              ),
                                             ),
                                           ),
                                         ),
-                                      ),
-                                    ],
-                                  );
-                                },
+                                      )
+                                    : const SizedBox.shrink(),
                               ),
                             ),
-                          ),
-                          // The indicator alone rebuilds on spring ticks. All
-                          // destinations retain fixed hit areas, keyboard focus
-                          // and their unread/semantic state as it moves.
-                          IntrinsicHeight(
-                            child: Row(
-                              crossAxisAlignment: CrossAxisAlignment.stretch,
-                              children: [
-                                for (var i = 0; i < tabs.length; i++)
-                                  SizedBox(
-                                    width: widths[i],
-                                    child: _destination(
-                                      context,
-                                      i,
-                                      tabs[i].$1,
-                                      tabs[i].$2,
-                                      tabs[i].$3,
-                                      displayLabel: compactCaption
-                                          ? null
-                                          : style.labelForWidth(
-                                              context,
-                                              tabs[i].$4,
-                                              tabs[i].$1,
-                                              labelStyle,
-                                              widths[i] - labelInset * 2,
-                                              maxLines: 2,
-                                            ),
-                                      labelInset: labelInset,
-                                      labelStyle: labelStyle,
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ),
-                        ],
-                      );
-                      if (!compactCaption) return iconRow;
-                      // The caption can span the whole dock while the
-                      // spring's icon centers and all three click targets
-                      // stay fixed. Preserve the line budget even for a
-                      // pathological caption that cannot fit.
-                      return Column(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          iconRow,
-                          Padding(
-                            padding: EdgeInsets.symmetric(
-                              horizontal: labelInset,
-                            ),
-                            child: SizedBox(
-                              height: captionHeight,
-                              child: showCaption
-                                  ? Align(
-                                      alignment: AlignmentDirectional(
-                                        2.0 * widget.index / (tabs.length - 1) -
-                                            1.0,
-                                        0,
-                                      ),
-                                      child: ExcludeSemantics(
-                                        child: Text(
-                                          caption,
-                                          maxLines: 1,
-                                          textAlign: TextAlign.center,
-                                          style: labelStyle.copyWith(
-                                            color: cs.onSurface,
-                                          ),
-                                        ),
-                                      ),
-                                    )
-                                  : const SizedBox.shrink(),
-                            ),
-                          ),
-                        ],
-                      );
-                    },
-                  ),
-                ),
+                          ],
+                        );
+                      },
+                    ),
+                  );
+                },
               ),
             ),
           ),
@@ -655,68 +581,85 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     IconData inactive,
     IconData active, {
     required String? displayLabel,
+    required double markWidth,
+    required Color background,
     required double labelInset,
     required TextStyle labelStyle,
   }) {
     final cs = Theme.of(context).colorScheme;
     final style = ExpressiveThemeExtension.of(context);
     final selected = widget.index == destination;
-    final icon = AnimatedBuilder(
-      animation: _position,
-      builder: (context, _) {
-        final distance = (_position.value - destination).abs();
-        final proximity = (1 - distance / .42).clamp(0.0, 1.0);
-        final energy = (_position.velocity.abs() / 5).clamp(0.0, 1.0);
-        final scale =
-            selected &&
-                _position.isAnimating &&
-                ExpressiveMotion.decorative(
-                  context,
-                  group: ThemeMotionGroup.nav,
-                )
-            ? 1 +
-                  .055 *
-                      proximity *
-                      energy *
-                      ExpressiveMotion.intensity(context, ThemeMotionGroup.nav)
-            : 1.0;
-        final preferred = selected
-            ? cs.onPrimaryContainer
-            : cs.onSurfaceVariant;
-        var ink = preferred;
-        if (_position.isAnimating) {
-          // The pill may cross an icon during a rapid reversal. Keep that
-          // glyph readable over both actual surfaces during the flight.
-          for (final candidate in [
-            preferred,
-            cs.onSurface,
-            cs.onPrimaryContainer,
-          ]) {
-            if (ExpressiveMotion.contrastRatio(
-                      candidate,
-                      Color.alphaBlend(
-                        style.cardSurface(cs, cs.surfaceContainerHigh),
-                        cs.surface,
+    final preferred = selected ? cs.onPrimary : cs.onSurfaceVariant;
+    final ink = _readableInk(preferred, selected ? cs.primary : background);
+    final glyph = Icon(
+      selected ? active : inactive,
+      key: ValueKey('home-dock-icon-$destination'),
+      color: ink,
+      size: 24,
+    );
+    final badgedGlyph =
+        destination == (widget.includeRoutes ? 3 : 2) && widget.showUnreadBadge
+        ? UnreadChatBadge(
+            chat: widget.chat,
+            backgroundColor: selected
+                ? ink
+                : _readableInk(cs.primary, background),
+            child: glyph,
+          )
+        : glyph;
+    final icon = Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        if (selected)
+          ExcludeSemantics(
+            child: IgnorePointer(
+              child: AnimatedBuilder(
+                animation: _station,
+                builder: (context, _) {
+                  final radius =
+                      style
+                          .component(ThemeComponentId.dockIndicator)
+                          ?.cornerRadiusDp
+                          ?.toDouble() ??
+                      16;
+                  final intensity = ExpressiveMotion.intensity(
+                    context,
+                    ThemeMotionGroup.nav,
+                  );
+                  final t = ExpressiveMotion.effectsCurve.transform(
+                    _station.value,
+                  );
+                  // The footprint and color are constant from the first
+                  // frame; only a directional corner is sculpted.
+                  final start = Radius.circular(
+                    radius + (21 - radius) * intensity * (1 - t),
+                  );
+                  final end = Radius.circular(
+                    radius / 2 + (21 - radius / 2) * intensity * (1 - t),
+                  );
+                  return SizedBox(
+                    width: markWidth,
+                    height: _iconMarkHeight,
+                    child: DecoratedBox(
+                      key: const ValueKey('home-dock-active-pill'),
+                      decoration: BoxDecoration(
+                        color: cs.primary,
+                        borderRadius: BorderRadiusDirectional.only(
+                          topStart: start,
+                          topEnd: end,
+                          bottomStart: start,
+                          bottomEnd: start,
+                        ).resolve(Directionality.of(context)),
                       ),
-                    ) >=
-                    3 &&
-                ExpressiveMotion.contrastRatio(
-                      candidate,
-                      cs.primaryContainer,
-                    ) >=
-                    3) {
-              ink = candidate;
-              break;
-            }
-          }
-        }
-        return Transform.scale(
-          key: ValueKey('home-dock-icon-$destination'),
-          scale: scale,
-          transformHitTests: false,
-          child: Icon(selected ? active : inactive, color: ink, size: 22),
-        );
-      },
+                    ),
+                  );
+                },
+              ),
+            ),
+          ),
+        badgedGlyph,
+      ],
     );
     final destinationButton = Semantics(
       button: true,
@@ -727,12 +670,15 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
         onTap: () {
           if (!selected) widget.onSelect(destination);
         },
-        enableFeedback: false, // HomeScreen already supplies selection haptics.
+        // The navigation owner supplies exactly one accepted selection cue.
+        enableFeedback: false,
+        feedbackManagedByOwner: true,
+        pressScale: 1,
         splashFactory: NoSplash.splashFactory,
         borderRadius: BorderRadius.circular(24),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: style.rowMinHeight(displayLabel == null ? 48 : 56),
+            minHeight: style.rowMinHeight(displayLabel == null ? 56 : 64),
           ),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
@@ -746,18 +692,12 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
               children: [
                 SizedBox(
                   height: _iconMarkHeight,
-                  child: Center(
-                    child:
-                        destination == (widget.includeRoutes ? 3 : 2) &&
-                            widget.showUnreadBadge
-                        ? UnreadChatBadge(chat: widget.chat, child: icon)
-                        : icon,
-                  ),
+                  child: Center(child: icon),
                 ),
                 if (displayLabel != null) ...[
                   SizedBox(
                     height: style.spacing(
-                      3,
+                      4,
                       component: ThemeComponentId.dockSurface,
                     ),
                   ),
@@ -766,7 +706,13 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                       displayLabel,
                       textAlign: TextAlign.center,
                       style: labelStyle.copyWith(
-                        color: selected ? cs.onSurface : cs.onSurfaceVariant,
+                        color: _readableInk(
+                          selected ? cs.primary : cs.onSurfaceVariant,
+                          background,
+                        ),
+                        fontWeight: style.weight(
+                          selected ? FontWeight.w600 : FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),

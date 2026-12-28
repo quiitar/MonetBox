@@ -7,10 +7,16 @@ import '../../../services/lxbox_chat/lxbox_chat.dart';
 /// Preserves notification visibility when Chats lives in Settings rather
 /// than in a navigation drawer. It never navigates or changes read state.
 class UnreadChatBadge extends StatelessWidget {
-  const UnreadChatBadge({super.key, required this.child, this.chat});
+  const UnreadChatBadge({
+    super.key,
+    required this.child,
+    this.chat,
+    this.backgroundColor,
+  });
 
   final Widget child;
   final AiChatController? chat;
+  final Color? backgroundColor;
 
   @override
   Widget build(BuildContext context) {
@@ -28,7 +34,8 @@ class UnreadChatBadge extends StatelessWidget {
           child: Badge(
             isLabelVisible: unread,
             smallSize: 8,
-            backgroundColor: Theme.of(context).colorScheme.primary,
+            backgroundColor:
+                backgroundColor ?? Theme.of(context).colorScheme.primary,
             child: child!,
           ),
         );

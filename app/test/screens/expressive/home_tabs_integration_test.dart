@@ -102,26 +102,49 @@ void main() {
   );
 
   testWidgets(
-    'dock selection gives one restrained icon settle, not a moving hit target',
+    'station selects immediately, morphs only its corners, and never moves tap targets',
     (tester) async {
-      await tester.pumpWidget(_app(reduceMotion: false));
-      final tab = _tab(1);
-      final rect = tester.getRect(tab);
-      final visual = find.byKey(const ValueKey('home-dock-icon-1'));
-      await tester.tap(tab);
-      await tester.pump();
-      var maxScale = 1.0;
-      for (var i = 0; i < 25; i++) {
-        await tester.pump(const Duration(milliseconds: 16));
-        final scale = tester.widget<Transform>(visual).transform.storage[0];
-        if (scale > maxScale) maxScale = scale;
-        expect(scale, lessThanOrEqualTo(1.06));
-        expect(tester.getRect(tab), rect);
+      tester.view.devicePixelRatio = 1;
+      tester.view.physicalSize = const Size(400, 800);
+      addTearDown(tester.view.reset);
+      await tester.pumpWidget(
+        _app(reduceMotion: false, fourDestinations: true),
+      );
+      final targets = [for (var i = 0; i < 4; i++) tester.getRect(_tab(i))];
+      final marker = find.byKey(const ValueKey('home-dock-active-pill'));
+      BorderRadius radii() =>
+          (tester.widget<DecoratedBox>(marker).decoration as BoxDecoration)
+              .borderRadius!
+              .resolve(TextDirection.ltr);
+      expect(tester.getSize(marker), const Size(44, 42));
+      expect(radii().topRight.x, closeTo(8, .01));
+      expect(radii().topLeft.x, closeTo(16, .01));
+      for (final next in [3, 1, 2]) {
+        await tester.tap(_tab(next));
+        await tester.pump();
+        expect(marker, findsOneWidget);
+        expect(
+          tester.getRect(marker).center.dx,
+          closeTo(targets[next].center.dx, 1),
+        );
+        expect(tester.getSize(marker), const Size(44, 42));
+        final icon = find.byKey(ValueKey('home-dock-icon-$next'));
+        expect(tester.getRect(icon).center, tester.getRect(marker).center);
+        expect(radii().topRight.x, greaterThan(8));
+        await tester.pump(const Duration(milliseconds: 32));
+        expect(
+          tester.getRect(marker).center.dx,
+          closeTo(targets[next].center.dx, 1),
+        );
+        expect(tester.getSize(marker), const Size(44, 42));
+        for (var i = 0; i < 4; i++) {
+          expect(tester.getRect(_tab(i)), targets[i]);
+        }
       }
-      expect(maxScale, greaterThan(1.01));
       await tester.pumpAndSettle();
-      expect(tester.widget<Transform>(visual).transform.storage[0], 1);
+      expect(radii().topRight.x, closeTo(8, .01));
       expect(tester.binding.hasScheduledFrame, isFalse);
+      expect(tester.takeException(), isNull);
     },
   );
 
@@ -132,7 +155,7 @@ void main() {
     (320.0, TextDirection.rtl),
   ]) {
     testWidgets(
-      'floating dock stays inset and retargets without ghosting ($width $direction)',
+      'integrated station dock respects insets and retargets without ghosting ($width $direction)',
       (tester) async {
         tester.view.devicePixelRatio = 1;
         tester.view.physicalSize = Size(width, 680);
@@ -148,14 +171,19 @@ void main() {
         final pill = find.byKey(const ValueKey('home-dock-active-pill'));
         final dockRect = tester.getRect(dock);
         final initial = tester.getRect(pill);
-        expect(dockRect.left, greaterThan(0));
-        expect(dockRect.right, lessThan(width));
-        expect(dockRect.bottom, lessThanOrEqualTo(680 - 24));
+        expect(dockRect.left, closeTo(0, .1));
+        expect(dockRect.right, closeTo(width, .1));
+        expect(dockRect.bottom, closeTo(680, .1));
         final targets = [
           for (var index = 0; index < 3; index++) tester.getRect(_tab(index)),
         ];
         expect(
-          targets.every((rect) => rect.width >= 48 && rect.height >= 48),
+          targets.every(
+            (rect) =>
+                rect.width >= 48 &&
+                rect.height >= 48 &&
+                rect.bottom <= 680 - 24,
+          ),
           isTrue,
         );
         expect(initial.center.dx, closeTo(targets[0].center.dx, 1));
@@ -223,7 +251,7 @@ void main() {
         }
         expect(
           tester.getRect(pill).center.dx,
-          isNot(closeTo(initial.center.dx, 1)),
+          closeTo(targets[2].center.dx, 1),
         );
         await retarget(1);
         await tester.pump(const Duration(milliseconds: 32));
@@ -292,8 +320,8 @@ void main() {
         final rect = tester.getRect(_tab(index));
         expect(rect.left, greaterThanOrEqualTo(0));
         expect(rect.right, lessThanOrEqualTo(fixture.width));
-        expect(rect.height, greaterThanOrEqualTo(44));
-        expect(rect.width, greaterThanOrEqualTo(44));
+        expect(rect.height, greaterThanOrEqualTo(48));
+        expect(rect.width, greaterThanOrEqualTo(48));
       }
       expect(_tab(3), findsNothing);
       expect(find.byType(Drawer), findsNothing);

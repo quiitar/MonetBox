@@ -386,6 +386,32 @@ void main() {
     expect(services.applies, 0);
   });
 
+  testWidgets(
+    'dock choices name the Station design without changing stored modes',
+    (tester) async {
+      final services = _FakeServices();
+      await _open(tester, services, reduced: true);
+      await _create(tester);
+      await _tap(tester, 'studio-group-shapes');
+      final normal = _key('studio-dock-mattePill');
+      final compact = _key('studio-dock-compactIndicator');
+      await tester.ensureVisible(normal);
+      await _idle(tester);
+      expect(
+        find.descendant(of: normal, matching: find.text('Station')),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(of: compact, matching: find.text('Compact station')),
+        findsOneWidget,
+      );
+      await _tap(tester, 'studio-dock-compactIndicator');
+      expect(services.previewed!.appearance.dock, ThemeDock.compactIndicator);
+      await _tap(tester, 'studio-dock-mattePill');
+      expect(services.previewed!.appearance.dock, ThemeDock.mattePill);
+    },
+  );
+
   testWidgets('one slider drag is one undo and one redo', (tester) async {
     final services = _FakeServices();
     await _open(tester, services, reduced: true);

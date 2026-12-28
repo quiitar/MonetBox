@@ -11181,8 +11181,8 @@
   "Community themes": {
     "value": "Темы сообщества"
   },
-  "Compact indicator": {
-    "value": "Компактный индикатор"
+  "Compact station": {
+    "value": "Компактная станция"
   },
   "Component details": {
     "value": "Параметры элемента"
@@ -11361,8 +11361,8 @@
   "Lowest surface": {
     "value": "Самая низкая поверхность"
   },
-  "Matte pill": {
-    "value": "Матовая капсула"
+  "Station": {
+    "value": "Станция"
   },
   "Minimum row height": {
     "value": "Минимальная высота строки"
