@@ -53,7 +53,7 @@ The app is available in English, Russian, and Simplified Chinese.
 
 ## Home screen design
 
-In the **MonetBox 2.27.4-rc.2 beta**, open **Settings → Appearance → Home screen design** to choose **Default** or **Signal**. Signal brings a more expressive dashboard with an organically morphing connection control. The original interface remains the default. Theme Studio was a preview in rc.1 and is not exposed in rc.2; saved profile data is retained. Stable 2.27.3 is unchanged.
+In **MonetBox 2.27.4**, open **Settings → Appearance → Home screen design** to choose **Default** or **Signal**. Signal brings a more expressive dashboard with an organically morphing connection control. The original interface remains the default. Theme Studio was a preview in rc.1 and is not included in the stable release; saved profile data is retained.
 
 ## Documentation and contributing
 

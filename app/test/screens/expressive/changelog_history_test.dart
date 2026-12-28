@@ -71,24 +71,34 @@ void main() {
     expect(history.find('2.27.4-rc.3'), isNull);
   });
 
-  test('published beta notes parse for the exact tag in all languages', () {
-    final rc1 = File('../docs/releases/v2.27.4-rc.1.md').readAsStringSync();
-    final notes = GitHubOtaNotes.parse(rc1, tag: 'v2.27.4-rc.1');
-    expect(notes, isNotNull);
-    expect(notes!.forLanguage('en'), contains('Station navigation'));
-    expect(notes.forLanguage('ru'), contains('Докбар «Станция»'));
-    expect(notes.forLanguage('zh'), contains('站点式导航栏'));
-    expect(GitHubOtaNotes.parse(rc1, tag: 'v2.27.4'), isNull);
-    final body = File('../RELEASE_NOTES.md').readAsStringSync();
-    expect(body, File('../docs/releases/v2.27.4-rc.2.md').readAsStringSync());
-    final signal = GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.2');
-    expect(signal, isNotNull);
-    expect(signal!.forLanguage('en'), contains('Signal'));
-    expect(signal.forLanguage('ru'), contains('Сигнал'));
-    expect(signal.forLanguage('zh'), contains('信号'));
-    expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.1'), isNull);
-    expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4'), isNull);
-  });
+  test(
+    'published stable and beta notes parse for exact tags in all languages',
+    () {
+      final rc1 = File('../docs/releases/v2.27.4-rc.1.md').readAsStringSync();
+      final notes = GitHubOtaNotes.parse(rc1, tag: 'v2.27.4-rc.1');
+      expect(notes, isNotNull);
+      expect(notes!.forLanguage('en'), contains('Station navigation'));
+      expect(notes.forLanguage('ru'), contains('Докбар «Станция»'));
+      expect(notes.forLanguage('zh'), contains('站点式导航栏'));
+      expect(GitHubOtaNotes.parse(rc1, tag: 'v2.27.4'), isNull);
+      final body = File('../RELEASE_NOTES.md').readAsStringSync();
+      expect(body, File('../docs/releases/v2.27.4.md').readAsStringSync());
+      final stable = GitHubOtaNotes.parse(body, tag: 'v2.27.4');
+      expect(stable, isNotNull);
+      expect(stable!.forLanguage('en'), contains('Station navigation dock'));
+      expect(stable.forLanguage('ru'), contains('докбар «Станция»'));
+      expect(stable.forLanguage('zh'), contains('站点式底部导航栏'));
+      final rc2 = File('../docs/releases/v2.27.4-rc.2.md').readAsStringSync();
+      final signal = GitHubOtaNotes.parse(rc2, tag: 'v2.27.4-rc.2');
+      expect(signal, isNotNull);
+      expect(signal!.forLanguage('en'), contains('Signal'));
+      expect(signal.forLanguage('ru'), contains('Сигнал'));
+      expect(signal.forLanguage('zh'), contains('信号'));
+      expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.1'), isNull);
+      expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.2'), isNull);
+      expect(GitHubOtaNotes.parse(rc2, tag: 'v2.27.4'), isNull);
+    },
+  );
 
   test(
     'every shipped summary has RU, EN and ZH and unknown locale falls back',
