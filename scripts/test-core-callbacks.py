@@ -62,6 +62,30 @@ class CoreCallbackCheck(unittest.TestCase):
         self.assert_rejected({'classes.dex': method('La/b;', 'a', HANDLER(A))}, 'findConnectionOwner')
         self.assert_rejected({'classes.dex': method(LIBBOX+'Bridge;', 'owner', OWNER)}, 'bridge handlers')
 
+    def test_modified_utf8_literal_does_not_break_disassembly(self):
+        # DEX strings are MUTF-8: encoded NUL and UTF-16 surrogate pairs are
+        # not valid ordinary UTF-8. Both can occur in real dexdump output.
+        body = method(LIBBOX+'Bridge;', 'owner', 'const-string literal',
+                      OWNER, HANDLER(A)).encode('ascii')
+        body = body.replace(b'literal', b'\xc0\x80\xed\xa0\xbd\xed\xb8\x80')
+        result = self.run_check({'classes.dex': body})
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+
+    def test_modified_utf8_never_hides_merged_callback(self):
+        body = method('La/b;', 'merged', 'const-string literal',
+                      OWNER, HANDLER(A)).encode('ascii')
+        body = body.replace(b'literal', b'\xc0\x80')
+        self.assert_rejected({'classes.dex': body}, 'outside libbox')
+
+    def test_modified_utf8_receiver_names_do_not_hide_shared_forwarder(self):
+        # Preserve *distinct* raw receiver descriptors even when their MUTF-8
+        # byte sequences cannot be decoded by Python's UTF-8 codec.
+        body = method(LIBBOX+'Bridge;', 'owner', OWNER, HANDLER(A)) + method(
+            'La/b;', 'merged', HANDLER('La/RECEIVER1;'), HANDLER('La/RECEIVER2;'))
+        body = body.encode('ascii').replace(b'RECEIVER1', b'\xed\xa0\xbd\xed\xb8\x80').replace(
+            b'RECEIVER2', b'\xed\xa0\xbd\xed\xb8\x81')
+        self.assert_rejected({'classes.dex': body}, 'shared forwarder')
+
     def test_no_dex_does_not_pass(self):
         self.assert_rejected({'AndroidManifest.xml': ''}, 'no DEX')
 

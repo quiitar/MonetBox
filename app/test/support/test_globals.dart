@@ -148,6 +148,7 @@ void resetTestGlobals({bool binding = true}) {
   HomeController.heartbeatClockForTesting = null;
 
   // Хранилище и его производные кэши.
+  SettingsStorage.resetAbandonedIoForTesting();
   SettingsStorage.resetCacheForTesting();
   SettingsStorage.nodeListTwoColumns.value = true;
   ConfigDirtyCheck.resetForTesting();

@@ -14,11 +14,11 @@ import tempfile
 import zipfile
 from pathlib import Path
 
-LIBBOX = 'Lio/nekohasekai/libbox/'
-OWNER = LIBBOX + 'PlatformInterface;.findConnectionOwner:'
+LIBBOX = b'Lio/nekohasekai/libbox/'
+OWNER = LIBBOX + b'PlatformInterface;.findConnectionOwner:'
 # Bridge handler: (receiver, method number, byte buffer) -> byte array.
 HANDLER = re.compile(
-    r'invoke-static.*?(L[\w/$-]+;)\.([\w$<>-]+):\((L[\w/$-]+;)ILjava/nio/ByteBuffer;\)\[B')
+    rb'invoke-static.*?(L[\w/$\x80-\xff-]+;)\.([\w$<>\x80-\xff-]+):\((L[\w/$\x80-\xff-]+;)ILjava/nio/ByteBuffer;\)\[B')
 DEX_ENTRY = re.compile(r'(?:[^/]+/dex/)?classes(?:[2-9]|[1-9]\d+)?\.dex')
 
 
@@ -38,20 +38,22 @@ def dexdump():
 def methods(tool, dex):
     cls = name = None
     size, calls = 0, []
-    with subprocess.Popen([tool, '-d', str(dex)], stdout=subprocess.PIPE,
-                          text=True, errors='strict') as proc:
+    # DEX strings use modified UTF-8 (including C0 80 for NUL and surrogate
+    # pairs). dexdump can emit those bytes in literals/names. Parse its ASCII
+    # structure as bytes so even distinct non-ASCII descriptors stay distinct.
+    with subprocess.Popen([tool, '-d', str(dex)], stdout=subprocess.PIPE) as proc:
         for line in proc.stdout:
-            if match := re.search(r"Class descriptor\s+: '(.*)'", line):
+            if match := re.search(rb"Class descriptor\s+: '(.*)'", line):
                 if size:
                     yield cls, name, size, calls
                 cls, name, size, calls = match[1], None, 0, []
-            elif match := re.match(r"\s+name\s+: '(.*)'", line):
+            elif match := re.match(rb"\s+name\s+: '(.*)'", line):
                 if size:
                     yield cls, name, size, calls
                 name, size, calls = match[1], 0, []
-            elif match := re.match(r'\s+insns size\s+: (\d+)', line):
+            elif match := re.match(rb'\s+insns size\s+: (\d+)', line):
                 size = int(match[1])
-            elif 'invoke-' in line:
+            elif b'invoke-' in line:
                 calls.append(line)
         if size:
             yield cls, name, size, calls
@@ -87,13 +89,15 @@ def check(archive, tool):
     if not owners:
         bad.append('PlatformInterface.findConnectionOwner not found; keep rules failed or core bridge changed')
     for cls, name, size in owners:
-        print(f'Core owner callback: {cls}{name}, {size} code units')
+        label = (cls + name).decode('ascii', errors='backslashreplace')
+        print(f'Core owner callback: {label}, {size} code units')
         if not cls.startswith(LIBBOX):
-            bad.append(f'core callback outside libbox: {cls}{name}, {size} code units')
+            bad.append(f'core callback outside libbox: {label}, {size} code units')
     if not handlers:
         bad.append('bridge handlers not found; update checker for core bridge changes')
     for cls, name, size, count in shared:
-        bad.append(f'shared forwarder ({count} receiver types): {cls}{name}, {size} code units')
+        label = (cls + name).decode('ascii', errors='backslashreplace')
+        bad.append(f'shared forwarder ({count} receiver types): {label}, {size} code units')
     if bad:
         raise ValueError('\n'.join(bad))
     print(f'Core callback check passed: {len(owners)} owner callback(s), {handlers} handler occurrence(s)')

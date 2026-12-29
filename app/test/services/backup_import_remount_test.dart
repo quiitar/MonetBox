@@ -283,6 +283,9 @@ void main() {
       ),
     );
     await workspace.saveAs('Donor profile');
+    // All writes owned by this file are awaited. Fail before starting a
+    // scene swap if a test fixture has leaked unfinished I/O.
+    expect(SettingsStorage.hasPendingIoForTesting, isFalse);
     expect(
       await workspace.load('Local profile', stopVpn: () async => false),
       WorkspaceLoadOutcome.loaded,

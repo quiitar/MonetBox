@@ -509,6 +509,18 @@ class SettingsStorage {
   static bool get hasPendingIoForTesting =>
       _loadInFlight != null || _savesInFlight.isNotEmpty;
 
+  /// Whole-test-file boundary only (the bundle emulates a new isolate).
+  /// A previous widget test can abandon a save in a fake-async zone that will
+  /// never be pumped again. Its completion future cannot be awaited by the
+  /// next file's scene swap. Active I/O within one test must still be drained
+  /// with [settleSavesForTesting]; ordinary cache invalidation deliberately
+  /// leaves that tracking intact.
+  @visibleForTesting
+  static void resetAbandonedIoForTesting() {
+    _savesInFlight.clear();
+    _writesHeld = false;
+  }
+
   /// Test-only: drop in-memory cache so the next read goes back to disk.
   /// Used by unit tests that rotate `getApplicationDocumentsPath()` between
   /// runs to keep storage isolated.
