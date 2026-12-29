@@ -93,6 +93,13 @@ void main() {
           await tester.tap(entry);
           await tester.pumpAndSettle();
           expect(find.byType(ChangelogScreen), findsOneWidget);
+          // A listener attached to the completed asset Future is still queued
+          // in its originating real-async zone, not by pumpAndSettle. Wait for
+          // that same, already-loaded real asset before pumping the document.
+          final displayedAsset = await tester.runAsync(
+            () => rootBundle.loadString('assets/changelog.json'),
+          );
+          expect(displayedAsset, loaded);
           await tester.pumpAndSettle();
           final tag = find.byKey(const ValueKey('changelog-selected-tag'));
           expect(tag, findsOneWidget);
