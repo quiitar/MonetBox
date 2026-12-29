@@ -131,7 +131,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
 
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (!attached || owner !== this || intent?.action != BoxVpnService.BROADCAST_STATUS) return
+            if (!attached || owner !== this@VpnPlugin || intent?.action != BoxVpnService.BROADCAST_STATUS) return
             val wire = BgEvents.wireOf(intent) ?: return
             if (TunnelState.mirrorOrder(wire) == MirrorOrder.OLDER) return
             applyTunnelWire(wire)
