@@ -38,6 +38,11 @@ on:
         required: false
         default: ""
         type: string
+      skip_telegram:
+        description: "stable-release only: publish GitHub Release and OTA manifest without any Telegram announcement"
+        required: false
+        default: false
+        type: boolean
       abi:
         description: "build-fast only: which APK to build"
         required: false
@@ -197,6 +202,7 @@ jobs:
           bash scripts/test-beta-release.sh
           python3 scripts/test-apk-signer.py
           python3 scripts/test-core-callbacks.py
+          python3 -m unittest discover -s scripts/telegram_release -p 'test_*.py'
 
       - name: Flutter version pin
         id: flutter_pin
@@ -1190,3 +1196,66 @@ jobs:
           # [skip ci] чтобы не триггерить новый CI run на собственный коммит
           git commit -m "chore(release): update docs/latest.json → $TAG [skip ci]"
           git push origin HEAD:main
+
+
+  telegram-release:
+    name: Announce Stable in Telegram
+    needs: [meta, release, publish-manifest]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    # Stable only; no RCs, ordinary pushes, forks, drafts or retry duplicates.
+    # The Telegram step is optional and cannot invalidate published GitHub OTA.
+    continue-on-error: true
+    if: >-
+      github.repository == 'quiitar/MonetBox' &&
+      github.ref == 'refs/heads/main' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.event.inputs.run_mode == 'stable-release' &&
+      github.event.inputs.skip_telegram == 'false' &&
+      github.run_attempt == 1 &&
+      needs.meta.outputs.is_release == 'true' &&
+      needs.meta.outputs.is_prerelease != 'true' &&
+      needs.release.result == 'success' && needs.publish-manifest.result == 'success'
+    steps:
+      - name: Checkout exact published release commit
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          sparse-checkout: |
+            scripts/telegram_release
+            app/assets/fonts/Onest-Bold.ttf
+            app/assets/fonts/Onest-Medium.ttf
+            app/assets/icons/app_icon.png
+          sparse-checkout-cone-mode: false
+      - name: Verify published release and announce to @hackrealese
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN || secrets.UPDATER_BOT }}
+          TG_API_ID: ${{ secrets.TG_API_ID }}
+          TG_API_HASH: ${{ secrets.TG_API_HASH }}
+          RUN_MODE: ${{ github.event.inputs.run_mode }}
+          SKIP_TELEGRAM: ${{ github.event.inputs.skip_telegram }}
+          RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          if [ "${SKIP_TELEGRAM:-}" != false ]; then
+            echo "Telegram announcement not enabled for this dispatch; no posts sent."
+            exit 0
+          fi
+          if [ -z "${TG_BOT_TOKEN:-}" ] || [ -z "${TG_API_ID:-}" ] || [ -z "${TG_API_HASH:-}" ]; then
+            echo "Telegram credentials not configured; Stable GitHub release is unaffected."
+            exit 0
+          fi
+          [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+          assets="$RUNNER_TEMP/monetbox-telegram-assets"
+          mkdir -p "$assets"
+          gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$assets/release.json"
+          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > "$assets/tag-ref.json"
+          gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$assets" --pattern "LxBox-$RELEASE_TAG-universal.apk" --pattern checksums.txt
+          python3 -m pip install --quiet -r scripts/telegram_release/requirements.txt
+          python3 scripts/telegram_release/poster.py --tag "$RELEASE_TAG" --commit "$GITHUB_SHA" \
+            --release-json "$assets/release.json" --tag-ref-json "$assets/tag-ref.json" \
+            --assets-dir "$assets" --banner "$assets/banner.png"
