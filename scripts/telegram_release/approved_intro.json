@@ -1,0 +1,28 @@
+{
+  "tag": "v2.27.5",
+  "commit": "4321a04a0ce83bbc50c60d8ae80592a07265bee2",
+  "banner_sha256": "df1189951f16d82f04f099c836bd34f4ad6d7fec148a8ed32f9424bd0550927b",
+  "caption": "<b>MonetBox 2.27.5 · Stable</b>\n\nVPN-клиент для Android с открытым исходным кодом.\n\n<b>Главная фишка — Community Payloads.</b> Даже подписки некоторых VPN-сервисов, рассчитанные только на Happ, можно импортировать в MonetBox через совместимые адаптеры. В каталоге уже есть Happ и Forward VPN. Свои JSON-адаптеры можно предложить в <a href=\"https://github.com/quiitar/community-payloads\">открытый каталог сообщества</a>.\n\n<b>Что ещё внутри:</b>\n• Подписки, автоподбор серверов, лимиты и срок действия.\n• VPN и прокси, маршрутизация по приложениям, DNS, цепочки и балансировка.\n• VLESS / REALITY / XHTTP, WireGuard, AmneziaWG, Shadowsocks, WARP, Tailscale и другие протоколы.\n• Material 3 Expressive: «Сигнал», анимированный докбар, динамические цвета и AMOLED.\n• Трафик, тест скорости, диагностика, рабочие пространства, бэкапы и OTA.\n\nAndroid 7.0+ · RU / EN / 中文\nНужна своя подписка; совместимость зависит от сервиса. Универсальный APK — ниже.\n\n#monetbox #stable",
+  "keyboard": [
+    [
+      {
+        "text": "Скачать APK",
+        "url": "https://github.com/quiitar/MonetBox/releases/latest"
+      },
+      {
+        "text": "Исходный код",
+        "url": "https://github.com/quiitar/MonetBox"
+      }
+    ],
+    [
+      {
+        "text": "Быстрый старт",
+        "url": "https://github.com/quiitar/MonetBox/blob/main/docs/QUICK_START.ru.md"
+      },
+      {
+        "text": "Community Payloads",
+        "url": "https://github.com/quiitar/community-payloads"
+      }
+    ]
+  ]
+}
