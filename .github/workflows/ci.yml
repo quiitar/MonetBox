@@ -1,55 +1,12 @@
 name: CI
 on:
   workflow_dispatch:
-    inputs:
-      approved_intro:
-        description: "Publish the owner-approved MonetBox v2.27.5 introduction and universal APK once"
-        required: true
-        default: false
-        type: boolean
 permissions:
   contents: read
-  actions: read
-concurrency:
-  group: monetbox-approved-intro-v2.27.5
-  cancel-in-progress: false
 jobs:
-  publish:
-    name: Publish explicitly approved MonetBox introduction
-    if: github.repository == 'quiitar/MonetBox' && github.ref == 'refs/heads/post/monetbox-v2.27.5-intro-approved' && github.event_name == 'workflow_dispatch' && github.event.inputs.approved_intro == 'true' && github.run_attempt == 1
+  retired:
+    name: Approved MonetBox v2.27.5 introduction already published
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout protected one-off content
-        uses: actions/checkout@v7
-        with:
-          persist-credentials: false
-          sparse-checkout: scripts/telegram_release
-      - name: Verify the one-off is the first dispatch
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          count="$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?branch=post/monetbox-v2.27.5-intro-approved&event=workflow_dispatch&per_page=100" --jq '.total_count')"
-          test "$count" = 1 || { echo "One-off already dispatched or duplicate run; inspect delivery."; exit 1; }
-      - name: Download and independently verify approved Stable assets
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          set -euo pipefail
-          assets="$RUNNER_TEMP/approved-intro-assets"
-          mkdir -p "$assets"
-          gh api "repos/$GITHUB_REPOSITORY/releases/tags/v2.27.5" > "$assets/release.json"
-          gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.27.5" > "$assets/tag-ref.json"
-          gh api "repos/$GITHUB_REPOSITORY/releases/latest" > "$assets/latest-release.json"
-          gh release download v2.27.5 --repo "$GITHUB_REPOSITORY" --dir "$assets" --pattern 'LxBox-v2.27.5-universal.apk' --pattern checksums.txt
-          python3 -m pip install --quiet -r scripts/telegram_release/requirements.txt
-          python3 scripts/telegram_release/post_approved.py --assets-dir "$assets" --dry-run
-      - name: Send the exact approved two-post introduction
-        env:
-          TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN || secrets.UPDATER_BOT }}
-          TG_API_ID: ${{ secrets.TG_API_ID }}
-          TG_API_HASH: ${{ secrets.TG_API_HASH }}
-          APPROVED_INTRO: ${{ github.event.inputs.approved_intro }}
-        run: |
-          set -euo pipefail
-          python3 scripts/telegram_release/post_approved.py --assets-dir "$RUNNER_TEMP/approved-intro-assets"
+      - name: No further publication
+        run: echo "Retired one-off; Telegram messages 12 and 13 were confirmed. No posts will be sent."
