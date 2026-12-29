@@ -36,6 +36,7 @@ import 'settings_storage_keys.dart';
 import 'builder/node_link_pool.dart' show computeNodeLinkPool;
 import 'builder/node_link_resolve.dart' show NodeLinkTargets;
 import 'builder/rule_order.dart' show normalizeRuleOrder;
+import 'storage_migration/duplicate_directions.dart';
 import 'storage_migration/migrate_storage.dart';
 import 'storage_migration/folder_all_auto_nodes.dart';
 import 'storage_migration/rule_set_tag_refs.dart';
@@ -512,6 +513,7 @@ class SettingsStorage {
   /// Used by unit tests that rotate `getApplicationDocumentsPath()` between
   /// runs to keep storage isolated.
   static void resetCacheForTesting() {
+    _healedOnLoad = false;
     _cache = null;
     _pendingSave = null;
     // Чтение, начатое прошлым тестом (часто в fake-async зоне testWidgets),
@@ -526,6 +528,17 @@ class SettingsStorage {
   /// восстановить из `.bak`. Сбрасывается на первой успешной записи
   /// (юзер начал заново вводить данные).
   static bool get mainIsCorruptedForTesting => _mainIsCorrupted;
+
+  // A repaired scene cannot reuse a config that was built from duplicate tags.
+  static bool _healedOnLoad = false;
+
+  /// Consume the one-time load repair marker when restoring a saved scene.
+  static bool takeHealedOnLoad() {
+    final healed = _healedOnLoad;
+    _healedOnLoad = false;
+    return healed;
+  }
+
 
   /// Clears the in-memory cache (useful for tests).
   static void clearCache() => _cache = null;

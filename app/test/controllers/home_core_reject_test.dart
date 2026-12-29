@@ -120,6 +120,23 @@ void main() {
     expect(sw.elapsed, lessThan(const Duration(seconds: 2)));
   });
 
+  test('denied start completes the verdict even when the UI consumes the error',
+      () async {
+    messenger.setMockMethodCallHandler(methods, (call) async {
+      if (call.method == 'startVPN') return false;
+      return null;
+    });
+    controller.addListener(() {
+      if (controller.state.lastError != null) controller.clearError();
+    });
+    final result = await controller.startAndAwaitVerdict(
+      timeout: const Duration(milliseconds: 300),
+    );
+    expect(result, isNotEmpty);
+    expect(controller.state.lastError, isNull);
+    expect(controller.state.busy, isFalse);
+  });
+
   test('§498 — Disconnected скрывает плашку страховки', () {
     CoreRejectState.I.finish(const CoreRejectRun(
       outcome: CoreRejectOutcome.startedWithDisabled,

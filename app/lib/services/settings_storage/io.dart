@@ -153,10 +153,11 @@ Future<Map<String, dynamic>> _loadFromDisk() async {
     // 2. Main парсится → ok.
     final mainRead = await _tryReadFile(main);
     if (mainRead != null) {
-      SettingsStorage._cache =
-          await _migrateOnLoad(mainRead, main: main, bak: bak);
-      canonicalizeTunStackIn(SettingsStorage._cache!); // 815
-      return SettingsStorage._cache!;
+      final doc = await _migrateOnLoad(mainRead, main: main, bak: bak);
+      canonicalizeTunStackIn(doc); // 815
+      await _healDuplicateDirections(doc, main, bak);
+      SettingsStorage._cache = doc;
+      return doc;
     }
 
     // 3. Main битый. Пробуем `.bak`.
@@ -171,10 +172,11 @@ Future<Map<String, dynamic>> _loadFromDisk() async {
       // процесс убьют до этого — следующий `_load` тот же recovery
       // повторит (идемпотентно). Исключение — `.bak` формы 2.23.2: миграция
       // записывает результат сразу (§439 §3.2).
-      SettingsStorage._cache =
-          await _migrateOnLoad(bakRead, main: main, bak: bak);
-      canonicalizeTunStackIn(SettingsStorage._cache!); // 815
-      return SettingsStorage._cache!;
+      final doc = await _migrateOnLoad(bakRead, main: main, bak: bak);
+      canonicalizeTunStackIn(doc); // 815
+      await _healDuplicateDirections(doc, main, bak);
+      SettingsStorage._cache = doc;
+      return doc;
     }
 
     // 4. Main битый, bak не помог → drop с sticky flag.
@@ -195,6 +197,23 @@ Future<Map<String, dynamic>> _loadFromDisk() async {
     // документом без неё, и следующий старт мигрировал бы файл этой сборки.
     SettingsStorage._cache = _freshDoc();
     return SettingsStorage._cache!;
+  }
+}
+
+/// Repair before publishing the freshly loaded cache. Concurrent readers
+/// share the in-flight load instead of observing an unrepaired document.
+Future<void> _healDuplicateDirections(
+    Map<String, dynamic> doc, File main, File bak) async {
+  final tags = dropDuplicateDirectionsIn(doc);
+  if (tags.isEmpty) return;
+  SettingsStorage._healedOnLoad = true;
+  SettingsStorage.markConfigDirty();
+  AppLog.I.warning(
+      'SettingsStorage: duplicate direction tags repaired: ${tags.length}');
+  try {
+    await _atomicSave(doc, main: main, bak: bak, tmp: await _tmpFile());
+  } catch (e) {
+    AppLog.I.error('SettingsStorage: repaired directions could not be saved: $e');
   }
 }
 

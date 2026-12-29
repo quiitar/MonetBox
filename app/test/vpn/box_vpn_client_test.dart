@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:convert';
 
+// ignore: depend_on_referenced_packages
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/models/tunnel_status.dart';
@@ -40,6 +42,38 @@ void main() {
 
   tearDown(() {
     messenger.setMockMethodCallHandler(channel, null);
+  });
+
+  group('VPN consent request lifetime', () {
+    void run(int replyAfter, {int? consentUntil, required bool want,
+        bool consentResult = true}) {
+      fakeAsync((clock) {
+        var starts = 0;
+        messenger.setMockMethodCallHandler(channel, (call) async {
+          if (call.method == 'isVpnConsentOpen') {
+            return clock.elapsed.inSeconds < (consentUntil ?? 0);
+          }
+          if (call.method != 'startVPN') return null;
+          starts++;
+          await Future<void>.delayed(Duration(seconds: replyAfter));
+          return consentResult;
+        });
+        bool? result;
+        BoxVpnClient().startVPN(guarded: true).then((value) => result = value);
+        clock.elapse(const Duration(minutes: 10));
+        expect(result, want);
+        expect(starts, 1, reason: 'Never reopen the permission dialog by retrying start');
+      });
+    }
+
+    test('a permission dialog may stay open past the old start timeout',
+        () => run(105, consentUntil: 100, want: true));
+    test('a stuck service without an open permission dialog still times out',
+        () => run(40, want: false));
+    test('the service gets one normal timeout after permission closes',
+        () => run(500, consentUntil: 100, want: false));
+    test('a denied permission returns false, even after a long dialog',
+        () => run(105, consentUntil: 100, want: false, consentResult: false));
   });
 
   // §271 — memory limit: контракт wire-значений + нормализация ответов native.

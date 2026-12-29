@@ -563,6 +563,8 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                 BgClient.onMain { result.success(pending) }
             }
             "startVPN" -> startVpn(result, call.argument<Boolean>("guarded") == true)
+            // Reading the system consent dialog is not service startup time.
+            "isVpnConsentOpen" -> result.success(pendingVpnResult != null && activity != null)
             "getVpnStatus" -> {
                 // Pull-метод для re-sync UI после reattach Flutter-процесса
                 // (broadcast'ятся только переходы — если service уже Started,

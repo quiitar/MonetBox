@@ -1317,10 +1317,10 @@ class HomeController extends ChangeNotifier
       return null;
     }
     // Старт не дошёл до ядра (startVPN отказал / нет Activity) — вердикта не ждём.
-    if (!c.isCompleted &&
-        _state.tunnel == TunnelStatus.disconnected &&
-        _state.lastError != null) {
-      _settleStartOutcome(_state.lastError!.renderEn());
+    final problem = _startProblem;
+    if (!c.isCompleted && problem != null) {
+      // The visible error may already have been consumed by a UI listener.
+      _settleStartOutcome(problem);
       return c.future;
     }
     return c.future.timeout(effectiveTimeout, onTimeout: () {

@@ -753,7 +753,10 @@ class _RoutingScreenState extends State<RoutingScreen>
     }
     if (!mounted) return;
     setState(() {
-      _directions.add(created);
+      // A reread during the storage mutation can already contain this tag.
+      if (!_directions.any((d) => d.tag == created.tag)) {
+        _directions.add(created);
+      }
       _invalidateOutboundOptions();
     });
     _markDirty();

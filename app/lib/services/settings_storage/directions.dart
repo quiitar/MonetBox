@@ -71,6 +71,8 @@ Future<List<Direction>> _getDirections() async {
 Future<void> _setDirections(List<Direction> directions, {bool flush = true}) async {
   final data = await _load();
   data['directions'] = directions.map((c) => c.toJson()).toList();
+  // Even a stale screen or bulk restore may never persist duplicate tags.
+  dropDuplicateDirectionsIn(data);
   SettingsStorage._cache = data;
   SettingsStorage.markConfigDirty(); // §113 — config-significant
   if (flush) await _save();

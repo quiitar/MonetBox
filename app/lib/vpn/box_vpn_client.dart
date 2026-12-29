@@ -11,6 +11,7 @@ import '../models/tunnel_status.dart';
 import '../services/app_log.dart';
 import '../services/l10n/app_language_reconcile.dart'
     show AppLanguageNativeState;
+import 'box_vpn_client/start_consent.dart';
 import 'platform_channels.dart';
 import 'slow_calls_log.dart';
 
@@ -148,13 +149,31 @@ class BoxVpnClient {
   /// Request VPN start (may trigger system permission dialog). [guarded] —
   /// отказ ядра разберёт страховка окна (фича 478), службе чинить не нужно.
   Future<bool> startVPN({bool guarded = false}) async {
-    final ok = await _invoke<bool>(
-      _Methods.startVPN,
-      args: {'guarded': guarded},
-      timeout: _Timeouts.startVpn,
-      onTimeoutValue: false,
+    final reply = _methods.invokeMethod<bool>(
+      _Methods.startVPN, {'guarded': guarded},
     );
-    return ok ?? false;
+    return waitForVpnStartReply(
+      reply,
+      timeout: _Timeouts.startVpn,
+      consentOpen: _consentOpen,
+      onTimeout: () => AppLog.I.error(
+          'BoxVpnClient: ${_Methods.startVPN} timed out after '
+          '${_Timeouts.startVpn.inSeconds}s'),
+    );
+  }
+
+  Future<bool> _consentOpen() async {
+    try {
+      return await _invoke<bool>(
+            _Methods.isVpnConsentOpen,
+            timeout: _Timeouts.status,
+            onTimeoutValue: false,
+          ) ??
+          false;
+    } on MissingPluginException {
+      // Older test/native channels have no consent-status method.
+      return false;
+    }
   }
 
   /// §165 — headless-старт без Activity/consent (Debug API / automation).
@@ -1430,7 +1449,6 @@ class BoxVpnClient {
 
   /// Действия человека: он сам видит, что VPN не включился или не остановился.
   static const _userActions = {
-    _Methods.startVPN,
     _Methods.startVpnHeadless,
     _Methods.stopVPN,
     _Methods.forceStopVPN,
