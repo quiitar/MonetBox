@@ -2,6 +2,7 @@
 @Timeout(Duration(seconds: 180))
 library;
 
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/material.dart';
@@ -107,9 +108,32 @@ void main() {
     fail('не дождались: $what');
   }
 
+  Future<void> settleStorageWrites(WidgetTester tester) async {
+    // UI callbacks can update the in-memory cache before a queued save reaches
+    // disk. Pump its own fake-async zone while real file I/O completes; awaiting
+    // a queued save from runAsync would otherwise deadlock across the zones.
+    await realIoStep(tester);
+    for (var attempt = 0;
+        SettingsStorage.hasPendingIoForTesting && attempt < 200;
+        attempt++) {
+      await realIoStep(tester);
+    }
+    expect(
+      SettingsStorage.hasPendingIoForTesting,
+      isFalse,
+      reason: 'Finish routing settings writes before leaving the fake zone',
+    );
+  }
+
   Future<List<String>> storedOrder(WidgetTester tester) async {
-    final dirs = await tester.runAsync(SettingsStorage.getDirections);
-    return [for (final d in dirs!) d.tag];
+    // A cached order is not evidence that the drag was persisted. Read the
+    // atomically committed main file without invalidating the live UI cache.
+    final dirs = await tester.runAsync(() async {
+      final file = File('${tempDir.path}/docs/lxbox_settings.json');
+      final doc = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+      return (doc['directions'] as List).cast<Map<String, dynamic>>();
+    });
+    return [for (final d in dirs!) d['tag'] as String];
   }
 
   Future<void> pumpScreen(WidgetTester tester) async {
@@ -136,6 +160,7 @@ void main() {
         tester,
         () async => find.byType(ReorderGrabStrip).evaluate().length == 3,
         what: 'три Направления с drag-handle');
+    await settleStorageWrites(tester);
     expect(await storedOrder(tester), ['vpn-1', 'vpn-2', 'vpn-3']);
   }
 
@@ -161,11 +186,14 @@ void main() {
     if (whileDragging != null) await whileDragging();
     await gesture.up();
     await tester.pumpAndSettle();
+    await settleStorageWrites(tester);
   }
 
   Future<void> unmount(WidgetTester tester) async {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
+    // LazyPersistMixin.dispose may start another unawaited flush.
+    await settleStorageWrites(tester);
   }
 
   testWidgets(

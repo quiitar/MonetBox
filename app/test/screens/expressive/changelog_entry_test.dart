@@ -61,6 +61,15 @@ void main() {
     'offline update sheet exposes and opens the bundled changelog without checking for releases',
     (tester) async {
       final requests = <Uri>[];
+      // Large assets use an isolate for UTF-8 decoding. Complete the real
+      // bundled asset's cached Future before the widget fake-async zone
+      // requests it; awaiting that pending cached Future from runAsync after
+      // navigation otherwise deadlocks while fake-async is paused.
+      final loaded = await tester.runAsync(() async {
+        rootBundle.evict('assets/changelog.json');
+        return rootBundle.loadString('assets/changelog.json');
+      });
+      expect(loaded, isNotNull);
       await http.runWithClient(
         () async {
           await tester.pumpWidget(
@@ -84,21 +93,6 @@ void main() {
           await tester.tap(entry);
           await tester.pumpAndSettle();
           expect(find.byType(ChangelogScreen), findsOneWidget);
-          // Load the actual asset on the live test runner, not a fabricated release.
-          for (
-            var i = 0;
-            i < 30 &&
-                find
-                    .byKey(const ValueKey('changelog-selected-tag'))
-                    .evaluate()
-                    .isEmpty;
-            i++
-          ) {
-            await tester.runAsync(
-              () async => rootBundle.loadString('assets/changelog.json'),
-            );
-            await tester.pump();
-          }
           await tester.pumpAndSettle();
           final tag = find.byKey(const ValueKey('changelog-selected-tag'));
           expect(tag, findsOneWidget);
