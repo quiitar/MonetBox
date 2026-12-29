@@ -181,9 +181,11 @@ StorageMergeStats mergeStorageDoc(
       // A backup may intentionally have no HWID because transmission was
       // disabled. Only the opt-out can travel independently; metadata
       // without a valid matching identifier must never be merged.
-      final takeOptOut = canRestore &&
-          !value.containsKey(_hwidKey) &&
-          value['subscription_send_hwid'] == 'false';
+      // A deliberately cleared HWID is stored as an empty string, not an
+      // absent key. Always honour an explicit donor opt-out on a fresh
+      // recipient; even malformed donor identity fields cannot turn it on.
+      final takeOptOut =
+          canRestore && value['subscription_send_hwid'] == 'false';
       for (final v in value.entries) {
         final vk = v.key.toString();
         final identity = _identityKeys.contains(vk);

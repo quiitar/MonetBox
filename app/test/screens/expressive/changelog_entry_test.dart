@@ -117,6 +117,48 @@ void main() {
     },
   );
 
+  testWidgets('About offers only MonetBox GitHub releases and keeps provenance', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(1000, 2000);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    const utils = MethodChannel(PlatformChannels.utils);
+    final opened = <String>[];
+    messenger.setMockMethodCallHandler(utils, (call) async {
+      if (call.method == 'openUrl') {
+        opened.add((call.arguments as Map)['url'] as String);
+      }
+      return null;
+    });
+    addTearDown(() => messenger.setMockMethodCallHandler(utils, null));
+    for (final source in InstallSource.values) {
+      InstallSourceResolver.setForTest(source);
+      await tester.pumpWidget(MaterialApp(
+        key: ValueKey(source),
+        home: const AboutScreen(),
+      ));
+      await tester.pumpAndSettle();
+      expect(find.text('Installed from ${source.label}'), findsOneWidget);
+      expect(find.widgetWithText(ListTile, 'Google Play'), findsNothing);
+      expect(find.widgetWithText(ListTile, 'F-Droid'), findsNothing);
+      expect(find.text('Support the project'), findsNothing);
+      expect(find.text('L×Box'), findsOneWidget);
+      expect(find.text('Credits'), findsOneWidget);
+      final github = find.widgetWithText(ListTile, 'GitHub');
+      expect(github, findsOneWidget);
+      expect(
+        find.text('Installed from here'),
+        source == InstallSource.github ? findsOneWidget : findsNothing,
+      );
+      await tester.tap(github);
+      await tester.pumpAndSettle();
+      expect(opened.last, 'https://github.com/quiitar/MonetBox/releases');
+      expect(tester.takeException(), isNull);
+    }
+  });
+
   testWidgets('About exposes history even without an available update', (
     tester,
   ) async {

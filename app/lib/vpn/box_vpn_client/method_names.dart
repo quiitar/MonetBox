@@ -26,6 +26,7 @@ class _Methods {
   // VPN lifecycle
   static const startVPN = 'startVPN';
   static const isVpnConsentOpen = 'isVpnConsentOpen';
+  static const getVpnConsentState = 'getVpnConsentState';
   // §165 — headless-старт (Debug API/automation, без Activity/consent).
   static const startVpnHeadless = 'startVpnHeadless';
   static const stopVPN = 'stopVPN';

@@ -93,6 +93,23 @@ void main() {
     }
   });
 
+  test('старые и удалённые CTA поддержки не показываются в ленте', () {
+    const content = NudgeContent(title: 'title', message: 'message', links: [
+      NudgeLinkSpec('Donate', '@donatePage'),
+      NudgeLinkSpec('Поддержать проект', '@donateLink'),
+      NudgeLinkSpec(
+        '支持项目',
+        'https://github.com/Leadaxe/LxBox/blob/main/docs/DONATE.ru.md',
+      ),
+      NudgeLinkSpec('Internal', 'lxbox://route:about/donate'),
+      NudgeLinkSpec('About', 'lxbox://route:about'),
+      NudgeLinkSpec('Download', '@selfLink'),
+    ]);
+    final visible = content.expandLinks().links;
+    expect(visible.map((link) => link.label), ['About', 'Download']);
+    expect(visible.last.url, 'https://github.com/quiitar/MonetBox/releases');
+  });
+
   group('pick (pure)', () {
     test('порядок ленты: первое непрочитанное; прочитанные перешагиваются', () {
       final f = feed([msg(id: 'a'), msg(id: 'b'), msg(id: 'c')]);

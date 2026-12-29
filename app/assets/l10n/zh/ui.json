@@ -1086,9 +1086,6 @@
   "All directions": {
     "value": "所有方向"
   },
-  "All ways to support": {
-    "value": "所有支持方式"
-  },
   "Allocated in total": {
     "value": "累计分配"
   },
@@ -2523,8 +2520,8 @@
   "Downloaded \"%s\"": {
     "value": "已下载「%s」"
   },
-  "Google Play and F-Droid list the upstream L×Box project. Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources.": {
-    "value": "Google Play 和 F-Droid 上提供的是上游项目 L×Box。不同来源的构建可能使用不同的签名密钥，签名不同时无法覆盖安装。更换安装来源前请备份设置。"
+  "Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources.": {
+    "value": "不同来源的构建可能使用不同的签名密钥，签名不同时无法覆盖安装。更换安装来源前请备份设置。"
   },
   "Edit": {
     "value": "编辑"
@@ -4121,9 +4118,6 @@
   "Pause tunnel whenever screen turns off. Max battery savings, but pushes, incoming calls and background sync stop until the screen turns on again.": {
     "value": "每次熄屏都暂停隧道。最省电，但熄屏期间推送、来电和后台同步都会停止，直到屏幕重新亮起。"
   },
-  "Pay": {
-    "value": "支付"
-  },
   "Phone → %1$s → %2$s → Internet": {
     "value": "手机 → %1$s → %2$s → 互联网"
   },
@@ -5716,12 +5710,6 @@
   },
   "Support": {
     "value": "支持"
-  },
-  "Support L×Box": {
-    "value": "支持 L×Box"
-  },
-  "Support the project": {
-    "value": "支持本项目"
   },
   "Supported: vless / vmess / trojan / ss / hy2 / tuic / socks5 / proxy-http(s) / wireguard URLs": {
     "value": "支持：vless / vmess / trojan / ss / hy2 / tuic / socks5 / proxy-http(s) / wireguard 链接"

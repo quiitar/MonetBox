@@ -113,7 +113,10 @@ void main() {
   const donorHwid = '11111111111111111111111111111111';
   const localHwid = '22222222222222222222222222222222';
 
-  Future<BackupContents> donorBackup() async {
+  Future<BackupContents> donorBackup({
+    String hwid = donorHwid,
+    bool sendHwid = true,
+  }) async {
     return BackupContents(
       storage: {
         'storage_version': 3,
@@ -134,8 +137,8 @@ void main() {
           },
         ],
         'vars': {
-          SubscriptionIdentity.varHwid: donorHwid,
-          SubscriptionIdentity.varSendHwid: 'true',
+          SubscriptionIdentity.varHwid: hwid,
+          SubscriptionIdentity.varSendHwid: sendHwid.toString(),
           SubscriptionIdentity.varUserAgent: 'Donor/1',
           SubscriptionIdentity.varDeviceOs: 'android',
           SubscriptionIdentity.varVerOs: '13',
@@ -252,6 +255,24 @@ void main() {
       },
     );
   }
+
+  test('restore opted-out donor with cleared HWID keeps HTTP privacy', () async {
+    await seedIdentity();
+    const service = BackupService();
+    final file = await donorBackup(hwid: '', sendHwid: false);
+    await WorkspaceController.I.runExternalWrite(
+      () => service.applyImport(
+        file,
+        merge: true,
+        include: {BackupCategory.serverLists, BackupCategory.appSettings},
+      ),
+    );
+    expect(SubscriptionIdentity.hwid, localHwid);
+    expect(SubscriptionIdentity.sendHwid, isFalse);
+    expect(SubscriptionIdentity.fetchHeaders(), isEmpty);
+    final headers = await resolveSubscriptionIdentityHeaders(null, 'happ-android');
+    expect(headers.keys, ['User-Agent']);
+  });
 
   test('merge only selected server lists does not import identity', () async {
     await seedIdentity();

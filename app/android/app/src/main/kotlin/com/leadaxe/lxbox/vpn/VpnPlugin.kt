@@ -104,6 +104,8 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private var activity: Activity? = null
     private var statusSink: EventChannel.EventSink? = null
     private var pendingVpnResult: MethodChannel.Result? = null
+    private val vpnStartConsent = VpnStartConsentState<MethodChannel.Result>()
+
 
     /// Метка старта, ждущего согласия ([BoxVpnService.start]).
     private var pendingVpnGuarded = false
@@ -565,6 +567,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             "startVPN" -> startVpn(result, call.argument<Boolean>("guarded") == true)
             // Reading the system consent dialog is not service startup time.
             "isVpnConsentOpen" -> result.success(pendingVpnResult != null && activity != null)
+            "getVpnConsentState" -> result.success(vpnStartConsent.phase)
             "getVpnStatus" -> {
                 // Pull-метод для re-sync UI после reattach Flutter-процесса
                 // (broadcast'ятся только переходы — если service уже Started,
@@ -1077,9 +1080,19 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         }
     }
 
+    private fun finishVpnStart(result: MethodChannel.Result, ok: Boolean) {
+        if (vpnStartConsent.finish(result)) result.success(ok)
+    }
+
     private fun startVpn(result: MethodChannel.Result, guarded: Boolean) {
         if (activity == null) {
             result.error("NO_ACTIVITY", "No activity", null)
+            return
+        }
+        // A second interactive request must neither reopen consent nor reset
+        // the first request's sticky history while its service reply is pending.
+        if (!vpnStartConsent.begin(result)) {
+            result.success(false)
             return
         }
         // §192 — proxy-режим (port-only, без TUN): НЕ зовём VpnService.prepare()
@@ -1091,25 +1104,33 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             val hasTun = BgClient.callOr(context, "getHasTun", null, true)
             if (!hasTun) {
                 val ok = startService(guarded)
-                BgClient.onMain { result.success(ok) }
+                BgClient.onMain { finishVpnStart(result, ok) }
                 return@onLane
             }
             BgClient.onMain {
                 val act = activity
                 if (act == null) {
-                    result.error("NO_ACTIVITY", "No activity", null)
+                    if (vpnStartConsent.finish(result)) {
+                        result.error("NO_ACTIVITY", "No activity", null)
+                    }
                     return@onMain
                 }
-                val intent = VpnService.prepare(act)
-                if (intent != null) {
-                    pendingVpnResult = result
-                    pendingVpnGuarded = guarded
-                    act.startActivityForResult(intent, VPN_REQUEST_CODE)
-                } else {
-                    BgClient.onLane {
-                        val ok = startService(guarded)
-                        BgClient.onMain { result.success(ok) }
+                try {
+                    val intent = VpnService.prepare(act)
+                    if (intent != null) {
+                        vpnStartConsent.showDialog(result)
+                        pendingVpnResult = result
+                        pendingVpnGuarded = guarded
+                        act.startActivityForResult(intent, VPN_REQUEST_CODE)
+                    } else {
+                        BgClient.onLane {
+                            val ok = startService(guarded)
+                            BgClient.onMain { finishVpnStart(result, ok) }
+                        }
                     }
+                } catch (_: Exception) {
+                    if (pendingVpnResult === result) pendingVpnResult = null
+                    finishVpnStart(result, false)
                 }
             }
         }
@@ -1135,7 +1156,14 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         activity = binding.activity
         binding.addActivityResultListener(this)
     }
-    override fun onDetachedFromActivity() { activity = null }
+    override fun onDetachedFromActivity() {
+        activity = null
+        // Unlike a configuration change, permanent detachment cannot return a
+        // pending system dialog to this Activity. Do not retain its owner.
+        val pending = pendingVpnResult
+        pendingVpnResult = null
+        if (pending != null) finishVpnStart(pending, false)
+    }
 
     // -------------------------------------------------------------------------
     // ActivityResultListener
@@ -1201,18 +1229,19 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             return true
         }
         if (requestCode != VPN_REQUEST_CODE) return false
-        val r = pendingVpnResult
+        val r = pendingVpnResult ?: return true
         val guarded = pendingVpnGuarded
         pendingVpnResult = null
+        vpnStartConsent.closeDialog(r)
         if (resultCode == Activity.RESULT_OK) {
             BgClient.onLane {
                 val ok = startService(guarded)
-                BgClient.onMain { r?.success(ok) }
+                BgClient.onMain { finishVpnStart(r, ok) }
             }
         } else {
             // Статистика использования: старт без разрешения VPN (1030).
             UsageEvents.count(context, 1030, split = true)
-            r?.success(false)
+            finishVpnStart(r, false)
         }
         return true
     }

@@ -155,24 +155,36 @@ class BoxVpnClient {
     return waitForVpnStartReply(
       reply,
       timeout: _Timeouts.startVpn,
-      consentOpen: _consentOpen,
+      consentState: _consentState,
       onTimeout: () => AppLog.I.error(
           'BoxVpnClient: ${_Methods.startVPN} timed out after '
           '${_Timeouts.startVpn.inSeconds}s'),
     );
   }
 
-  Future<bool> _consentOpen() async {
+  Future<VpnConsentState> _consentState() async {
     try {
-      return await _invoke<bool>(
+      final state = await _invoke<String>(
+        _Methods.getVpnConsentState,
+        timeout: _Timeouts.status,
+        onTimeoutValue: 'none',
+      );
+      if (state == 'open') return VpnConsentState.open;
+      if (state == 'closed') return VpnConsentState.closed;
+      if (state == 'none') return VpnConsentState.none;
+    } on MissingPluginException {
+      // Older native channels know only whether the dialog is currently open.
+    }
+    try {
+      final open = await _invoke<bool>(
             _Methods.isVpnConsentOpen,
             timeout: _Timeouts.status,
             onTimeoutValue: false,
           ) ??
           false;
+      return open ? VpnConsentState.open : VpnConsentState.none;
     } on MissingPluginException {
-      // Older test/native channels have no consent-status method.
-      return false;
+      return VpnConsentState.none;
     }
   }
 

@@ -1287,9 +1287,6 @@
   "All directions": {
     "value": "Все Направления"
   },
-  "All ways to support": {
-    "value": "Все способы поддержки"
-  },
   "Allocated in total": {
     "value": "Выделено всего"
   },
@@ -2769,8 +2766,8 @@
   "Downloaded \"%s\"": {
     "value": "Скачан «%s»"
   },
-  "Google Play and F-Droid list the upstream L×Box project. Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources.": {
-    "value": "В Google Play и F-Droid представлен исходный проект L×Box. Сборки из разных источников могут иметь разные ключи подписи: при несовпадении подписей установить одну поверх другой нельзя. Перед сменой источника сохраните резервную копию настроек."
+  "Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources.": {
+    "value": "Сборки из разных источников могут иметь разные ключи подписи: при несовпадении подписей установить одну поверх другой нельзя. Перед сменой источника сохраните резервную копию настроек."
   },
   "Edit": {
     "value": "Изменить"
@@ -4394,9 +4391,6 @@
   "Pause tunnel whenever screen turns off. Max battery savings, but pushes, incoming calls and background sync stop until the screen turns on again.": {
     "value": "Приостанавливать туннель при каждом выключении экрана. Максимальная экономия, но push-уведомления, входящие звонки и фоновая синхронизация не работают, пока экран снова не включится."
   },
-  "Pay": {
-    "value": "Оплатить"
-  },
   "Phone → %1$s → %2$s → Internet": {
     "value": "Телефон → %1$s → %2$s → Интернет"
   },
@@ -6001,12 +5995,6 @@
   },
   "Support": {
     "value": "Поддержка"
-  },
-  "Support L×Box": {
-    "value": "Поддержать L×Box"
-  },
-  "Support the project": {
-    "value": "Поддержать проект"
   },
   "Supported: vless / vmess / trojan / ss / hy2 / tuic / socks5 / proxy-http(s) / wireguard URLs": {
     "value": "Поддерживаются ссылки vless / vmess / trojan / ss / hy2 / tuic / socks5 / proxy-http(s) / wireguard"

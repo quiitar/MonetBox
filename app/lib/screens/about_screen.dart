@@ -1,9 +1,7 @@
 import 'package:flutter/material.dart';
 import '../ui/app_brand.dart';
 import '../widgets/expressive/expressive_widgets.dart';
-import 'package:flutter/services.dart';
 
-import '../services/donate_methods.dart';
 import '../services/install_source.dart';
 import '../services/project_links.dart';
 import '../services/url_launcher.dart' as ul;
@@ -15,12 +13,7 @@ import 'app_settings_screen/widgets/update_status_row.dart';
 import 'changelog_screen.dart';
 
 class AboutScreen extends StatelessWidget {
-  const AboutScreen({super.key, this.openDonate = false});
-
-  /// §362 — открыть донат-попап сразу после первого кадра: кнопка
-  /// `lxbox://route:donate` в nudges-ленте ведёт к способам поддержки
-  /// ВНУТРИ приложения, а не на внешнюю страницу.
-  final bool openDonate;
+  const AboutScreen({super.key});
 
   // §362 — адреса живут в общем слое `ProjectLinks` (единственный источник:
   // раньше копии лежали здесь, в automation_tab и update_checker). Локальные
@@ -56,11 +49,6 @@ class AboutScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    if (openDonate) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (context.mounted) _showDonateDialog(context);
-      });
-    }
     return Scaffold(
       appBar: ExpressiveTopBar(title: Text(getLocalText.s("About"))),
       body: ListView(
@@ -194,12 +182,6 @@ class AboutScreen extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          FilledButton.icon(
-            onPressed: () => _showDonateDialog(context),
-            icon: const Icon(Icons.favorite),
-            label: Text(getLocalText.s("Support the project")),
-          ),
-          const SizedBox(height: 16),
           Text(
             getLocalText.s("Tech Stack"),
             style: Theme.of(context).textTheme.titleSmall?.copyWith(
@@ -229,143 +211,17 @@ class AboutScreen extends StatelessWidget {
       ),
     );
   }
-
-  /// §362 — попап поддержки строится из `assets/donate.json`
-  /// ([DonateMethods]), а не из вшитой в разметку таблицы адресов: добавить
-  /// сеть = дописать запись в JSON. Пустой/битый файл → в попапе остаётся
-  /// ссылка на веб-страницу поддержки, а не пустота.
-  void _showDonateDialog(BuildContext context) {
-    showDialog<void>(
-      context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(getLocalText.s("Support L×Box")),
-        contentPadding: const EdgeInsets.fromLTRB(24, 16, 24, 0),
-        content: SizedBox(
-          width: double.maxFinite,
-          child: FutureBuilder<List<DonateMethod>>(
-            future: DonateMethods.I.load(),
-            builder: (_, snap) {
-              if (snap.connectionState == ConnectionState.waiting) {
-                return const Padding(
-                  padding: EdgeInsets.symmetric(vertical: 24),
-                  child: Center(child: CircularProgressIndicator()),
-                );
-              }
-              final methods = snap.data ?? const <DonateMethod>[];
-              return ListView(
-                shrinkWrap: true,
-                children: [
-                  for (final m in methods) ...[
-                    _DonateTile(method: m, onCopy: _copyToClipboard),
-                    const Divider(height: 20),
-                  ],
-                  TextButton.icon(
-                    onPressed: () => ul.UrlLauncher.open(
-                        ProjectLinks.donatePageFor(
-                            LocaleController.I.effectiveTag)),
-                    icon: const Icon(Icons.open_in_new, size: 16),
-                    label: Text(getLocalText.s("All ways to support")),
-                  ),
-                ],
-              );
-            },
-          ),
-        ),
-        actions: [
-          TextButton(
-              onPressed: () => Navigator.pop(ctx),
-              child: Text(getLocalText.s("Close"))),
-        ],
-      ),
-    );
-  }
-
-  void _copyToClipboard(BuildContext context, String text) {
-    Clipboard.setData(ClipboardData(text: text));
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(getLocalText.s("Copied: %s", text))),
-    );
-  }
 }
 
-/// §362 — строка способа поддержки в попапе. `crypto`: название, адрес
-/// моноширинным (тап/кнопка — копирование) и кнопка оплаты (deeplink
-/// кошелька). `link`: одна кнопка. `note` необязателен.
-class _DonateTile extends StatelessWidget {
-  const _DonateTile({required this.method, required this.onCopy});
-
-  final DonateMethod method;
-  final void Function(BuildContext, String) onCopy;
-
-  @override
-  Widget build(BuildContext context) {
-    final cs = Theme.of(context).colorScheme;
-    final note = method.noteFor(LocaleController.I.effectiveTag);
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // l10n-exempt: network / brand name
-        Text(method.title,
-            style: const TextStyle(fontWeight: FontWeight.bold)),
-        if (note != null && note.isNotEmpty) ...[
-          const SizedBox(height: 2),
-          Text(note,
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant)),
-        ],
-        if (method.isCrypto) ...[
-          const SizedBox(height: 4),
-          GestureDetector(
-            onTap: () => onCopy(context, method.address!),
-            // l10n-exempt: wallet address
-            child: Text(method.address!,
-                style: const TextStyle(fontSize: 11, fontFamily: 'monospace')),
-          ),
-          Row(
-            children: [
-              TextButton.icon(
-                onPressed: () => onCopy(context, method.address!),
-                icon: const Icon(Icons.copy, size: 14),
-                label: Text(getLocalText.s("Copy"),
-                    style: const TextStyle(fontSize: 12)),
-              ),
-              TextButton.icon(
-                onPressed: () => ul.UrlLauncher.open(method.url),
-                icon: const Icon(Icons.account_balance_wallet_outlined, size: 14),
-                label: Text(getLocalText.s("Pay"),
-                    style: const TextStyle(fontSize: 12)),
-              ),
-            ],
-          ),
-        ] else ...[
-          const SizedBox(height: 4),
-          FilledButton.tonal(
-            onPressed: () => ul.UrlLauncher.open(method.url),
-            child: Text(getLocalText.s("Open")),
-          ),
-        ],
-      ],
-    );
-  }
-}
-
-/// §426 — все каналы распространения, всегда. До этого ссылка «Open in Google
-/// Play» / «View release» жила только внутри [_UpdateBlock] и появлялась лишь
-/// когда чекер нашёл новую версию; переехать на другой источник (или просто
-/// открыть страницу своего стора) было неоткуда. Текущий канал помечен, но
-/// тоже кликабелен — страница стора нужна и без обновления (отзыв, шаринг).
+/// MonetBox is distributed via GitHub. Keep detected provenance and the
+/// installed channel’s updater independent of the offered download link.
 class _SourcesCard extends StatelessWidget {
   const _SourcesCard();
 
-  static IconData _icon(InstallSource source) => switch (source) {
-        InstallSource.github => Icons.download_outlined,
-        InstallSource.play => Icons.shop_outlined,
-        InstallSource.fdroid => Icons.storefront_outlined,
-      };
-
   @override
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
-    final current = InstallSourceResolver.current;
+    final installedHere = InstallSourceResolver.current == InstallSource.github;
     return Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -377,42 +233,30 @@ class _SourcesCard extends StatelessWidget {
               style: const TextStyle(fontWeight: FontWeight.w500),
             ),
           ),
-          for (final source in InstallSource.values) ...[
-            ListTile(
-              leading: Icon(_icon(source)),
-              title: Text(source.label),
-              subtitle: source != InstallSource.github
-                  ? Text([
-                      getLocalText.s("Upstream project"),
-                      if (source == current) getLocalText.s("Installed from here"),
-                    ].join(' · '))
-                  : source == current
-                      ? Text(getLocalText.s("Installed from here"))
-                      : null,
-              isThreeLine: source != InstallSource.github && source == current,
-              trailing: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (source == current)
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: Icon(Icons.check, size: 18, color: cs.primary),
-                    ),
-                  const Icon(Icons.open_in_new, size: 18),
-                ],
-              ),
-              onTap: () => ul.UrlLauncher.open(
-                source.pageUrl,
-                fallbackUrl: source.updateUrlFallback,
-              ),
+          ListTile(
+            leading: const Icon(Icons.download_outlined),
+            title: Text(InstallSource.github.label),
+            subtitle: installedHere
+                ? Text(getLocalText.s("Installed from here"))
+                : null,
+            trailing: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (installedHere)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: Icon(Icons.check, size: 18, color: cs.primary),
+                  ),
+                const Icon(Icons.open_in_new, size: 18),
+              ],
             ),
-            if (source != InstallSource.values.last) const Divider(height: 1),
-          ],
+            onTap: () => ul.UrlLauncher.open(InstallSource.github.pageUrl),
+          ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Text(
               getLocalText.s(
-                  "Google Play and F-Droid list the upstream L×Box project. Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources."),
+                  "Builds from different sources may use different signing keys and cannot be installed over each other if signatures differ. Back up your settings before changing sources."),
               style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
             ),
           ),

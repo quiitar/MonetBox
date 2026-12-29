@@ -97,7 +97,6 @@ const kNudgeRouteTabs = <String, List<String>>{
   ],
   'stats': ['overview', 'connections', 'live'],
   'debug': ['logs', 'crashes', 'oom', 'profiling'],
-  'about': ['', 'donate'],
 };
 
 /// Всё, что открывает кнопка-ссылка: экраны и их вкладки.
@@ -118,10 +117,21 @@ int nudgeRouteTabIndex(String screen, String? tab) {
 /// `route:<screen>[/<tab>[/…]]` → сегменты payload'а.
 List<String> routeSegments(NudgeLinkAction a) => a.payload.split('/');
 
+/// Retired support routes must not degrade into the About screen, otherwise
+/// cached upstream nudges and generated AI buttons would still show a CTA.
+bool isRetiredDonateRoute(NudgeLinkAction a) {
+  if (a.action != 'route') return false;
+  final segments = routeSegments(a);
+  return segments.first == 'donate' ||
+      (segments.first == 'about' &&
+          segments.length > 1 && segments[1] == 'donate');
+}
+
 /// Может ли ЭТА версия приложения исполнить действие. false → кнопка
 /// скрывается молча (forward-compat с будущими действиями в JSON).
 bool isResolvableNudgeAction(NudgeLinkAction a) => switch (a.action) {
-      'route' => kNudgeRouteScreens.contains(routeSegments(a).first),
+      'route' => !isRetiredDonateRoute(a) &&
+          kNudgeRouteScreens.contains(routeSegments(a).first),
       'add' => a.payload.trim().isNotEmpty,
       'share' => a.payload.trim().isNotEmpty,
       _ => false,

@@ -111,6 +111,19 @@ void main() {
       });
     });
 
+    test('explicit opt-out with a saved blank HWID is not ignored', () {
+      final mine = doc('mine');
+      mergeStorageDoc(mine, doc('', identity: {
+        'subscription_send_hwid': 'false',
+        'subscription_user_agent': 'Donor/1',
+        'subscription_device_model': 'Donor phone',
+      }));
+      expect(mine['vars'], {
+        'subscription_hwid': 'mine', 'log_level': 'warn',
+        'subscription_send_hwid': 'false',
+      });
+    });
+
     test('explicitly saved HWID-only profile keeps its chosen identifier', () {
       final mine = doc('22222222222222222222222222222222', identity: {
         'subscription_send_hwid': 'true',

@@ -11,6 +11,7 @@ import '../subscription/user_agent.dart';
 import '../update_checker.dart' show isNewer;
 import '../version_info.dart';
 import 'active_time_tracker.dart';
+import 'nudge_nav.dart';
 import 'nudge_state.dart';
 
 /// §105/§356 — remote-managed лента сообщений «поддержи автора».
@@ -65,12 +66,24 @@ class NudgeContent {
         message: ProjectLinks.expand(message),
         links: [
           for (final l in links)
-            NudgeLinkSpec(
-              ProjectLinks.expand(l.label),
-              ProjectLinks.expand(l.url),
-            ),
+            if (!_isSupportLink(ProjectLinks.expand(l.url)))
+              NudgeLinkSpec(
+                ProjectLinks.expand(l.label),
+                ProjectLinks.expand(l.url),
+              ),
         ],
       );
+
+  // The upstream feed is cached and remotely managed. Filtering at display
+  // time hides both its legacy in-app donation CTA and the known external
+  // donation destinations without rewriting messages or their read history.
+  static bool _isSupportLink(String url) {
+    final action = NudgeLinkAction.parse(url);
+    if (action != null) return isRetiredDonateRoute(action);
+    return url == ProjectLinks.donate ||
+        url == ProjectLinks.donatePage ||
+        url == ProjectLinks.donatePageRu;
+  }
 
   static NudgeContent? fromJson(Object? raw) {
     if (raw is! Map) return null;

@@ -59,7 +59,7 @@ void main() {
 
     test('каждая цель из перечня открывается', () {
       expect(nudgeRouteTargets(),
-          containsAll(['vpn-settings', 'vpn-settings/mode', 'about/donate']));
+          containsAll(['vpn-settings', 'vpn-settings/mode', 'about']));
       for (final t in nudgeRouteTargets()) {
         expect(
             isResolvableNudgeAction(NudgeLinkAction.parse('lxbox://route:$t')!),
@@ -108,14 +108,14 @@ void main() {
           false);
     });
 
-    test('route:about/donate — донат вкладкой, отдельного слага нет', () {
-      final a = NudgeLinkAction.parse('lxbox://route:about/donate')!;
-      expect(routeSegments(a), ['about', 'donate']);
-      expect(isResolvableNudgeAction(a), true);
-      expect(
-          isResolvableNudgeAction(NudgeLinkAction.parse('lxbox://route:donate')!),
-          false,
-          reason: 'донат — состояние About, а не самостоятельный экран');
+    test('About доступен, прежний донат-маршрут скрыт и не предлагается AI', () {
+      expect(nudgeRouteTargets(), isNot(contains('about/donate')));
+      for (final route in ['about/donate', 'about/donate/extra', 'donate']) {
+        expect(isResolvableNudgeAction(NudgeLinkAction('route', route)), isFalse,
+            reason: route);
+      }
+      expect(isResolvableNudgeAction(const NudgeLinkAction('route', 'about')),
+          isTrue);
     });
 
     test('route: вкладка не влияет на резолвабельность', () {

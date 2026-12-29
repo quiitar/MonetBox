@@ -46,12 +46,13 @@ void main() {
 
   group('VPN consent request lifetime', () {
     void run(int replyAfter, {int? consentUntil, required bool want,
-        bool consentResult = true}) {
+        bool consentResult = true, int? expectedAt}) {
       fakeAsync((clock) {
         var starts = 0;
         messenger.setMockMethodCallHandler(channel, (call) async {
-          if (call.method == 'isVpnConsentOpen') {
-            return clock.elapsed.inSeconds < (consentUntil ?? 0);
+          if (call.method == 'getVpnConsentState') {
+            if (consentUntil == null) return 'none';
+            return clock.elapsed.inSeconds < consentUntil ? 'open' : 'closed';
           }
           if (call.method != 'startVPN') return null;
           starts++;
@@ -59,19 +60,26 @@ void main() {
           return consentResult;
         });
         bool? result;
-        BoxVpnClient().startVPN(guarded: true).then((value) => result = value);
+        int? resultAt;
+        BoxVpnClient().startVPN(guarded: true).then((value) {
+          result = value;
+          resultAt = clock.elapsed.inSeconds;
+        });
         clock.elapse(const Duration(minutes: 10));
         expect(result, want);
+        if (expectedAt != null) expect(resultAt, expectedAt);
         expect(starts, 1, reason: 'Never reopen the permission dialog by retrying start');
       });
     }
 
     test('a permission dialog may stay open past the old start timeout',
         () => run(105, consentUntil: 100, want: true));
+    test('consent closed before the first timeout still gets a startup window',
+        () => run(35, consentUntil: 29, want: true, expectedAt: 35));
     test('a stuck service without an open permission dialog still times out',
-        () => run(40, want: false));
+        () => run(40, want: false, expectedAt: 30));
     test('the service gets one normal timeout after permission closes',
-        () => run(500, consentUntil: 100, want: false));
+        () => run(500, consentUntil: 100, want: false, expectedAt: 150));
     test('a denied permission returns false, even after a long dialog',
         () => run(105, consentUntil: 100, want: false, consentResult: false));
   });

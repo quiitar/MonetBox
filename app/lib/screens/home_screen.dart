@@ -1257,7 +1257,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
         initialInput: a.payload,
       );
     }
-    if (a.action != 'route') return null;
+    if (a.action != 'route' || !isResolvableNudgeAction(a)) return null;
     final segs = routeSegments(a);
     final tab = segs.length > 1 ? segs[1] : null;
     final at = nudgeRouteTabIndex(segs.first, tab);
@@ -1317,9 +1317,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
       case 'debug':
         return DebugScreen(initialTab: at);
       case 'about':
-        // `about/donate` — экран About с сразу открытым попапом способов
-        // поддержки (донат — состояние экрана, а не отдельный экран).
-        return AboutScreen(openDonate: tab == 'donate');
+        return const AboutScreen();
       case 'profiler':
         // Семантический алиас: трафик-профайлер («куда ходят приложения») —
         // вкладка Live на Statistics (§264-266). НЕ Debug/Profiling: там
