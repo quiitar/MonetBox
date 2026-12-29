@@ -1,47 +1,47 @@
-# MonetBox v2.27.4
+# MonetBox v2.27.5-rc.1
 
-**Choose your Home layout: original or Signal.**
+**A beta focused on VPN reliability and device identity.**
 
-**Выберите главный экран: привычный или «Сигнал».**
+**Бета-версия с улучшениями надёжности VPN и профиля устройства.**
 
-**选择主页布局：原版或「信号」。**
+**专注 VPN 可靠性和设备身份的测试版。**
 
 <details open>
 <summary>English</summary>
 
-- **Signal.** Choose **Settings → Appearance → Home screen design → Signal** for a new typographic dashboard with a wide, slowly evolving connection shape. The current design remains the default. Switch back at any time without restarting the VPN.
-- **Focused connection controls.** Connection status, the session timer, the current route and traffic stay easy to find. The shape follows the real VPN state; system reduced-motion settings and background visibility take priority. The new Station navigation dock morphs its indicator into a distinct shape for each of the four tabs, retaining the original icons and touch targets.
-- **Simpler appearance.** Theme Studio is no longer available in the interface and previously applied Studio themes and custom feedback are inactive. Existing stored profile data is retained. The normal brightness, palette, layout and language settings remain available.
-- **Updates and reliability.** The GitHub beta option includes stable releases and selects compatible verified APKs. The update panel displays the checked release and its own notes; stale offers cannot authorize installation. The pinned sing-box-lx VPN core remains unchanged.
-
+- VPN permission. The system consent dialog can stay open without an artificial timeout; duplicate start requests are prevented and a refusal is reflected immediately instead of leaving the app stuck in a connecting state.
+- Routing. Duplicate direction tags are repaired when loading settings or restoring a backup; the configured direction and its custom name take priority.
+- Device profile (HWID). Backup and workspace restoration now refresh the active subscription identity before the next request. Merge preserves the existing device profile and opt-out; a fresh installation can restore a matching valid donor profile.
+- Android 8. Prevent R8 from merging native connection-owner callbacks, addressing an upstream per-app routing issue. The compiled APK is checked for this regression; real Android 8 device testing is still pending.
+- VPN core. Updated the pinned sing-box-lx core from rc.13 to rc.15 with the current API and all supported architectures retained. WireGuard chain waiting is bounded in the core; existing chain limits and settings remain unchanged.
 </details>
 
 <details open>
 <summary>Русский</summary>
 
-- **Сигнал.** Выберите **Настройки → Внешний вид → Дизайн главного экрана → Сигнал**, чтобы получить новую композицию с крупным статусом и широкой плавно меняющей форму кнопкой подключения. Прежний дизайн остаётся стандартным. Вернуться к нему можно в любой момент без перезапуска VPN.
-- **Управление подключением.** Важные данные остаются на виду: состояние VPN, время сеанса, текущий маршрут и трафик. Геометрия отражает реальное состояние подключения; системное уменьшение движения и видимость приложения имеют приоритет. Новый докбар «Станция» плавно меняет форму индикатора для каждой из четырёх вкладок, сохраняя исходные иконки и зоны нажатия.
-- **Упрощённое оформление.** Студия тем больше не доступна из интерфейса, ранее применённые темы студии и пользовательский отклик не действуют. Сохранённые данные профилей остаются на устройстве. Стандартные настройки темы, палитры, расположения и языка сохранены.
-- **Обновления и надёжность.** Бета-канал GitHub включает стабильные релизы и выбирает совместимый проверенный APK. Панель показывает проверенный релиз и его список изменений; устаревшие предложения не разрешают установку. Закреплённая версия VPN-ядра sing-box-lx не изменилась.
-
+- Разрешение VPN. Системный диалог теперь может оставаться открытым без искусственного таймаута; повторные запросы запуска блокируются, отказ сразу отражается в статусе вместо зависания на подключении.
+- Маршрутизация. При загрузке настроек и восстановлении резервной копии исправляются дубли тегов направлений с приоритетом настроенного направления и его пользовательского имени.
+- Профиль устройства (HWID). После восстановления бэкапа или рабочего пространства активный профиль подписок перечитывается до следующего запроса. При объединении сохраняются существующий профиль и отказ от передачи HWID; чистая установка может восстановить корректный профиль из бэкапа.
+- Android 8. Запрещено объединение R8 нативных колбэков определения владельца соединения, чтобы устранить известную проблему маршрутизации по приложениям из L×Box. Собранный APK проверяется на эту регрессию; проверка на реальном Android 8 ещё предстоит.
+- VPN-ядро. Закреплённое ядро sing-box-lx обновлено с rc.13 до rc.15 с сохранением API и всех поддерживаемых архитектур. В ядре ограничено время ожидания цепочек WireGuard; существующие лимиты и настройки сохранены.
 </details>
 
 <details open>
 <summary>简体中文</summary>
 
-- **信号。** 在 **设置 → 外观 → 主页设计 → 信号** 中启用新的布局，突出连接状态并使用宽幅、缓慢变形的连接按钮。原设计仍为默认选项，随时可切回，无需重新启动 VPN。
-- **专注连接操作。** 清晰展示 VPN 状态、连接时长、当前路由及流量。按钮形状依据真实连接状态改变，优先遵循系统减少动态效果设置及应用可见性。新站点式底部导航栏在四个页面之间切换时平滑改变指示器形状，保留原有图标及触控区域。
-- **简化外观。** 界面不再提供主题工作室，之前应用的工作室主题和自定义反馈不再生效。已保存的主题数据仍保留在设备上。标准主题、配色、布局及语言设置仍然可用。
-- **更新与可靠性。** GitHub 测试版选项同时检查稳定版并选择兼容且经过验证的 APK。更新面板显示已检查的版本及对应更新说明，过期提示无法授权安装。固定使用的 sing-box-lx VPN 核心未变。
-
+- VPN 授权。系统授权对话框不再受人为超时限制，避免重复启动请求；拒绝授权后立即更新状态，不再卡在连接中。
+- 路由。加载配置或恢复备份时修复重复的方向标签，优先保留已配置的方向及其自定义名称。
+- 设备配置（HWID）。恢复备份或工作区后，在下一次订阅请求之前重新加载当前身份。合并时保留已有设备配置和 HWID 禁用状态；全新安装可恢复有效且一致的备份配置。
+- Android 8。禁止 R8 合并用于识别连接所属应用的原生回调，以解决 L×Box 上游的应用分流问题。已对编译后的 APK 执行回归检查，仍需在真实 Android 8 设备上验证。
+- VPN 核心。固定使用的 sing-box-lx 核心从 rc.13 更新至 rc.15，保留现有 API 和全部受支持架构。核心限制了 WireGuard 链路等待时间，原有链路限制和设置保持不变。
 </details>
 
 ## Installation · Установка · 安装
 
-**English.** Updating a signed GitHub installation from v2.27.3: open **Settings → Updates**, leave **Receive beta updates** off to use the stable channel, and tap **Check now**. Download the compatible APK, then confirm installation in Android. If Android asks, allow installation from MonetBox in system settings before retrying. You can also download the APK for your device from this release. An in-place update requires the same application ID and signing certificate and a higher Android build number. If your APK uses a different signer, back up your settings and subscriptions and privately save any HWID profile you need before replacing it.
+**English.** To update a GitHub installation, open **Settings → Updates**, enable **Receive beta updates**, then tap **Check now**. Tap **Download APK**, wait for verification, then tap **Install update** and confirm in Android. If Android asks, allow installs from MonetBox in system settings before retrying the installation. You can also download the APK matching your device architecture directly from this release. An in-place update requires the same application ID, the same signing certificate, and a greater Android build number. If your installed APK uses a different signer, save a backup of settings and subscriptions and privately save any required HWID profile outside the app before replacing it. The LxBox filename prefix remains for updater compatibility.
 
-**Русский.** Чтобы обновить подписанную GitHub-сборку с v2.27.3, откройте **Настройки → Обновления**, оставьте **«Получать бета-обновления»** выключенным и нажмите **«Проверить сейчас»**. Скачайте совместимый APK и подтвердите установку в Android. Если система попросит разрешить установку из MonetBox, сделайте это в настройках Android и повторите установку. APK для своего устройства также можно скачать из файлов этого релиза. Для обновления поверх приложения нужны тот же идентификатор, та же подпись и больший номер сборки Android. Если подпись отличается, перед заменой сохраните резервную копию настроек и подписок, а нужный профиль HWID сохраните отдельно в безопасном месте.
+**Русский.** Чтобы обновить GitHub-сборку, откройте **Настройки → Обновления**, включите **«Получать бета-обновления»**, затем нажмите **«Проверить сейчас»**. Нажмите **«Скачать APK»**, дождитесь проверки, нажмите **«Установить»** и подтвердите установку в Android. Если система попросит разрешить установку из MonetBox, сделайте это в настройках Android и повторите установку. APK для архитектуры вашего устройства также можно скачать из файлов этого релиза. Для обновления поверх приложения нужны тот же идентификатор, та же подпись и больший номер сборки Android. Если APK подписан другим ключом, перед заменой сохраните резервную копию настроек и подписок, а нужный профиль HWID сохраните отдельно в безопасном месте вне приложения. Префикс LxBox в имени APK сохранён для совместимости обновлятора.
 
-**简体中文。** 如需从 v2.27.3 的 GitHub 签名版更新，请打开 **设置 → 更新**，关闭 **接收测试版更新**以使用稳定渠道，然后选择 **立即检查**。下载兼容的 APK 并在 Android 中确认安装。若系统提示，请在 Android 设置中允许 MonetBox 安装应用后重试。也可在此发布的附件中下载适合设备的 APK。覆盖更新要求应用标识和签名证书一致，且 Android 构建号更高。如果现有 APK 的签名不同，请先备份设置和订阅，并在私密位置另存所需的 HWID 设备配置。
+**简体中文。** 如需更新 GitHub 安装版，请打开 **设置 → 更新**，启用 **接收测试版更新**，然后选择 **立即检查**。选择 **下载 APK**，等待验证，再选择 **安装更新** 并在 Android 中确认安装。若系统提示，请在 Android 设置中允许 MonetBox 安装应用后重试。也可在此发布的附件中下载设备架构适配的 APK。覆盖更新要求应用标识和签名证书一致，且 Android 构建号更高。如果现有 APK 使用不同签名，请先将设置、订阅及所需的 HWID 配置私下备份到应用之外。为保持更新器兼容性，文件名保留 LxBox 前缀。
 
-[Previous release · Предыдущий релиз · 上一版本: v2.27.3](https://github.com/quiitar/MonetBox/releases/tag/v2.27.3)
+[Previous beta · Предыдущая бета-версия · 上一测试版: v2.27.4-rc.2](https://github.com/quiitar/MonetBox/releases/tag/v2.27.4-rc.2)

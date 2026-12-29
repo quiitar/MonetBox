@@ -38,7 +38,14 @@ void main() {
         'v2.27.4',
         reason: 'unknown versions default to the newest included stable notes',
       );
-      expect(history.bases, ['2.27.4', '2.27.3', '2.27.2', '2.27.1', '2.27.0']);
+      expect(history.bases, [
+        '2.27.5',
+        '2.27.4',
+        '2.27.3',
+        '2.27.2',
+        '2.27.1',
+        '2.27.0',
+      ]);
     },
   );
 
@@ -69,6 +76,13 @@ void main() {
     expect(signal.source, 'docs/releases/v2.27.4-rc.2.md');
     expect(history.initial('2.27.4-rc.2'), same(signal));
     expect(history.find('2.27.4-rc.3'), isNull);
+    final latest = history.find('2.27.5-rc.1');
+    expect(latest, isNotNull);
+    expect(latest!.version.channel, ReleaseChannel.rc);
+    expect(latest.source, 'docs/releases/v2.27.5-rc.1.md');
+    expect(latest.upstream, isFalse);
+    expect(history.initial('2.27.5-rc.1'), same(latest));
+    expect(history.find('2.27.5'), isNull);
   });
 
   test(
@@ -81,8 +95,7 @@ void main() {
       expect(notes.forLanguage('ru'), contains('Докбар «Станция»'));
       expect(notes.forLanguage('zh'), contains('站点式导航栏'));
       expect(GitHubOtaNotes.parse(rc1, tag: 'v2.27.4'), isNull);
-      final body = File('../RELEASE_NOTES.md').readAsStringSync();
-      expect(body, File('../docs/releases/v2.27.4.md').readAsStringSync());
+      final body = File('../docs/releases/v2.27.4.md').readAsStringSync();
       final stable = GitHubOtaNotes.parse(body, tag: 'v2.27.4');
       expect(stable, isNotNull);
       expect(stable!.forLanguage('en'), contains('Station navigation dock'));
@@ -97,6 +110,14 @@ void main() {
       expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.1'), isNull);
       expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.2'), isNull);
       expect(GitHubOtaNotes.parse(rc2, tag: 'v2.27.4'), isNull);
+      final rc = File('../RELEASE_NOTES.md').readAsStringSync();
+      expect(rc, File('../docs/releases/v2.27.5-rc.1.md').readAsStringSync());
+      final latest = GitHubOtaNotes.parse(rc, tag: 'v2.27.5-rc.1');
+      expect(latest, isNotNull);
+      expect(latest!.forLanguage('en'), contains('VPN permission'));
+      expect(latest.forLanguage('ru'), contains('Профиль устройства (HWID)'));
+      expect(latest.forLanguage('zh'), contains('Android 8'));
+      expect(GitHubOtaNotes.parse(rc, tag: 'v2.27.5'), isNull);
     },
   );
 
@@ -126,9 +147,8 @@ void main() {
     expect(ReleaseVersion.parse('3.2.1-rc.0'), isNull);
     expect(ReleaseVersion.parse('3.2.1-beta.3junk'), isNull);
     expect(
-      ReleaseVersion.parse(
-        '3.2.1',
-      )!.compareTo(ReleaseVersion.parse('3.2.1-rc.9')!),
+      ReleaseVersion.parse('3.2.1')!
+          .compareTo(ReleaseVersion.parse('3.2.1-rc.9')!),
       greaterThan(0),
     );
     expect(
