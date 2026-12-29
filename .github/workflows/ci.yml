@@ -360,8 +360,9 @@ jobs:
           import json, pathlib, sys, time
           report = pathlib.Path(sys.argv[1])
           began = time.monotonic()
+          reported_failures = set()
           while True:
-              active, completed = {}, {}
+              active, completed, names = {}, {}, {}
               if report.is_file():
                   with report.open(encoding='utf-8', errors='replace') as events:
                       for line in events:
@@ -371,6 +372,7 @@ jobs:
                               continue  # Tail may be a partially written event.
                           if event.get('type') == 'testStart':
                               test = event['test']
+                              names[test['id']] = test['name']
                               active[test['id']] = test['name']
                           elif event.get('type') == 'testDone':
                               test_id = event['testID']
@@ -384,6 +386,13 @@ jobs:
               print(f'Tests [{int(time.monotonic() - began)}s]: '
                     f'{passed} passed, {skipped} skipped, {failed} failed, '
                     f'{len(active)} currently reported')
+              # Include new failure names immediately, even when another
+              # test is hung and the final diagnostic artifact is not ready.
+              for test_id, result in completed.items():
+                  if result not in ('success', 'skipped') and test_id not in reported_failures:
+                      reported_failures.add(test_id)
+                      name = names.get(test_id, f'test #{test_id}')
+                      print(f'  Failed: {name[:250]}')
               for name in list(active.values())[:10]:
                   print(f'  Running: {name[:250]}')
               time.sleep(45)
