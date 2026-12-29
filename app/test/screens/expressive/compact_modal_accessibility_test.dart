@@ -339,7 +339,7 @@ void main() {
               dynamicColor: false,
             ),
             sendHwid: false,
-            onImport: (_, __, ___) async => const OnboardingSourceSummary(
+            onImport: (_, _, _) async => const OnboardingSourceSummary(
               sourceCount: 1,
               nodeCount: 3,
               failedCount: 0,

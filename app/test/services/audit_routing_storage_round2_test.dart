@@ -42,7 +42,13 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(path, null);
     SettingsStorage.resetCacheForTesting();
     store.resetForTesting();
-    for (final d in [docs, support]) { try { await d.delete(recursive:true); } on FileSystemException {} }
+    for (final d in [docs, support]) {
+      try {
+        await d.delete(recursive: true);
+      } on FileSystemException {
+        // Temporary test folders may already have been removed.
+      }
+    }
   });
   test('invalid split-tunnel packages from backup must not poison settings', () async {
     await SettingsStorage.setTunApps(const TunAppsConfig(mode:'allow', packages:['com.working']));

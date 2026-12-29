@@ -55,7 +55,7 @@ void main() {
             home: Scaffold(
               body: ListenableBuilder(
                 listenable: h,
-                builder: (_, __) => HomeConnectionNotices(
+                builder: (_, _) => HomeConnectionNotices(
                   controller: h,
                   subController: sub,
                   state: h.state,
@@ -94,7 +94,7 @@ void main() {
               home: Scaffold(
                 body: ListenableBuilder(
                   listenable: h,
-                  builder: (_, __) => ConnectionTools(
+                  builder: (_, _) => ConnectionTools(
                     controller: h,
                     state: h.state,
                     busy: false,

@@ -93,7 +93,7 @@ void main() {
     PathProviderPlatform.instance = _TempPathProvider(storage.path);
     messenger.setMockMethodCallHandler(methods, (call) async {
       if (call.method == 'getAppIcon') return '';
-      if (call.method == 'getInstalledApps')
+      if (call.method == 'getInstalledApps') {
         return <dynamic>[
           {
             'packageName': 'org.example.alpha',
@@ -106,6 +106,7 @@ void main() {
             'isSystemApp': false,
           },
         ];
+      }
       return null;
     });
     messenger.setMockMethodCallHandler(utils, (_) async => null);
@@ -505,8 +506,9 @@ void main() {
       );
       await frame(t, 'stats-320-2x-overview');
       final groupTitle = find.text('proxy');
-      if (groupTitle.evaluate().isEmpty)
+      if (groupTitle.evaluate().isEmpty) {
         await t.scrollUntilVisible(groupTitle, 150);
+      }
       await t.ensureVisible(groupTitle);
       await settle(t);
       check();
@@ -514,8 +516,9 @@ void main() {
       await settle(t);
       check();
       final hostText = find.text('example.com:443');
-      if (hostText.evaluate().isEmpty)
+      if (hostText.evaluate().isEmpty) {
         await t.scrollUntilVisible(hostText, 100);
+      }
       await t.ensureVisible(hostText);
       await settle(t);
       check();

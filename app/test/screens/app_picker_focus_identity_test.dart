@@ -16,7 +16,7 @@ void main() {
     AppInfoCache.retryDelays = const [];
     messenger.setMockMethodCallHandler(channel, (call) async {
       if (call.method == 'getAppIcon') return '';
-      if (call.method == 'getInstalledApps')
+      if (call.method == 'getInstalledApps') {
         return <dynamic>[
           {
             'packageName': 'org.example.alpha',
@@ -34,6 +34,7 @@ void main() {
             'isSystemApp': false,
           },
         ];
+      }
       return null;
     });
   });
