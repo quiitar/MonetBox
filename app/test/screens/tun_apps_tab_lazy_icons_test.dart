@@ -84,6 +84,26 @@ void main() {
     }
   });
 
+  testWidgets('empty allow-list explains actual all-app tunnel behavior', (tester) async {
+    await tester.runAsync(() => SettingsStorage.setTunApps(
+        const TunAppsConfig(mode: 'allow', packages: [])));
+    final home = HomeController();
+    addTearDown(home.dispose);
+    final sub = SubscriptionController();
+    await tester.pumpWidget(MaterialApp(
+      localizationsDelegates: const [GlobalMaterialLocalizations.delegate, GlobalWidgetsLocalizations.delegate, GlobalCupertinoLocalizations.delegate],
+      supportedLocales: LocaleController.supportedLocales,
+      home: Scaffold(body: TunAppsTab(homeController: home, subController: sub)),
+    ));
+    for (var i = 0; i < 50 && find.byType(CircularProgressIndicator).evaluate().isNotEmpty; i++) {
+      await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 20)));
+      await tester.pump();
+    }
+    expect(find.text('The allow-list is empty: all apps go through VPN until you add an app.'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+    await tester.pump(const Duration(seconds: 1));
+  });
+
   testWidgets('200 saved apps: only visible rows are requested, no re-requests',
       (tester) async {
     await tester.runAsync(() => SettingsStorage.setTunApps(

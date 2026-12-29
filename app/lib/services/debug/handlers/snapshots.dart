@@ -71,7 +71,11 @@ Future<DebugResponse> _create(DebugRequest req) async {
   if (await SnapshotService.I.read(name) != null) {
     throw Conflict('snapshot "$name" already exists');
   }
-  await SnapshotService.I.take(name);
+  try {
+    await SnapshotService.I.take(name);
+  } on SnapshotCaptureError catch (e) {
+    throw Conflict(e.reason);
+  }
   return _list(status: 201);
 }
 

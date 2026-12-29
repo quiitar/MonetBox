@@ -242,6 +242,7 @@ class BackupApplyResult {
   const BackupApplyResult({
     this.serverListsApplied = 0,
     this.routingApplied = 0,
+    this.routingSettingsApplied = false,
     this.appSettingsApplied = 0,
     this.debugConfigApplied = 0,
     this.vpnSettingsApplied = 0,
@@ -253,6 +254,8 @@ class BackupApplyResult {
 
   final int serverListsApplied;
   final int routingApplied;
+  /// Replace may apply directions/DNS/split-tunneling without a custom rule.
+  final bool routingSettingsApplied;
   final int appSettingsApplied;
   final int debugConfigApplied;
   final int vpnSettingsApplied;
@@ -267,6 +270,7 @@ class BackupApplyResult {
   int get totalApplied =>
       serverListsApplied +
       routingApplied +
+      (routingApplied == 0 && routingSettingsApplied ? 1 : 0) +
       appSettingsApplied +
       debugConfigApplied +
       vpnSettingsApplied;
@@ -412,6 +416,7 @@ class BackupService {
     final droppedKeys = <String>[];
     var serverLists = 0;
     var routing = 0;
+    var routingSettingsApplied = false;
     var appS = 0;
     var debug = 0;
     var vpn = 0;
@@ -508,6 +513,7 @@ class BackupService {
         }
       }
 
+      var storageApplied = false;
       try {
         // §159 — replaceRaw применяет allowlist (default-deny) и возвращает
         // отброшенные ключи. Для нашего бэкапа пусто; для чужого/устаревшего —
@@ -525,6 +531,7 @@ class BackupService {
           keepVar: (vk) => !include.contains(categoryOfVarKey(vk)),
           onMerged: (stats) => mergeCounts = mergeCountsByCategory(stats),
         );
+        storageApplied = true;
         droppedKeys.addAll(dropped);
         if (dropped.isNotEmpty) {
           AppLog.I.warning(
@@ -584,10 +591,15 @@ class BackupService {
         for (final c in m.values) {
           kept += c.kept;
         }
-      } else {
+      } else if (storageApplied) {
         routing = contents.countFor(BackupCategory.routing);
+        routingSettingsApplied = filtered.keys.any((key) =>
+            key != kRulesKey && _topLevelRoutingKeys.contains(key) &&
+            !droppedKeys.contains(key));
         appS = contents.countFor(BackupCategory.appSettings);
         debug = contents.countFor(BackupCategory.debugConfig);
+      } else {
+        serverLists = 0; // Replace did not persist its storage block.
       }
       if (!include.contains(BackupCategory.routing)) routing = 0;
       if (!include.contains(BackupCategory.appSettings)) appS = 0;
@@ -607,6 +619,7 @@ class BackupService {
     return BackupApplyResult(
       serverListsApplied: serverLists,
       routingApplied: routing,
+      routingSettingsApplied: routingSettingsApplied,
       appSettingsApplied: appS,
       debugConfigApplied: debug,
       vpnSettingsApplied: vpn,

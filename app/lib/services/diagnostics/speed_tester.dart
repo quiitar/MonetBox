@@ -51,6 +51,7 @@ class SpeedTester {
     int streams, {
     void Function(double mbps)? onProgress,
     void Function(SpeedTestServer server)? onUsed,
+    void Function(SpeedTestServer server)? onAttempt,
   }) async {
     final order = [
       selected,
@@ -61,6 +62,7 @@ class SpeedTester {
       final url = servers[i].downloadUrl;
       if (url.isEmpty) continue;
       try {
+        onAttempt?.call(servers[i]);
         final result = await _multiStreamDownload(url, streams, onProgress);
         if (result > 0) {
           onUsed?.call(servers[i]);
@@ -184,18 +186,25 @@ class SpeedTester {
 class SpeedTestRoute {
   final _cc = CcChannel.instance;
   StreamSubscription<List<CcConnection>>? _sub;
+  int _run = 0;
 
   /// Выход, увиденный за последний замер; `null` — ядро не сообщило.
   String? observed;
 
   void start(String url, {required bool vpnUp}) {
+    stop();
     observed = null;
+    final generation = _run;
+    final startedAt = DateTime.now().millisecondsSinceEpoch;
+    final observedRoutes = <String>{};
     final host = Uri.tryParse(url)?.host ?? '';
     if (!vpnUp || host.isEmpty) return;
     unawaited(_cc.acquireProfiler());
     _sub = _cc.connections.listen(
       (conns) {
+        if (generation != _run) return;
         for (final c in conns) {
+          if (c.createdAt < startedAt) continue;
           final sameHost =
               c.domain == host || c.destination.startsWith('$host:');
           if (!sameHost || c.outbound.isEmpty) continue;
@@ -203,7 +212,8 @@ class SpeedTestRoute {
               c.packageName != PlatformChannels.packageName) {
             continue;
           }
-          observed = c.outbound;
+          observedRoutes.add(c.outbound);
+          observed = observedRoutes.length == 1 ? observedRoutes.single : null;
         }
       },
       onError: (Object e, StackTrace _) =>
@@ -212,6 +222,7 @@ class SpeedTestRoute {
   }
 
   void stop() {
+    _run++;
     final sub = _sub;
     if (sub == null) return;
     _sub = null;

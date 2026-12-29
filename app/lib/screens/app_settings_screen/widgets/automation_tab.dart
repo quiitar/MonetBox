@@ -114,7 +114,7 @@ class _AutomationTabState extends State<AutomationTab> {
   Future<void> _onReceiveChanged(bool value) async {
     if (value) {
       final ok = await _confirmEnableReceiver();
-      if (ok != true) return;
+      if (ok != true || !mounted) return;
     }
     setState(() => _receiveEnabled = value);
     await SettingsStorage.setAutomationReceiveEnabled(value);
@@ -125,6 +125,7 @@ class _AutomationTabState extends State<AutomationTab> {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(getLocalText.s("Enable command receiver?")),
         content: Text(getLocalText.s("Any app on this device will be able to control the VPN via broadcast commands while this is on. Only turn it on if you use Tasker / Macrodroid and understand the implications.")),
         actions: [
@@ -150,7 +151,7 @@ class _AutomationTabState extends State<AutomationTab> {
   ) async {
     if (value && !await SettingsStorage.getAutomationExplainerShown()) {
       final ok = await _showEmitExplainer();
-      if (ok != true) return;
+      if (ok != true || !mounted) return;
       await SettingsStorage.setAutomationExplainerShown(true);
     }
     setState(() => apply(value));
@@ -162,6 +163,7 @@ class _AutomationTabState extends State<AutomationTab> {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(getLocalText.s("Emitting events outward")),
         content: Text(getLocalText.s("Enabling this category lets other apps receive MonetBox events.\n\nEvents do NOT contain subscription / config secrets — only labels (node tags, group names, status).")),
         actions: [

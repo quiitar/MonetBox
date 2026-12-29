@@ -61,13 +61,13 @@ Future<List<String>> _replaceRaw(
   // получателя). Раньше здесь был upsert верхнего уровня: ключ файла целиком
   // заменял ключ получателя.
   final current = await _load();
-  final stats = mergeStorageDoc(current, filtered,
+  final takeWhole = await _isFactoryRouting(current)
+      ? kRoutingStorageKeys : const <String>{};
+  final candidate = deepCopyJson(current);
+  final stats = mergeStorageDoc(candidate, filtered,
       restoreGlobalIdentity: restoreGlobalIdentity,
-      takeWhole: await _isFactoryRouting(current)
-          ? kRoutingStorageKeys
-          : const <String>{});
-  SettingsStorage._cache = current;
-  await _save();
+      takeWhole: takeWhole);
+  await _commitRawReplacement(current, candidate);
   onMerged?.call(stats);
   return dropped;
 }
@@ -379,14 +379,40 @@ Future<void> _applyReplace(
   for (final k in SettingsStorage.retiredTopLevelKeys) {
     if (current.containsKey(k)) filtered[k] = current[k];
   }
-  SettingsStorage._cache = filtered;
-  await _save();
+  await _commitRawReplacement(current, filtered);
+}
+
+/// The prior live document includes staged edits and any model-level merge
+/// already successfully committed by BackupService. If this particular write
+/// fails, restore that document before migrations/remount can flush it again.
+/// Never roll back past a subsequent edit/save or a different scene.
+Future<void> _commitRawReplacement(Map<String, dynamic> prior,
+    Map<String, dynamic> candidate) async {
+  if (!identical(SettingsStorage._cache, prior)) {
+    throw StateError('Settings changed while preparing backup import');
+  }
+  final expected = deepCopyJson(candidate);
+  final before = SettingsStorage._saveRevision;
+  SettingsStorage._cache = candidate;
+  try {
+    await _save();
+  } catch (_) {
+    if (identical(SettingsStorage._cache, candidate) &&
+        SettingsStorage._saveRevision == before + 1 &&
+        deepEqualsJson(candidate, expected)) {
+      SettingsStorage._cache = prior;
+    } else {
+      // A newer operation owns the state; wiping it would lose user edits.
+      AppLog.I.warning('SettingsStorage: replacement failed after subsequent settings changes');
+    }
+    rethrow;
+  }
 }
 
 Future<TunAppsConfig> _getTunApps() async {
   final data = await _load();
   final raw = data['tun_apps'];
-  if (raw is Map<String, dynamic>) {
+  if (raw is Map<String, dynamic> && validTunAppsRecord(raw)) {
     final mode = raw['mode'];
     final packages = (raw['packages'] as List<dynamic>?)
             ?.whereType<String>()

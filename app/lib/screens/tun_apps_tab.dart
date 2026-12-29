@@ -156,7 +156,7 @@ class _TunAppsTabState extends State<TunAppsTab>
       builder: (ctx) => AlertDialog(
         title: Text(getLocalText.s("Tunnel apps — OS-level split")),
         content: SingleChildScrollView(
-          child: Text(getLocalText.s("This is OS-level split-tunneling. It controls which apps see the VPN tunnel at all — packets from excluded apps go directly via cellular/wifi without entering sing-box.\n\n• Off — every app uses the VPN (default)\n• Allow-list — ONLY listed apps go through VPN; everything else bypasses\n• Deny-list — listed apps bypass VPN; everything else goes through\n\nNote: apps in the Allow-list still go through your normal routing rules. Apps that bypass the tunnel are not visible to sing-box at all — your custom rules with package_name will not match them.\n\nChanges apply when the tunnel is created next — restart or reload the core from the home screen banner (Android reads the list only while creating the tun interface).\n\nIn Proxy mode there is no tun interface, so this list has no effect.")),
+          child: Text(getLocalText.s("This is OS-level split-tunneling. It controls which apps see the VPN tunnel at all — packets from excluded apps go directly via cellular/wifi without entering sing-box.\n\n• Off — every app uses the VPN (default)\n• Allow-list — ONLY listed apps go through VPN; everything else bypasses. If the list is empty, every app uses VPN.\n• Deny-list — listed apps bypass VPN; everything else goes through\n\nNote: apps in the Allow-list still go through your normal routing rules. Apps that bypass the tunnel are not visible to sing-box at all — your custom rules with package_name will not match them.\n\nChanges apply when the tunnel is created next — restart or reload the core from the home screen banner (Android reads the list only while creating the tun interface).\n\nIn Proxy mode there is no tun interface, so this list has no effect.")),
         ),
         actions: [
           TextButton(
@@ -199,11 +199,7 @@ class _TunAppsTabState extends State<TunAppsTab>
             Text(getLocalText.s("Mode"), style: tt.titleMedium),
             const SizedBox(width: 4),
             Tooltip(
-              message:
-                  'OS-level split-tunneling. Apps in Allow-list go through tun '
-                  '— routing rules apply normally. Apps outside Allow-list (or '
-                  'in Deny-list) bypass VPN entirely; sing-box doesn\'t see '
-                  'them, custom rules with package_name won\'t match.',
+              message: getLocalText.s("OS-level split-tunneling. When the allow-list is empty, all apps use VPN. Excluded apps bypass VPN and are invisible to routing rules."),
               triggerMode: TooltipTriggerMode.tap,
               child: Icon(
                 Icons.info_outline,
@@ -272,13 +268,16 @@ class _TunAppsTabState extends State<TunAppsTab>
           const SizedBox(height: 16),
           const Divider(height: 1),
           const SizedBox(height: 16),
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
             children: [
               Text(
                 getLocalText.s("Apps in this list (%d)", _cfg.packages.length),
                 style: tt.titleMedium,
               ),
-              const Spacer(),
               FilledButton.tonalIcon(
                 onPressed: _pickApps,
                 icon: const Icon(Icons.add, size: 18),
@@ -334,11 +333,13 @@ class _TunAppsTabState extends State<TunAppsTab>
   String _modeDescription(String mode) {
     switch (mode) {
       case 'allow':
-        return 'Only selected apps go through VPN. Others bypass via cellular/wifi.';
+        return _cfg.packages.isEmpty
+            ? getLocalText.s("The allow-list is empty: all apps go through VPN until you add an app.")
+            : getLocalText.s("Only selected apps go through VPN. Others bypass via cellular/wifi.");
       case 'deny':
-        return 'Selected apps bypass VPN. Others go through.';
+        return getLocalText.s("Selected apps bypass VPN. Others go through.");
       default:
-        return 'All apps go through VPN (default).';
+        return getLocalText.s("All apps go through VPN (default).");
     }
   }
 }

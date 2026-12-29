@@ -1,4 +1,7 @@
+import 'dart:convert';
+
 import 'package:collection/collection.dart';
+import 'package:crypto/crypto.dart';
 
 import '../services/parser/body_decoder.dart';
 import '../services/parser/parse_all.dart';
@@ -223,10 +226,28 @@ final class SubscriptionServers extends ServerList {
   final List<String> trustedRedirectOrigins;
   final String? blockedRedirectOrigin;
 
-  /// Payload responses are scoped to this subscription rather than a shared URL.
-  String get cacheKey => payloadId != null || trustedRedirectOrigins.isNotEmpty
-      ? 'subscription:$id:$url'
-      : url;
+  /// Personalised responses must not use a shared URL snapshot. A profile
+  /// edit selects a new snapshot; ambiguous legacy URL bodies are refreshed
+  /// rather than attributed to a custom profile. File bodies are local data.
+  String get cacheKey {
+    if (url.startsWith('file:')) return url;
+    final custom = identity;
+    if (custom != null) {
+      final profileKey = sha256.convert(utf8.encode(jsonEncode(custom.toJson())));
+      return 'subscription:$id:$profileKey:$url';
+    }
+    return payloadId != null || trustedRedirectOrigins.isNotEmpty
+        ? 'subscription:$id:$url'
+        : url;
+  }
+
+  /// Request identity, excluding display metadata and update status.
+  bool sameRequestAs(SubscriptionServers other) =>
+      id == other.id &&
+      url == other.url &&
+      identity == other.identity &&
+      payloadId == other.payloadId &&
+      _eq.equals(trustedRedirectOrigins, other.trustedRedirectOrigins);
 
   /// §302 — per-subscription правила обработки тела на импорте (REPLACE +
   /// DISABLE, см. import_rule.dart). Пустой список = поведение как сейчас.

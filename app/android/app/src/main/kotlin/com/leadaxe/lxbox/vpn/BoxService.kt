@@ -87,7 +87,7 @@ class BoxService(
 
         /// §747 — сколько новый старт ждёт доводки force-stop прошлого туннеля
         /// (сумма сроков её шагов).
-        private const val FORCE_TEARDOWN_WAIT_MS = 6_500L
+        private const val FORCE_TEARDOWN_WAIT_MS = 32_000L
 
         /// Брошенное ядро: сколько процесс ждёт записи дампа горутин перед
         /// завершением ([afterCoreAbandoned]). Вызовы окна в это время получают
@@ -173,13 +173,11 @@ class BoxService(
     /// Пересоздаётся в `resetScope` вместе с `serviceScope`.
     /// §668 — `doStop` тоже здесь: брошенный по потолку шаг не должен лишить
     /// остановку финального `setStatus(Stopped)` + `stopSelf()`.
-    private var forceStopScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val forceStopScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     private fun resetScope() {
         serviceScope.cancel()
         serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-        forceStopScope.cancel()
-        forceStopScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }
 
     /// §049 F2 — `AtomicReference` вместо `@Volatile`. `getAndSet(null)?.close()`
@@ -211,7 +209,7 @@ class BoxService(
             field = value
             BoxVpnService.setStopReceiverAlive(value)
         }
-    private var status = VpnStatus.Stopped
+    @Volatile private var status = VpnStatus.Stopped
 
     /// §668 — `onDestroy` уже был. Поздний финал остановки (шаг вернулся
     /// после потолка или после force-stop) не трогает статус: он глобальный
@@ -273,7 +271,7 @@ class BoxService(
         override fun onReceive(context: Context, intent: Intent) {
             Log.d(TAG, "[vpn] service.receiver.onReceive action=${intent.action} status=${status.name} registered=$receiverRegistered")
             when (intent.action) {
-                BoxVpnService.ACTION_STOP -> doStop()
+                BoxVpnService.ACTION_STOP -> BoxVpnService.stop(service)
                 BoxVpnService.ACTION_FORCE_STOP -> doForceStop()
                 BoxVpnService.ACTION_RECONNECT -> {
                     // §182 — кнопка Reconnect в уведомлении. Через companion (а не
@@ -545,6 +543,7 @@ class BoxService(
             // ForegroundServiceStartNotAllowedException. Раньше это был краш
             // процесса; со sticky краш = ещё один рестарт. Останавливаемся тихо.
             Log.e(TAG, "[vpn §428] startForeground failed — stopSelf", t)
+            BoxVpnService.clearStartArrival()
             service.stopSelf(ledger.stopToken())
             return Service.START_NOT_STICKY
         }
@@ -553,34 +552,20 @@ class BoxService(
         // места пришёл Stop (сервиса ещё не было, принять его было некому) —
         // старт отменяется здесь: startForeground выше уже вызван (обещание
         // системе выполнено), туннель не поднимаем.
-        if (intent != null && BoxVpnService.startArrived()) {
-            if (status == VpnStatus.Stopped) {
-                BgLifecycle.journal("start cancelled in pid ${android.os.Process.myPid()}: a Stop came before the service existed")
-                notification.stop()
-                service.stopSelf(ledger.stopToken())
-                return Service.START_NOT_STICKY
-            }
-        }
-
         if (status != VpnStatus.Stopped) {
-            Log.w(TAG, "[vpn] onStartCommand GUARD — status=${status.name} != Stopped, silent return")
-            if (intent != null) {
-                BgLifecycle.journal("start ignored in pid ${android.os.Process.myPid()}: service status is ${status.name}")
-            }
+            if (intent != null) BoxVpnService.clearStartArrival()
             return Service.START_STICKY
         }
-        if (intent != null) {
-            BgLifecycle.journal("start reached the service in pid ${android.os.Process.myPid()}")
+        if (!BoxVpnService.acceptStartArrival { setStatus(VpnStatus.Starting) }) {
+            BgLifecycle.startSettled()
+            notification.stop()
+            service.stopSelf(ledger.stopToken())
+            return Service.START_NOT_STICKY
         }
-        // Сервис создан и исполняет старт (в том числе на прежнем экземпляре,
-        // если остановку прошлого туннеля система не исполнила из-за этого
-        // старта) — пометка «старт в пути» больше не нужна.
         BgLifecycle.startSettled()
         ledger.begin()
         val previousTeardown = forceTeardown
         resetScope()
-        tunFd.allow()
-        setStatus(VpnStatus.Starting)
         // §345 — подтянуть persist-значение verbose (live-изменения дальше
         // приходят напрямую в volatile из VpnPlugin).
         coreLogsVerbose = BootReceiver.isCoreLogsVerbose(service)
@@ -625,12 +610,20 @@ class BoxService(
                 // уже наше (командный сервер, fd) и не делил с нами сокет.
                 // Зависшее закрытие (ради него force-stop и существует) старт
                 // не держит дольше суммы сроков его шагов.
-                previousTeardown?.let { job ->
-                    if (job.isActive) {
-                        Log.w(TAG, "[vpn] start waits for the force-stop teardown of the previous tunnel")
-                        withTimeoutOrNull(FORCE_TEARDOWN_WAIT_MS) { job.join() }
+                if (!awaitPreviousTeardown(previousTeardown, FORCE_TEARDOWN_WAIT_MS) ||
+                    BgLifecycle.refusesStart) {
+                    BgLifecycle.closeForAbandonedCore()
+                    withContext(Dispatchers.Main) {
+                        if (!destroyed && status == VpnStatus.Starting) {
+                            service.stopSelf(ledger.stopToken())
+                            setStatus(VpnStatus.Stopped)
+                        }
                     }
+                    BgLifecycle.coreAbandoned(service.applicationContext)
+                    return@launch
                 }
+                if (status != VpnStatus.Starting) return@launch
+                tunFd.allow()
                 BoxApplication.ensureLibbox()
                 startCommandServer()
                 startSingbox(generation, guarded)
@@ -664,8 +657,9 @@ class BoxService(
             receiverRegistered = false
         }
         if (current && TunnelState.status != VpnStatus.Stopped) {
-            UsageJournal.onStopped(service.applicationContext)
-            BoxVpnService.setCurrentStatus(VpnStatus.Stopped)
+            BgLifecycle.closeForAbandonedCore()
+            setStatus(VpnStatus.Stopped)
+            BgLifecycle.coreAbandoned(service.applicationContext)
             runCatching { LxBoxTileService.refreshTile(service.applicationContext) }
                 .onFailure { Log.w(TAG, "refreshTile in onDestroy failed: ${it.message}") }
         }
@@ -674,7 +668,7 @@ class BoxService(
     fun onTaskRemoved(rootIntent: Intent?) {
         if (!BootReceiver.isKeepOnExit(service)) {
             Log.d(TAG, "App removed from recents — stopping VPN")
-            doStop()
+            BoxVpnService.stop(service)
         }
     }
 
@@ -1094,6 +1088,10 @@ class BoxService(
         commandServer.set(cs)
     }
 
+    internal fun requestStop(force: Boolean) {
+        if (force) doForceStop() else doStop()
+    }
+
     private fun doStop() {
         Log.d(TAG, "[vpn] doStop ENTER status=${status.name} receiverRegistered=$receiverRegistered")
         if (status == VpnStatus.Stopped || status == VpnStatus.Stopping) {
@@ -1101,6 +1099,8 @@ class BoxService(
             return
         }
         setStatus(VpnStatus.Stopping)
+        val oldSession = serviceScope.coroutineContext[kotlinx.coroutines.Job]
+        serviceScope.cancel()
 
         if (receiverRegistered) {
             Log.d(TAG, "[vpn] unregisterReceiver from doStop")
@@ -1117,13 +1117,15 @@ class BoxService(
         // чем ядро отпустит порты. Scope — forceStopScope: onDestroy его не
         // отменяет.
         val trace = newStopTrace("doStop")
-        forceStopScope.launch {
+        forceTeardown = forceStopScope.launch {
             trace.mark(stopSnapshot())
             trace.step("closeFileDescriptor", 3_000) { closeFileDescriptor("doStop") }
             trace.step("DefaultNetworkMonitor.stop", 3_000) {
                 runBlocking { DefaultNetworkMonitor.stop() }
             }
             trace.step("closeCommandServer", 20_000) { closeCommandServerAtomic("doStop", trace) }
+            if (tunFd.peek() != null) trace.step("closeFileDescriptor-final", 2_000) { closeFileDescriptor("doStop-final") }
+            val abandoned = trace.abandoned || oldSession?.isCompleted == false
 
             withContext(Dispatchers.Main) {
                 // Force-stop мог опередить (статус уже Stopped), служба могла
@@ -1142,12 +1144,12 @@ class BoxService(
                 // отменяет и исполняется на этом же экземпляре.
                 // Вторая линия к [TunFdGate]: дескриптор, который всё же
                 // оказался открыт к концу остановки, закрывается до Stopped.
-                if (tunFd.peek() != null) closeFileDescriptor("doStop-final")
+                if (abandoned) BgLifecycle.closeForAbandonedCore()
                 trace.mark("cleanup done → stopSelf(${ledger.stopToken()}) + setStatus(Stopped)")
                 service.stopSelf(ledger.stopToken())
                 setStatus(VpnStatus.Stopped)
             }
-            if (trace.abandoned) afterCoreAbandoned(trace)
+            if (abandoned) afterCoreAbandoned(trace)
         }
     }
 
@@ -1224,10 +1226,14 @@ class BoxService(
     /// вернулся): ядро брошено, даже если шаги остановки уложатся в потолки.
     private fun doForceStop(alert: String? = null, coreStuck: Boolean = false) {
         Log.w(TAG, "[vpn] doForceStop ENTER status=${status.name} receiverRegistered=$receiverRegistered alert=${alert != null}")
-        if (status == VpnStatus.Stopped) {
+        if (status == VpnStatus.Stopped || forceTeardown?.isCompleted == false) {
             Log.d(TAG, "[vpn] doForceStop — already Stopped, no-op")
             return
         }
+        val abandonedStart = coreStuck || status == VpnStatus.Starting
+        setStatus(VpnStatus.Stopping)
+        val oldSession = serviceScope.coroutineContext[kotlinx.coroutines.Job]
+        serviceScope.cancel()
         if (alert != null) {
             LastCoreStop.save(service, alert, null)
             runCatching {
@@ -1242,7 +1248,6 @@ class BoxService(
             receiverRegistered = false
         }
         notification.stop()
-        if (alert != null) setStatus(VpnStatus.Stopped, error = alert) else setStatus(VpnStatus.Stopped)
         Log.w(TAG, "[vpn] doForceStop — UI/notification stopped, teardown+stopSelf on forceStopScope")
 
         // 2. Teardown ядра, затем stopSelf() — на forceStopScope (onDestroy его НЕ
@@ -1265,6 +1270,8 @@ class BoxService(
                 runBlocking { DefaultNetworkMonitor.stop() }
             }
             trace.step("closeCommandServer", 2_000) { closeCommandServerAtomic("doForceStop", trace) }
+            if (tunFd.peek() != null) trace.step("closeFileDescriptor-final", 2_000) { closeFileDescriptor("doForceStop-final") }
+            val abandoned = abandonedStart || trace.abandoned || oldSession?.isCompleted == false
             withContext(Dispatchers.Main) {
                 if (destroyed) {
                     trace.mark("finish skipped: destroyed")
@@ -1275,10 +1282,12 @@ class BoxService(
                     trace.mark("teardown done — a newer start owns the service, not stopping")
                     return@withContext
                 }
+                if (abandoned) BgLifecycle.closeForAbandonedCore()
                 trace.mark("teardown done → stopSelf(${ledger.stopToken()})")
                 service.stopSelf(ledger.stopToken())
+                setStatus(VpnStatus.Stopped, error = alert)
             }
-            if (coreStuck || trace.abandoned) afterCoreAbandoned(trace)
+            if (abandoned) afterCoreAbandoned(trace)
         }
     }
 

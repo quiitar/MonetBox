@@ -46,6 +46,17 @@ class _DoubleBackToExitState extends State<DoubleBackToExit> {
   bool _drawerOpen = false;
   bool _armed = false;
   Timer? _disarm;
+  VoidCallback? _closeExitHint;
+
+  void _dismissExitHint() {
+    final close = _closeExitHint;
+    _closeExitHint = null;
+    if (close != null) {
+      // The tab can change during build. Closing a ScaffoldMessenger
+      // feature is a mutation, so defer until its current build is done.
+      WidgetsBinding.instance.addPostFrameCallback((_) => close());
+    }
+  }
 
   @override
   void didUpdateWidget(DoubleBackToExit oldWidget) {
@@ -53,12 +64,14 @@ class _DoubleBackToExitState extends State<DoubleBackToExit> {
     if (!widget.enabled) {
       _disarm?.cancel();
       _armed = false;
+      _dismissExitHint();
     }
   }
 
   @override
   void dispose() {
     _disarm?.cancel();
+    _dismissExitHint();
     super.dispose();
   }
 
@@ -72,17 +85,52 @@ class _DoubleBackToExitState extends State<DoubleBackToExit> {
     if (!widget.enabled || didPop || _drawerOpen) return;
     _disarm?.cancel();
     setState(() => _armed = true);
+    _dismissExitHint();
     _disarm = Timer(widget.window, () {
-      if (mounted) setState(() => _armed = false);
+      if (mounted) {
+        setState(() => _armed = false);
+        _dismissExitHint();
+      }
     });
-    ScaffoldMessenger.of(context)
-      ..hideCurrentSnackBar()
-      ..showSnackBar(
-        SnackBar(
-          content: Text(getLocalText.s("Press back again to exit")),
-          duration: widget.window,
+    final messenger = ScaffoldMessenger.of(context)..hideCurrentSnackBar();
+    final message = getLocalText.s("Press back again to exit");
+    late final ScaffoldFeatureController<SnackBar, SnackBarClosedReason> hint;
+    BuildContext? shownContext;
+    var closed = false;
+    var closing = false;
+    void closeIfShown() {
+      // close() requires this feature to be the CURRENT snack bar. If
+      // it is still queued, its own Builder will close it on arrival,
+      // never dismiss an unrelated message that happens to be visible.
+      if (!closed && !closing && shownContext?.mounted == true) {
+        closing = true;
+        hint.close();
+      }
+    }
+
+    hint = messenger.showSnackBar(
+      SnackBar(
+        content: Builder(
+          builder: (hintContext) {
+            shownContext = hintContext;
+            if (!identical(_closeExitHint, closeIfShown)) {
+              WidgetsBinding.instance.addPostFrameCallback(
+                (_) => closeIfShown(),
+              );
+            }
+            return Text(message);
+          },
         ),
-      );
+        duration: widget.window,
+      ),
+    );
+    _closeExitHint = closeIfShown;
+    unawaited(
+      hint.closed.then((_) {
+        closed = true;
+        if (identical(_closeExitHint, closeIfShown)) _closeExitHint = null;
+      }),
+    );
   }
 
   @override

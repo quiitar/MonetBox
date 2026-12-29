@@ -20,7 +20,6 @@ import '../services/l10n/locale_controller.dart';
 import '../services/subscription/subscription_identity.dart';
 import '../services/transfer/transfer_receiver.dart';
 import '../services/url_launcher.dart';
-import '../widgets/safe_bottom.dart';
 
 /// Открывает экран приёма. Возвращает принятый бэкап или null.
 Future<BackupContents?> openTransferReceiveScreen(BuildContext context) =>
@@ -158,27 +157,43 @@ class _TransferReceiveScreenState extends State<TransferReceiveScreen> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: ExpressiveTopBar(title: Text(getLocalText.s("Receive settings"))),
-      // Экран целиком помещается в окно без прокрутки (P8): на TV при
-      // портретной фиксации окно — узкая колонка, и прокрутка уводила кнопки
-      // за край, а поле QR — под AppBar. Поэтому сторона QR считается от того,
-      // что осталось после подписей и кнопок; кнопки всегда на экране.
+      // Keep the normal TV layout, but scroll the entire content in a short
+      // window or with large text rather than giving the QR a zero-sized flex.
+      // SafeArea already owns the navigation inset.
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(24).withSafeBottom(context),
+          padding: const EdgeInsets.all(24),
           child: LayoutBuilder(
             builder: (context, box) {
-              final wide = box.maxWidth > box.maxHeight;
+              final wide = box.maxWidth >= 500 && box.maxWidth > box.maxHeight;
               // Прежний размер — верхняя граница: в окне, где всё влезало,
               // вид не меняется.
               final cap = (((wide ? box.maxHeight : box.maxWidth) + 48) * 0.75)
                   .clamp(160.0, 420.0);
               final info = _buildInfo(context);
               final actions = _buildActions(context);
+              final largeText = MediaQuery.textScalerOf(context).scale(16) > 20;
+              if ((!wide && (box.maxHeight < 460 || largeText)) ||
+                  (wide && box.maxHeight < 144)) {
+                final side = math.min(cap, math.min(box.maxWidth, box.maxHeight));
+                return SingleChildScrollView(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Align(alignment: Alignment.topCenter, child: _buildQr(side)),
+                      const SizedBox(height: 24),
+                      info,
+                      const SizedBox(height: 24),
+                      Align(alignment: AlignmentDirectional.centerStart, child: actions),
+                    ],
+                  ),
+                );
+              }
               if (wide) {
                 final side = math.min(
                     cap, math.min(box.maxHeight, (box.maxWidth - 32) / 2));
                 return Align(
-                  alignment: Alignment.topLeft,
+                  alignment: AlignmentDirectional.topStart,
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
@@ -220,7 +235,7 @@ class _TransferReceiveScreenState extends State<TransferReceiveScreen> {
                     child: SingleChildScrollView(child: info),
                   ),
                   const SizedBox(height: 24),
-                  Align(alignment: Alignment.centerLeft, child: actions),
+                  Align(alignment: AlignmentDirectional.centerStart, child: actions),
                 ],
               );
             },

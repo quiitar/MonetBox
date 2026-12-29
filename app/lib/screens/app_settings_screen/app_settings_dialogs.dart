@@ -16,6 +16,7 @@ class AppSettingsDialogs {
     return showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(getLocalText.s("Quit & reopen app?")),
         content: Text(getLocalText.s("This will fully close the app process so the new \"Forward sing-box logs\" value is picked up at next launch (Libbox.setup is one-shot per process). VPN service will stop. Tap the app icon to reopen.")),
         actions: [

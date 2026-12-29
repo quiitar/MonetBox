@@ -369,6 +369,7 @@ class RuleImportSelection {
 Future<RuleImportSelection?> showRuleImportPreview(
   BuildContext context, {
   required List<SanitizedImportRule> items,
+  required Set<String> baseDnsServerTags,
   List<SanitizedImportDnsItem<DnsServerRef>> dnsServers = const [],
   List<SanitizedImportDnsItem<DnsRuleRef>> dnsRules = const [],
   DateTime? createdAt,
@@ -393,6 +394,19 @@ Future<RuleImportSelection?> showRuleImportPreview(
       builder: (ctx, set) {
         final cs = Theme.of(ctx).colorScheme;
         final total = selected.length + selServers.length + selRules.length;
+        final selectedDnsTags = <String>{
+          ...baseDnsServerTags,
+          for (final i in selServers) dnsServers[i].item!.tag,
+        };
+        final shown = [
+          for (final item in items) revalidateImportedRuleDns(item, selectedDnsTags),
+        ];
+        final chosenDnsRules = [
+          for (var i = 0; i < dnsRules.length; i++)
+            if (selRules.contains(i)) revalidateImportedDnsRule(dnsRules[i].item!, selectedDnsTags),
+        ];
+        final dnsRulesDisabled = selRules.any((i) => dnsRules[i].item!.enabled &&
+            !revalidateImportedDnsRule(dnsRules[i].item!, selectedDnsTags).enabled);
         Widget dnsSection(String title,
             List<SanitizedImportDnsItem<Object>> list, Set<int> sel) {
           return Column(
@@ -457,7 +471,7 @@ Future<RuleImportSelection?> showRuleImportPreview(
                       ),
                     ),
                   for (var i = 0; i < items.length; i++)
-                    _importRow(ctx, cs, items[i],
+                    _importRow(ctx, cs, shown[i],
                         checked: selected.contains(i),
                         onChanged: items[i].importable
                             ? (v) => set(() {
@@ -474,6 +488,9 @@ Future<RuleImportSelection?> showRuleImportPreview(
                   if (dnsRules.isNotEmpty)
                     dnsSection(
                         getLocalText.s("DNS Rules"), dnsRules, selRules),
+                  if (dnsRulesDisabled)
+                    Text(getLocalText.s("DNS rules with missing servers will be imported disabled."),
+                        style: TextStyle(color: cs.error)),
                 ],
               ),
             ),
@@ -491,16 +508,13 @@ Future<RuleImportSelection?> showRuleImportPreview(
                         RuleImportSelection(
                           rules: [
                             for (var i = 0; i < items.length; i++)
-                              if (selected.contains(i)) items[i]
+                              if (selected.contains(i)) shown[i]
                           ],
                           dnsServers: [
                             for (var i = 0; i < dnsServers.length; i++)
                               if (selServers.contains(i)) dnsServers[i].item!
                           ],
-                          dnsRules: [
-                            for (var i = 0; i < dnsRules.length; i++)
-                              if (selRules.contains(i)) dnsRules[i].item!
-                          ],
+                          dnsRules: chosenDnsRules,
                         ),
                       ),
               child: Text(getLocalText.s("Import (%d)", total)),

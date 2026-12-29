@@ -455,7 +455,9 @@ void main() {
               {'kind': 'subscription', 'id': 's', 'name': 'n', 'url': 'http://x'},
               {'kind': 'chain', 'tag': 'c', 'hops': []},
             ],
-          'dns' || 'tun_apps' || 'vpn_mode' || 'ping_options' ||
+          // The allowlist round-trip must use a valid policy record.
+          'tun_apps' => {'mode': 'deny', 'packages': ['com.example.probe']},
+          'dns' || 'vpn_mode' || 'ping_options' ||
           'warp_account' || 'masque_account' =>
             {'_probe': 1},
           'directions' || 'rules' || 'node_manual_order' || 'enabled_groups' =>

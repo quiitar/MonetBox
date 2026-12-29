@@ -23,16 +23,16 @@ class _Timeouts {
 
   /// `stopVPN` — блокирующий до `setStatus(Stopped)`. Cleanup libbox обычно
   /// 1-3s, на тяжёлом туннеле (AWG/WARP + десятки живых соединений) —
-  /// до ~5.2s (device-замер §415). 10s — defensive.
+  /// до ~5.2s (device-замер §415). 32s — bounded teardown + IPC headroom.
   ///
   /// §415 — этот бюджет ОБЯЗАН быть больше нативного
-  /// `BoxVpnService.STOP_AWAIT_TIMEOUT_MS` (9s), с запасом на доставку
+  /// `BoxVpnService.STOP_AWAIT_TIMEOUT_MS` (30s), с запасом на доставку
   /// результата через MethodChannel. Иначе Dart отвалится первым и вместо
   /// честного `false` от native прилетит TimeoutException — юзер получит
   /// ту же ложную «Stop timed out» при успешной остановке.
   /// Полная лестница бюджетов — в комментарии к `_defaultStoppingTimeout`
   /// (`app/lib/controllers/home_controller.dart`).
-  static const stopVpn = Duration(seconds: 10);
+  static const stopVpn = Duration(seconds: 32);
 
   /// Config save/load — file IO, быстро. 5s покрывает worst-case Android
   /// storage latency.

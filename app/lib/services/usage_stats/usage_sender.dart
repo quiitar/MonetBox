@@ -475,7 +475,7 @@ class UsageSender with WidgetsBindingObserver {
         _resolvePath = resolvePath ?? resolveUsagePath,
         _period = period ?? _readPeriod,
         _report = report ?? _buildReport,
-        _post = post ?? postUsage,
+        _post = post,
         _clock = clock ?? DateTime.now,
         _random = random ?? Random.secure();
 
@@ -487,7 +487,7 @@ class UsageSender with WidgetsBindingObserver {
       _period;
   final Future<Map<String, Object?>> Function(
       List<UsageDay> days, String id, bool re, DateTime now) _report;
-  final UsagePost _post;
+  final UsagePost? _post;
   final DateTime Function() _clock;
   final Random _random;
   final Future<bool> Function(String token) _claim;
@@ -566,11 +566,19 @@ class UsageSender with WidgetsBindingObserver {
     }
   }
 
+  // The ID changes with consent (off/on, delete, renewal). Routing policy
+  // changes invalidate an already chosen transport as well.
+  bool _samePermission(UsageStatsState current, UsageStatsState before) =>
+      current.share && !current.stopped &&
+      current.id == before.id && current.idCreated == before.idCreated &&
+      current.onlyTunnel == before.onlyTunnel && current.noRoaming == before.noRoaming;
+
   Future<UsageCheck> _check({required bool skipDelay, required bool skipWait}) async {
     final store = await _store();
     if (store == null) return UsageCheck.off;
     var s = await store.read();
     if (!s.share || s.stopped) return UsageCheck.off;
+    final before = s;
     final now = _clock();
     final nb = s.notBefore;
     // Срок дальше 7 суток бывает только после перевода часов назад — не ждём.
@@ -592,7 +600,10 @@ class UsageSender with WidgetsBindingObserver {
     final days = await _period(s, now);
     final registration = days.isEmpty;
     if (registration && !usageRegistrationDue(s)) {
-      if (s.delayUntil != null) await store.write(s.copyWith(delayUntil: null));
+      if (s.delayUntil != null) {
+        await store.update((cur) => _samePermission(cur, before)
+            ? cur.copyWith(delayUntil: null) : null);
+      }
       return UsageCheck.noDays;
     }
     if (!registration && !skipDelay && !skipWait) {
@@ -601,9 +612,9 @@ class UsageSender with WidgetsBindingObserver {
       final d = usageDelayValid(s.delayUntil, now);
       if (d == null) {
         final minutes = 5 + _random.nextInt(56);
-        await store.write(
-            s.copyWith(delayUntil: now.add(Duration(minutes: minutes))));
-        return UsageCheck.delay;
+        final changed = await store.update((cur) => _samePermission(cur, before)
+            ? cur.copyWith(delayUntil: now.add(Duration(minutes: minutes))) : null);
+        return changed == null ? UsageCheck.off : UsageCheck.delay;
       }
       if (now.isBefore(d)) return UsageCheck.delay;
     }
@@ -621,16 +632,28 @@ class UsageSender with WidgetsBindingObserver {
         : report['to'] as String? ?? usageDate(days.last.day);
     // Срок «не раньше» — до запроса: падение посреди запроса не даст второй
     // отправки сразу.
-    await store.write(
-        s.copyWith(notBefore: now.add(_retryNoAnswer), delayUntil: null));
-    final answer = await _post(path, kUsageReportPath, jsonEncode(report));
+    final prepared = await store.update((cur) => _samePermission(cur, before)
+        ? cur.copyWith(id: s.id, idCreated: s.idCreated, re: s.re,
+            notBefore: now.add(_retryNoAnswer), delayUntil: null)
+        : null);
+    if (prepared == null) return UsageCheck.off;
+    // Recheck at transport entry and before queuing the real request body.
+    // A request already in flight cannot be recalled; its response may not
+    // restore consent or the old ID.
+    Future<bool> permitted() async =>
+        _samePermission(await store.read(), prepared);
+    if (!await permitted()) return UsageCheck.off;
+    final body = jsonEncode(report);
+    final answer = _post != null
+        ? await _post(path, kUsageReportPath, body)
+        : await postUsage(path, kUsageReportPath, body, stillAllowed: permitted);
     final after = _clock();
-    final cur = await store.read();
     // Пока шёл запрос, галочку выключили или нажали «Delete my data».
     final done = registration ? UsageCheck.registration : UsageCheck.sent;
-    if (!cur.share || cur.id != id) return done;
-    await store.write(
-        applyUsageAnswer(cur, answer, now: after, periodTo: periodTo, random: _random));
+    final applied = await store.update((cur) => cur.share && cur.id == id
+        ? applyUsageAnswer(cur, answer, now: after, periodTo: periodTo, random: _random)
+        : null);
+    if (applied == null) return done;
     // «Один раз» (958, 959) — только после принятой обычной сводки с ними:
     // `f` регистрации сервер не хранит.
     if (!registration && answer.accepted && usageReportHasOnce(report)) {
@@ -679,13 +702,11 @@ class UsageSender with WidgetsBindingObserver {
   /// Включить или выключить «Share usage statistics».
   Future<UsageStatsState> setShare(bool on) async {
     final store = await _store();
-    if (store == null) return const UsageStatsState();
-    final s = await store.read();
+    if (store == null) throw StateError('Usage state store unavailable');
     final now = _clock();
-    final next = on
+    final next = (await store.update((s) => (on
         ? (s.share ? s : s.turnedOn(now, _random))
-        : s.turnedOff(now);
-    await store.write(next.copyWith(asked: true));
+        : s.turnedOff(now)).copyWith(asked: true)))!;
     if (checkOnChange) unawaited(check());
     return next;
   }
@@ -693,8 +714,7 @@ class UsageSender with WidgetsBindingObserver {
   Future<UsageStatsState> setOnlyTunnel(bool on) async {
     final store = await _store();
     if (store == null) return const UsageStatsState();
-    final next = (await store.read()).copyWith(onlyTunnel: on);
-    await store.write(next);
+    final next = (await store.update((s) => s.copyWith(onlyTunnel: on)))!;
     if (checkOnChange) unawaited(check());
     return next;
   }
@@ -703,8 +723,7 @@ class UsageSender with WidgetsBindingObserver {
   Future<UsageStatsState> setNoRoaming(bool on) async {
     final store = await _store();
     if (store == null) return const UsageStatsState();
-    final next = (await store.read()).copyWith(noRoaming: on);
-    await store.write(next);
+    final next = (await store.update((s) => s.copyWith(noRoaming: on)))!;
     if (checkOnChange) unawaited(check());
     return next;
   }
@@ -714,7 +733,7 @@ class UsageSender with WidgetsBindingObserver {
   Future<bool> markAsked() async {
     final store = await _store();
     if (store == null) return false;
-    await store.write((await store.read()).copyWith(asked: true));
+    await store.update((s) => s.copyWith(asked: true));
     return true;
   }
 
@@ -731,15 +750,18 @@ class UsageSender with WidgetsBindingObserver {
     if (id == null) return UsageDeleteResult.noId;
     final path = await _resolvePath(s.onlyTunnel);
     if (path == null) return UsageDeleteResult.unreachable;
-    final a = await _post(
+    final a = await (_post ?? postUsage)(
         path, kUsageDeletePath, jsonEncode({'p': kUsageProduct, 'id': id}));
     if (a.code == null) return UsageDeleteResult.unreachable;
     if (!a.accepted) return UsageDeleteResult.refused;
     final now = _clock();
-    final cur = await store.read();
-    final off = cur.turnedOff(now);
-    await store.write(
-        (keepOn ? off.turnedOn(now, _random) : off).copyWith(asked: true));
+    await store.update((cur) {
+      // A response for a prior ID may not turn a newer (or withdrawn)
+      // consent back on, even if the caller requested keepOn originally.
+      if (cur.id != id) return null;
+      final off = cur.turnedOff(now);
+      return (keepOn ? off.turnedOn(now, _random) : off).copyWith(asked: true);
+    });
     await _arm();
     return UsageDeleteResult.deleted;
   }
@@ -830,12 +852,18 @@ HttpClient usagePathClient(UsagePath path) {
 /// Один POST: короткий тайм-аут, без повторов и перенаправлений, тело ответа —
 /// не больше 4 КБ.
 Future<UsageAnswer> postUsage(UsagePath path, String apiPath, String body,
-    {String server = kUsageStatsServer}) async {
+    {String server = kUsageStatsServer, Future<bool> Function()? stillAllowed}) async {
+  if (stillAllowed != null && !await stillAllowed()) return const UsageAnswer.none();
   final hc = usagePathClient(path)
     ..connectionTimeout = const Duration(seconds: 10);
   try {
     return await () async {
       final req = await hc.postUrl(Uri.parse('$server$apiPath'));
+      if (stillAllowed != null && !await stillAllowed()) {
+        unawaited(req.done.then<void>((_) {}, onError: (Object _, StackTrace _) {}));
+        req.abort();
+        return const UsageAnswer.none();
+      }
       req.followRedirects = false;
       req.headers
         ..set(HttpHeaders.contentTypeHeader, 'application/json')

@@ -95,6 +95,13 @@ object BackgroundUpdate {
     const val AWAIT_REPAIR_TIMEOUT_MS = 75_000L
 
     private val main = Handler(Looper.getMainLooper())
+    // Consent commits are tiny but fsync may stall on slow storage. Keep
+    // disk IO off the UI thread; both Flutter engines use this one lane.
+    private val usageStateIo by lazy {
+        java.util.concurrent.Executors.newSingleThreadExecutor { task ->
+            Thread(task, "UsageStateFile")
+        }
+    }
 
     /** Идёт проход без окна (движок поднят). */
     var passRunning = false
@@ -407,6 +414,24 @@ object BackgroundUpdate {
                 result.success(null)
             }
             "usageRoaming" -> result.success(isRoaming(ctx))
+            "usageStateCompareAndSwap" -> {
+                val next = call.argument<String>("next")
+                val share = call.argument<Boolean>("share")
+                if (next == null || share == null) {
+                    result.error("USAGE_STATE", "Invalid usage state", null)
+                } else {
+                    val expected = call.argument<String>("expected")
+                    usageStateIo.execute {
+                        try {
+                            val dir = File(ctx.noBackupFilesDir, com.leadaxe.lxbox.vpn.UsageJournal.DIR)
+                            val committed = UsageStateFileTransaction.compareAndSwap(dir, expected, next, share)
+                            main.post { result.success(committed) }
+                        } catch (_: Exception) {
+                            main.post { result.error("USAGE_STATE", "Unable to commit usage state", null) }
+                        }
+                    }
+                }
+            }
             "usageClaim" -> result.success(
                 claimUsage(call.argument<String>("token") ?: "", pass = !window),
             )

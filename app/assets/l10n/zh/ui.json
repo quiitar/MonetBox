@@ -1,4 +1,19 @@
 {
+  "Tap \"Allow Wi-Fi info\" to grant via system prompt, then restart the VPN.": {
+    "value": "点击「允许读取 Wi-Fi 信息」，在系统提示中授予权限，然后重新启动 VPN。"
+  },
+  "Background Location can only be granted in Settings → Permissions → Location → \"Allow all the time\". After granting, restart the VPN.": {
+    "value": "后台定位权限只能在「设置 → 权限 → 位置信息 → 始终允许」中授予。授予权限后，请重新启动 VPN。"
+  },
+  "Port must be %1$d..%2$d": {
+    "value": "端口必须在 %1$d..%2$d 范围内"
+  },
+  "Starting Debug API…": {
+    "value": "正在启动 Debug API…"
+  },
+  "Debug API is enabled but not listening. Check the port.": {
+    "value": "Debug API 已启用，但尚未监听。请检查端口。"
+  },
   "This link is empty or damaged": {
     "value": "链接为空或已损坏"
   },
@@ -79,6 +94,9 @@
   },
   "The file is too large": {
     "value": "文件过大"
+  },
+  "Your sing-box config uses Wi-Fi-based rules (wifi_ssid / wifi_bssid). Reading the current Wi-Fi SSID requires:": {
+    "value": "sing-box 配置使用基于 Wi-Fi 的规则（wifi_ssid / wifi_bssid）。读取当前 Wi-Fi SSID 需要以下权限："
   },
   "timed out": {
     "value": "超时"
@@ -2128,6 +2146,9 @@
   "DNS Final": {
     "value": "最终 DNS"
   },
+  "DNS rules with missing servers will be imported disabled.": {
+    "value": "缺少服务器的 DNS 规则将以禁用状态导入。"
+  },
   "DNS Rules": {
     "value": "DNS 规则"
   },
@@ -3741,6 +3762,9 @@
   },
   "No valid outbounds in JSON": {
     "value": "JSON 中没有有效的 outbound"
+  },
+  "routing settings": {
+    "value": "路由设置"
   },
   "Nothing imported": {
     "value": "未导入任何内容"
@@ -5926,8 +5950,23 @@
   "This frees %s. Memory profiles cannot be recovered afterwards.": {
     "value": "将释放 %s。内存性能文件删除后无法恢复。"
   },
-  "This is OS-level split-tunneling. It controls which apps see the VPN tunnel at all — packets from excluded apps go directly via cellular/wifi without entering sing-box.\n\n• Off — every app uses the VPN (default)\n• Allow-list — ONLY listed apps go through VPN; everything else bypasses\n• Deny-list — listed apps bypass VPN; everything else goes through\n\nNote: apps in the Allow-list still go through your normal routing rules. Apps that bypass the tunnel are not visible to sing-box at all — your custom rules with package_name will not match them.\n\nChanges apply when the tunnel is created next — restart or reload the core from the home screen banner (Android reads the list only while creating the tun interface).\n\nIn Proxy mode there is no tun interface, so this list has no effect.": {
-    "value": "这是系统级的分应用分流。它决定哪些应用能看到 VPN 隧道——被排除应用的流量会直接走移动网络或 Wi-Fi，不进入 sing-box。\n\n• 关闭 —— 所有应用都走 VPN（默认）\n• 白名单 —— 只有列表内的应用走 VPN，其它走直连\n• 黑名单 —— 列表内的应用绕过 VPN，其它走隧道\n\n注意：白名单里的应用仍会经过你正常的路由规则。绕过隧道的应用对 sing-box 完全不可见——带 package_name 的自定义规则匹配不到它们。\n\n修改会在下次创建隧道时生效——请从主屏幕横幅重启或重新加载内核（Android 只在创建 tun 接口时读取该列表）。\n\n代理模式下没有 tun 接口，此列表不起作用。"
+  "OS-level split-tunneling. When the allow-list is empty, all apps use VPN. Excluded apps bypass VPN and are invisible to routing rules.": {
+    "value": "系统级分应用分流。白名单为空时，所有应用都使用 VPN。被排除的应用绕过 VPN，路由规则无法匹配它们。"
+  },
+  "The allow-list is empty: all apps go through VPN until you add an app.": {
+    "value": "白名单为空：添加应用前，所有应用都通过 VPN。"
+  },
+  "Only selected apps go through VPN. Others bypass via cellular/wifi.": {
+    "value": "仅所选应用使用 VPN，其它应用通过移动网络或 Wi-Fi 直连。"
+  },
+  "Selected apps bypass VPN. Others go through.": {
+    "value": "所选应用绕过 VPN，其它应用通过 VPN。"
+  },
+  "All apps go through VPN (default).": {
+    "value": "所有应用都通过 VPN（默认）。"
+  },
+  "This is OS-level split-tunneling. It controls which apps see the VPN tunnel at all — packets from excluded apps go directly via cellular/wifi without entering sing-box.\n\n• Off — every app uses the VPN (default)\n• Allow-list — ONLY listed apps go through VPN; everything else bypasses. If the list is empty, every app uses VPN.\n• Deny-list — listed apps bypass VPN; everything else goes through\n\nNote: apps in the Allow-list still go through your normal routing rules. Apps that bypass the tunnel are not visible to sing-box at all — your custom rules with package_name will not match them.\n\nChanges apply when the tunnel is created next — restart or reload the core from the home screen banner (Android reads the list only while creating the tun interface).\n\nIn Proxy mode there is no tun interface, so this list has no effect.": {
+    "value": "这是系统级的分应用分流。它决定哪些应用能看到 VPN 隧道——被排除应用的流量会直接走移动网络或 Wi-Fi，不进入 sing-box。\n\n• 关闭 —— 所有应用都走 VPN（默认）\n• 白名单 —— 只有列表内的应用走 VPN，其它走直连。列表为空时，所有应用都使用 VPN。\n• 黑名单 —— 列表内的应用绕过 VPN，其它走隧道\n\n注意：白名单里的应用仍会经过你正常的路由规则。绕过隧道的应用对 sing-box 完全不可见——带 package_name 的自定义规则匹配不到它们。\n\n修改会在下次创建隧道时生效——请从主屏幕横幅重启或重新加载内核（Android 只在创建 tun 接口时读取该列表）。\n\n代理模式下没有 tun 接口，此列表不起作用。"
   },
   "This rule changes DNS settings — it adds a DNS server and/or a DNS rule. See DNS Settings.": {
     "value": "此规则会修改 DNS 设置——它会添加 DNS 服务器和/或 DNS 规则。详见「DNS 设置」。"
@@ -6287,6 +6326,12 @@
   },
   "Workspace name": {
     "value": "工作区名称"
+  },
+  "A workspace load was interrupted. Select a workspace to retry before saving or managing workspaces.": {
+    "value": "工作空间加载中断。请先选择工作空间重试，再保存或管理工作空间。"
+  },
+  "Workspace operation failed: %s": {
+    "value": "工作空间操作失败：%s"
   },
   "Workspace not found": {
     "value": "找不到工作区"
@@ -8522,6 +8567,9 @@
   },
   "Empty = all nodes. New matching nodes join on every rebuild.": {
     "value": "留空 = 全部节点。新的匹配节点会在每次重建时加入。"
+  },
+  "filtered": {
+    "value": "已筛选"
   },
   "all nodes": {
     "value": "全部节点"

@@ -54,6 +54,7 @@ void main() {
   late List<Map<String, Object?>> groups;
   late bool starts;
   Duration? slow;
+  var missingStatuses = 0;
 
   void mock() {
     ConfigDirtyCheck.resetForTesting();
@@ -77,6 +78,10 @@ void main() {
         case 'isConfigFromOtherVersion':
           return false;
         case 'getVpnStatus':
+          if (missingStatuses > 0) {
+            missingStatuses--;
+            return null;
+          }
           if (slow case final d?) await Future<void>.delayed(d);
           return {'status': vpn};
         case 'getReloadsDone':
@@ -159,6 +164,7 @@ void main() {
     groups = [];
     starts = true;
     slow = null;
+    missingStatuses = 0;
     mock();
     SettingsStorage.configDirty = false;
     await scene('before');
@@ -541,6 +547,33 @@ void main() {
       await snaps.restore(s);
       expect(vpn, 'Stopped');
       expect(await PendingGroupPicks.read(), {'g': ''});
+    });
+
+    test('snapshot capture refuses unknown state without replacing an earlier snapshot', () async {
+      vpn = 'Started';
+      final original = await snaps.take('capture');
+      vpn = 'Unknown';
+      await expectLater(snaps.take('capture'), throwsA(predicate((Object e) =>
+          e.toString().contains('VPN status unavailable'))));
+      final saved = await snaps.read('capture');
+      expect(saved!.vpnUp, isTrue);
+      expect(saved.savedAt, original.savedAt);
+    });
+
+    test('snapshot capture retries a transient missing status', () async {
+      vpn = 'Started';
+      missingStatuses = 1;
+      expect((await snaps.take('capture')).vpnUp, isTrue);
+    });
+
+    test('off snapshot reports failure if VPN status is unavailable', () async {
+      final s = await snaps.take('s');
+      vpn = 'Started';
+      slow = const Duration(seconds: 4);
+      await expectLater(snaps.restore(s), throwsA(isA<SnapshotVpnError>().having(
+          (e) => e.reason, 'reason', 'VPN status unavailable')));
+      expect(await SnapshotStore.I.readJournal(), isNull);
+      expect(ws.restoring, isFalse);
     });
 
     test('VPN был выключен: выбор узнаётся при первом подъёме', () async {

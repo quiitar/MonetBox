@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../ui/motion/expressive_motion.dart';
+
 /// Помощник думает: три точки загораются по очереди, рядом — чем он занят,
 /// если сервер это сообщил.
 class AiChatThinking extends StatefulWidget {
@@ -14,8 +16,19 @@ class AiChatThinking extends StatefulWidget {
 class _AiChatThinkingState extends State<AiChatThinking>
     with SingleTickerProviderStateMixin {
   late final _c = AnimationController(
-      vsync: this, duration: const Duration(milliseconds: 1200))
-    ..repeat();
+    vsync: this,
+    duration: const Duration(milliseconds: 1200),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (ExpressiveMotion.reduce(context)) {
+      _c.stop();
+    } else if (!_c.isAnimating) {
+      _c.repeat();
+    }
+  }
 
   @override
   void dispose() {
@@ -27,34 +40,44 @@ class _AiChatThinkingState extends State<AiChatThinking>
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final status = widget.status;
+    final reduced = ExpressiveMotion.reduce(context);
     return Padding(
       padding: const EdgeInsets.all(6),
-      child: Row(children: [
-        AnimatedBuilder(
-          animation: _c,
-          builder: (_, _) => Row(mainAxisSize: MainAxisSize.min, children: [
-            for (var i = 0; i < 3; i++)
-              Container(
-                width: 8,
-                height: 8,
-                margin: const EdgeInsetsDirectional.only(end: 5),
-                decoration: BoxDecoration(
-                  shape: BoxShape.circle,
-                  color:
-                      theme.colorScheme.primary.withValues(alpha: _light(i)),
+      child: Row(
+        children: [
+          AnimatedBuilder(
+            animation: _c,
+            builder: (_, _) => Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                for (var i = 0; i < 3; i++)
+                  Container(
+                    width: 8,
+                    height: 8,
+                    margin: const EdgeInsetsDirectional.only(end: 5),
+                    decoration: BoxDecoration(
+                      shape: BoxShape.circle,
+                      color: theme.colorScheme.primary.withValues(
+                        alpha: reduced ? .8 : _light(i),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+          if (status != null) ...[
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(
+                status,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: theme.colorScheme.onSurfaceVariant,
                 ),
               ),
-          ]),
-        ),
-        if (status != null) ...[
-          const SizedBox(width: 6),
-          Expanded(
-            child: Text(status,
-                style: theme.textTheme.bodySmall
-                    ?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
-          ),
+            ),
+          ],
         ],
-      ]),
+      ),
     );
   }
 

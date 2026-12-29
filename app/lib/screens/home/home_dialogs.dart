@@ -16,6 +16,7 @@ import '../../vpn/box_vpn_client.dart';
 import '../../widgets/wifi_permission_dialog.dart';
 import '../../services/l10n/locale_controller.dart';
 import '../app_settings_screen/widgets/update_status_sheet.dart';
+import 'tunnel_action_intent.dart';
 
 const vpnStopConfirmationStockFeedback = ThemeFeedbackCue(
   sound: ThemeFeedbackSound.system(),
@@ -87,16 +88,24 @@ Future<void> confirmStop(
   bool Function()? canConfirm,
   void Function(BuildContext)? onConfirmed,
 }) async {
-  if (state.traffic.activeConnections > 3) {
-    final confirmed = await showVpnStopConfirmation(
-      context,
-      state.traffic.activeConnections,
-      canConfirm: canConfirm,
-      onConfirmed: onConfirmed,
-    );
-    if (confirmed != true) return;
+  final intent = TunnelActionIntent(controller, state);
+  bool valid() =>
+      context.mounted && intent.canReconnect && (canConfirm?.call() ?? true);
+  try {
+    if (!valid()) return;
+    if (state.traffic.activeConnections > 3) {
+      final confirmed = await showVpnStopConfirmation(
+        context,
+        state.traffic.activeConnections,
+        canConfirm: valid,
+        onConfirmed: onConfirmed,
+      );
+      if (confirmed != true) return;
+    }
+    if (valid()) await controller.stop();
+  } finally {
+    intent.dispose();
   }
-  if (canConfirm?.call() ?? true) await controller.stop();
 }
 
 /// §528 — нужно ли вообще спрашивать про чужой VPN перед нашим стартом.

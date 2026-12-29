@@ -35,7 +35,7 @@ void main() {
       ]);
       expect(
         history.initial('2.99.9-beta.7').version.tag,
-        'v2.27.4',
+        'v2.27.5',
         reason: 'unknown versions default to the newest included stable notes',
       );
       expect(history.bases, [
@@ -82,7 +82,15 @@ void main() {
     expect(latest.source, 'docs/releases/v2.27.5-rc.1.md');
     expect(latest.upstream, isFalse);
     expect(history.initial('2.27.5-rc.1'), same(latest));
-    expect(history.find('2.27.5'), isNull);
+    final current = history.find('2.27.5');
+    expect(current, isNotNull);
+    expect(current!.version.channel, ReleaseChannel.stable);
+    expect(current.source, 'docs/releases/v2.27.5.md');
+    expect(history.initial('2.27.5'), same(current));
+    expect(history.editions('2.27.5').map((r) => r.version.tag), [
+      'v2.27.5-rc.1',
+      'v2.27.5',
+    ]);
   });
 
   test(
@@ -110,14 +118,21 @@ void main() {
       expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.1'), isNull);
       expect(GitHubOtaNotes.parse(body, tag: 'v2.27.4-rc.2'), isNull);
       expect(GitHubOtaNotes.parse(rc2, tag: 'v2.27.4'), isNull);
-      final rc = File('../RELEASE_NOTES.md').readAsStringSync();
-      expect(rc, File('../docs/releases/v2.27.5-rc.1.md').readAsStringSync());
+      final rc = File('../docs/releases/v2.27.5-rc.1.md').readAsStringSync();
       final latest = GitHubOtaNotes.parse(rc, tag: 'v2.27.5-rc.1');
       expect(latest, isNotNull);
       expect(latest!.forLanguage('en'), contains('VPN permission'));
       expect(latest.forLanguage('ru'), contains('Профиль устройства (HWID)'));
       expect(latest.forLanguage('zh'), contains('Android 8'));
       expect(GitHubOtaNotes.parse(rc, tag: 'v2.27.5'), isNull);
+      final current = File('../RELEASE_NOTES.md').readAsStringSync();
+      expect(current, File('../docs/releases/v2.27.5.md').readAsStringSync());
+      final newest = GitHubOtaNotes.parse(current, tag: 'v2.27.5');
+      expect(newest, isNotNull);
+      expect(newest!.forLanguage('en'), contains('Privacy'));
+      expect(newest.forLanguage('ru'), contains('Конфиденциальность'));
+      expect(newest.forLanguage('zh'), contains('隐私'));
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.5-rc.1'), isNull);
     },
   );
 

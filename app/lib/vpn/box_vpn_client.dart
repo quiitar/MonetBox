@@ -156,10 +156,21 @@ class BoxVpnClient {
       reply,
       timeout: _Timeouts.startVpn,
       consentState: _consentState,
-      onTimeout: () => AppLog.I.error(
-          'BoxVpnClient: ${_Methods.startVPN} timed out after '
-          '${_Timeouts.startVpn.inSeconds}s'),
+      onTimeout: () {
+        AppLog.I.error('BoxVpnClient: ${_Methods.startVPN} timed out after '
+            '${_Timeouts.startVpn.inSeconds}s');
+        unawaited(_cancelPendingVpnStart());
+      },
     );
+  }
+
+  Future<void> _cancelPendingVpnStart() async {
+    try {
+      await _invoke<void>(_Methods.cancelVpnStart,
+          timeout: _Timeouts.status, onTimeoutValue: null);
+    } catch (e) {
+      AppLog.I.debug('BoxVpnClient: pending start cancellation unavailable: $e');
+    }
   }
 
   Future<VpnConsentState> _consentState() async {
@@ -223,13 +234,13 @@ class BoxVpnClient {
   /// §129 — **жёсткая** остановка для случая, когда ядро зависло вхолостую
   /// (detour AWG→WG, #2): dial наружу заклинило, `setStatus(Stopped)` не
   /// приходит, обычный [stopVPN] виснет на teardown и не убивает VpnService.
-  /// Fire-and-forget: native шлёт broadcast и сразу отвечает — `doForceStop`
-  /// делает `stopSelf()` не дожидаясь ядра, teardown идёт фоном best-effort.
+  /// Возвращает true только после завершения ограниченного по времени
+  /// прекращения работы сервиса и подтверждения Stopped.
   /// Звать в точке таймаута `_armTransientTimeout`, НЕ вместо обычного stop.
   Future<bool> forceStopVPN() async {
     final ok = await _invoke<bool>(
       _Methods.forceStopVPN,
-      timeout: _Timeouts.settings,
+      timeout: _Timeouts.stopVpn,
       onTimeoutValue: false,
     );
     return ok ?? false;

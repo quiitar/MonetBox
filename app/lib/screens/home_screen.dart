@@ -65,6 +65,7 @@ import '../widgets/pool_view_dialog.dart';
 import 'home/home_menus.dart';
 import '../services/usage_stats/usage_sender.dart';
 import 'home/home_dialogs.dart';
+import 'home/tunnel_action_intent.dart';
 import 'home/node_filter_view_model.dart';
 import 'home/node_list_presenter.dart';
 import 'home/openconnect_auth_ui.dart';
@@ -1518,6 +1519,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           subController: _subController,
           state: state,
           onRebuild: _rebuildAndClearDirty,
+          canConfirmStop: () => mounted && _destination == 0 &&
+              _lifecycle == AppLifecycleState.resumed && !_welcomeVisible,
           blockingOnly: true,
           attemptFailure: _startingFromHero || CoreRejectState.I.guardActive
               ? null
@@ -1535,6 +1538,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
           subController: _subController,
           state: state,
           onRebuild: _rebuildAndClearDirty,
+          canConfirmStop: () => mounted && _destination == 0 &&
+              _lifecycle == AppLifecycleState.resumed && !_welcomeVisible,
           blockingOnly: false,
         ),
       );
@@ -1832,9 +1837,8 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
                 state: state,
                 busy: _subController.busy,
                 onRebuild: _rebuildAndClearDirty,
-                onRebuildReconnect: () => _controller.state.tunnelUp
-                    ? _rebuildAndReconnect()
-                    : _rebuildAndStart(),
+                onRebuildReconnect: () => _rebuildAndConnect(reconnect: true),
+                onRebuildConnect: () => _rebuildAndConnect(reconnect: false),
                 onStart: _startWithAutoRefresh,
                 onPing: state.tunnelUp &&
                         (!state.busy || _controller.massPingRunning) &&
@@ -1889,30 +1893,25 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     )));
   }
 
-  /// Rebuild config → reconnect (если up) или start (если down). §107:
-  /// dirty-флаг сбрасывает только успешный rebuild (внутри `_rebuildConfig`);
-  /// при ошибке reconnect идёт со старым конфигом, banner остаётся.
-  Future<void> _rebuildAndReconnect() async {
-    await _rebuildConfig();
-    if (!mounted) return;
-    // §254 — reconnect при VPN off = фактический старт (reconnect делегирует
-    // start); при VPN up новый конфиг не собран, reconnect поехал бы на старом
-    // с диска. Оба — тихая подмена: показываем sheet, дальше не идём.
-    if (_showDetourCycleSheetIfAny()) return;
-    await _controller.reconnect();
-  }
-
-  /// Off-state: rebuild then start. Используется как default когда VPN off.
-  Future<void> _rebuildAndStart() async {
-    await _rebuildConfig();
-    if (!mounted) return;
-    // §254 — detour-цикл в пересборке: новый конфиг не собран, а старт со
-    // старым с диска был бы тихой подменой. Показываем sheet с виновниками
-    // и не стартуем — юзер устраняет причину сам.
-    if (_showDetourCycleSheetIfAny()) return;
-    await _controller.start();
-    // §166 — snackbar ошибки теперь централизован в _onControllerChange
-    // (любой источник lastError → всплывашка снизу). Здесь дубль убран.
+  /// Keep the explicit connection action through the asynchronous rebuild.
+  /// If a different session arrives during it, the rebuilt config stays
+  /// saved but the obsolete connect/reconnect is not performed.
+  Future<void> _rebuildAndConnect({required bool reconnect}) async {
+    final intent = TunnelActionIntent(_controller, _controller.state);
+    bool valid() => mounted &&
+        (reconnect ? intent.canReconnect : intent.canConnect);
+    try {
+      if (!valid()) return;
+      await _rebuildConfig();
+      if (!mounted || _showDetourCycleSheetIfAny() || !valid()) return;
+      if (reconnect) {
+        await _controller.reconnect();
+      } else {
+        await _controller.start();
+      }
+    } finally {
+      intent.dispose();
+    }
   }
 
   /// §254 — если последняя генерация упала на detour-цикле, показывает
@@ -1951,6 +1950,14 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
   }
 
   Future<void> _startWithAutoRefresh() async {
+    final openedEpoch = _heroTunnelEpoch;
+    bool stillCanStart() => mounted &&
+        openedEpoch == _heroTunnelEpoch &&
+        !_controller.state.busy &&
+        (_controller.state.tunnel == TunnelStatus.disconnected ||
+            _controller.state.tunnel == TunnelStatus.revoked ||
+            _controller.state.tunnel == TunnelStatus.error);
+    if (!stillCanStart()) return;
     // Если уже активен VPN другого приложения — наш старт молча отзовёт его
     // (onRevoke). Спросим подтверждение перед перебиванием чужого туннеля.
     // Только для ручного старта из UI; фоновые точки (tile/automation) не трогаем.
@@ -1964,7 +1971,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     )) {
       return;
     }
-    if (!mounted) return;
+    if (!stillCanStart()) return;
     // §107 гейт: pending-изменения или пересборка в полёте — сначала довести
     // конфиг на диске до актуального, потом стартовать. При ошибке сборки
     // (configDirty остаётся true) стартуем со старым конфигом — banner
@@ -1972,14 +1979,15 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // стартуем с pinned-конфигом.
     final inFlight = _rebuildInFlight;
     if (inFlight != null) await inFlight;
+    if (!stillCanStart()) return;
     // §565 / задача 570 — выбор члена ручной группы, сделанный вживую, лежит
     // в состоянии, а не в конфиге на диске: старт пересобирает и его.
     if (_subController.configDirty || _subController.groupDefaultsPending) {
       await _rebuildAndClearDirty();
     }
-    if (!mounted) return;
+    if (!stillCanStart()) return;
     // §254 — detour-цикл в свежей пересборке → sheet + отмена старта (см.
-    // _rebuildAndStart).
+    // _rebuildAndConnect).
     if (_showDetourCycleSheetIfAny()) return;
     // 797 — блокировка (§037) молча пропускает пересборку: сказать, что
     // стартует закреплённый конфиг, а не собранный из настроек.
@@ -1999,6 +2007,7 @@ class _HomeScreenState extends State<HomeScreen> with WidgetsBindingObserver {
     // Фича 478 — реальный старт ядра идёт через страховку: отказ, назвавший
     // узел, выключает его и запускает тихий цикл checkConfig. Успешный старт
     // не платит ничего: перед обычным стартом проверок нет.
+    if (!stillCanStart()) return;
     final result = await _runWithCoreRejectGuard();
     if (!mounted || !_startingFromHero) return;
     if (result != null &&

@@ -28,6 +28,7 @@ class HomeConnectionNotices extends StatelessWidget {
     this.blockingOnly,
     this.attemptFailure,
     this.onRetry,
+    this.canConfirmStop,
   });
 
   final HomeController controller;
@@ -40,6 +41,7 @@ class HomeConnectionNotices extends StatelessWidget {
   final bool? blockingOnly;
   final UiMsg? attemptFailure;
   final ValueChanged<BuildContext>? onRetry;
+  final bool Function()? canConfirmStop;
 
   static bool _blocking(AppBanner banner) =>
       banner.key == 'core_stopped' || banner.key == 'config_load_error';
@@ -73,8 +75,9 @@ class HomeConnectionNotices extends StatelessWidget {
         actions: BannerActions(
           onDismissCoreStop: () => CoreStopNotice.I.dismiss(),
           onRebuild: () => unawaited(onRebuild()),
-          onConfirmStop: () =>
-              confirmStop(context, controller, controller.state),
+          onConfirmStop: () => unawaited(
+            confirmStop(context, controller, state, canConfirm: canConfirmStop),
+          ),
           onClearError: controller.clearError,
           onShareCrash: () => unawaited(_shareCrash()),
           onDismissCrash: () => unawaited(CrashBannerState.I.markShown()),

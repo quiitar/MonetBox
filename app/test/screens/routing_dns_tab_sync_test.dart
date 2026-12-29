@@ -11,6 +11,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/custom_rule.dart';
+import 'package:lxbox/models/dns_ref.dart';
+import 'package:lxbox/services/rule_transfer.dart';
+import 'package:lxbox/services/rule_links.dart';
 import 'package:lxbox/screens/routing_screen.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/settings_storage.dart';
@@ -108,6 +111,19 @@ void main() {
     final rules = await tester.runAsync(SettingsStorage.getCustomRules);
     return rules!.firstWhere((r) => r.id == _ruleId);
   }
+
+  testWidgets('audit rule import must disable reference to deselected DNS server',(tester)async{
+    addTearDown(tester.view.resetPhysicalSize); addTearDown(tester.view.resetDevicePixelRatio); tester.view.physicalSize=const Size(800,1800);tester.view.devicePixelRatio=1;
+    final home=HomeController();addTearDown(home.dispose);
+    final link=encodeRulesLink(buildRulesLinkJson([CustomRuleTree.flat(name:'Audit DNS orphan',domains:const ['example.org'],outbound:'direct-out',dns:const RuleDns(enabled:true,serverTag:'audit-dns'))],dnsServers:const [DnsServerInline(enabled:true,tag:'audit-dns',body:{'type':'udp','server':'192.0.2.53'})]));
+    await tester.pumpWidget(MaterialApp(localizationsDelegates:const [GlobalMaterialLocalizations.delegate,GlobalWidgetsLocalizations.delegate,GlobalCupertinoLocalizations.delegate],supportedLocales:LocaleController.supportedLocales,home:RoutingScreen(subController:sub,homeController:home,initialTab:RoutingTab.rules,rulesLink:link)));
+    await pumpUntil(tester,()async=>find.text('audit-dns').evaluate().isNotEmpty,what:'preview');
+    await tester.tap(find.widgetWithText(CheckboxListTile,'audit-dns'));await tester.pump(); await tester.tap(find.text('Import (1)'));await tester.pump();
+    await pumpUntil(tester,()async=>(await tester.runAsync(SettingsStorage.getCustomRules))!.any((r)=>r.name=='Audit DNS orphan'),what:'imported rule');
+    final rule=(await tester.runAsync(SettingsStorage.getCustomRules))!.firstWhere((r)=>r.name=='Audit DNS orphan');
+    expect((await tester.runAsync(SettingsStorage.getDnsServers))!.any((s)=>s.tag=='audit-dns'),isFalse);
+    expect(!(rule.dns?.enabled??false)||rule.dns!.serverTag.isEmpty,isTrue);
+  });
 
   testWidgets('правка на DNS, затем на Rules — в хранилище обе',
       (tester) async {

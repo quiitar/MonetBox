@@ -1207,6 +1207,7 @@ class _RoutingScreenState extends State<RoutingScreen>
       final picked = await showRuleImportPreview(
         context,
         items: items,
+        baseDnsServerTags: {...existingServerTags, ...templateServerTags},
         dnsServers: dnsServerItems,
         dnsRules: dnsRuleItems,
         createdAt: contents.createdAt,

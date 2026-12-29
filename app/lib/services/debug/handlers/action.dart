@@ -496,7 +496,8 @@ Future<DebugResponse> _checkConfig(DebugRequest req, DebugContext ctx) async {
 /// Напрямую дёргает native `forceStopVPN` (минуя transient-таймаут): тот же
 /// путь `doForceStop`, что и при зависшем ядре. Освобождает CommandServer-порт 63130
 /// (teardown ПЕРЕД `stopSelf`, §140), сервис убивается жёстко. В отличие от
-/// `stop-vpn` (кооперативный, ждёт Stopped от ядра) — fire-and-forget.
+/// `stop-vpn` имеет более длинный teardown. Здесь true означает
+/// подтверждённый Stopped после ограниченной по времени очистки.
 ///
 /// Назначение: on-device проверка `doForceStop`-пути и того, что повторный старт
 /// после force-stop НЕ падает с `bind: address already in use`.

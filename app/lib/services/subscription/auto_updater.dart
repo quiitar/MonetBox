@@ -10,7 +10,7 @@ import '../app_log.dart';
 import '../payloads/request_redirects.dart';
 import '../settings_storage.dart';
 import 'input_helpers.dart' show isFileSubscription;
-import 'sources.dart' show FetchResult, effectiveUpdateIntervalHours;
+import 'sources.dart' show FetchResult, effectiveUpdateIntervalHours, subscriptionFetchError;
 
 /// Триггеры, по которым зовётся `maybeUpdateAll`. Нужны только для
 /// телеметрии/логов — логика решения «пора?» одинаковая.
@@ -178,11 +178,7 @@ class AutoUpdater {
   void resetFailCount(String url, {SubscriptionServers? subscription}) =>
       _failCounts.remove(subscription == null ? url : _requestKey(subscription));
 
-  String _requestKey(SubscriptionServers list) =>
-      list.payloadId != null || list.identity != null ||
-          list.trustedRedirectOrigins.isNotEmpty
-      ? 'subscription:${list.id}:${list.url}'
-      : list.url;
+  String _requestKey(SubscriptionServers list) => list.cacheKey;
 
   /// Manual force refresh всех подписок (кнопка ⟳ на Servers).
   void resetAllFailCounts() => _failCounts.clear();
@@ -372,9 +368,19 @@ class AutoUpdater {
         maxTotal: manualMaxParallel, maxPerHost: manualMaxPerHost);
     // Загрузка на URL (первая запись этого URL) и пометки строк «загрузка».
     final downloads = <String, Future<FetchResult>>{};
+    final requests = <SubscriptionEntry, SubscriptionServers>{
+      for (final entry in candidates) entry: entry.list as SubscriptionServers,
+    };
+    bool currentRequest(SubscriptionEntry entry, SubscriptionServers requested) {
+      final current = entry.list;
+      return !_subController.stale &&
+          _subController.entries.contains(entry) &&
+          current is SubscriptionServers &&
+          current.sameRequestAs(requested);
+    }
     final marked = <SubscriptionEntry, UiMsg?>{};
     for (final entry in candidates) {
-      final list = entry.list as SubscriptionServers;
+      final list = requests[entry]!;
       final url = list.url;
       final key = confirmRedirect == null ? _requestKey(list) : list.id;
       // §129 — файловая подписка в сеть не ходит: разбирает свой снапшот.
@@ -384,7 +390,7 @@ class AutoUpdater {
         continue;
       }
       final download = limiter.run(subscriptionHostKey(url), () {
-        if (_halted) throw const _PassHalted();
+        if (_halted || !currentRequest(entry, list)) throw const _PassHalted();
         marked[entry] = _subController.markFetching(entry);
         return _subController.fetchSubscriptionBody(list);
       });
@@ -397,7 +403,8 @@ class AutoUpdater {
     try {
       for (var i = 0; i < candidates.length; i++) {
         final entry = candidates[i];
-        final list = entry.list as SubscriptionServers;
+        final list = requests[entry]!;
+        if (!currentRequest(entry, list)) continue;
         final key = confirmRedirect == null ? _requestKey(list) : list.id;
         final download = attemptedThisPass.contains(key) ? null : downloads[key];
         if (download != null) {
@@ -413,6 +420,7 @@ class AutoUpdater {
               '${candidates.length} subscriptions');
           return false;
         }
+        if (!currentRequest(entry, list)) continue;
         final reuse = fetchedThisPass[key];
         if (reuse == null && attemptedThisPass.contains(key)) {
           AppLog.I.debug('AutoUpdater: skip ${entry.displayName} — '
@@ -458,6 +466,7 @@ class AutoUpdater {
           trigger: trigger,
           prefetched: prefetched,
           pending: pending,
+          requested: list,
           confirmRedirect: confirmRedirect,
           // §323 — реакцию применяет проход, один раз в конце.
           reactHere: false,
@@ -492,7 +501,7 @@ class AutoUpdater {
     } catch (e) {
       _failCounts[key] = (_failCounts[key] ?? 0) + 1;
       reaction.failed++;
-      AppLog.I.warning('AutoUpdater: ${entry.displayName} fail: $e');
+      AppLog.I.warning('AutoUpdater: refresh failed: ${subscriptionFetchError(e).renderEn()}');
     } finally {
       _inFlight.remove(url);
     }

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -56,6 +57,41 @@ void main() {
     } on FileSystemException {
       /* ignore */
     }
+  });
+
+  test('concurrent settings saves are serialized, newest snapshot persists', () async {
+    await SettingsStorage.setTunApps(const TunAppsConfig(mode: 'off', packages: []));
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    var blockNext = true;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+      .setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'getApplicationDocumentsDirectory' ||
+            call.method == 'getApplicationDocumentsPath') {
+          if (blockNext) {
+            blockNext = false;
+            entered.complete();
+            await release.future;
+          }
+          return tmp.path;
+        }
+        return null;
+      });
+    final first = SettingsStorage.setTunApps(const TunAppsConfig(mode: 'allow', packages: ['com.old']));
+    await entered.future.timeout(const Duration(seconds: 5));
+    final second = SettingsStorage.setTunApps(const TunAppsConfig(mode: 'allow', packages: ['com.new']));
+    try {
+      final completedDuringFirst = await Future.any<bool>([
+        second.then((_) => true),
+        Future<bool>.delayed(const Duration(milliseconds: 300), () => false),
+      ]);
+      expect(completedDuringFirst, isFalse, reason: 'older snapshot still holds the disk queue');
+    } finally {
+      release.complete();
+      await Future.wait([first, second]);
+    }
+    SettingsStorage.resetCacheForTesting();
+    expect((await SettingsStorage.getTunApps()).packages, ['com.new']);
   });
 
   group('§072 — round-trip', () {

@@ -44,7 +44,9 @@ Future<ExportAction?> showExportActionSheet(
   final linkFits = linkLength != null && linkLength <= linkMaxLength;
   return showAppBottomSheet<ExportAction>(
     context: context,
-    builder: (ctx) => SafeArea(
+    isScrollControlled: true,
+    useSafeArea: true,
+    builder: (ctx) => SingleChildScrollView(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [

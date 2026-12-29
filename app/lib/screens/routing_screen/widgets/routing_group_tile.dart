@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../models/direction.dart';
+import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/reorder_grab_strip.dart';
 
 /// §125 — тайл Направления на табе Directions. Switch слева (вкл/выкл), тап по телу →
@@ -32,10 +33,10 @@ class RoutingDirectionTile extends StatelessWidget {
   Widget build(BuildContext context) {
     final isRequired = direction.isRequired;
     final nodesStr = nodeCount < 0
-        ? (direction.nodeFilter.isEmpty ? 'all nodes' : 'filtered')
-        : '$nodeCount node${nodeCount == 1 ? '' : 's'}';
-    final autoStr = direction.auto != null ? ' · auto' : '';
-    final reqStr = isRequired ? ' · required' : '';
+        ? (direction.nodeFilter.isEmpty ? getLocalText.s("all nodes") : getLocalText.s("filtered"))
+        : getLocalText.plural("%d nodes", nodeCount);
+    final autoStr = direction.auto != null ? ' · ${getLocalText.s("auto")}' : '';
+    final reqStr = isRequired ? ' · ${getLocalText.s("Required")}' : '';
     final tile = ListTile(
       contentPadding: const EdgeInsets.only(left: 8, right: 8),
       leading: Switch(

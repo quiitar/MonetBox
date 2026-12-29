@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 
 import '../../controllers/subscription_controller.dart';
 import '../../models/server_list.dart';
+import '../../models/subscription_meta.dart';
 import '../../services/format_utils.dart' as fmt;
 import '../../services/l10n/locale_controller.dart';
 import '../../services/subscription/sources.dart'
@@ -102,8 +103,8 @@ String intervalHuman(int hours) {
 String formatBytes(int bytes) => fmt.formatBytes(bytes, spaced: true);
 
 String formatExpire(int timestamp, {DateTime? now}) {
-  if (timestamp <= 0) return getLocalText.s("Unlimited");
-  final dt = DateTime.fromMillisecondsSinceEpoch(timestamp * 1000);
+  final dt = subscriptionExpiryDate(timestamp);
+  if (dt == null) return getLocalText.s("Unlimited");
   final diff = dt.difference(now ?? DateTime.now());
   if (diff.isNegative) return getLocalText.s("Expired");
   if (diff.inDays > 0) return getLocalText.plural("%d days left", diff.inDays);

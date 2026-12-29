@@ -49,11 +49,13 @@ void main() {
         bool consentResult = true, int? expectedAt}) {
       fakeAsync((clock) {
         var starts = 0;
+        var cancels = 0;
         messenger.setMockMethodCallHandler(channel, (call) async {
           if (call.method == 'getVpnConsentState') {
             if (consentUntil == null) return 'none';
             return clock.elapsed.inSeconds < consentUntil ? 'open' : 'closed';
           }
+          if (call.method == 'cancelVpnStart') { cancels++; return null; }
           if (call.method != 'startVPN') return null;
           starts++;
           await Future<void>.delayed(Duration(seconds: replyAfter));
@@ -69,6 +71,7 @@ void main() {
         expect(result, want);
         if (expectedAt != null) expect(resultAt, expectedAt);
         expect(starts, 1, reason: 'Never reopen the permission dialog by retrying start');
+        expect(cancels, expectedAt != null && !want && consentResult ? 1 : 0);
       });
     }
 

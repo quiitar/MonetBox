@@ -47,8 +47,7 @@ class WifiPermissionDialog {
 
     final body = StringBuffer()
       ..writeln(
-          'Your sing-box config uses Wi-Fi-based rules (wifi_ssid / wifi_bssid). '
-          'Reading the current Wi-Fi SSID requires:')
+          getLocalText.s('Your sing-box config uses Wi-Fi-based rules (wifi_ssid / wifi_bssid). Reading the current Wi-Fi SSID requires:'))
       ..writeln();
     for (final p in shortNames) {
       body.writeln(' • $p');
@@ -60,11 +59,10 @@ class WifiPermissionDialog {
     }
     if (needsNearby && !needsBackgroundLocation && !needsFineLocation) {
       body.writeln(
-          'Tap "Allow Wi-Fi info" to grant via system prompt, then restart the VPN.');
+          getLocalText.s('Tap "Allow Wi-Fi info" to grant via system prompt, then restart the VPN.'));
     } else if (needsBackgroundLocation || !needsFineLocation) {
       body.writeln(
-          'Background Location can only be granted in Settings → Permissions → '
-          'Location → "Allow all the time". After granting, restart the VPN.');
+          getLocalText.s('Background Location can only be granted in Settings → Permissions → Location → "Allow all the time". After granting, restart the VPN.'));
     }
 
     await showDialog<void>(

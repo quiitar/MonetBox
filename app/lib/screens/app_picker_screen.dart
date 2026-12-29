@@ -166,6 +166,9 @@ class _AppPickerScreenState extends State<AppPickerScreen> {
   @override
   Widget build(BuildContext context) {
     final apps = _loading ? <AppInfo>[] : _filtered;
+    final appIndex = <String, int>{
+      for (var i = 0; i < apps.length; i++) apps[i].packageName: i,
+    };
 
     return PopScope(
       canPop: false,
@@ -269,6 +272,13 @@ class _AppPickerScreenState extends State<AppPickerScreen> {
                   ? const SizedBox.shrink()
                   : ListView.builder(
                       itemCount: apps.length,
+                      // Sorting puts selected packages first. Preserve the
+                      // focused checkbox's element when its row moves, instead
+                      // of applying the next keyboard action to another app.
+                      findChildIndexCallback: (key) =>
+                          key is ValueKey<String>
+                              ? appIndex[key.value]
+                              : null,
                       itemBuilder: (context, i) {
                         final app = apps[i];
                         final checked = _selected.contains(app.packageName);
@@ -278,11 +288,15 @@ class _AppPickerScreenState extends State<AppPickerScreen> {
                         // только сам Checkbox с его штатной областью
                         // касания (48dp) — строка без onTap.
                         return ListTile(
+                          key: ValueKey<String>(app.packageName),
                           leading: AnimatedBuilder(
                             animation: AppInfoCache.revision,
                             builder: (_, _) => _iconFor(app),
                           ),
                           trailing: Checkbox(
+                            // The row is intentionally not an action; expose the
+                            // package on its independently focusable checkbox.
+                            semanticLabel: '${app.appName}, ${app.packageName}',
                             value: checked,
                             onChanged: (v) {
                               setState(() {

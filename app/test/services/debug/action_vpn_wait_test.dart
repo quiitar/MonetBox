@@ -187,6 +187,14 @@ void main() {
           post('stop-vpn?wait=1'), throwsA(isA<NotStopped>()));
     });
 
+    test('unknown native status is not a confirmed stop', () async {
+      event('Stopped');
+      native['getVpnStatus'] = () => null;
+      stopped.complete(false);
+      await expectLater(
+          post('stop-vpn?wait=1'), throwsA(isA<NotStopped>()));
+    });
+
     test('уже выключен — сразу, already_stopped', () async {
       event('Stopped');
       status = 'Stopped';
@@ -292,7 +300,8 @@ void main() {
     expect(vpnWaitBudget(request('start-vpn?wait=600')), Duration.zero);
     expect(vpnWaitBudget(request('stop-vpn?wait=60')),
         const Duration(seconds: 60));
-    expect(vpnWaitBudget(request('stop-vpn')), const Duration(seconds: 10));
+    expect(vpnWaitBudget(request('stop-vpn')), const Duration(seconds: 35));
+    expect(vpnWaitBudget(request('force-stop-vpn')), const Duration(seconds: 32));
   });
 
   group('start-vpn', () {

@@ -457,6 +457,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     }
   }
 
+  final _legacyDefaultUnavailable = <String>{};
+
   Future<void> _initBody() async {
     final lists = await SettingsStorage.getServerLists();
     // Бюджет узлов — значение для долей разбора; смена бюджета перерезает
@@ -465,6 +467,28 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     SettingsStorage.nodeBudget.removeListener(_onNodeBudgetChanged);
     SettingsStorage.nodeBudget.addListener(_onNodeBudgetChanged);
     _entries = lists.map((l) => SubscriptionEntry(list: l)).toList();
+    _legacyDefaultUnavailable.clear();
+    // A previous app could cache Custom responses under their plain URL.
+    // Preserve such ambiguous legacy files separately, even when Custom is
+    // currently the only profile: switching it to Default must not revive
+    // the old response. Unambiguous defaults and file: snapshots stay intact.
+    final legacyUrls = {
+      for (final list in lists.whereType<SubscriptionServers>())
+        if (list.identity != null && !isFileSubscription(list.url)) list.url,
+    };
+    for (final url in legacyUrls) {
+      if (stale) break;
+      if (!await HttpCache.isolateAmbiguousLegacyDefault(url,
+          stillCurrent: () => !stale)) {
+        _legacyDefaultUnavailable.add(url);
+        AppLog.I.warning(
+            'Legacy subscription snapshot unavailable until refresh: ${maskSubscriptionUrl(url)}');
+      }
+    }
+    if (stale) {
+      if (!_rehydrated.isCompleted) _rehydrated.complete();
+      return;
+    }
     // §076: bootstrap mtime compare — restore in-memory configDirty после
     // possible kill mid-session. Если settings новее чем saved config →
     // есть pending changes, нужен rebuild. Триггерится в home_screen
@@ -574,20 +598,31 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     return entry._hydration = _hydrateEntry(entry, list);
   }
 
+  bool _isCurrentRequest(SubscriptionEntry entry, SubscriptionServers request) {
+    final current = entry.list;
+    return !stale &&
+        _entries.contains(entry) &&
+        current is SubscriptionServers &&
+        current.sameRequestAs(request);
+  }
+
   Future<void> _hydrateEntry(
       SubscriptionEntry entry, SubscriptionServers list) async {
     final shortUrl = maskSubscriptionUrl(list.url);
     final clock = Stopwatch()..start();
     try {
-      final body = await HttpCache.loadBody(list.cacheKey);
+      final body = list.cacheKey == list.url &&
+              _legacyDefaultUnavailable.contains(list.url)
+          ? null
+          : await HttpCache.loadBody(list.cacheKey);
       _hydrateReadUs += clock.elapsedMicroseconds;
-      if (stale) return;
+      if (!_isCurrentRequest(entry, list)) return;
       if (body == null || body.isEmpty) {
         // §615 — раньше пропуск молчал: вкладка Nodes писала «No nodes
         // found» при живом `last_node_count`.
         if (list.lastNodeCount > 0 || list.lastUpdated != null) {
           final path = await HttpCache.bodyPath(list.cacheKey);
-          if (stale) return;
+          if (!_isCurrentRequest(entry, list)) return;
           AppLog.I.warning(
               'Re-hydrate: no cached body for "${list.name}" '
               '($shortUrl), expected $path — '
@@ -598,7 +633,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       }
       // Бюджет узлов — доля подписки и узлы со ссылками режутся в воркере.
       final budget = await _nodeBudgetInputFor(list);
-      if (stale) return;
+      if (!_isCurrentRequest(entry, list)) return;
       final parseStartUs = clock.elapsedMicroseconds;
       var parsed = await _parseCachedBody(CacheParseInput(
         body: body,
@@ -609,7 +644,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         protected: budget.protected,
       ), shortUrl);
       _hydrateParseUs += clock.elapsedMicroseconds - parseStartUs;
-      if (stale) return;
+      if (!_isCurrentRequest(entry, list)) return;
       // Бюджет узлов — пусто после обрезки (доля 0) — не пустой разбор.
       if (parsed.totalNodeCount == 0) {
         // §101 — раньше скипали молча; UI-счётчик при этом показывает
@@ -628,7 +663,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       if (!_entries.contains(entry)) return;
       final cur = entry.list;
       if (cur is! SubscriptionServers ||
-          cur.url != list.url ||
+          !cur.sameRequestAs(list) ||
           cur.nodes.isNotEmpty) {
         return;
       }
@@ -2141,6 +2176,9 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           : await fetchSubscriptionBody(requestSource,
               confirmRedirect: confirmRedirect);
       // Бюджет узлов — доля подписки и узлы со ссылками режутся в воркере.
+      if (!_isCurrentRequest(entry, old)) {
+        return const ErrMsg(ErrKey.couldNotLoadNewSource);
+      }
       final budget = await _nodeBudgetInputFor(old);
       final parsed = await _parseFetchedBody(
           FetchParseInput(
@@ -2152,7 +2190,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
 
       // 2. Успех нового = > 0 нод. Иначе — полный откат (§101-инвариант).
       // Бюджет узлов — считается выдача до обрезки.
-      if (parsed.totalNodeCount == 0) {
+      if (parsed.totalNodeCount == 0 || !_isCurrentRequest(entry, old)) {
         return const ErrMsg(ErrKey.couldNotLoadNewSource);
       }
 
@@ -2160,18 +2198,27 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // §603 — онлайн-источник тоже: без снапшота нового ответа офлайн-старт
       // давал 0 узлов до следующего успешного обновления.
       if (isFileSubscription(newUrl)) {
-        await HttpCache.save(newUrl, fileBody!, const {});
+        await HttpCache.save(newUrl, fileBody!, const {},
+            stillCurrent: () => _isCurrentRequest(entry, old));
       } else {
         final key = requestSource.copyWith(
             trustedRedirectOrigins: fetched.trustedRedirectOrigins).cacheKey;
-        await HttpCache.save(key, result.rawBody, result.headers);
+        await HttpCache.save(key, result.rawBody, result.headers,
+            stillCurrent: () => _isCurrentRequest(entry, old),
+            verifiedDefault: key == newUrl,
+            requireLegacyIsolation: _legacyDefaultUnavailable.contains(key));
+      }
+      if (!_isCurrentRequest(entry, old)) {
+        return const ErrMsg(ErrKey.couldNotLoadNewSource);
       }
       // §129/§685 — file → interval -1 (никогда авто, сервера нет); с файла на
       // URL → «As subscription» (0); URL → URL — выбор пользователя остаётся.
       final nextInterval = toFile
           ? -1
           : (isFileSubscription(old.url) ? 0 : old.updateIntervalHours);
-      final next = requestSource.copyWith(
+      final next = (entry.list as SubscriptionServers).copyWith(
+        url: newUrl,
+        clearPayload: toFile,
         clearBlockedRedirect: true,
         trustedRedirectOrigins: fetched.trustedRedirectOrigins,
         meta: result.meta,
@@ -2184,22 +2231,23 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         dropped: summaryDropped(result.dropped),
         nodes: result.nodes,
       );
-      if (old.cacheKey != next.cacheKey) {
-        await _removeCacheIfOrphan(old.cacheKey, except: entry);
-      }
       entry._replaceList(next);
+      entry.status = SubStatusNodes(result.nodes.length);
+      entry._budgetQuota = budget.quota;
+      entry.nodeCount = result.nodes.length;
       // Статистика использования — вид ответа (не ждётся, не бросает).
       rememberSubscriptionFormat(next.id, result.decoded,
           headers: result.headers);
-      entry._budgetQuota = budget.quota;
-      entry.nodeCount = result.nodes.length;
       await _persist();
+      if (!stale && old.cacheKey != next.cacheKey) {
+        await _removeCacheIfOrphan(old.cacheKey, except: entry);
+      }
       notifyListeners();
       AppLog.I.info(
           'Source changed → ${maskSubscriptionUrl(newUrl)}: ${result.nodes.length} nodes');
       return null;
     } catch (e) {
-      AppLog.I.warning('updateSourceAt failed (kept current): $e');
+      AppLog.I.warning('updateSourceAt failed (kept current): ${subscriptionFetchError(e).renderEn()}');
       return const ErrMsg(ErrKey.couldNotLoadNewSource);
     } finally {
       _busy = false;
@@ -2272,6 +2320,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           {UpdateTrigger? trigger,
           FetchResult? prefetched,
           Future<FetchResult>? pending,
+          SubscriptionServers? requested,
           bool reactHere = true,
           ConfirmSubscriptionRedirect? confirmRedirect,
           void Function(FetchResult fetched)? onFetched}) =>
@@ -2279,6 +2328,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           trigger: trigger,
           prefetched: prefetched,
           pending: pending,
+          requested: requested,
           reactHere: reactHere,
           confirmRedirect: confirmRedirect,
           onFetched: onFetched);
@@ -2299,10 +2349,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     if (!await confirm(origin) || stale) return false;
     final current = entry.list;
     if (current is! SubscriptionServers ||
-        current.url != requested.url ||
-        current.identity != requested.identity ||
-        current.payloadId != requested.payloadId ||
-        !_entries.contains(entry)) {
+        !_isCurrentRequest(entry, requested)) {
       return false;
     }
     final trusted = {...current.trustedRedirectOrigins, origin.origin};
@@ -2806,6 +2853,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
   /// только если адрес больше никому не нужен.
   Future<void> _removeCacheIfOrphan(String key,
       {required SubscriptionEntry except}) async {
+    if (stale || _legacyDefaultUnavailable.contains(key)) return;
     final used = _entries.any((e) =>
         !identical(e, except) &&
         e.list is SubscriptionServers &&
@@ -3185,6 +3233,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           {UpdateTrigger? trigger,
           FetchResult? prefetched,
           Future<FetchResult>? pending,
+          SubscriptionServers? requested,
           bool reactHere = true,
           ConfirmSubscriptionRedirect? confirmRedirect,
           void Function(FetchResult fetched)? onFetched}) =>
@@ -3192,6 +3241,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           trigger: trigger,
           prefetched: prefetched,
           pending: pending,
+          requested: requested,
           reactHere: reactHere,
           confirmRedirect: confirmRedirect,
           onFetched: onFetched));
@@ -3200,6 +3250,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       {UpdateTrigger? trigger,
       FetchResult? prefetched,
       Future<FetchResult>? pending,
+      SubscriptionServers? requested,
       bool reactHere = true,
       ConfirmSubscriptionRedirect? confirmRedirect,
       void Function(FetchResult fetched)? onFetched}) async {
@@ -3207,12 +3258,13 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     // состава): у неразобранной выключенной подписки их ещё нет, и пустой
     // список снял бы вердикты `core_rejected`, а состав всегда «менялся бы».
     // До фетча — пока кэш тела не перезаписан ответом.
-    if (entry.list is SubscriptionServers) {
-      await ensureHydrated(entry);
-      if (stale) return false;
+    final initial = requested ?? entry.list;
+    if (initial is! SubscriptionServers || !_isCurrentRequest(entry, initial)) {
+      return false;
     }
-    final list = entry.list;
-    if (list is! SubscriptionServers) return false;
+    await ensureHydrated(entry);
+    if (!_isCurrentRequest(entry, initial)) return false;
+    final list = entry.list as SubscriptionServers;
 
     // §129 — файловая подписка: источник локальный, снапшот живёт в HttpCache.
     // Автоматически перечитать файл нельзя (Вариант Б: доступ между сессиями не
@@ -3234,6 +3286,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       prefetched =
           FetchResult(body, null, await HttpCache.loadHeaders(list.cacheKey) ?? {});
     }
+    if (!_isCurrentRequest(entry, list)) return false;
     final pre = prefetched;
     final local = pre != null;
 
@@ -3259,6 +3312,22 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     RefreshTiming? timing = RefreshTiming(shortUrl);
     final attemptAt = DateTime.now();
     var compositionChanged = false;
+    var expected = list;
+    Future<void> discardChangedRequest() async {
+      // Only clear our own fetching marker; a concurrent successful edit or
+      // refresh owns its own result/status.
+      if (!stale && _entries.contains(entry)) {
+        final current = entry.list;
+        if (current is SubscriptionServers &&
+            current.lastUpdateStatus == UpdateStatus.inProgress &&
+            current.lastUpdateAttempt == attemptAt) {
+          entry._replaceList(current.copyWith(lastUpdateStatus: list.lastUpdateStatus));
+          entry.status = SubStatusNodes(current.nodes.length);
+          await _persist(keepDirtyFlag: true);
+          notifyListeners();
+        }
+      }
+    }
     try {
       entry.status = const SubStatusFetching();
       entry.certCheckFailed = false;
@@ -3278,6 +3347,10 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       await _persist(keepDirtyFlag: true);
       notifyListeners();
       timing.lap('persist');
+      if (!_isCurrentRequest(entry, expected)) {
+        await discardChangedRequest();
+        return false;
+      }
 
       // §289 — per-subscription идентичность (null → глобальная).
       // §302 — import-rules здесь не участвуют: применяются ниже, к уже
@@ -3285,11 +3358,17 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // §652 C — сеть (ретраи, ожидание I/O) на main, разбор ответа и
       // import-правила — в isolate.
       Future<FetchResult> fetch() => fetchSubscriptionBody(list,
-          confirmRedirect: confirmRedirect == null ? null : (origin) =>
-              _approveSubscriptionRedirect(entry, list, origin, confirmRedirect));
+          confirmRedirect: confirmRedirect == null ? null : (origin) async {
+            final approved = await _approveSubscriptionRedirect(
+                entry, expected, origin, confirmRedirect);
+            if (approved) expected = entry.list as SubscriptionServers;
+            return approved;
+          });
       final fetched = pre ??
           await (pending?.onError<SubscriptionRedirectBlocked>((error, stack) {
-            if (confirmRedirect == null) Error.throwWithStackTrace(error, stack);
+            if (confirmRedirect == null || !_isCurrentRequest(entry, expected)) {
+              Error.throwWithStackTrace(error, stack);
+            }
             return fetch();
           }) ?? fetch());
       timing.lap('fetch', note: local ? 'local body' : null);
@@ -3297,9 +3376,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // переключить пространство. Выходим до разбора результата: писать в
       // чужую сцену нечего (барьер в `_persist` поймал бы и так, но тогда
       // entry и статусы старого контроллера уехали бы в лог как «обновлено»).
-      if (stale) {
-        AppLog.I.warning(
-            'workspaces: fetch result dropped — workspace switched: $shortUrl');
+      if (!_isCurrentRequest(entry, expected)) {
+        await discardChangedRequest();
         return false;
       }
       final ruleSource = entry.list as SubscriptionServers;
@@ -3317,23 +3395,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       timing.lap('parse', note: timing.parseDetail);
       // §515 / §101 — и после воркера: пространство могли переключить,
       // запись — удалить или перевести на другой источник (Edit source).
-      if (stale) {
-        AppLog.I.warning(
-            'workspaces: fetch result dropped — workspace switched: $shortUrl');
-        return false;
-      }
-      final afterParse = entry.list;
-      if (!_entries.contains(entry) ||
-          afterParse is! SubscriptionServers ||
-          afterParse.url != list.url) {
-        AppLog.I.debug('Fetch result dropped — entry removed or source '
-            'changed while parsing: $shortUrl');
-        // Плитка не должна остаться в «Fetching»: состояние записи уже
-        // выставил тот, кто сменил источник.
-        if (_entries.contains(entry)) {
-          entry.status = SubStatusNodes(entry.list.nodes.length);
-          notifyListeners();
-        }
+      if (!_isCurrentRequest(entry, expected)) {
+        await discardChangedRequest();
         return false;
       }
       final result = parsed.result;
@@ -3401,8 +3464,10 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       if (!local) {
         final key = list.copyWith(
             trustedRedirectOrigins: fetched.trustedRedirectOrigins).cacheKey;
-        final saveFuture =
-            HttpCache.save(key, result.rawBody, result.headers);
+        final saveFuture = HttpCache.save(key, result.rawBody, result.headers,
+            stillCurrent: () => _isCurrentRequest(entry, expected),
+            verifiedDefault: key == list.url,
+            requireLegacyIsolation: _legacyDefaultUnavailable.contains(key));
         lastCacheSaveForTesting = saveFuture;
         unawaited(saveFuture);
         onFetched?.call(fetched);
@@ -3593,19 +3658,23 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       );
     } catch (e) {
       timing = null;
+      if (!_isCurrentRequest(entry, expected)) {
+        await discardChangedRequest();
+        return false;
+      }
+      final reason = subscriptionFetchError(e);
       if (trigger != UpdateTrigger.manual && isNoConnection(e)) {
         AppLog.I.warning('No connection: $shortUrl was not downloaded. '
             'The app will try again');
-        AppLog.I.debug('Fetch failed for $shortUrl: $e');
+        AppLog.I.debug('Fetch failed for $shortUrl: ${reason.renderEn()}');
       } else {
-        AppLog.I.error('Fetch failed for $shortUrl: $e');
+        AppLog.I.error('Fetch failed for $shortUrl: ${reason.renderEn()}');
       }
       entry.certCheckFailed = '$e'.contains('CERTIFICATE_VERIFY_FAILED');
       final blocked = e is SubscriptionRedirectBlocked ? e.origin : null;
-      final reason = blocked == null ? humanizeError(e) : RawMsg(e.toString());
       entry.status = entry.nodeCount > 0
           ? SubStatusUpdateFailed(entry.nodeCount, reason: reason)
-          : PrefixedMsg(ErrPrefix.error, RawMsg('$e'));
+          : PrefixedMsg(ErrPrefix.error, reason);
       // Записываем factual fail-статус: nodes/lastUpdated сохраняем
       // (последнее успешное состояние), но lastUpdateAttempt + status=failed
       // обновляем — чтобы AutoUpdater видел fail и считал в `_failCounts`.
@@ -3627,7 +3696,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // §047 — outgoing subscription event (gated, default OFF; throttled
       // 1/min на sub_id в эмиттере, чтобы network-outage не заспамил Tasker).
       AutomationEventEmitter.I
-          .emitSubRefreshFailed(shortUrl, humanizeError(e).renderEn());
+          .emitSubRefreshFailed(shortUrl, reason.renderEn());
     }
     notifyListeners();
     if (timing != null) {

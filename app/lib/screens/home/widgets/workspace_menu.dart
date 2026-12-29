@@ -29,7 +29,7 @@ class WorkspaceMenuButton extends StatelessWidget {
     return AnimatedBuilder(
       animation: ws,
       builder: (context, _) => TextButton.icon(
-        onPressed: ws.busy ? null : () => _openSheet(context),
+        onPressed: ws.busy || ws.restoring ? null : () => _openSheet(context),
         icon: const Icon(Icons.expand_more, size: 18),
         iconAlignment: IconAlignment.end,
         label: ConstrainedBox(
@@ -70,7 +70,7 @@ class WorkspaceMenuButton extends StatelessWidget {
 
   Future<void> _load(BuildContext context, String name) async {
     final ws = WorkspaceController.I;
-    if (name == ws.current) return;
+    if (name == ws.current && !ws.recoveryRequired) return;
     final nav = Navigator.of(context);
     final messenger = ScaffoldMessenger.of(context);
     unawaited(showDialog<void>(
@@ -150,6 +150,10 @@ class WorkspaceMenuButton extends StatelessWidget {
       ));
     } on WorkspaceError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(workspaceErrorText(e))));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(getLocalText.s("Workspace operation failed: %s", '$e')),
+      ));
     }
   }
 
@@ -167,6 +171,10 @@ class WorkspaceMenuButton extends StatelessWidget {
       await WorkspaceController.I.rename(name, newName);
     } on WorkspaceError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(workspaceErrorText(e))));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(getLocalText.s("Workspace operation failed: %s", '$e')),
+      ));
     }
   }
 
@@ -196,6 +204,10 @@ class WorkspaceMenuButton extends StatelessWidget {
       await WorkspaceController.I.delete(name);
     } on WorkspaceError catch (e) {
       messenger.showSnackBar(SnackBar(content: Text(workspaceErrorText(e))));
+    } catch (e) {
+      messenger.showSnackBar(SnackBar(
+        content: Text(getLocalText.s("Workspace operation failed: %s", '$e')),
+      ));
     }
   }
 }
@@ -288,7 +300,7 @@ class _WorkspaceSheet extends StatelessWidget {
         ),
         title: Text(workspaceDisplayName(name)),
         subtitle: subtitle == null ? null : Text(subtitle),
-        trailing: slot == null
+        trailing: slot == null || ws.recoveryRequired
             ? null
             : PopupMenuButton<_SheetAction>(
                 onSelected: (a) => Navigator.pop(context, a),
@@ -318,6 +330,12 @@ class _WorkspaceSheet extends StatelessWidget {
             child: Text(getLocalText.s("Workspaces"),
                 style: theme.textTheme.titleMedium),
           ),
+          if (ws.recoveryRequired)
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+              child: Text(getLocalText.s("A workspace load was interrupted. Select a workspace to retry before saving or managing workspaces."),
+                  style: TextStyle(color: theme.colorScheme.error)),
+            ),
           section(getLocalText.s("Load")),
           if (!currentHasFolder) slotTile(name: ws.current),
           for (final s in slots) slotTile(name: s.name, slot: s),
@@ -326,7 +344,8 @@ class _WorkspaceSheet extends StatelessWidget {
           ListTile(
             leading: const Icon(Icons.save_as_outlined),
             title: Text(getLocalText.s("Save as…")),
-            onTap: () => Navigator.pop(context, const _SaveAsAction()),
+            enabled: !ws.recoveryRequired,
+            onTap: ws.recoveryRequired ? null : () => Navigator.pop(context, const _SaveAsAction()),
           ),
           const SizedBox(height: 8),
         ],

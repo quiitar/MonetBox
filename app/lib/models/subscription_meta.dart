@@ -5,6 +5,21 @@
 /// Поля опциональны — сервер может отдавать любое подмножество. Трафик
 /// в байтах. Expire — unix seconds (int), UI конвертирует в DateTime при
 /// рендере.
+// Bound before multiplying: DateTime accepts at most 100 million days
+// from the epoch, and a multiply of an arbitrary int can itself overflow.
+const _maxExpirySeconds = 8640000000000;
+int? validSubscriptionExpiry(int? seconds) =>
+    seconds != null && seconds >= 0 && seconds <= _maxExpirySeconds
+        ? seconds
+        : null;
+
+DateTime? subscriptionExpiryDate(int? seconds) {
+  final safe = validSubscriptionExpiry(seconds);
+  return safe == null || safe == 0
+      ? null
+      : DateTime.fromMillisecondsSinceEpoch(safe * 1000);
+}
+
 class SubscriptionMeta {
   final int uploadBytes;
   final int downloadBytes;
@@ -35,7 +50,7 @@ class SubscriptionMeta {
         uploadBytes: (j['upload_bytes'] as num?)?.toInt() ?? 0,
         downloadBytes: (j['download_bytes'] as num?)?.toInt() ?? 0,
         totalBytes: (j['total_bytes'] as num?)?.toInt() ?? 0,
-        expireTimestamp: (j['expire_timestamp'] as num?)?.toInt(),
+        expireTimestamp: validSubscriptionExpiry((j['expire_timestamp'] as num?)?.toInt()),
         supportUrl: j['support_url'] as String?,
         webPageUrl: j['web_page_url'] as String?,
         profileTitle: j['profile_title'] as String?,

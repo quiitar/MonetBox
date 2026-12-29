@@ -467,7 +467,7 @@ class _VersionHero extends StatelessWidget {
             ],
           ],
         );
-        final compact = constraints.maxWidth - badgeSize < 156;
+        final compact = largeText || constraints.maxWidth - badgeSize < 156;
         return compact
             ? Column(
                 crossAxisAlignment: CrossAxisAlignment.start,

@@ -8,6 +8,7 @@ import '../../../models/theme_appearance.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../models/theme_personalization.dart';
 import '../../../services/haptic_service.dart';
+import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/motion/expressive_motion.dart';
 import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
@@ -920,7 +921,35 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
             ? math.min(488.0, constraints.maxWidth)
             : 360.0;
         final scale = MediaQuery.textScalerOf(context).scale(16);
-        final horizontal = width >= 312 && scale <= 21;
+        final captionWidth = width * .71 - 81; // icon, divider, gaps
+        final horizontalStyle = theme.textTheme.titleLarge?.copyWith(
+          fontWeight: style.weight(FontWeight.w600),
+        );
+        // Measure the actual localized verbs at the requested type scale.
+        // Choose one composition for every state at this width, so a change
+        // in tunnel state never makes the action jump between row/column.
+        final horizontal =
+            width >= 312 &&
+            scale <= 21 &&
+            [
+              widget.label,
+              for (final key in [
+                'Connect',
+                'Disconnect',
+                'Add server',
+                'Cancel',
+                'Wait',
+                'Stopping…',
+              ])
+                getLocalText.s(key),
+            ].every(
+              (label) => ExpressiveThemeExtension.labelFits(
+                context,
+                label,
+                horizontalStyle,
+                captionWidth,
+              ),
+            );
         final minHeight = (width * .465).clamp(142.0, 204.0);
         return Align(
           alignment: AlignmentDirectional.centerStart,

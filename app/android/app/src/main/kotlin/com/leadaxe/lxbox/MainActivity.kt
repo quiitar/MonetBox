@@ -6,7 +6,6 @@ import android.content.ContentValues
 import android.content.Intent
 import android.content.res.Configuration
 import android.net.Uri
-import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
@@ -14,7 +13,6 @@ import android.provider.MediaStore
 import android.telephony.TelephonyManager
 import android.util.Log
 import android.view.WindowManager
-import android.widget.Toast
 import com.leadaxe.lxbox.ota.OtaInstallerPlugin
 import com.leadaxe.lxbox.theme.ThemeDocumentIo
 import com.leadaxe.lxbox.theme.ThemeFeedbackAndroid
@@ -26,7 +24,6 @@ import com.leadaxe.lxbox.vpn.PathMtuProbe
 import com.leadaxe.lxbox.vpn.PermissionUtils
 import com.leadaxe.lxbox.vpn.UiLaunchRequests
 import com.leadaxe.lxbox.vpn.VpnPlugin
-import com.leadaxe.lxbox.vpn.VpnStatus
 import com.leadaxe.lxbox.vpn.WifiHistoryBridge
 import com.leadaxe.lxbox.vpn.WifiInfoReader
 import io.flutter.embedding.android.FlutterActivity
@@ -62,16 +59,9 @@ class MainActivity : FlutterActivity() {
         }
 
         private const val TAG = "MainActivity"
-        private const val VPN_REQUEST_CODE_QUICK = 7032
         private const val NOTIFICATION_PERMISSION_REQUEST = 7033
         private const val NEARBY_WIFI_PERMISSION_REQUEST = 7034
         private const val GET_CONTENT_REQUEST_CODE = 7035
-
-        const val EXTRA_ACTION = "action"
-
-        const val ACTION_CONNECT = "connect"
-        const val ACTION_DISCONNECT = "disconnect"
-        const val ACTION_TOGGLE = "toggle"
 
         /// §747 G — запас между закрытием окна и завершением процесса `:ui`.
         private const val UI_EXIT_DELAY_MS = 300L
@@ -119,16 +109,12 @@ class MainActivity : FlutterActivity() {
         }
     }
 
-    /// Если activity была открыта именно из tile/shortcut (через extras),
-    /// после успешного consent'а закрываемся, чтобы юзер вернулся на хоум —
-    /// он не просил открывать app, он просил подключить VPN.
-    private var finishAfterConsent = false
-
     /// §383 — `MethodChannel.Result` незавершённого GET_CONTENT-пика.
     /// Ответ приходит асинхронно, в `onActivityResult`. Ненулевое значение =
     /// пик уже идёт: второй запрос отклоняем, чтобы не потерять первый result
     /// (Flutter падает на повторном ответе в один и тот же Result).
     private var pendingPickResult: MethodChannel.Result? = null
+    private var pendingNotificationResults = mutableListOf<MethodChannel.Result>()
     private var themeDocumentIo: ThemeDocumentIo? = null
     private var themeFeedbackAndroid: ThemeFeedbackAndroid? = null
 
@@ -358,16 +344,23 @@ class MainActivity : FlutterActivity() {
                         ))
                     }
                     "requestNotificationPermission" -> {
-                        // Trigger system permission dialog for POST_NOTIFICATIONS on API 33+.
-                        // result.success(null) immediately — the user will see the dialog
-                        // asynchronously. Re-check permission status afterward.
-                        if (android.os.Build.VERSION.SDK_INT >= 33) {
-                            requestPermissions(
-                                arrayOf("android.permission.POST_NOTIFICATIONS"),
-                                NOTIFICATION_PERMISSION_REQUEST,
-                            )
+                        if (Build.VERSION.SDK_INT < 33 || PermissionUtils.has(
+                                this, "android.permission.POST_NOTIFICATIONS", minSdk = 33,
+                            )) {
+                            result.success(true)
+                        } else {
+                            pendingNotificationResults.add(result)
+                            if (pendingNotificationResults.size == 1) {
+                                try {
+                                    requestPermissions(
+                                        arrayOf("android.permission.POST_NOTIFICATIONS"),
+                                        NOTIFICATION_PERMISSION_REQUEST,
+                                    )
+                                } catch (_: Exception) {
+                                    completeNotificationPermission(null)
+                                }
+                            }
                         }
-                        result.success(null)
                     }
                     "checkNearbyWifiPermission" -> {
                         // API 33+ canonical permission для `WifiInfo.ssid`.
@@ -459,6 +452,7 @@ class MainActivity : FlutterActivity() {
     /// `BgClient` — после этого и всех ранее отправленных вызовов (команда
     /// старта перед `finish()`), плюс запас [UI_EXIT_DELAY_MS].
     override fun onDestroy() {
+        completeNotificationPermission(null)
         val finishing = isFinishing
         bgUpdateChannel?.let { com.leadaxe.lxbox.bgupdate.BackgroundUpdate.detachWindow(it) }
         bgUpdateChannel = null
@@ -525,34 +519,6 @@ class MainActivity : FlutterActivity() {
             uiLaunchChannel?.invokeMethod("pendingLink", null)
             return
         }
-        val action = intent?.getStringExtra(EXTRA_ACTION) ?: return
-        Log.d(TAG, "handleQuickAction action=$action")
-        // `extras.action` ставится только из tile или shortcut'а — поэтому
-        // если мы здесь, мы пришли не через обычный launcher-tap. Закрываемся
-        // после обработки, чтобы юзер вернулся на хоум.
-        finishAfterConsent = true
-        // Один раз обработали — счищаем extras, иначе любая ротация / возврат
-        // на activity дёргает снова.
-        intent.removeExtra(EXTRA_ACTION)
-
-        // §747 — состояние туннеля, настройки и команды сервису — у `:bg`:
-        // спрашиваем вызовом (вне главного потока), продолжаем на главном.
-        // Окно закрывается только после ответа — команда успевает уйти.
-        when (action) {
-            ACTION_CONNECT -> startVpnWithConsent()
-            ACTION_DISCONNECT -> bg("stopVpnNative") { finishIfQuick() }
-            ACTION_TOGGLE -> bg("tunnelSnapshot") { reply ->
-                when (val s = (reply as? Map<*, *>)?.get("status") as? String) {
-                    VpnStatus.Started.name -> bg("stopVpnNative") { finishIfQuick() }
-                    VpnStatus.Stopped.name -> startVpnWithConsent()
-                    else -> {
-                        Log.d(TAG, "toggle ignored in transient state $s")
-                        finishIfQuick()
-                    }
-                }
-            }
-            else -> Log.w(TAG, "Unknown quick action: $action")
-        }
     }
 
     /// §747 — вызов `:bg` (`BgMethods`) с полосы `BgClient` и продолжение на
@@ -565,44 +531,6 @@ class MainActivity : FlutterActivity() {
                 .onFailure { Log.w(TAG, "bg call $method failed: ${it.message}") }
                 .getOrNull()
             BgClient.onMain { if (!isDestroyed) then(reply) }
-        }
-    }
-
-    private fun finishIfQuick() {
-        if (finishAfterConsent) finish()
-    }
-
-    /// §279 — тост на языке приложения (может отличаться от системного):
-    /// настройку языка хранит `:bg`, строку отдаёт он.
-    private fun toastL10n(id: Int, then: () -> Unit = {}) {
-        bg("l10nString", mapOf("id" to id)) { text ->
-            Toast.makeText(
-                applicationContext,
-                (text as? String) ?: getString(id),
-                Toast.LENGTH_SHORT,
-            ).show()
-            then()
-        }
-    }
-
-    private fun startVpnWithConsent() {
-        bg("getHasTun") { reply ->
-            // §192 — proxy-режим без TUN: prepare не нужен (и зря рвёт чужой VPN).
-            val hasTun = reply as? Boolean ?: true
-            val prep = if (hasTun) VpnService.prepare(applicationContext) else null
-            if (prep == null) {
-                bg("startVpnService") { finishIfQuick() }
-                return@bg
-            }
-            // Покажем тост ровно если activity «просто открылась» под consent —
-            // обычный запуск через UI и так показывает диалог как часть flow.
-            if (finishAfterConsent) toastL10n(R.string.qc_first_open)
-            try {
-                startActivityForResult(prep, VPN_REQUEST_CODE_QUICK)
-            } catch (e: Exception) {
-                Log.e(TAG, "VPN consent prepare failed: ${e.message}", e)
-                finishIfQuick()
-            }
         }
     }
 
@@ -904,6 +832,25 @@ class MainActivity : FlutterActivity() {
         }
     }
 
+    private fun completeNotificationPermission(granted: Boolean?) {
+        val pending = pendingNotificationResults
+        pendingNotificationResults = mutableListOf()
+        pending.forEach { it.success(granted) }
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int, permissions: Array<out String>, grantResults: IntArray,
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        if (requestCode == NOTIFICATION_PERMISSION_REQUEST) {
+            // Android can interrupt a request, returning an empty result. Do
+            // not force Settings after cancellation or activity teardown.
+            completeNotificationPermission(if (grantResults.isEmpty()) null else PermissionUtils.has(
+                this, "android.permission.POST_NOTIFICATIONS", minSdk = 33,
+            ))
+        }
+    }
+
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
         if (requestCode == ThemeDocumentIo.REQUEST_CODE) {
@@ -944,13 +891,6 @@ class MainActivity : FlutterActivity() {
             }
             return
         }
-        if (requestCode != VPN_REQUEST_CODE_QUICK) return
-        if (resultCode == Activity.RESULT_OK) {
-            bg("startVpnService") { finishIfQuick() }
-        } else {
-            // Статистика использования: старт без разрешения VPN (1030).
-            UsageEvents.count(this, 1030, split = true)
-            toastL10n(R.string.qc_consent_denied) { finishIfQuick() }
-        }
+
     }
 }

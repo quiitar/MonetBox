@@ -126,26 +126,40 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
   final _tester = const SpeedTester();
   final _route = SpeedTestRoute();
   String? _observedRouteServerId;
+  String? _fallbackDownloadName;
+  bool _testVpnEnabled = false;
+  int _testConnectCount = 0;
+  bool _testRouteReliable = false;
 
   /// Значение для истории: `Direct` без VPN, outbound из ядра, пусто — неизвестно.
   String get _routeForHistory {
-    if (!_vpnEnabled) return 'Direct'; // l10n-exempt: outbound tag-like label
+    if (!_testRouteReliable) return '';
+    if (!_testVpnEnabled) return 'Direct'; // l10n-exempt: outbound tag-like label
     return _route.observed ?? '';
   }
 
   String get _routeLabel {
-    if (!_vpnEnabled) return getLocalText.s("Direct (no VPN)");
-    // §666 — первый кадр идёт до `_loadConfig`: `_servers` пуст, `_serverId`
-    // звать нельзя (RangeError при открытии экрана с поднятым туннелем).
-    final tested = !_running &&
-        _servers.isNotEmpty &&
+    final sameSession = _vpnEnabled == _testVpnEnabled &&
+        _testConnectCount == widget.homeController.connectCount;
+    final selectedMatches = _servers.isNotEmpty &&
         _observedRouteServerId == _serverId(_selectedServer);
+    if (!_vpnEnabled && (!sameSession || _running ||
+        !selectedMatches || !_testRouteReliable)) {
+      return getLocalText.s("Direct (no VPN)");
+    }
+    final tested = sameSession && !_running && selectedMatches;
     if (!tested) {
       return getLocalText.s("Route depends on your rules, shown after the test");
     }
-    final route = _route.observed;
-    if (route != null) return getLocalText.s("Via: %s", route);
-    return getLocalText.s("Route depends on your rules");
+    final route = _testRouteReliable && sameSession ? _route.observed : null;
+    final label = _testRouteReliable && sameSession && !_testVpnEnabled
+        ? getLocalText.s("Direct (no VPN)")
+        : route != null
+            ? getLocalText.s("Via: %s", route)
+            : getLocalText.s("Route depends on your rules");
+    return _fallbackDownloadName == null
+        ? label
+        : '${getLocalText.s("Download")}: $_fallbackDownloadName · $label';
   }
 
   bool _serverHasUpload(int i) =>
@@ -168,15 +182,26 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
       _uploadMbps = 0;
       _ping = 0;
       _progress = 0;
+      _fallbackDownloadName = null;
+      _testRouteReliable = false;
     });
     final selected = _selectedServer;
-    final hasUpload = _serverHasUpload(selected);
+    final servers = List<SpeedTestServer>.of(_servers);
+    final target = servers[selected];
+    final selectedName = _serverName(selected);
+    final hasUpload = target.hasUpload;
+    final streams = _streams;
+    final connectCount = widget.homeController.connectCount;
+    _testConnectCount = connectCount;
+    _testVpnEnabled = _vpnEnabled;
     _observedRouteServerId = _serverId(selected);
-    _route.start(_serverDownloadUrl(selected), vpnUp: _vpnEnabled);
+    SpeedTestServer used = target;
+    bool sameVpnSession() => _vpnEnabled == _testVpnEnabled &&
+        connectCount == widget.homeController.connectCount;
 
     try {
       // Ping — 5 attempts, trimmed mean
-      final pingResult = await _tester.ping(_servers[selected]);
+      final pingResult = await _tester.ping(target);
       if (!mounted) return;
       setState(() {
         _ping = pingResult;
@@ -185,8 +210,27 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
       });
 
       // Download — 4 parallel streams
-      final dlSpeed = await _testDownload();
+      final dlSpeed = await _tester.download(
+        servers, selected, streams,
+        onAttempt: (server) {
+          if (mounted) {
+            _route.start(server.downloadUrl,
+                vpnUp: _testVpnEnabled && sameVpnSession());
+          }
+        },
+        onUsed: (server) => used = server,
+        onProgress: (mbps) {
+          if (!mounted || !_running) return;
+          setState(() => _downloadMbps = mbps);
+        },
+      );
+      _route.stop();
       if (!mounted) return;
+      final usedIndex = servers.indexOf(used);
+      _fallbackDownloadName = !identical(used, target)
+          ? (used.name.isNotEmpty ? used.name : getLocalText.s("Server %d", usedIndex))
+          : null;
+      _testRouteReliable = dlSpeed > 0 && sameVpnSession();
       setState(() {
         _downloadMbps = dlSpeed > 0 ? dlSpeed : -1;
         _progress = hasUpload ? 0.65 : 1.0;
@@ -194,13 +238,16 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
       });
 
       // Upload — только у сервера с проверяемым endpoint (§634).
-      final double? ulSpeed = hasUpload ? await _tester.upload(_servers[selected]) : null;
+      final double? ulSpeed = hasUpload ? await _tester.upload(target) : null;
       if (!mounted) return;
-      _route.stop();
+      _testRouteReliable = _testRouteReliable && sameVpnSession();
       setState(() {
         if (ulSpeed != null) _uploadMbps = ulSpeed;
         _progress = 1.0;
         _status = getLocalText.s("Complete");
+        if (_fallbackDownloadName != null) {
+          _status += ' · ${getLocalText.s("Download")}: $_fallbackDownloadName';
+        }
       });
 
       // Save to session history
@@ -212,8 +259,9 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
           download: _downloadMbps,
           upload: ulSpeed,
           proxy: _routeForHistory,
-          vpnEnabled: _vpnEnabled,
-          server: _serverName(selected),
+          vpnEnabled: _testVpnEnabled,
+          server: _fallbackDownloadName == null ? selectedName
+              : '${getLocalText.s("Download")}: $_fallbackDownloadName · ${getLocalText.s("Ping")}/${getLocalText.s("Upload")}: $selectedName',
         ),
       );
       if (_history.length > 10) _history.removeLast();
@@ -228,19 +276,8 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
     }
   }
 
-  Future<double> _testDownload() => _tester.download(
-        _servers,
-        _selectedServer,
-        _streams,
-        onProgress: (mbps) {
-          if (!mounted || !_running) return;
-          setState(() => _downloadMbps = mbps);
-        },
-      );
-
   String _serverName(int i) =>
       _servers[i].name.isNotEmpty ? _servers[i].name : getLocalText.s("Server %d", i);
-  String _serverDownloadUrl(int i) => _servers[i].downloadUrl;
 
   @override
   Widget build(BuildContext context) {
@@ -322,46 +359,60 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
 
           // Settings
           if (!_running) ...[
-            Row(
-              children: [
-                Expanded(
-                  child: DropdownButtonFormField<String>(
-                    initialValue:
-                        _servers.isEmpty ? null : _serverId(_selectedServer),
-                    decoration: InputDecoration(
-                      labelText: getLocalText.s("Server"),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                    ),
-                    style: TextStyle(fontSize: 13, color: cs.onSurface),
-                    items: List.generate(_servers.length, (i) =>
-                      DropdownMenuItem(value: _serverId(i), child: Text(_serverName(i))),
-                    ),
-                    onChanged: (v) { if (v != null) setState(() => _selectedServerId = v); },
+            LayoutBuilder(
+              builder: (context, bounds) {
+                final server = DropdownButtonFormField<String>(
+                  initialValue: _servers.isEmpty ? null : _serverId(_selectedServer),
+                  isExpanded: true,
+                  itemHeight: null,
+                  decoration: InputDecoration(
+                    labelText: getLocalText.s("Server"),
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
                   ),
-                ),
-                const SizedBox(width: 12),
-                SizedBox(
-                  width: 100,
-                  child: DropdownButtonFormField<int>(
-                    initialValue: _streams,
-                    decoration: InputDecoration(
-                      labelText: getLocalText.s("Streams"),
-                      isDense: true,
-                      border: const OutlineInputBorder(),
-                      contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 12, vertical: 8),
-                    ),
-                    style: TextStyle(fontSize: 13, color: cs.onSurface),
-                    items: _streamOptions.map((n) =>
-                      DropdownMenuItem(value: n, child: Text('$n')),
-                    ).toList(),
-                    onChanged: (v) { if (v != null) setState(() => _streams = v); },
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 13, color: cs.onSurface),
+                  items: List.generate(_servers.length, (i) =>
+                    DropdownMenuItem(value: _serverId(i), child: Text(_serverName(i))),
                   ),
-                ),
-              ],
+                  selectedItemBuilder: (_) => List.generate(
+                    _servers.length,
+                    (i) => Align(
+                      alignment: AlignmentDirectional.centerStart,
+                      child: Text(_serverName(i), maxLines: 1, overflow: TextOverflow.ellipsis),
+                    ),
+                  ),
+                  onChanged: (v) { if (v != null) setState(() => _selectedServerId = v); },
+                );
+                final streams = DropdownButtonFormField<int>(
+                  initialValue: _streams,
+                  isExpanded: true,
+                  itemHeight: null,
+                  decoration: InputDecoration(
+                    labelText: getLocalText.s("Streams"),
+                    isDense: true,
+                    border: const OutlineInputBorder(),
+                    contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                  ),
+                  style: theme.textTheme.bodySmall?.copyWith(fontSize: 13, color: cs.onSurface),
+                  items: _streamOptions.map((n) =>
+                    DropdownMenuItem(value: n, child: Text('$n')),
+                  ).toList(),
+                  onChanged: (v) { if (v != null) setState(() => _streams = v); },
+                );
+                final stack = bounds.maxWidth < 380 ||
+                    MediaQuery.textScalerOf(context).scale(13) > 18;
+                return stack
+                    ? Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [server, const SizedBox(height: 12), streams],
+                      )
+                    : Row(children: [
+                        Expanded(child: server),
+                        const SizedBox(width: 12),
+                        SizedBox(width: 100, child: streams),
+                      ]);
+              },
             ),
             const SizedBox(height: 16),
           ],
@@ -399,12 +450,14 @@ class _SpeedTestScreenState extends State<SpeedTestScreen>
       children: [
         Icon(icon, size: 32, color: color),
         const SizedBox(width: 16),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
-            Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: color)),
-          ],
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500)),
+              Text(value, style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold, color: color)),
+            ],
+          ),
         ),
       ],
     );

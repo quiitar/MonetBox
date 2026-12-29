@@ -44,6 +44,8 @@ void main() {
   late Directory tempDir;
   late HomeController controller;
   late int stopVpnCalls;
+  String? nativeStatus;
+  late int statusPulls;
 
   /// Регистрируется внутри fakeAsync: мок доставляет событие через свой
   /// StreamController, и его подписка должна жить в fake-зоне, иначе
@@ -77,8 +79,13 @@ void main() {
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     HapticService.I.enabled = false;
     stopVpnCalls = 0;
+    nativeStatus = null;
+    statusPulls = 0;
     messenger.setMockMethodCallHandler(methods, (call) async {
       switch (call.method) {
+        case 'getVpnStatus':
+          statusPulls++;
+          return nativeStatus == null ? null : {'status': nativeStatus};
         case 'stopVPN':
           stopVpnCalls++;
           return true;
@@ -149,4 +156,46 @@ void main() {
               'туннель, а не просто сменить статус');
     });
   });
+  test('missing first status sample checks authoritative native state', () {
+    fakeAsync((clock) {
+      final t0 = DateTime.now();
+      HomeController.heartbeatClockForTesting = () => t0.add(clock.elapsed);
+      addTearDown(() => HomeController.heartbeatClockForTesting = null);
+      messenger.setMockStreamHandler(ccStatus, MockStreamHandler.inline(
+        onListen: (_, _) {}, onCancel: (_) {},
+      ));
+      controller.debugHandleStatusEvent(
+        const TunnelStatusEvent(status: TunnelStatus.connected, raw: 'Started'),
+      );
+      nativeStatus = 'Stopped';
+      clock.elapse(const Duration(seconds: 25));
+      expect(statusPulls, greaterThan(0));
+      expect(controller.state.tunnel, TunnelStatus.disconnected);
+      expect(stopVpnCalls, 0);
+    });
+  });
+
+  test('Started while paused does not arm a background heartbeat', () {
+    fakeAsync((clock) {
+      final t0 = DateTime.now();
+      HomeController.heartbeatClockForTesting = () => t0.add(clock.elapsed);
+      addTearDown(() => HomeController.heartbeatClockForTesting = null);
+      messenger.setMockStreamHandler(ccStatus, MockStreamHandler.inline(
+        onListen: (_, _) {}, onCancel: (_) {},
+      ));
+      controller.onAppPaused();
+      controller.debugHandleStatusEvent(
+        const TunnelStatusEvent(status: TunnelStatus.connected, raw: 'Started'),
+      );
+      controller.debugCcStatusTick(CcStatus.fromMap(const {
+        'uplink': 0, 'downlink': 0, 'uplinkTotal': 0, 'downlinkTotal': 0,
+        'memory': 0, 'goroutines': 0, 'connectionsIn': 0, 'connectionsOut': 0,
+      }));
+      clock.elapse(const Duration(seconds: 25));
+      expect(controller.state.tunnel, TunnelStatus.connected);
+      expect(stopVpnCalls, 0);
+      expect(statusPulls, 0);
+    });
+  });
+
 }

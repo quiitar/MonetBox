@@ -80,45 +80,96 @@ class _OverviewTabState extends State<OverviewTab> {
     final theme = Theme.of(context);
     final cs = theme.colorScheme;
     final sorted = widget.groups.values.toList()
-      ..sort((a, b) => (b.upload + b.download).compareTo(a.upload + a.download));
+      ..sort(
+        (a, b) => (b.upload + b.download).compareTo(a.upload + a.download),
+      );
     return ListView(
       padding: const EdgeInsets.all(12).withSafeBottom(context),
       children: [
         Card(
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 16),
-            child: Row(
-              children: [
-                // §800 — крупно скорость, под ней мелко объём за сессию.
-                _totalChip(context, getLocalText.s("Upload"), formatSpeed(widget.speedUp), Icons.arrow_upward, cs.primary,
-                    secondary: formatBytes(widget.totalUp, spaced: true)),
-                _totalChip(context, getLocalText.s("Download"), formatSpeed(widget.speedDown), Icons.arrow_downward, cs.tertiary,
-                    secondary: formatBytes(widget.totalDown, spaced: true)),
-                // Тап → вкладка Conns (индекс 1 в DefaultTabController родителя).
-                _totalChip(
-                  context, getLocalText.s("Connections"), '${widget.totalConns}', Icons.link, cs.secondary,
-                  onTap: () => DefaultTabController.of(context).animateTo(1),
-                ),
-                // Подпись — LxBox, а не sing-box: это RSS всего процесса
-                // приложения (ядро в том же процессе), не только ядра. Тап →
-                // попап с разбивкой памяти.
-                _totalChip(
-                  context, kAppName, formatBytes(widget.memory, spaced: true), Icons.memory, cs.secondary,
-                  onTap: () => showMemoryDetailSheet(
+            child: LayoutBuilder(
+              builder: (context, bounds) {
+                final compact =
+                    bounds.maxWidth < 300 ||
+                    MediaQuery.textScalerOf(context).scale(14) > 18;
+                final metrics = <Widget>[
+                  // §800 — крупно скорость, под ней мелко объём за сессию.
+                  _totalChip(
                     context,
-                    rss: widget.memory,
-                    coreRuntime: widget.memoryRuntime,
-                    goroutines: widget.goroutines,
-                    connectionsIn: widget.connectionsIn,
-                    connectionsOut: widget.connectionsOut,
+                    getLocalText.s("Upload"),
+                    formatSpeed(widget.speedUp),
+                    Icons.arrow_upward,
+                    cs.primary,
+                    secondary: formatBytes(widget.totalUp, spaced: true),
                   ),
-                ),
-              ],
+                  _totalChip(
+                    context,
+                    getLocalText.s("Download"),
+                    formatSpeed(widget.speedDown),
+                    Icons.arrow_downward,
+                    cs.tertiary,
+                    secondary: formatBytes(widget.totalDown, spaced: true),
+                  ),
+                  // Тап → вкладка Conns (индекс 1 в DefaultTabController родителя).
+                  _totalChip(
+                    context,
+                    getLocalText.s("Connections"),
+                    '${widget.totalConns}',
+                    Icons.link,
+                    cs.secondary,
+                    onTap: () => DefaultTabController.of(context).animateTo(1),
+                  ),
+                  // Подпись — LxBox, а не sing-box: это RSS всего процесса
+                  // приложения (ядро в том же процессе), не только ядра. Тап →
+                  // попап с разбивкой памяти.
+                  _totalChip(
+                    context,
+                    kAppName,
+                    formatBytes(widget.memory, spaced: true),
+                    Icons.memory,
+                    cs.secondary,
+                    onTap: () => showMemoryDetailSheet(
+                      context,
+                      rss: widget.memory,
+                      coreRuntime: widget.memoryRuntime,
+                      goroutines: widget.goroutines,
+                      connectionsIn: widget.connectionsIn,
+                      connectionsOut: widget.connectionsOut,
+                    ),
+                  ),
+                ];
+                return compact
+                    ? Column(
+                        children: [
+                          Row(
+                            children: [
+                              metrics[0],
+                              const SizedBox(width: 8),
+                              metrics[1],
+                            ],
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              metrics[2],
+                              const SizedBox(width: 8),
+                              metrics[3],
+                            ],
+                          ),
+                        ],
+                      )
+                    : Row(children: metrics);
+              },
             ),
           ),
         ),
         const SizedBox(height: 16),
-        Text(getLocalText.s("Open now, by rule"), style: theme.textTheme.titleMedium),
+        Text(
+          getLocalText.s("Open now, by rule"),
+          style: theme.textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         if (sorted.isEmpty)
           Center(child: Text(getLocalText.s("No active connections")))
@@ -132,8 +183,10 @@ class _OverviewTabState extends State<OverviewTab> {
           null => _buildRuleHitsPending(context),
           final hits when hits.status == RuleHitsStatus.unsupported =>
             _buildByRuleCard(context),
-          final hits =>
-            RuleHitsCard(snapshot: hits, since: widget.ruleHitsSince),
+          final hits => RuleHitsCard(
+            snapshot: hits,
+            since: widget.ruleHitsSince,
+          ),
         },
       ],
     );
@@ -154,48 +207,48 @@ class _OverviewTabState extends State<OverviewTab> {
       children: [
         Icon(icon, color: color, size: 20),
         const SizedBox(height: 4),
-        // §800 — колонки равной ширины (Expanded в карточке); длинное значение
-        // ужимается, а не подползает к соседней колонке.
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Text(
-            value,
-            style: TextStyle(fontSize: 14, fontWeight: FontWeight.bold, color: color),
+        Text(
+          value,
+          textAlign: TextAlign.center,
+          style: TextStyle(
+            fontSize: 14,
+            fontWeight: FontWeight.bold,
+            color: color,
           ),
         ),
         if (secondary != null)
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            child: Text(
-              secondary,
-              style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+          Text(
+            secondary,
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+          ),
+        Wrap(
+          alignment: WrapAlignment.center,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          spacing: 2,
+          children: [
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(fontSize: 11),
             ),
-          ),
-        FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(label, style: const TextStyle(fontSize: 11)),
-              // Affordance: интерактивные чипы помечаем стрелкой.
-              if (onTap != null) ...[
-                const SizedBox(width: 2),
-                Icon(Icons.chevron_right, size: 12, color: cs.onSurfaceVariant),
-              ],
-            ],
-          ),
+            if (onTap != null)
+              Icon(Icons.chevron_right, size: 12, color: cs.onSurfaceVariant),
+          ],
         ),
       ],
     );
     if (onTap == null) return Expanded(child: chip);
-    return Expanded(child: InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(8),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
-        child: chip,
+    return Expanded(
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(8),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 4),
+          child: chip,
+        ),
       ),
-    ));
+    );
   }
 
   Widget _buildOutboundCard(OutboundGroup group) {
@@ -206,6 +259,23 @@ class _OverviewTabState extends State<OverviewTab> {
     // каждый обходит дерево конфига byTag).
     final chain = _detourChain(group.name);
 
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(16) > 20;
+    final amounts = [
+      Text(
+        '↑ ${formatBytes(group.upload, spaced: true)}',
+        style: const TextStyle(fontSize: 12),
+      ),
+      Text(
+        '↓ ${formatBytes(group.download, spaced: true)}',
+        style: const TextStyle(fontSize: 12),
+      ),
+    ];
+    final indicator = Icon(
+      isExpanded ? Icons.expand_less : Icons.expand_more,
+      color: cs.onSurfaceVariant,
+    );
     return Card(
       clipBehavior: Clip.antiAlias,
       child: Column(
@@ -218,7 +288,10 @@ class _OverviewTabState extends State<OverviewTab> {
                 _expanded.add(group.name);
               }
             }),
-            title: Text(group.name, style: const TextStyle(fontWeight: FontWeight.w500)),
+            title: Text(
+              group.name,
+              style: const TextStyle(fontWeight: FontWeight.w500),
+            ),
             subtitle: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -239,30 +312,33 @@ class _OverviewTabState extends State<OverviewTab> {
                     group.connections.length == 1
                         ? getLocalText.s("1 connection")
                         : getLocalText.plural(
-                            "%d connections", group.connections.length),
+                            "%d connections",
+                            group.connections.length,
+                          ),
                     style: const TextStyle(fontSize: 11),
                   ),
                 ),
+                if (compact)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: Wrap(spacing: 12, runSpacing: 4, children: amounts),
+                  ),
               ],
             ),
-            trailing: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Column(
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  children: [
-                    Text('↑ ${formatBytes(group.upload, spaced: true)}', style: const TextStyle(fontSize: 12)),
-                    Text('↓ ${formatBytes(group.download, spaced: true)}', style: const TextStyle(fontSize: 12)),
-                  ],
-                ),
-                const SizedBox(width: 4),
-                Icon(
-                  isExpanded ? Icons.expand_less : Icons.expand_more,
-                  color: cs.onSurfaceVariant,
-                ),
-              ],
-            ),
+            trailing: compact
+                ? indicator
+                : Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.end,
+                        children: amounts,
+                      ),
+                      const SizedBox(width: 4),
+                      indicator,
+                    ],
+                  ),
           ),
           if (isExpanded) ...[
             const Divider(height: 1),
@@ -276,6 +352,13 @@ class _OverviewTabState extends State<OverviewTab> {
   Widget _buildConnectionTile(Connection c, ColorScheme cs) {
     final hostPort = c.destPort.isNotEmpty ? '${c.host}:${c.destPort}' : c.host;
     final duration = _formatDuration(c.start);
+    final compact =
+        MediaQuery.sizeOf(context).width < 360 ||
+        MediaQuery.textScalerOf(context).scale(16) > 20;
+    final amount = Text(
+      '↑${formatBytes(c.upload, spaced: true)} ↓${formatBytes(c.download, spaced: true)}',
+      style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
+    );
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
@@ -293,18 +376,23 @@ class _OverviewTabState extends State<OverviewTab> {
               Expanded(
                 child: Text(
                   hostPort,
-                  style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500),
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
+                  ),
                   overflow: TextOverflow.ellipsis,
                 ),
               ),
-              Text(
-                '↑${formatBytes(c.upload, spaced: true)} ↓${formatBytes(c.download, spaced: true)}',
-                style: TextStyle(fontSize: 11, color: cs.onSurfaceVariant),
-              ),
+              if (!compact) amount,
             ],
           ),
+          if (compact)
+            Padding(
+              padding: const EdgeInsetsDirectional.only(start: 20, top: 4),
+              child: amount,
+            ),
           Padding(
-            padding: const EdgeInsets.only(left: 20, top: 2),
+            padding: const EdgeInsetsDirectional.only(start: 20, top: 2),
             child: Text(
               '${c.network.toUpperCase()} · ${c.rule.isNotEmpty ? c.rule : 'final'} · $duration'
               '${c.sourceLabel.isNotEmpty ? ' · ${c.sourceLabel}' : ''}',

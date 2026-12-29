@@ -79,7 +79,8 @@ void main() {
     PathProviderPlatform.instance = _FakePathProvider(tempDir.path);
     HapticService.I.enabled = false;
     for (final ch in [methods, ccStatus, ccGroups]) {
-      messenger.setMockMethodCallHandler(ch, (call) async => null);
+      messenger.setMockMethodCallHandler(ch, (call) async =>
+          call.method == 'forceStopVPN' ? true : null);
     }
     controller = HomeController();
   });

@@ -233,6 +233,7 @@ internal object BgCcMethods {
             current()?.apply { pauseStatus(); pauseScreen() }
             true
         }
+        "ccRestartStatus" -> { ensure()?.restartStatus(); true }
         "ccResumeClients" -> {
             ensure()?.apply { resumeStatus(); resumeScreen() }
             true

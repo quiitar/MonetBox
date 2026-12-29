@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -104,6 +105,56 @@ void main() {
         reason: 'миграции бутстрапа прошли по загруженной сцене');
     expect(ws.takePendingAutoConnect(), isTrue);
     expect(ws.takePendingAutoConnect(), isFalse, reason: 'одноразовый');
+  });
+
+  test('external write owns the scene until its remount completes', () async {
+    await ws.saveAs('Home');
+    await ws.saveAs('Work');
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final write = ws.runExternalWrite(() async {
+      entered.complete();
+      await release.future;
+    });
+    await entered.future;
+    try {
+      expect(await ws.load('Home', stopVpn: () async => false), WorkspaceLoadOutcome.busy);
+      await expectLater(ws.copyTo('Conflicting snapshot'), throwsStateError);
+      await expectLater(ws.runExternalWrite(() async {}), throwsStateError);
+      expect(ws.current, 'Work');
+    } finally {
+      release.complete();
+      await write;
+    }
+    expect(ws.busy, isFalse);
+    expect(ws.switching, isFalse);
+    expect(await ws.load('Home', stopVpn: () async => false), WorkspaceLoadOutcome.loaded);
+  });
+
+  test('retry through workspace controller preserves the old slot after a late failure', () async {
+    final store = WorkspaceStore.I;
+    await ws.saveAs('Home');
+    await File('${docs.path}/lxbox_settings.json').writeAsString('{"vars":{"scene":"b"}}');
+    await ws.saveAs('Work');
+    final generation = ws.generation;
+    store.debugAfterSlotToScene = () async => throw const FileSystemException('simulated manifest failure');
+    try {
+      await expectLater(ws.load('Home', stopVpn: () async => false), throwsA(isA<FileSystemException>()));
+      expect(ws.busy, isFalse);
+      expect(ws.switching, isTrue);
+      expect(ws.recoveryRequired, isTrue);
+      await expectLater(ws.runExternalWrite(() async {}), throwsStateError);
+      await expectLater(ws.saveAs('Cannot save a mixed scene'), throwsStateError);
+    } finally {
+      store.debugAfterSlotToScene = null;
+    }
+    expect(await ws.load('Home', stopVpn: () async => false), WorkspaceLoadOutcome.loaded);
+    expect(ws.switching, isFalse);
+    expect(ws.recoveryRequired, isFalse);
+    expect(ws.generation, generation + 1);
+    expect(await sceneTag(), 'a');
+    final previous = File('${(await store.slotDirForTesting('Work')).path}/lxbox_settings.json');
+    expect(jsonDecode(await previous.readAsString())['vars']['scene'], 'b');
   });
 
   test('VPN был опущен → автозапуска нет', () async {

@@ -1,13 +1,11 @@
 package com.leadaxe.lxbox.vpn
 
 import android.content.Context
-import android.content.Intent
 import android.content.pm.ShortcutInfo
 import android.content.pm.ShortcutManager
 import android.graphics.drawable.Icon
 import android.os.Build
 import android.util.Log
-import com.leadaxe.lxbox.MainActivity
 import com.leadaxe.lxbox.R
 
 /// Long-press menu shortcuts on the launcher icon.
@@ -29,6 +27,7 @@ object QuickShortcuts {
 
     private const val ID_CONNECT = "qc_connect"
     private const val ID_DISCONNECT = "qc_disconnect"
+    @Volatile private var migratedDestinations = false
 
     fun refresh(ctx: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
@@ -42,6 +41,13 @@ object QuickShortcuts {
 
     private fun doRefresh(ctx: Context) {
         val sm = ctx.getSystemService(ShortcutManager::class.java) ?: return
+
+        if (!migratedDestinations) {
+            val migrated = runCatching { sm.updateShortcuts(listOf(buildConnect(ctx), buildDisconnect(ctx))) }
+                .getOrDefault(false)
+            migratedDestinations = migrated
+            if (!migrated) BootReceiver.setShortcutRelabelPending(ctx, true)
+        }
 
         val list = mutableListOf<ShortcutInfo>()
         when (TunnelState.status) {
@@ -64,13 +70,13 @@ object QuickShortcuts {
     private fun buildConnect(ctx: Context): ShortcutInfo = build(
         ctx, ID_CONNECT,
         L10n.str(ctx, R.string.qc_connect_label),
-        MainActivity.ACTION_CONNECT,
+        QuickActionActivity.ACTION_CONNECT,
     )
 
     private fun buildDisconnect(ctx: Context): ShortcutInfo = build(
         ctx, ID_DISCONNECT,
         L10n.str(ctx, R.string.qc_disconnect_label),
-        MainActivity.ACTION_DISCONNECT,
+        QuickActionActivity.ACTION_DISCONNECT,
     )
 
     /// §279 (спека §6.3, шаг 3) — relabel при смене языка. НЕ doRefresh:
@@ -92,6 +98,7 @@ object QuickShortcuts {
                 Log.w(TAG, "updateShortcuts rate-limited: ${e.message}")
                 false
             }
+            if (ok) migratedDestinations = true
             BootReceiver.setShortcutRelabelPending(ctx, !ok)
         } catch (t: Throwable) {
             Log.w(TAG, "relabel failed: ${t.message}")
@@ -117,17 +124,11 @@ object QuickShortcuts {
         // ic_lxbox_tile (monochrome shield) — на случай неизвестного action,
         // не должно реально срабатывать.
         val iconRes = when (action) {
-            MainActivity.ACTION_CONNECT -> R.mipmap.ic_qc_connect
-            MainActivity.ACTION_DISCONNECT -> R.mipmap.ic_qc_disconnect
+            QuickActionActivity.ACTION_CONNECT -> R.mipmap.ic_qc_connect
+            QuickActionActivity.ACTION_DISCONNECT -> R.mipmap.ic_qc_disconnect
             else -> R.drawable.ic_lxbox_tile
         }
-        val intent = Intent(ctx, MainActivity::class.java).apply {
-            this.action = Intent.ACTION_MAIN
-            putExtra(MainActivity.EXTRA_ACTION, action)
-            // Каждый shortcut — самостоятельный launch. SINGLE_TOP +
-            // CLEAR_TOP избегают наложения старого taskState'а.
-            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-        }
+        val intent = QuickActionActivity.intent(ctx, action)
         return ShortcutInfo.Builder(ctx, id)
             .setShortLabel(label)
             .setLongLabel(label)

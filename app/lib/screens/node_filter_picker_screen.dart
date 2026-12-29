@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+
 import '../widgets/expressive/expressive_widgets.dart';
 
 import '../services/l10n/locale_controller.dart';
@@ -48,12 +49,15 @@ class NodeFilterPickerScreen extends StatefulWidget {
 }
 
 class _NodeFilterPickerScreenState extends State<NodeFilterPickerScreen> {
-  late final TextEditingController _ctrl =
-      TextEditingController(text: widget.pattern);
+  late final TextEditingController _ctrl = TextEditingController(
+    text: widget.pattern,
+  );
   late bool _invert = widget.invert;
   // Эмодзи — и у выключенных узлов: по ним тоже собирают фильтр.
-  late final List<MapEntry<String, int>> _emojis =
-      NodeFilter.emojiCounts([...widget.pool, ...widget.off]);
+  late final List<MapEntry<String, int>> _emojis = NodeFilter.emojiCounts([
+    ...widget.pool,
+    ...widget.off,
+  ]);
 
   @override
   void dispose() {
@@ -63,7 +67,8 @@ class _NodeFilterPickerScreenState extends State<NodeFilterPickerScreen> {
 
   String get _pattern => _ctrl.text.trim();
 
-  bool get _dirty => _pattern != widget.pattern.trim() || _invert != widget.invert;
+  bool get _dirty =>
+      _pattern != widget.pattern.trim() || _invert != widget.invert;
 
   Set<String> get _selected =>
       _ctrl.text.split('|').where((p) => p.isNotEmpty).toSet();
@@ -134,87 +139,117 @@ class _NodeFilterPickerScreenState extends State<NodeFilterPickerScreen> {
           actions: [
             IconButton(
               tooltip: getLocalText.s("Apply"),
-              icon: Icon(Icons.check,
-                  color: _dirty ? cs.primary : cs.onSurfaceVariant),
+              icon: Icon(
+                Icons.check,
+                color: _dirty ? cs.primary : cs.onSurfaceVariant,
+              ),
               onPressed: valid ? _apply : null,
             ),
           ],
         ),
         body: Padding(
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              RegexFilterField(
-                controller: _ctrl,
-                onChanged: (_) => setState(() {}),
-                valid: valid,
-                invert: _invert,
-                onInvertToggle: () => setState(() => _invert = !_invert),
-                onClear: () => setState(_ctrl.clear),
-              ),
-              if (_emojis.isNotEmpty) ...[
-                const SizedBox(height: 8),
+          child: LayoutBuilder(
+            builder: (context, bounds) => Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                // The keyboard, not physical screen height, defines the room
+                // for filtering. Keep the editor mounted while its header
+                // scrolls, so focus survives a changing IME inset.
                 ConstrainedBox(
                   constraints: BoxConstraints(
-                    maxHeight: MediaQuery.sizeOf(context).height * 0.3,
+                    maxHeight: bounds.maxHeight * .65,
                   ),
                   child: SingleChildScrollView(
-                    child: Wrap(
-                      spacing: 4,
-                      runSpacing: 4,
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        for (final e in _emojis)
-                          FilterChip(
-                            label: Text.rich(TextSpan(children: [
-                              TextSpan(
-                                  text: e.key,
-                                  style: const TextStyle(fontSize: 15)),
-                              TextSpan(
-                                text: ' ${e.value}',
-                                style: TextStyle(
-                                    fontSize: 11, color: cs.onSurfaceVariant),
-                              ),
-                            ])),
-                            selected: selected.contains(e.key),
-                            showCheckmark: false,
-                            onSelected: (_) => _toggleEmoji(e.key),
-                            padding: const EdgeInsets.symmetric(horizontal: 4),
-                            visualDensity: VisualDensity.compact,
-                            materialTapTargetSize:
-                                MaterialTapTargetSize.shrinkWrap,
+                        RegexFilterField(
+                          controller: _ctrl,
+                          onChanged: (_) => setState(() {}),
+                          valid: valid,
+                          invert: _invert,
+                          onInvertToggle: () =>
+                              setState(() => _invert = !_invert),
+                          onClear: () => setState(_ctrl.clear),
+                        ),
+                        if (_emojis.isNotEmpty) ...[
+                          const SizedBox(height: 8),
+                          Wrap(
+                            spacing: 4,
+                            runSpacing: 4,
+                            children: [
+                              for (final e in _emojis)
+                                FilterChip(
+                                  label: Text.rich(
+                                    TextSpan(
+                                      children: [
+                                        TextSpan(
+                                          text: e.key,
+                                          style: const TextStyle(fontSize: 15),
+                                        ),
+                                        TextSpan(
+                                          text: ' ${e.value}',
+                                          style: TextStyle(
+                                            fontSize: 11,
+                                            color: cs.onSurfaceVariant,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  selected: selected.contains(e.key),
+                                  showCheckmark: false,
+                                  onSelected: (_) => _toggleEmoji(e.key),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 4,
+                                  ),
+                                  visualDensity: VisualDensity.compact,
+                                  materialTapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
+                                ),
+                            ],
                           ),
+                        ],
+                        const SizedBox(height: 8),
+                        if (valid)
+                          Text(
+                            getLocalText.s(
+                                  "%1\$s / %2\$s match",
+                                  '${matched.length}',
+                                  '${widget.pool.length}',
+                                ) +
+                                (offMatched > 0
+                                    ? ' ${getLocalText.s("· %s off", '$offMatched')}'
+                                    : ''),
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: cs.onSurfaceVariant,
+                            ),
+                          ),
+                        const Divider(height: 12),
                       ],
                     ),
                   ),
                 ),
-              ],
-              const SizedBox(height: 8),
-              if (valid)
-                Text(
-                  getLocalText.s("%1\$s / %2\$s match",
-                          '${matched.length}', '${widget.pool.length}') +
-                      (offMatched > 0
-                          ? ' ${getLocalText.s("· %s off", '$offMatched')}'
-                          : ''),
-                  style: TextStyle(fontSize: 12, color: cs.onSurfaceVariant),
+                Expanded(
+                  child: !valid
+                      ? const SizedBox.shrink()
+                      : ListView(
+                          padding: EdgeInsets.zero.withSafeBottom(context),
+                          children: [
+                            for (final t in matched) _row(cs, t, true),
+                            for (final t in offHit)
+                              _row(cs, t, true, off: true),
+                            for (final t in rest) _row(cs, t, false),
+                            for (final t in offRest)
+                              _row(cs, t, false, off: true),
+                          ],
+                        ),
                 ),
-              const Divider(height: 12),
-              Expanded(
-                child: !valid
-                    ? const SizedBox.shrink()
-                    : ListView(
-                        padding: EdgeInsets.zero.withSafeBottom(context),
-                        children: [
-                          for (final t in matched) _row(cs, t, true),
-                          for (final t in offHit) _row(cs, t, true, off: true),
-                          for (final t in rest) _row(cs, t, false),
-                          for (final t in offRest)
-                            _row(cs, t, false, off: true),
-                        ],
-                      ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ),
@@ -222,8 +257,7 @@ class _NodeFilterPickerScreenState extends State<NodeFilterPickerScreen> {
   }
 
   Widget _row(ColorScheme cs, String tag, bool hit, {bool off = false}) {
-    final base =
-        hit ? cs.primary : cs.onSurfaceVariant.withAlpha(150);
+    final base = hit ? cs.primary : cs.onSurfaceVariant.withAlpha(150);
     // Выключенный узел — серый при любом совпадении, с пометкой справа.
     final color = off ? cs.onSurfaceVariant.withAlpha(110) : base;
     return Padding(
@@ -233,20 +267,26 @@ class _NodeFilterPickerScreenState extends State<NodeFilterPickerScreen> {
         children: [
           SizedBox(
             width: 20,
-            child: Text(hit ? '✓' : '✗',
-                style: TextStyle(fontSize: 13, color: hit ? color : cs.error)),
+            child: Text(
+              hit ? '✓' : '✗',
+              style: TextStyle(fontSize: 13, color: hit ? color : cs.error),
+            ),
           ),
           Expanded(
-            child: Text(tag,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 13, color: color)),
+            child: Text(
+              tag,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 13, color: color),
+            ),
           ),
           if (off)
             Padding(
               padding: const EdgeInsets.only(left: 6),
-              child: Text(getLocalText.s("disabled"),
-                  style: TextStyle(fontSize: 11, color: color)),
+              child: Text(
+                getLocalText.s("disabled"),
+                style: TextStyle(fontSize: 11, color: color),
+              ),
             ),
         ],
       ),

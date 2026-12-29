@@ -18,6 +18,14 @@ class SnapshotVpnError implements Exception {
   String toString() => reason;
 }
 
+/// Capture cannot record an unverified VPN state as an off snapshot.
+class SnapshotCaptureError implements Exception {
+  const SnapshotCaptureError(this.reason);
+  final String reason;
+  @override
+  String toString() => reason;
+}
+
 /// Снапшоты: снять всё состояние приложения под именем и вернуть его, не
 /// перезапуская приложение и не закрывая чат. VPN при возврате один раз
 /// перезапускает ядро, если он был включён.
@@ -35,6 +43,15 @@ class SnapshotService {
 
   SnapshotStore get _store => SnapshotStore.I;
   BoxVpnClient get _vpn => BoxVpnClient();
+
+  Future<TunnelStatus?> _knownVpnStatus() async {
+    try {
+      return await _vpn.getVpnStatusIfKnown();
+    } catch (e) {
+      AppLog.I.warning('snapshot: VPN status unavailable (${e.runtimeType})');
+      return null;
+    }
+  }
 
   static const _poll = Duration(milliseconds: 200);
   static const _vpnLimit = Duration(seconds: 60);
@@ -90,20 +107,26 @@ class SnapshotService {
 
   Future<SnapshotInfo> take(String name) => _alone(() async {
         while (WorkspaceController.I.busy || WorkspaceController.I.switching) {
+          if (WorkspaceController.I.recoveryRequired) {
+            throw StateError('Workspace load recovery required');
+          }
           await Future<void>.delayed(const Duration(milliseconds: 50));
         }
         final clock = Stopwatch()..start();
-        _awaitPicks.remove(name);
-        PendingGroupPicks.onPick = _onPick;
-        var status = await _vpn.getVpnStatus();
-        // Служба не ответила вовремя — тоже «выключен», а окно видит VPN.
+        var status = await _knownVpnStatus();
+        // Preserve the existing bounded reconciliation when the UI still sees
+        // a running VPN, and retry unavailable native status as well. A
+        // missing response is never proof that the tunnel is switched off.
         for (var i = 0;
-            i < 3 &&
-                status == TunnelStatus.disconnected &&
-                (DebugRegistry.I.home?.state.tunnelUp ?? false);
+            i < 3 && (status == null ||
+                (status == TunnelStatus.disconnected &&
+                    (DebugRegistry.I.home?.state.tunnelUp ?? false)));
             i++) {
           await Future<void>.delayed(_poll);
-          status = await _vpn.getVpnStatus();
+          status = await _knownVpnStatus();
+        }
+        if (status == null) {
+          throw const SnapshotCaptureError('VPN status unavailable; snapshot not taken');
         }
         final up = status == TunnelStatus.connected ||
             status == TunnelStatus.connecting;
@@ -111,6 +134,10 @@ class SnapshotService {
         await SettingsStorage.flushToDisk();
         final s = await _store.take(name,
             vpnUp: up, dirty: SettingsStorage.configDirty, picks: picks);
+        // Do not discard the previous snapshot's pending selection tracking
+        // when capture failed or status is unavailable.
+        _awaitPicks.remove(name);
+        PendingGroupPicks.onPick = _onPick;
         if (!up) _awaitPicks.add(name);
         AppLog.I.info('snapshot "$name" taken in ${clock.elapsedMilliseconds} ms '
             '(vpn=${up ? 'on' : 'off'}, picks=${picks.length})');
@@ -193,10 +220,10 @@ class SnapshotService {
   /// у свёрнутого приложения его может не быть вовсе. `null` — готово.
   Future<String?> _bringVpn(bool up) async {
     final limit = DateTime.now().add(_vpnLimit);
-    Future<TunnelStatus> settled() async {
+    Future<TunnelStatus?> settled() async {
       while (true) {
-        final s = await _vpn.getVpnStatus();
-        if (s != TunnelStatus.connecting && s != TunnelStatus.stopping ||
+        final s = await _knownVpnStatus();
+        if (s == null || (s != TunnelStatus.connecting && s != TunnelStatus.stopping) ||
             DateTime.now().isAfter(limit)) {
           return s;
         }
@@ -205,12 +232,15 @@ class SnapshotService {
     }
 
     var status = await settled();
+    if (status == null) return 'VPN status unavailable';
     if (!up) {
-      if (status != TunnelStatus.connected &&
-          status != TunnelStatus.connecting) {
+      if (status == TunnelStatus.disconnected || status == TunnelStatus.revoked) {
         return null;
       }
       return await _vpn.stopVPN() ? null : 'VPN did not stop';
+    }
+    if (status == TunnelStatus.connecting || status == TunnelStatus.stopping) {
+      return 'VPN did not settle';
     }
     if (status == TunnelStatus.connected) {
       final before = await _vpn.getReloadsDone();
@@ -226,12 +256,17 @@ class SnapshotService {
           DebugRegistry.I.home?.coreRestartedOutside();
           return null;
         }
-        status = await _vpn.getVpnStatus();
+        status = await _knownVpnStatus();
+        if (status == null) return 'VPN status unavailable';
         if (status != TunnelStatus.connected) break;
         await Future<void>.delayed(_poll);
       }
       status = await settled();
+      if (status == null) return 'VPN status unavailable';
       if (status == TunnelStatus.connected) return 'the core did not restart';
+      if (status == TunnelStatus.connecting || status == TunnelStatus.stopping) {
+        return 'VPN did not settle';
+      }
     }
     final r = await _vpn.startVpnHeadless();
     if (!r.started) {
@@ -242,7 +277,8 @@ class SnapshotService {
     // Служба принимает старт раньше, чем меняет статус.
     var seen = false;
     while (DateTime.now().isBefore(limit)) {
-      status = await _vpn.getVpnStatus();
+      status = await _knownVpnStatus();
+      if (status == null) return 'VPN status unavailable';
       if (status == TunnelStatus.connected) return null;
       if (status == TunnelStatus.connecting) {
         seen = true;

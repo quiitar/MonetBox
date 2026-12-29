@@ -7,7 +7,6 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.VpnService
 import android.util.Log
-import com.leadaxe.lxbox.MainActivity
 
 /// §047 Public Intent API — приём automation-команд через broadcast intents
 /// (Tasker / Macrodroid / `am broadcast`). Объявлен в манифесте
@@ -141,10 +140,7 @@ class LxBoxIntentReceiver : BroadcastReceiver() {
             VpnService.prepare(context.applicationContext) == null) {
             BoxVpnService.start(context)
         } else {
-            val launch = Intent(context, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_ACTION, MainActivity.ACTION_TOGGLE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            val launch = QuickActionActivity.intent(context, QuickActionActivity.ACTION_TOGGLE)
             context.startActivity(launch)
         }
     }

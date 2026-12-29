@@ -970,6 +970,8 @@ class CcChannel {
   /// Возврат из фона (onAppResumed): поднимаем status(NORMAL)+screen(если refs>0).
   Future<void> resumeClients() => _invoke(_CcMethods.ccResumeClients);
 
+  Future<void> restartStatus() => _invoke(_CcMethods.ccRestartStatus);
+
   // ─────────────────────────── Imperatives ───────────────────────────
 
   /// §4.6 — per-node delay. Возвращает `(delay, error)`. ИНВАРИАНТ: `error` —

@@ -88,8 +88,8 @@ abstract class LxBoxAppFunctions : AppFunctionService() {
     private suspend fun stopVpnNow(): VpnState {
         ensureEnabled()
         Log.d(TAG, "stopVpn: status=${TunnelState.status}")
-        if (TunnelState.status == VpnStatus.Stopped) return current()
         BoxVpnService.stop(applicationContext)
+        if (TunnelState.status == VpnStatus.Stopped) return current()
         return awaitSettled(VpnStatus.Stopped)
     }
 

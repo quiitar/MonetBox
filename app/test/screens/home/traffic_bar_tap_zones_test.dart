@@ -14,6 +14,7 @@ import 'package:lxbox/models/home_state.dart';
 import 'package:lxbox/models/theme_feedback.dart';
 import 'package:lxbox/ui/theme/theme_feedback_scope.dart';
 import 'package:lxbox/screens/home/widgets/traffic_bar.dart';
+import 'package:lxbox/screens/home/widgets/expressive_home_tabs.dart';
 import 'package:lxbox/screens/stats_screen.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:lxbox/services/settings_storage.dart';
@@ -139,6 +140,47 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await tester.pump(const Duration(seconds: 5));
   }
+
+  testWidgets('hidden traffic long press must not navigate', (tester) async {
+    final home = HomeController();
+    addTearDown(home.dispose);
+    final observer = _PushCounter();
+    var selected = 0;
+    await tester.pumpWidget(
+      MaterialApp(
+        navigatorObservers: [observer],
+        home: StatefulBuilder(
+          builder: (context, setState) => ExpressiveHomeTabs(
+            selectedIndex: selected,
+            onSelect: (i) => setState(() => selected = i),
+            pages: [
+              Center(
+                child: TrafficBar(
+                  state: HomeState(tunnel: TunnelStatus.connected),
+                  controller: home,
+                  showDetails: false,
+                ),
+              ),
+              const SizedBox(),
+              const SizedBox(),
+              const SizedBox(),
+            ],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    observer.pushes = 0;
+    final p = await tester.startGesture(
+      tester.getCenter(find.byKey(const ValueKey('traffic-bar-mode-zone'))),
+      pointer: 1,
+    );
+    await tester.tap(find.byKey(const ValueKey('home-tab-3')), pointer: 2);
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(observer.pushes, 0);
+    await p.up();
+    await closeAll(tester);
+  });
 
   testWidgets('tap on ↑/↓ switches volume ↔ speed, Statistics stays closed', (
     tester,

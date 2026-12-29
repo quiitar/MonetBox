@@ -356,18 +356,19 @@ Future<Map<String, Object?>> _speedTest(DebugRequest req) async {
   final route = SpeedTestRoute();
   try {
     final vpn = (await BoxVpnClient().getVpnStatus()).isUp;
-    route.start(server.downloadUrl, vpnUp: vpn);
     const tester = SpeedTester();
     var used = server;
     final ping = await tester.ping(server);
     final down = await tester.download(opts.servers, i, streams,
+        onAttempt: (s) => route.start(s.downloadUrl, vpnUp: vpn),
         onUsed: (s) => used = s);
+    route.stop();
     final up =
         upload && server.hasUpload ? await tester.upload(server) : null;
     return {
       'server': server.id,
       'vpn_running': vpn,
-      'exit': route.observed,
+      'exit': down > 0 ? route.observed : null,
       'ping_ms': ping < 0 ? null : ping.round(),
       'download_mbps': down <= 0 ? null : _mbps(down),
       if (used.id != server.id) 'download_server': used.id,

@@ -2,6 +2,7 @@ import 'dart:math' as math;
 import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/foundation.dart' show listEquals;
+import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/material.dart';
 
 import '../../../models/theme_appearance.dart';
@@ -47,6 +48,29 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
   );
   late int _target = widget.selectedIndex;
   late List<_PageFrame> _from = _restFrames(_target);
+  final _pagePointers = <int, int>{};
+
+  void _cancelPagePointers(int page) {
+    final pointers = _pagePointers.entries
+        .where((entry) => entry.value == page)
+        .map((entry) => entry.key)
+        .toList();
+    for (final pointer in pointers) {
+      _pagePointers.remove(pointer);
+      GestureBinding.instance.cancelPointer(pointer);
+    }
+  }
+
+  void _select(int next) {
+    if (next != widget.selectedIndex) {
+      // IgnorePointer only blocks NEW hit tests. Cancel recognizers that
+      // already won or joined the arena on the old page, including a
+      // long press whose deadline can expire before the next build.
+      _cancelPagePointers(widget.selectedIndex);
+    }
+    widget.onSelect(next);
+  }
+
   double _direction = 1;
   double _energy = 1;
   Curve _spatialCurve = ExpressiveMotion.spatialCurve;
@@ -113,6 +137,7 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
   void didUpdateWidget(ExpressiveHomeTabs oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.selectedIndex == widget.selectedIndex) return;
+    _cancelPagePointers(oldWidget.selectedIndex);
     if (ExpressiveMotion.reduce(context, group: ThemeMotionGroup.nav)) {
       _snap();
       return;
@@ -153,7 +178,7 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
       builder: (context, _) => PopScope<Object?>(
         canPop: index == 0,
         onPopInvokedWithResult: (didPop, _) {
-          if (!didPop && index != 0) widget.onSelect(0);
+          if (!didPop && index != 0) _select(0);
         },
         child: Scaffold(
           body: AnimatedBuilder(
@@ -168,7 +193,7 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
           ),
           bottomNavigationBar: ExpressiveBottomDock(
             index: index,
-            onSelect: widget.onSelect,
+            onSelect: _select,
             chat: widget.chat,
             includeRoutes: widget.pages.length == 4,
           ),
@@ -179,14 +204,17 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
 
   Widget _pageLayer(int i, {required bool active, required int rtl}) {
     final frame = _frame(i);
+    // Keep selection and the dock semantics immediate, but don't activate
+    // controls on text that is not yet legible during the fade-through.
+    final interactive = active && frame.opacity >= .5;
     return Offstage(
       offstage: !active && frame.opacity <= 0,
       child: IgnorePointer(
-        ignoring: !active,
+        ignoring: !interactive,
         child: ExcludeSemantics(
           excluding: !active,
           child: ExcludeFocus(
-            excluding: !active,
+            excluding: !interactive,
             child: TickerMode(
               enabled: active,
               child: Opacity(
@@ -195,7 +223,17 @@ class _ExpressiveHomeTabsState extends State<ExpressiveHomeTabs>
                 alwaysIncludeSemantics: active,
                 child: Transform.translate(
                   offset: Offset(rtl * frame.offset, 0),
-                  child: RepaintBoundary(child: widget.pages[i]),
+                  child: RepaintBoundary(
+                    child: Listener(
+                      onPointerDown: (event) =>
+                          _pagePointers[event.pointer] = i,
+                      onPointerUp: (event) =>
+                          _pagePointers.remove(event.pointer),
+                      onPointerCancel: (event) =>
+                          _pagePointers.remove(event.pointer),
+                      child: widget.pages[i],
+                    ),
+                  ),
                 ),
               ),
             ),

@@ -37,6 +37,10 @@ class LocaleController extends ChangeNotifier with WidgetsBindingObserver {
   String setting = 'system';
 
   Locale? _lastApplied;
+  int _generation = 0;
+
+  bool _isCurrent(int generation, Locale loc) =>
+      generation == _generation && effective == loc;
 
   // §285 — natural-key локализатор активной локали. Eager-инициализация
   // fallback-инстансом (dict=null → печатает английский ключ): доступен из
@@ -70,16 +74,17 @@ class LocaleController extends ChangeNotifier with WidgetsBindingObserver {
   /// грузит init ниже по main() (первый TemplateLoader.load), notify не нужен
   /// (слушателей ещё нет).
   Future<void> bootstrap(String stored) async {
+    final generation = ++_generation;
     setting = stored;
     final loc = effective;
-    _lastApplied = loc;
-    // §279 Phase 5 — intl-форматтеры дат (format_utils) берут локаль отсюда.
-    Intl.defaultLocale = loc.toLanguageTag();
+    GetLocalText next = _fallback(loc.languageCode);
     try {
-      _text = await _buildGetLocalText(loc.languageCode);
-    } catch (_) {
-      // best-effort — fallback-локализатор (английский ключ) остаётся.
-    }
+      next = await _buildGetLocalText(loc.languageCode);
+    } catch (_) {}
+    if (!_isCurrent(generation, loc)) return;
+    _lastApplied = loc;
+    Intl.defaultLocale = loc.toLanguageTag();
+    _text = next;
   }
 
   /// Регистрируется в main(): WidgetsBinding.instance.addObserver(I).
@@ -91,12 +96,13 @@ class LocaleController extends ChangeNotifier with WidgetsBindingObserver {
     if (setting != 'system') return;
     final now = effective;
     // Тот же пайплайн минус персист (настройка не менялась — язык устройства).
-    if (now != _lastApplied) unawaited(_applyLocale(now));
+    if (now != _lastApplied) unawaited(_applyLocale(now, ++_generation));
   }
 
   /// Сброс к состоянию свежего процесса — между тест-файлами в общей сборке.
   @visibleForTesting
   void resetForTesting() {
+    ++_generation;
     setting = 'system';
     _lastApplied = null;
     _text = GetLocalText(null, const EnPluralResolver());
@@ -104,47 +110,56 @@ class LocaleController extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   Future<void> set(String v) async {
+    final generation = ++_generation;
     setting = SettingsStorage.appLanguageValues.contains(v) ? v : 'system';
-    // JSON-var + best-effort native-зеркало — внутри setAppLanguage.
+    final loc = effective;
+    // JSON-var + best-effort native mirror. A superseded persistence callback
+    // does not start a new locale pipeline for the wrong selection.
     await SettingsStorage.setAppLanguage(setting);
-    await _applyLocale(effective);
+    if (_isCurrent(generation, loc)) await _applyLocale(loc, generation);
   }
 
-  /// После backup-restore (UI и Debug API): перечитать `app_language` из
-  /// стораджа и применить. Идемпотентно — no-op если ничего не изменилось.
+  /// After restoring settings, do not overwrite a newer explicit selection
+  /// with a delayed read of storage.
   Future<void> reloadFromStorage() async {
+    final before = _generation;
     final stored = await SettingsStorage.getAppLanguage();
+    if (before != _generation) return;
     if (stored == setting && _lastApplied == effective) return;
     setting = stored;
-    await _applyLocale(effective);
+    await _applyLocale(effective, ++_generation);
   }
 
-  Future<void> _applyLocale(Locale loc) async {
-    _lastApplied = loc;
-    // §279 Phase 5 — intl-форматтеры дат (format_utils) берут локаль отсюда.
-    Intl.defaultLocale = loc.toLanguageTag();
-    // §279 — прогрев шаблона/зеркал best-effort: его сбой (или зависание
-    // загрузки ассета) НЕ должен блокировать переключение языка. getLocalText
-    // словарь переключается ниже (_buildGetLocalText) + rebuild MaterialApp;
-    // шаблонные метки в худшем случае догрузятся при следующем чтении кэша.
+  Future<void> _applyLocale(Locale loc, int generation) async {
+    GetLocalText next = _fallback(loc.languageCode);
     try {
-      // §285 — natural-key словарь новой локали. Сбой (нет файла / битый JSON)
-      // best-effort: _text остаётся с dict=null → печатает английский ключ.
-      _text = await _buildGetLocalText(loc.languageCode);
-      // Прогрев ДО notifyListeners: каждый rebuild видит тёплый кэш новой
-      // локали, cachedOrNull не null ни в один момент переключения.
+      next = await _buildGetLocalText(loc.languageCode);
+    } catch (_) {}
+    if (!_isCurrent(generation, loc)) return;
+    try {
       await TemplateLoader.reload(loc.languageCode);
-      // Display-зеркала билдера пере-дерайвятся без ребилда конфига.
-      RuleNameResolver.I
-          .relocalize(TemplateLoader.cachedOrNull(loc.languageCode));
-      // Слить staged lazy-persist правки (LazyPersistMixin пишет в _cache,
-      // диск — отложенно; полный rebuild ниже не должен их потерять).
+      if (!_isCurrent(generation, loc)) return;
       await SettingsStorage.flushToDisk();
-    } catch (_) {
-      // best-effort — язык всё равно применяем (notify ниже безусловен).
-    }
-    notifyListeners(); // → полный rebuild MaterialApp (merged Listenable)
+    } catch (_) {}
+    // Publish the fully loaded latest language only. The previous request may
+    // have finished after this one, but cannot alter UI or display mirrors.
+    if (!_isCurrent(generation, loc)) return;
+    _lastApplied = loc;
+    Intl.defaultLocale = loc.toLanguageTag();
+    _text = next;
+    try {
+      RuleNameResolver.I.relocalize(TemplateLoader.cachedOrNull(loc.languageCode));
+    } catch (_) {}
+    notifyListeners();
   }
+
+  static PluralResolver _resolver(String tag) => switch (tag) {
+        'ru' => const RuPluralResolver(),
+        'zh' => const ZhPluralResolver(),
+        _ => const EnPluralResolver(),
+      };
+
+  static GetLocalText _fallback(String tag) => GetLocalText(null, _resolver(tag));
 
   /// §285 — собрать GetLocalText для [tag]: resolver по языку + словарь из
   /// `assets/l10n/<tag>/ui.json`. Для 'en' (и любого отсутствующего файла) словарь
@@ -153,11 +168,7 @@ class LocaleController extends ChangeNotifier with WidgetsBindingObserver {
   /// Бросить может (нет ассета / битый JSON) — вызывается под общим try
   /// _applyLocale, где сбой не блокирует переключение языка.
   static Future<GetLocalText> _buildGetLocalText(String tag) async {
-    final resolver = switch (tag) {
-      'ru' => const RuPluralResolver(),
-      'zh' => const ZhPluralResolver(),
-      _ => const EnPluralResolver(),
-    };
+    final resolver = _resolver(tag);
     if (tag == 'en') return GetLocalText(null, resolver);
     try {
       final raw = await rootBundle.loadString('assets/l10n/$tag/ui.json');

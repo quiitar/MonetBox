@@ -11,6 +11,8 @@ import '../../models/node_spec.dart';
 import '../../models/node_warning.dart';
 import '../../models/server_list.dart';
 import '../../models/subscription_meta.dart';
+import '../../models/ui_msg.dart';
+import '../error_humanize.dart';
 import '../parser/body_decoder.dart';
 import '../parser/engine/decoders.dart' show decodeUtf8Lenient;
 import '../app_log.dart';
@@ -195,6 +197,35 @@ List<Duration>? _fetchBackoffsOverride;
 set fetchBackoffsForTesting(List<Duration>? value) =>
     _fetchBackoffsOverride = value;
 
+/// A subscription URL or response can contain private credentials. Network
+/// exceptions are not display strings: keep only understood error categories.
+UiMsg subscriptionFetchError(Object? error) {
+  if (error is SubscriptionRedirectBlocked) {
+    final origin = Uri.tryParse(error.origin);
+    if (origin != null && isSubscriptionHttpUri(origin)) {
+      return RawMsg(SubscriptionRedirectBlocked(origin.origin).toString());
+    }
+    return RawMsg(const SubscriptionRedirectRejected().toString());
+  }
+  if (error is SubscriptionRedirectRejected) {
+    return RawMsg(error.toString());
+  }
+  if (error is TimeoutException || error is FormatException) {
+    return humanizeError(error!);
+  }
+  if (error is HttpException) {
+    final match = RegExp(r'^HTTP (\d{3})(?: |$)').firstMatch(error.message);
+    if (match != null) return HttpStatusMsg(int.parse(match.group(1)!));
+    if (error.message == 'Invalid subscription URL') {
+      return const ErrMsg(ErrKey.invalidSubscription);
+    }
+  }
+  if (error is HandshakeException || error is TlsException) {
+    return const RawMsg('TLS connection failed');
+  }
+  return const ErrMsg(ErrKey.noConnection);
+}
+
 /// Прямой HTTP GET без декода/парса. Для UI «Source» — показать живой
 /// ответ сервера как есть; сетевая половина [parseFromSource] (§652 C).
 /// Не пишет в кэш.
@@ -263,8 +294,7 @@ Future<http.Response?> _getViaOwnProxy(
 }) async {
   final spent = Stopwatch()..start();
   final where = maskSubscriptionUrl('$target');
-  // `uri=` в тексте исключения повторяет адрес, хост уже назван в строке.
-  String text(Object? e) => '$e'.replaceFirst(RegExp(r', uri=\S*$'), '');
+  String text(Object? e) => subscriptionFetchError(e).renderEn();
   http.Client? client;
   try {
     final path = await resolveUsagePath(true).timeout(limit);
@@ -441,8 +471,8 @@ String? parseAnnounceHeader(String? raw) {
   if (text.startsWith(prefix)) {
     try {
       text = decodeUtf8Lenient(base64.decode(text.substring(prefix.length)));
-    } catch (e) {
-      AppLog.I.warning('[subscription] announce: broken base64 ($e)');
+    } catch (_) {
+      AppLog.I.warning('[subscription] announce: broken base64');
       return null;
     }
   }
@@ -595,7 +625,7 @@ SubscriptionMeta? _metaFromHeaders(Map<String, String> h) {
     uploadBytes: upload,
     downloadBytes: download,
     totalBytes: total,
-    expireTimestamp: expire,
+    expireTimestamp: validSubscriptionExpiry(expire),
     supportUrl: support,
     webPageUrl: webPage,
     profileTitle: title,

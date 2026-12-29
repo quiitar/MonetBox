@@ -64,6 +64,7 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
+        scrollable: true,
         title: Text(_chat
             ? getLocalText.s("Turn off statistics and the AI chat?")
             : getLocalText.s("Turn off statistics?")),
@@ -86,13 +87,11 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
       ),
     );
     if (ok != true || !mounted) return false;
-    setState(() => _busy = true);
     await _all.open();
     final forgot = !_letters || await _all.letters.forget();
     final off = forgot && (!_chat || await _all.turnOff());
     if (!mounted) return off;
     setState(() {
-      _busy = false;
       if (forgot) _letters = false;
       if (off) _chat = false;
     });
@@ -105,30 +104,47 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
   }
 
   Future<void> _setShare(bool on) async {
-    if (!on) {
-      if (_chat || _letters) {
-        if (!await _turnedOff()) return;
-      } else if (_all.supportId != null) {
-        await _all.letters.forget(); // ключ отозванного чата
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (!on) {
+        if (_chat || _letters) {
+          if (!await _turnedOff()) return;
+        } else if (_all.supportId != null) {
+          await _all.letters.forget(); // key of withdrawn correspondence
+        }
       }
-    }
-    final s = await _sender.setShare(on);
-    if (!mounted) return;
-    setState(() => _s = s);
-    if (!on) {
-      _snack(getLocalText.s("Statistics are off. The ID on this device is erased."));
+      final s = await _sender.setShare(on);
+      if (!mounted) return;
+      setState(() => _s = s);
+      if (!on && !s.share && s.id == null) {
+        _snack(getLocalText.s("Statistics are off. The ID on this device is erased."));
+      }
+    } catch (_) {
+      _snack(getLocalText.s('Something went wrong. Please try again.'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
-  Future<void> _setOnlyTunnel(bool on) async {
-    final s = await _sender.setOnlyTunnel(on);
-    if (mounted) setState(() => _s = s);
+  Future<void> _setPreference(Future<UsageStatsState> Function() save) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final s = await save();
+      if (mounted) setState(() => _s = s);
+    } catch (_) {
+      _snack(getLocalText.s('Something went wrong. Please try again.'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
-  Future<void> _setNoRoaming(bool on) async {
-    final s = await _sender.setNoRoaming(on);
-    if (mounted) setState(() => _s = s);
-  }
+  Future<void> _setOnlyTunnel(bool on) =>
+      _setPreference(() => _sender.setOnlyTunnel(on));
+
+  Future<void> _setNoRoaming(bool on) =>
+      _setPreference(() => _sender.setNoRoaming(on));
 
   Future<void> _delete() async {
     final ok = await showDialog<bool>(
@@ -149,11 +165,11 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
     );
     if (ok != true || !mounted) return;
     setState(() => _busy = true);
-    final r = await _sender.deleteMyData(keepOn: _chat || _letters);
-    if (!mounted) return;
-    setState(() => _busy = false);
-    await _reload();
-    switch (r) {
+    try {
+      final r = await _sender.deleteMyData(keepOn: _chat || _letters);
+      if (!mounted) return;
+      await _reload();
+      switch (r) {
       case UsageDeleteResult.deleted:
         _snack(getLocalText.s("Statistics deleted from the server and this device."));
       case UsageDeleteResult.unreachable:
@@ -162,6 +178,11 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
         _snack(getLocalText.s("The server did not delete the data. Try again later."));
       case UsageDeleteResult.noId:
         break;
+      }
+    } catch (_) {
+      _snack(getLocalText.s('Something went wrong. Please try again.'));
+    } finally {
+      if (mounted) setState(() => _busy = false);
     }
   }
 
@@ -196,14 +217,14 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
           subtitle: Text(getLocalText.s("Never send from your real address.")),
           secondary: const Icon(Icons.vpn_lock_outlined),
           value: s?.onlyTunnel ?? true,
-          onChanged: share ? _setOnlyTunnel : null,
+          onChanged: share && !_busy ? _setOnlyTunnel : null,
         ),
         SwitchListTile(
           title: Text(getLocalText.s("Don't send while roaming")),
           subtitle: Text(getLocalText.s("Wait for a network that is not roaming.")),
           secondary: const Icon(Icons.public_off_outlined),
           value: s?.noRoaming ?? true,
-          onChanged: share ? _setNoRoaming : null,
+          onChanged: share && !_busy ? _setNoRoaming : null,
         ),
         ListTile(
           leading: const Icon(Icons.data_object),

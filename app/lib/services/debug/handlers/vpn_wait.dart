@@ -26,7 +26,7 @@ const String kNodesTestPath = '/nodes/test';
 const String _kStopPath = '/action/stop-vpn';
 
 /// Сколько `stop-vpn` ждёт остановки, если `wait` не задан.
-const int kVpnStopSeconds = 10;
+const int kVpnStopSeconds = 35;
 
 /// Сколько ждать; `null` — параметра нет, ответ сразу, как раньше.
 Duration? vpnWaitOf(DebugRequest req) {
@@ -42,6 +42,10 @@ Duration? vpnWaitOf(DebugRequest req) {
 /// Прибавка к пределу времени запроса. Неверное число ответит обработчик.
 Duration vpnWaitBudget(DebugRequest request) {
   final req = actionParams(request).req;
+  if (req.path == '/action/force-stop-vpn') {
+    // Native force-stop now waits for bounded teardown and Stopped.
+    return const Duration(seconds: 32);
+  }
   // Возврат снапшота ждёт перезапуска или подъёма VPN сам.
   if (req.path.startsWith('/snapshots/') && req.path.endsWith('/restore')) {
     return const Duration(seconds: kMaxVpnWaitSeconds);
@@ -150,7 +154,7 @@ Future<Map<String, Object?>> waitVpnStop(
   Duration wait,
 ) async {
   final clock = Stopwatch()..start();
-  final before = await BoxVpnClient().getVpnStatus();
+  final before = await BoxVpnClient().getVpnStatusIfKnown();
   final off = before == TunnelStatus.disconnected ||
       before == TunnelStatus.revoked;
   // И при выключенном VPN: остановка гасит идущий прогон страховки.
@@ -168,7 +172,7 @@ Future<Map<String, Object?>> waitVpnStop(
   Future<bool> down() async =>
       shown() &&
       (ok ||
-          switch (await BoxVpnClient().getVpnStatus()) {
+          switch (await BoxVpnClient().getVpnStatusIfKnown()) {
             TunnelStatus.disconnected || TunnelStatus.revoked => true,
             _ => false,
           });

@@ -75,7 +75,7 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         /// таймаут раньше внутреннего и юзер получит ложную ошибку при успешной
         /// остановке:
         ///
-        ///   нативный `STOP_AWAIT_TIMEOUT_MS` (9с)
+        ///   нативный `STOP_AWAIT_TIMEOUT_MS` (30с)
         ///     < Dart `_Timeouts.stopVpn` (10с, `app/lib/vpn/box_vpn_client/timeouts.dart`)
         ///
         /// Зазор в 1с — на доставку результата обратно через MethodChannel
@@ -89,7 +89,7 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         /// один занимает ~1.95с, плюс завершение WireGuard-устройства. 5с резали
         /// успешную остановку на самом финише. 9с — заведомо больше худшего
         /// наблюдаемого teardown'а, но всё ещё меньше Dart-бюджета.
-        const val STOP_AWAIT_TIMEOUT_MS = 9_000L
+        const val STOP_AWAIT_TIMEOUT_MS = 30_000L
 
         /// §276 — признак «туннель отобрало другое VPN-приложение». Едет рядом с
         /// EXTRA_STATUS=Stopped, а НЕ отдельным значением VpnStatus: revoke —
@@ -152,14 +152,13 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
 
         /// Completer для `stopAwait` — completes когда `setStatus(Stopped)`
         /// отработал, т.е. все cleanup стадии завершились.
-        @Volatile
-        private var stopCompleter: CompletableDeferred<Unit>? = null
+        private val stopCompletion = StopCompletion()
+        private val startIntents = VpnStartIntentGate()
+        private val mainHandler = android.os.Handler(android.os.Looper.getMainLooper())
 
-        /// Internal — BoxService.setStatus() при переходе в Stopped зовёт этот.
-        internal fun completeStopIfWaiting() {
-            stopCompleter?.complete(Unit)
-            stopCompleter = null
-        }
+        internal fun completeStopIfWaiting() = stopCompletion.complete()
+        internal fun beginStartIntent(): String = startIntents.begin()
+        internal fun cancelStartIntent(token: String) = startIntents.cancel(token)
 
         /// §539 — сводная строка per-app для лога (только debug-режим).
         /// `mode` = null, если ядро не прислало ни include, ни exclude.
@@ -187,9 +186,17 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         private var startCancelled = false
 
         /// `BoxService.onStartCommand`: старт дошёл. `true` — его успели отменить.
-        internal fun startArrived(): Boolean {
+        internal fun acceptStartArrival(onAccepted: () -> Unit): Boolean = synchronized(startIntents) {
             startPending = false
-            return startCancelled.also { startCancelled = false }
+            val cancelled = startCancelled
+            startCancelled = false
+            if (cancelled) false else { onAccepted(); true }
+        }
+
+        internal fun clearStartArrival() = synchronized(startIntents) {
+            startPending = false
+            startCancelled = false
+            BgLifecycle.startSettled()
         }
 
         /// Stop при статусе `Stopped`: если старт в пути — отменить его.
@@ -202,69 +209,35 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
 
         /// [guarded] — старт ведёт страховка окна (фича 478): отказ ядра
         /// разберёт она, сама служба конфиг не чинит ([StartRepairClient]).
-        fun start(context: Context, guarded: Boolean = false) {
-            if (BgLifecycle.refusesStart) {
-                // Ядро брошено, процесс уходит через секунды: старт рядом с
-                // брошенным ядром повис бы снова. Повторный старт попадёт уже
-                // в новый процесс.
-                BgLifecycle.journal("start refused in pid ${android.os.Process.myPid()}: the process is exiting after an abandoned core, start again in a moment")
-                return
+        fun start(context: Context, guarded: Boolean = false, token: String? = null): Boolean =
+            startIntents.launch(token) {
+                if (BgLifecycle.refusesStart || TunnelState.status != VpnStatus.Stopped || startPending) {
+                    return@launch false
+                }
+                startPending = true
+                startCancelled = false
+                BgLifecycle.startRequested()
+                try {
+                    val intent = Intent(context, BoxVpnService::class.java).apply {
+                        action = ACTION_START
+                        putExtra(EXTRA_GUARDED, guarded)
+                    }
+                    ContextCompat.startForegroundService(context, intent)
+                    true
+                } catch (e: Exception) {
+                    clearStartArrival()
+                    Log.w(TAG, "[vpn] foreground service start rejected", e)
+                    false
+                }
             }
-            Log.d(TAG, "[vpn] companion.start() → startForegroundService, current status=${TunnelState.status.name}")
-            startPending = true
-            startCancelled = false
-            BgLifecycle.journal("start accepted in pid ${android.os.Process.myPid()} (status=${TunnelState.status.name})")
-            // §747 G — процесс не завершается, пока система создаёт сервис.
-            BgLifecycle.startRequested()
-            val intent = Intent(context, BoxVpnService::class.java).apply {
-                action = ACTION_START
-                putExtra(EXTRA_GUARDED, guarded)
-            }
-            ContextCompat.startForegroundService(context, intent)
-        }
 
         fun stop(context: Context) {
-            Log.d(TAG, "[vpn] companion.stop() → sendBroadcast(ACTION_STOP), current status=${TunnelState.status.name}")
-            // Фича 478, ревью после v2.25.1 (M2): это воронка нативных Stop
-            // (плитка QS, ярлык, Intent API §047, Locale-плагин) — мимо Dart.
-            // Идущий прогон страховки о них иначе не узнаёт и финальным
-            // стартом поднимает туннель обратно; особенно в фазе тихого
-            // цикла, где сервиса нет и ACTION_STOP принять некому.
             AutomationRelay.notifyStopRequested()
-            if (TunnelState.status == VpnStatus.Stopped) cancelPendingStart()
-            context.sendBroadcast(
-                Intent(ACTION_STOP).setPackage(context.packageName)
-            )
+            requestStop(context, force = false, cancelIntent = true)
         }
 
-        /// §129 — fire-and-forget force-stop: НЕ ждём `setStatus(Stopped)` от
-        /// ядра (оно зависло вхолостую — detour AWG→WG, #2). Шлёт ACTION_FORCE_STOP;
-        /// `BoxService.doForceStop` сразу делает `stopSelf()`, teardown ядра — фоном
-        /// best-effort. В отличие от `stopAwait` — НЕ возвращает Deferred (ждать
-        /// нечего: ядро Stopped не отдаст).
-        ///
-        /// §663 — два канала доставки. Приёмник жив → broadcast. Приёмник снят
-        /// (doStop снимает его до teardown'а ядра; onRevoke/exit тоже) →
-        /// broadcast некому ловить, служба навсегда остаётся в Stopping;
-        /// тогда команда идёт через startService в onStartCommand, где ветка
-        /// ACTION_FORCE_STOP стоит до гарда `status != Stopped`.
-        fun forceStop(context: Context) {
-            if (stopReceiverAlive) {
-                Log.w(TAG, "[vpn] companion.forceStop() → sendBroadcast(ACTION_FORCE_STOP), current status=${TunnelState.status.name}")
-                context.sendBroadcast(
-                    Intent(ACTION_FORCE_STOP).setPackage(context.packageName)
-                )
-                return
-            }
-            Log.w(TAG, "[vpn §663] companion.forceStop() → receiver gone, startService(ACTION_FORCE_STOP), current status=${TunnelState.status.name}")
-            runCatching {
-                context.startService(
-                    Intent(context, BoxVpnService::class.java).apply { action = ACTION_FORCE_STOP }
-                )
-            }.onFailure {
-                Log.e(TAG, "[vpn §663] startService(ACTION_FORCE_STOP) failed", it)
-            }
-        }
+        fun forceStop(context: Context): Deferred<Unit> =
+            requestStop(context, force = true, cancelIntent = true)
 
         fun reload(context: Context) {
             Log.d(TAG, "[vpn] companion.reload() current status=${TunnelState.status.name}")
@@ -304,42 +277,33 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
             )
         }
 
-        fun stopAwait(context: Context): Deferred<Unit> {
-            Log.d(TAG, "[vpn] companion.stopAwait() current status=${TunnelState.status.name}")
-            if (TunnelState.status == VpnStatus.Stopped) {
-                cancelPendingStart()
-                return CompletableDeferred(Unit)
-            }
-            // §361 — статус не Stopped, но принимать ACTION_STOP некому: сервис
-            // уже уничтожен, а статус остался «живым» (запоздавший setStatus от
-            // отменённого старта — корень закрыт в BoxService, это второй эшелон
-            // на случай другого пути рассинхрона). Broadcast ушёл бы в пустоту, а
-            // вызывающий висел бы 5 секунд ради `false` и мёртвой кнопки «Стоп».
-            // Приводим companion-состояние к правде и отвечаем сразу.
-            if (!stopReceiverAlive) {
-                Log.w(TAG, "[vpn §361] stopAwait: no live receiver (status=${TunnelState.status.name}) — force Stopped")
-                setCurrentStatus(VpnStatus.Stopped)
-                runCatching {
-                    context.sendBroadcast(
-                        BgEvents.putWire(
-                            Intent(BROADCAST_STATUS)
-                                .setPackage(context.packageName)
-                                .putExtra(EXTRA_STATUS, VpnStatus.Stopped.name),
-                            TunnelState.wire(),
-                        )
-                    )
+        fun stopAwait(context: Context): Deferred<Unit> =
+            requestStop(context, force = false, cancelIntent = true)
+
+        private fun requestStop(context: Context, force: Boolean, cancelIntent: Boolean): Deferred<Unit> =
+            synchronized(startIntents) {
+                if (cancelIntent) startIntents.cancel()
+                if (TunnelState.status == VpnStatus.Stopped) {
+                    cancelPendingStart()
+                    return@synchronized CompletableDeferred(Unit)
                 }
-                completeStopIfWaiting()
-                return CompletableDeferred(Unit)
+                val active = live
+                if (active == null) {
+                    setCurrentStatus(VpnStatus.Stopped)
+                    context.sendBroadcast(BgEvents.putWire(
+                        Intent(BROADCAST_STATUS).setPackage(context.packageName)
+                            .putExtra(EXTRA_STATUS, VpnStatus.Stopped.name), TunnelState.wire()))
+                    completeStopIfWaiting()
+                    return@synchronized CompletableDeferred(Unit)
+                }
+                val waiting = stopCompletion.waitForStop()
+                if (TunnelState.status == VpnStatus.Stopped) {
+                    completeStopIfWaiting()
+                } else {
+                    mainHandler.post { if (live === active) active.service.requestStop(force) }
+                }
+                waiting
             }
-            val completer = CompletableDeferred<Unit>()
-            stopCompleter?.cancel()
-            stopCompleter = completer
-            context.sendBroadcast(
-                Intent(ACTION_STOP).setPackage(context.packageName)
-            )
-            return completer
-        }
 
         /// §182 — process-level scope для reconnect-цепочки stopAwait→start.
         /// НЕ на serviceScope: doStop()→stopSelf()→onDestroy отменил бы serviceScope
@@ -372,17 +336,18 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
                 return
             }
             reconnecting = true
+            val token = beginStartIntent()
             reconnectScope.launch {
                 val stopped = try {
                     // §415 — тот же teardown, что и в обычном stop ⇒ тот же бюджет
                     // (был свой литерал 6с — резал успешную остановку на 5.2с).
-                    withTimeout(STOP_AWAIT_TIMEOUT_MS) { stopAwait(context).await(); true }
+                    withTimeout(STOP_AWAIT_TIMEOUT_MS) { requestStop(context, force = false, cancelIntent = false).await(); true }
                 } catch (t: Throwable) {
                     Log.w(TAG, "[vpn] reconnect: stop phase failed/timeout: ${t.message}")
                     false
                 }
                 if (stopped) {
-                    start(context)   // startForegroundService(ACTION_START)
+                    start(context, token = token)
                 } else {
                     // D-1: stop не подтвердился — НЕ стартуем поверх (избегаем
                     // guard-залипания). Юзер увидит что VPN не поднялся, повторит.
@@ -426,8 +391,8 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         // (ссылка на живой сервис, статус туннеля, снимок allow_bypass)
         // принадлежит ему: уничтожение прежнего его не затирает.
         val current = live === this
-        if (current) live = null
         service.onDestroy(current)
+        if (current) live = null
         // §069: runtime applied значение больше не действует — clear snapshot
         // чтобы Stats screen warning исчез при stop VPN.
         if (current) TunnelState.setSessionAllowBypass(false)

@@ -73,7 +73,15 @@ object BgMethods {
             // ───────────── команды сервису ─────────────
             // Идут той же полосой, что запись настроек и «конфиг сохранён»:
             // сервис стартует и перезагружается уже с новыми значениями.
-            "startVpnService" -> { BoxVpnService.start(ctx, a.get<Boolean>("guarded") == true); true }
+            "beginVpnStart" -> mapOf("token" to BoxVpnService.beginStartIntent(), "hasTun" to BootReceiver.hasTun(ctx))
+            "cancelVpnStartIntent" -> {
+                a.get<String>("token")?.let { BoxVpnService.cancelStartIntent(it) }
+                true
+            }
+            "startVpnService" -> {
+                val token = a.get<String>("token")
+                token != null && BoxVpnService.start(ctx, a.get<Boolean>("guarded") == true, token)
+            }
             "startVpnHeadless" -> {
                 // §192 — proxy-режим без TUN: prepare не нужен (и зря рвёт чужой
                 // VPN). Стартуем напрямую, консент не требуется.
@@ -83,13 +91,13 @@ object BgMethods {
                     UsageEvents.count(ctx, 1030, split = true)
                     mapOf("started" to false, "needs_consent" to true)
                 } else {
-                    BoxVpnService.start(ctx, a.get<Boolean>("guarded") == true)
-                    mapOf("started" to true, "needs_consent" to false)
+                    val started = BoxVpnService.start(ctx, a.get<Boolean>("guarded") == true)
+                    mapOf("started" to started, "needs_consent" to false)
                 }
             }
             "stopVPN" -> stopVpn(ctx)
             "stopVpnNative" -> { BoxVpnService.stop(ctx); true }
-            "forceStopVPN" -> { BoxVpnService.forceStop(ctx); true }
+            "forceStopVPN" -> stopVpn(ctx, force = true)
             "reloadVPN" -> { BoxVpnService.reload(ctx); true }
             "resetNetwork" -> { BoxVpnService.resetNetwork(ctx); true }
             "clearStaleNotification" -> { BoxVpnService.clearStaleNotification(ctx); true }
@@ -402,10 +410,10 @@ object BgMethods {
     /// Dart мог последовательно сделать `await stopVPN()` → `await startVPN()`.
     /// §415 — бюджет `STOP_AWAIT_TIMEOUT_MS`; не уложились — `false`.
     /// Ожидание живёт здесь, в `:bg`: completer завершает `BoxService.setStatus`.
-    private fun stopVpn(ctx: Context): Boolean = try {
+    private fun stopVpn(ctx: Context, force: Boolean = false): Boolean = try {
         val done = runBlocking {
             withTimeoutOrNull(BoxVpnService.STOP_AWAIT_TIMEOUT_MS) {
-                BoxVpnService.stopAwait(ctx).await()
+                (if (force) BoxVpnService.forceStop(ctx) else BoxVpnService.stopAwait(ctx)).await()
             }
         }
         if (done == null) {

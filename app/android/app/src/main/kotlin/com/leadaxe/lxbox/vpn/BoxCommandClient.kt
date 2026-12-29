@@ -191,6 +191,10 @@ class BoxCommandClient(private val logWarning: (String) -> Unit) {
 
     /// §163 — возобновить из фона (onAppResumed): поднять statusClient с текущим
     /// интервалом. Идемпотентно. tunnelAlive-гейт: не поднимаем после stop.
+    fun restartStatus() = lane.post("restartStatus") {
+        if (tunnelAlive && !statusPaused) connectStatus()
+    }
+
     fun resumeStatus() = lane.post("resumeStatus") {
         if (statusPaused) {
             statusPaused = false

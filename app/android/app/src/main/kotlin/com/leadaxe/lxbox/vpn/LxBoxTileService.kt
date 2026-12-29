@@ -8,9 +8,7 @@ import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
 import android.util.Log
-import android.widget.Toast
 import androidx.annotation.RequiresApi
-import com.leadaxe.lxbox.MainActivity
 import com.leadaxe.lxbox.R
 
 class LxBoxTileService : TileService() {
@@ -111,31 +109,10 @@ class LxBoxTileService : TileService() {
         val needConsent = BootReceiver.hasTun(applicationContext) &&
             VpnService.prepare(applicationContext) != null
         if (!needConsent) {
-            BoxVpnService.start(applicationContext)
+            if (!BoxVpnService.start(applicationContext)) renderTile()
             return
         }
-        // VpnService.prepare показывает диалог только из Activity. Из tile
-        // его не вызвать — открываем MainActivity, она дёргает prepare()
-        // штатным путём и стартует сервис после RESULT_OK. Toast объясняет
-        // юзеру почему app внезапно открылся.
-        // §155 — TileService.onClick не гарантирует main thread, а Toast
-        // обязан показываться с looper-потока. Постим на mainHandler.
-        mainHandler.post {
-            // §279 — текст через L10n (in-app язык может отличаться от системного).
-            Toast.makeText(
-                applicationContext,
-                L10n.str(applicationContext, R.string.qc_first_open),
-                Toast.LENGTH_SHORT,
-            ).show()
-        }
-        val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            putExtra("action", "connect")
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP,
-            )
-        }
+        val intent = QuickActionActivity.intent(applicationContext, QuickActionActivity.ACTION_CONNECT)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             // API 34+ — обновлённый API с PendingIntent для более жёсткого
             // background-launch контроля.

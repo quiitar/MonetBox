@@ -124,8 +124,11 @@ Future<Map<String, dynamic>> _load() {
 }
 
 Future<Map<String, dynamic>> _loadFromDisk() async {
-  // Wait for any pending save to complete before loading
-  if (SettingsStorage._pendingSave != null) await SettingsStorage._pendingSave;
+  // The tail signals completion, not success. A failed write must never
+  // prevent reading the previous complete file again.
+  while (SettingsStorage._pendingSave != null) {
+    await SettingsStorage._pendingSave;
+  }
 
   // Если path provider недоступен (binding не инициализирован в тестах,
   // platform unsupported и т.п.) — degrade к `{}`. Это сохраняет
@@ -376,23 +379,23 @@ Future<void> _save() async {
         'being swapped');
     return;
   }
-  final data = Map<String, dynamic>.from(SettingsStorage._cache ?? {});
-  SettingsStorage.saveObserver?.call(data);
+  final data = deepCopyJson(SettingsStorage._cache ?? {});
 
-  // §751 — запись считается начатой с первого `await` (путь к файлам), а не
-  // с `_atomicSave`: иначе ожидающий тест увидит пустой набор, пока путь ещё
-  // резолвится, и удалит каталог раньше записи.
+  // Reserve the queue position before the first await. Both the actual
+  // snapshot and its order are fixed now, even if a newer mutation arrives
+  // while path resolution or disk I/O is suspended.
+  final previous = SettingsStorage._pendingSave;
   final done = Completer<void>();
+  SettingsStorage._saveRevision++;
+  SettingsStorage._pendingSave = done.future;
   SettingsStorage._savesInFlight.add(done.future);
   try {
+    SettingsStorage.saveObserver?.call(data);
+    await previous;
     final main = await _file();
     final bak = await _bakFile();
     final tmp = await _tmpFile();
-
-    SettingsStorage._pendingSave =
-        _atomicSave(data, main: main, bak: bak, tmp: tmp);
-    await SettingsStorage._pendingSave;
-    SettingsStorage._pendingSave = null;
+    await _atomicSave(data, main: main, bak: bak, tmp: tmp);
 
     // §113 — настройки записаны; если конфиг НЕ помечен грязным, выровнять его
     // mtime, чтобы bootstrap mtime-compare не дал ложного «config changed»
@@ -402,7 +405,11 @@ Future<void> _save() async {
       await ConfigDirtyCheck.touchConfig();
     }
   } finally {
+    if (identical(SettingsStorage._pendingSave, done.future)) {
+      SettingsStorage._pendingSave = null;
+    }
     SettingsStorage._savesInFlight.remove(done.future);
+    // Only the writer gets its I/O error. Queued work and reads may proceed.
     done.complete();
   }
 }

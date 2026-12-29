@@ -127,9 +127,12 @@ class CommunityPayload {
     );
   }
 
-  Map<String, String> renderHeaders(Map<String, String> placeholders) {
+  Map<String, String> renderHeaders(Map<String, String> placeholders, {
+    bool includeDeviceHeaders = true,
+  }) {
     final result = <String, String>{};
     for (final entry in headerTemplates.entries) {
+      if (!includeDeviceHeaders && entry.key != 'User-Agent') continue;
       final value = entry.value.replaceAllMapped(
         _placeholder,
         (match) => placeholders[match[1]] ?? '',

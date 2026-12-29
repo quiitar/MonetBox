@@ -9,7 +9,9 @@ import 'package:http/testing.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/services/settings_storage.dart';
+import 'package:lxbox/services/app_log.dart';
 import 'package:lxbox/services/subscription/auto_updater.dart';
+import 'package:lxbox/services/subscription/http_cache.dart';
 import 'package:lxbox/services/subscription/sources.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
 import 'package:plugin_platform_interface/plugin_platform_interface.dart';
@@ -119,6 +121,26 @@ void main() {
       // ignore
     }
   });
+
+  for (final check in ['log', 'status']) {
+    test('audit round2: transport failure hides token from $check', () async {
+      const secret = 'AUDIT_UNIQUE_TOKEN_43af';
+      const badUrl = 'https://audit.invalid/sub/$secret?token=also-secret';
+      AppLog.I.resetForTesting();
+      final c = SubscriptionController();
+      addTearDown(c.dispose);
+      c.httpClientForTesting = MockClient((request) async =>
+          throw http.ClientException('Connection closed', request.url));
+      await c.init();
+      await c.rehydrationDone;
+      await c.addFromInput(badUrl);
+      expect(c.entries, hasLength(1));
+      final observed = check == 'log'
+          ? AppLog.I.entries.map((e) => e.message).join('\n')
+          : c.entries.single.status?.renderEn() ?? '';
+      expect(observed, isNot(contains(secret)), reason: 'token must not appear in $check');
+    });
+  }
 
   test('an unattended refresh uses only its own approved redirect origins', () async {
     final controller = SubscriptionController();
@@ -339,6 +361,83 @@ void main() {
     updater.halt();
     expect(await pass, isFalse);
     expect(g.hits(), 1);
+  });
+
+  test('distinct custom identities on same URL rehydrate own response', () async {
+    final c=SubscriptionController();
+    final client=MockClient((req) async {final h=req.headers['x-hwid']??'default'; return http.Response('vless://u$h@${h.toLowerCase()}.example:443?type=ws&security=tls#$h',200);});
+    c.httpClientForTesting=client; await c.init(); await c.rehydrationDone;
+    await c.addFromInput(url, forceSubscription:true); await c.lastCacheSaveForTesting;
+    await c.addFromInput(url, forceSubscription:true); await c.lastCacheSaveForTesting;
+    expect(c.entries,hasLength(2));
+    for(var i=0;i<2;i++){c.entries[i].enableCustomIdentity(); c.entries[i].updateIdentity(SubscriptionIdentityOverride(sendHwid:true,hwid:i==0?'A':'B'));}
+    await c.persistSources(); await c.updateAt(0); await c.lastCacheSaveForTesting; await c.updateAt(1); await c.lastCacheSaveForTesting;
+    expect(c.entries[0].list.nodes.single.server,'a.example'); expect(c.entries[1].list.nodes.single.server,'b.example');
+    c.dispose(); final restored=SubscriptionController(); addTearDown(restored.dispose); await restored.init(); await restored.rehydrationDone;
+    expect(restored.entries[0].list.nodes.single.server,'a.example'); expect(restored.entries[1].list.nodes.single.server,'b.example');
+  });
+
+  test('bulk prefetch cannot overwrite edited source or restore old redirect trust', () async {
+    const oldUrl='https://old.example/sub'; const newUrl='https://new.example/sub';
+    await SettingsStorage.saveServerLists([sub('s',oldUrl).copyWith(trustedRedirectOrigins:['https://old-cdn.example'])]);
+    final c=SubscriptionController(); addTearDown(c.dispose);
+    final started=Completer<void>(), release=Completer<void>();
+    c.httpClientForTesting=MockClient((req) async { if(req.url.origin=='https://old.example'){if(!started.isCompleted)started.complete(); await release.future; return http.Response('vless://u1@old-node.example:443?type=ws&security=tls#Old',200);} return http.Response('vless://u2@new-node.example:443?type=ws&security=tls#New',200); });
+    await c.init(); await c.rehydrationDone; final u=AutoUpdater(c); addTearDown(u.dispose);
+    final pass=u.maybeUpdateAll(UpdateTrigger.manual,force:true,confirmRedirect: (_) async=>true);
+    try { await started.future.timeout(const Duration(seconds:5)); expect(await c.updateSourceAt(0,httpUrl:newUrl),isNull); final fresh=c.entries.single.list as SubscriptionServers; expect(fresh.nodes.single.server,'new-node.example'); expect(fresh.trustedRedirectOrigins,isEmpty); } finally { release.complete(); await pass; await c.lastCacheSaveForTesting; }
+    final after=c.entries.single.list as SubscriptionServers;
+    expect(after.url,newUrl); expect(after.nodes.single.server,'new-node.example'); expect(after.trustedRedirectOrigins,isEmpty);
+  });
+
+  test('legacy mixed profiles retain ambiguous bytes but require refresh', () async {
+    const ordinaryUrl = 'https://ordinary.example/sub';
+    const fileUrl = 'file:fixture';
+    final now = DateTime.now();
+    SubscriptionServers cached(SubscriptionServers source) =>
+        source.copyWith(lastNodeCount: 2, lastUpdated: now);
+    await SettingsStorage.saveServerLists([
+      cached(sub('default', url)),
+      cached(sub('custom', url)).copyWith(
+        identity: const SubscriptionIdentityOverride(sendHwid: true, hwid: 'Custom'),
+      ),
+      cached(sub('ordinary', ordinaryUrl)),
+      cached(sub('file', fileUrl)),
+    ]);
+    const legacyBody = 'vless://u@legacy.example:443?type=ws&security=tls#Legacy';
+    await HttpCache.save(url, legacyBody, {'fixture': 'legacy'});
+    await HttpCache.save(ordinaryUrl, body, const {});
+    await HttpCache.save(fileUrl, body, const {});
+    final c = SubscriptionController();
+    await c.init();
+    await c.rehydrationDone;
+    expect(c.entries[0].nodesNotLoaded, isTrue);
+    expect(c.entries[1].nodesNotLoaded, isTrue);
+    expect(c.entries[0].list.nodes, isEmpty);
+    expect(c.entries[1].list.nodes, isEmpty);
+    expect(c.entries[2].list.nodes, hasLength(2));
+    expect(c.entries[3].list.nodes, hasLength(2));
+    expect(await HttpCache.loadBody(url), isNull);
+    final cacheDir = Directory('${tempDir.path}/support/sub_cache');
+    final savedBytes = cacheDir.listSync().whereType<File>()
+        .map((file) => file.readAsStringSync()).toList();
+    expect(savedBytes, contains(legacyBody));
+    expect(savedBytes, contains('{"fixture":"legacy"}'));
+
+    c.httpClientForTesting = MockClient((req) async => http.Response(body, 200));
+    await c.updateAt(0);
+    await c.lastCacheSaveForTesting;
+    await c.updateAt(1);
+    await c.lastCacheSaveForTesting;
+    c.dispose();
+    final restored = SubscriptionController();
+    addTearDown(restored.dispose);
+    await restored.init();
+    await restored.rehydrationDone;
+    expect(restored.entries[0].list.nodes, hasLength(2));
+    expect(restored.entries[1].list.nodes, hasLength(2));
+    expect(restored.entries[2].list.nodes, hasLength(2));
+    expect(restored.entries[3].list.nodes, hasLength(2));
   });
 
   test('ключ хоста: без порта и пути, в нижнем регистре', () {

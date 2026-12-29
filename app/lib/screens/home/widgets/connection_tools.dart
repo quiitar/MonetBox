@@ -9,8 +9,16 @@ import '../../../services/l10n/locale_controller.dart';
 import '../../../services/networks_direction.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import '../home_menus.dart';
+import '../tunnel_action_intent.dart';
 
-enum _RecoveryAction { reload, reconnect, rebuild, rebuildReconnect }
+enum _RecoveryAction {
+  reload,
+  connect,
+  reconnect,
+  rebuild,
+  rebuildConnect,
+  rebuildReconnect,
+}
 
 /// The operational picker, sorter and recovery actions are still reachable,
 /// but no longer compete with the one-tap connection flow on Home.
@@ -22,6 +30,7 @@ class ConnectionTools extends StatelessWidget {
     required this.busy,
     required this.onRebuild,
     required this.onRebuildReconnect,
+    required this.onRebuildConnect,
     required this.onStart,
     required this.onPing,
   });
@@ -31,6 +40,7 @@ class ConnectionTools extends StatelessWidget {
   final bool busy;
   final Future<void> Function() onRebuild;
   final Future<void> Function() onRebuildReconnect;
+  final Future<void> Function() onRebuildConnect;
   final Future<void> Function() onStart;
   final VoidCallback? onPing;
 
@@ -77,59 +87,82 @@ class ConnectionTools extends StatelessWidget {
   }
 
   Future<void> _recover(BuildContext context) async {
-    final choice = await showExpressiveBottomSheet<_RecoveryAction>(
-      context: context,
-      builder: (context) => _ToolsSheet(
-        title: getLocalText.s('Connection tools'),
-        items: [
-          if (state.tunnelUp)
+    final intent = TunnelActionIntent(controller, state);
+    final connected = state.tunnelUp;
+    try {
+      if (!intent.isCurrent) return;
+      final choice = await showExpressiveBottomSheet<_RecoveryAction>(
+        context: context,
+        builder: (context) => _ToolsSheet(
+          title: getLocalText.s('Connection tools'),
+          items: [
+            if (connected)
+              ListTile(
+                leading: const Icon(Icons.bolt_outlined),
+                title: Text(getLocalText.s('Reload')),
+                onTap: () => Navigator.pop(context, _RecoveryAction.reload),
+              ),
             ListTile(
-              leading: const Icon(Icons.bolt_outlined),
-              title: Text(getLocalText.s('Reload')),
-              onTap: () => Navigator.pop(context, _RecoveryAction.reload),
+              leading: const Icon(Icons.sync),
+              title: Text(
+                connected
+                    ? getLocalText.s('Reconnect')
+                    : getLocalText.s('Connect'),
+              ),
+              onTap: () => Navigator.pop(
+                context,
+                connected ? _RecoveryAction.reconnect : _RecoveryAction.connect,
+              ),
             ),
-          ListTile(
-            leading: const Icon(Icons.sync),
-            title: Text(
-              state.tunnelUp
-                  ? getLocalText.s('Reconnect')
-                  : getLocalText.s('Connect'),
+            ListTile(
+              leading: const Icon(Icons.build_outlined),
+              title: Text(getLocalText.s('Rebuild config only')),
+              onTap: () => Navigator.pop(context, _RecoveryAction.rebuild),
             ),
-            onTap: () => Navigator.pop(context, _RecoveryAction.reconnect),
-          ),
-          ListTile(
-            leading: const Icon(Icons.build_outlined),
-            title: Text(getLocalText.s('Rebuild config only')),
-            onTap: () => Navigator.pop(context, _RecoveryAction.rebuild),
-          ),
-          ListTile(
-            leading: const Icon(Icons.refresh),
-            title: Text(
-              state.tunnelUp
-                  ? getLocalText.s('Rebuild config + reconnect')
-                  : getLocalText.s('Rebuild config + connect'),
+            ListTile(
+              leading: const Icon(Icons.refresh),
+              title: Text(
+                connected
+                    ? getLocalText.s('Rebuild config + reconnect')
+                    : getLocalText.s('Rebuild config + connect'),
+              ),
+              onTap: () => Navigator.pop(
+                context,
+                connected
+                    ? _RecoveryAction.rebuildReconnect
+                    : _RecoveryAction.rebuildConnect,
+              ),
             ),
-            onTap: () =>
-                Navigator.pop(context, _RecoveryAction.rebuildReconnect),
-          ),
-        ],
-      ),
-    );
-    if (!context.mounted || choice == null || controller.state.busy) return;
-    HapticService.I.onSelection();
-    switch (choice) {
-      case _RecoveryAction.reload:
-        await controller.reloadVpn();
-      case _RecoveryAction.reconnect:
-        if (controller.state.tunnelUp) {
-          await controller.reconnect();
-        } else {
+          ],
+        ),
+      );
+      if (!context.mounted || choice == null || controller.state.busy) return;
+      final valid = switch (choice) {
+        _RecoveryAction.reload ||
+        _RecoveryAction.reconnect ||
+        _RecoveryAction.rebuildReconnect => intent.canReconnect,
+        _RecoveryAction.connect ||
+        _RecoveryAction.rebuildConnect => intent.canConnect,
+        _RecoveryAction.rebuild => true,
+      };
+      if (!valid) return;
+      HapticService.I.onSelection();
+      switch (choice) {
+        case _RecoveryAction.reload:
+          await controller.reloadVpn();
+        case _RecoveryAction.connect:
           await onStart();
-        }
-      case _RecoveryAction.rebuild:
-        await onRebuild();
-      case _RecoveryAction.rebuildReconnect:
-        await onRebuildReconnect();
+        case _RecoveryAction.reconnect:
+          await controller.reconnect();
+        case _RecoveryAction.rebuild:
+          await onRebuild();
+        case _RecoveryAction.rebuildConnect:
+          await onRebuildConnect();
+        case _RecoveryAction.rebuildReconnect:
+          await onRebuildReconnect();
+      }
+    } finally {
+      intent.dispose();
     }
   }
 

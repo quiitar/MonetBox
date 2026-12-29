@@ -21,6 +21,8 @@ class DiagnosticsTab extends StatelessWidget {
     required this.nearbyWifiGranted,
     this.wifiLocationIssue,
     required this.debugEnabled,
+    required this.debugRunning,
+    required this.debugApplying,
     required this.debugPort,
     required this.debugToken,
     required this.debugPortError,
@@ -59,6 +61,8 @@ class DiagnosticsTab extends StatelessWidget {
   final String? wifiLocationIssue;
 
   final bool debugEnabled;
+  final bool debugRunning;
+  final bool debugApplying;
   final int debugPort;
   final String debugToken;
   final String debugPortError;
@@ -182,9 +186,13 @@ class DiagnosticsTab extends StatelessWidget {
             SwitchListTile(
               title: Text(getLocalText.s("Debug API")),
               subtitle: Text(
-                debugEnabled
-                    ? getLocalText.s("Exposed on http://127.0.0.1:%d (adb forward only)", debugPort)
-                    : getLocalText.s("Runtime HTTP server for adb-forwarded debugging."),
+                !debugEnabled
+                    ? getLocalText.s("Runtime HTTP server for adb-forwarded debugging.")
+                    : debugApplying
+                        ? getLocalText.s("Starting Debug API…")
+                        : debugRunning
+                            ? getLocalText.s("Exposed on http://127.0.0.1:%d (adb forward only)", debugPort)
+                            : getLocalText.s("Debug API is enabled but not listening. Check the port."),
               ),
               secondary: const Icon(Icons.bug_report),
               value: debugEnabled,
@@ -205,7 +213,7 @@ class DiagnosticsTab extends StatelessWidget {
                       children: [
                         Expanded(
                           child: SelectableText(
-                            debugToken.isEmpty ? '(not set)' : debugToken,
+                            debugToken.isEmpty ? getLocalText.s('Not set') : debugToken,
                             style: const TextStyle(
                               fontFamily: 'monospace',
                               fontSize: 12,
@@ -232,6 +240,8 @@ class DiagnosticsTab extends StatelessWidget {
                       decoration: InputDecoration(
                         labelText: getLocalText.s("Port"),
                         helperText: getLocalText.s("Range %1\$d..%2\$d", SettingsStorage.debugPortMin, SettingsStorage.debugPortMax),
+                        helperMaxLines: 3,
+                        errorMaxLines: 4,
                         errorText: debugPortError.isEmpty
                             ? null
                             : debugPortError,

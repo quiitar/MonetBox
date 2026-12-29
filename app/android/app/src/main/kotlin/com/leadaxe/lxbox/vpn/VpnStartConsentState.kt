@@ -10,13 +10,13 @@ internal class VpnStartConsentState<T : Any> {
     private var dialogOpen = false
 
     val phase: String
-        get() = when {
+        @Synchronized get() = when {
             dialogOpen -> "open"
             requestedConsent -> "closed"
             else -> "none"
         }
 
-    fun begin(owner: T): Boolean {
+    @Synchronized fun begin(owner: T): Boolean {
         if (request != null) return false
         request = owner
         requestedConsent = false
@@ -24,21 +24,29 @@ internal class VpnStartConsentState<T : Any> {
         return true
     }
 
-    fun showDialog(owner: T) {
+    @Synchronized fun showDialog(owner: T) {
         if (request !== owner) return
         requestedConsent = true
         dialogOpen = true
     }
 
-    fun closeDialog(owner: T) {
+    @Synchronized fun closeDialog(owner: T) {
         if (request === owner) dialogOpen = false
     }
 
     /** Only the owning request may finish; late callbacks cannot reset another start. */
-    fun finish(owner: T): Boolean {
+    @Synchronized fun finish(owner: T): Boolean {
         if (request !== owner) return false
         request = null
         dialogOpen = false
         return true
+    }
+    @Synchronized fun owns(owner: T): Boolean = request === owner
+
+    @Synchronized fun cancel(): T? {
+        val old = request
+        request = null
+        dialogOpen = false
+        return old
     }
 }

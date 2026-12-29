@@ -308,8 +308,13 @@ class NudgeService {
     return at == null || isNewer(m.sinceVersion, at);
   }
 
+  // The upstream donation-only card specifically advertises a removed
+  // About-screen control. Exclude the whole known card at eligibility time,
+  // including remote/cached copies; do not rewrite attribution or read state.
+  static bool _isRetiredNudge(Nudge m) => m.id == '008-donate';
+
   /// Видно ли сообщение этой версии приложения вообще.
-  bool isFor(Nudge m) => !m.skip && !isNewer(m.sinceVersion, _appVersion);
+  bool isFor(Nudge m) => !m.skip && !_isRetiredNudge(m) && !isNewer(m.sinceVersion, _appVersion);
 
   /// Pure-выбор сообщения — для тестов без IO.
   ///
@@ -327,7 +332,7 @@ class NudgeService {
     required int currentSessionSeconds,
   }) {
     for (final m in feed.messages) {
-      if (m.skip) continue;
+      if (m.skip || _isRetiredNudge(m)) continue;
       if (isNewer(m.sinceVersion, appVersion)) continue; // версия не доросла
       if (!isUnread(m, read)) continue;
       if (currentSessionSeconds < m.minSessionMinutes * 60) return null;

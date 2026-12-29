@@ -58,6 +58,13 @@ class AppearanceTab extends StatelessWidget {
     );
   }
 
+  // At narrow widths with enlarged text, the switch and leading decoration
+  // otherwise leave only a few characters per line. Retain the original icon
+  // in ordinary layouts; give the descriptive text priority here.
+  bool _compactControls(BuildContext context) =>
+      MediaQuery.sizeOf(context).width < 400 &&
+      MediaQuery.textScalerOf(context).scale(16) > 20;
+
   Widget _buildList(
     BuildContext context,
     ColorScheme light,
@@ -227,7 +234,10 @@ class AppearanceTab extends StatelessWidget {
                 ),
                 style: expressiveListTileInk(context, supporting: true),
               ),
-              secondary: const Icon(Icons.screen_rotation),
+              contentPadding: _compactControls(context)
+                  ? const EdgeInsets.symmetric(horizontal: 8) : null,
+              secondary: _compactControls(context)
+                  ? null : const Icon(Icons.screen_rotation),
               value: allowRotation,
               onChanged: loaded
                   ? (next) => _switch(context, next, onAllowRotationChanged)
@@ -245,7 +255,10 @@ class AppearanceTab extends StatelessWidget {
               ),
               style: expressiveListTileInk(context, supporting: true),
             ),
-            secondary: const Icon(Icons.view_column_outlined),
+            contentPadding: _compactControls(context)
+                ? const EdgeInsets.symmetric(horizontal: 8) : null,
+            secondary: _compactControls(context)
+                ? null : const Icon(Icons.view_column_outlined),
             value: nodeListTwoColumns,
             onChanged: loaded
                 ? (next) => _switch(context, next, onNodeListTwoColumnsChanged)

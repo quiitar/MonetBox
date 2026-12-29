@@ -132,13 +132,19 @@ object TunnelState {
     /// снимка (`VpnPlugin`); в процессе-владельце не зовётся. `true` — принят.
     @Synchronized
     internal fun acceptMirror(w: Wire): Boolean {
-        val newer = w.epoch > mirrorEpoch || (w.epoch == mirrorEpoch && w.seq > mirrorSeq)
-        if (!newer) return false
+        if (mirrorOrder(w) != MirrorOrder.NEWER) return false
         mirrorEpoch = w.epoch
         mirrorSeq = w.seq
         state = w.snapshot
         return true
     }
+
+    @Synchronized
+    internal fun mirrorOrder(w: Wire): MirrorOrder = compareMirrorOrder(w, mirrorEpoch, mirrorSeq)
+
+    @Synchronized
+    internal fun mirrorWire(): Wire? =
+        if (mirrorEpoch == Long.MIN_VALUE) null else Wire(mirrorEpoch, mirrorSeq, state)
 
     /// Только для unit-тестов: вернуть начальное состояние.
     @Synchronized
@@ -149,3 +155,13 @@ object TunnelState {
         mirrorSeq = Long.MIN_VALUE
     }
 }
+
+
+internal enum class MirrorOrder { OLDER, EQUAL, NEWER }
+
+internal fun compareMirrorOrder(w: TunnelState.Wire, epoch: Long, seq: Long): MirrorOrder =
+    when {
+        w.epoch < epoch || (w.epoch == epoch && w.seq < seq) -> MirrorOrder.OLDER
+        w.epoch == epoch && w.seq == seq -> MirrorOrder.EQUAL
+        else -> MirrorOrder.NEWER
+    }

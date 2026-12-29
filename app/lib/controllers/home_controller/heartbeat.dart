@@ -9,6 +9,8 @@ mixin _HeartbeatMixin on ChangeNotifier {
   // --- surface, предоставляемая HomeController / другими частями ---
   HomeState get _state;
   BoxVpnClient get _vpn;
+  CcChannel get _cc;
+  void _handleStatusEvent(TunnelStatusEvent event);
   void _emit(HomeState next);
   void _addDebug(DebugSource source, String message);
   // §286 — единая остановка пробирования (реализация в `_PingMixin`).
@@ -25,6 +27,8 @@ mixin _HeartbeatMixin on ChangeNotifier {
 
   Timer? _heartbeat;
   int _heartbeatFailures = 0;
+  DateTime? _heartbeatStartedAt;
+  bool _checkingFirstSample = false;
 
   /// §122 — watchdog тикает чаще (status-стрим 1s): проверяем «тишину» канала,
   /// а не делаем дорогой HTTP-запрос. 5s интервал, мёртв если 8s+ без снапшота.
@@ -49,12 +53,14 @@ mixin _HeartbeatMixin on ChangeNotifier {
   void _startHeartbeat() {
     _stopHeartbeat();
     _heartbeatFailures = 0;
+    _heartbeatStartedAt = HomeController._heartbeatNow();
     _heartbeat = Timer.periodic(_heartbeatInterval, (_) => _checkHeartbeat());
   }
 
   void _stopHeartbeat() {
     _heartbeat?.cancel();
     _heartbeat = null;
+    _heartbeatStartedAt = null;
     _heartbeatFailures = 0;
   }
 
@@ -69,11 +75,9 @@ mixin _HeartbeatMixin on ChangeNotifier {
       return;
     }
     final last = lastCcStatusAt;
-    // Снапшота ещё не было (только-только connected) — даём каналу подняться,
-    // не штрафуем. Первый снапшот придёт в пределах ~1s.
-    if (last == null) return;
-
-    final silence = HomeController._heartbeatNow().difference(last);
+    final reference = last ?? _heartbeatStartedAt;
+    if (reference == null) return;
+    final silence = HomeController._heartbeatNow().difference(reference);
     if (silence <= _heartbeatTimeout) {
       _heartbeatFailures = 0;
       _skipNextHeartbeatFail = false;
@@ -81,7 +85,7 @@ mixin _HeartbeatMixin on ChangeNotifier {
       // Живут они только в unary-ответе GetOutbounds (ни поток, ни дерево
       // групп их не несут), поэтому это отдельный дешёвый pull, а не подписка.
       // Ошибок не бросает: недоступность = карта не меняется.
-      unawaited(_refreshEndpointStates());
+      if (last != null) unawaited(_refreshEndpointStates());
       return;
     }
 
@@ -100,12 +104,42 @@ mixin _HeartbeatMixin on ChangeNotifier {
       '($_heartbeatFailures/$_maxHeartbeatFailures)',
     );
     if (_heartbeatFailures >= _maxHeartbeatFailures) {
+      if (last == null) {
+        await _recoverMissingFirstSample();
+        return;
+      }
       _stopHeartbeat();
       if (!_heartbeatFailNotified) {
         HapticService.I.onHeartbeatFail();
         _heartbeatFailNotified = true;
       }
       _onTunnelDead();
+    }
+  }
+
+  Future<void> _recoverMissingFirstSample() async {
+    if (_checkingFirstSample) return;
+    final timer = _heartbeat;
+    _checkingFirstSample = true;
+    _heartbeatFailures = 0;
+    _heartbeatStartedAt = HomeController._heartbeatNow();
+    bool current() => timer != null && identical(timer, _heartbeat) &&
+        _state.tunnelUp && lastCcStatusAt == null;
+    try {
+      final status = await _vpn.getVpnStatusIfKnown();
+      if (!current()) return;
+      if (status != null && status != TunnelStatus.connected) {
+        _handleStatusEvent(TunnelStatusEvent(status: status, raw: status.name));
+      } else {
+        _addDebug(DebugSource.app, 'Heartbeat: awaiting first CC status sample; reconnecting stream');
+        await _cc.restartStatus();
+      }
+    } catch (e) {
+      if (current()) {
+        _addDebug(DebugSource.app, 'Heartbeat: status recovery failed: $e');
+      }
+    } finally {
+      _checkingFirstSample = false;
     }
   }
 

@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/services.dart';
 import 'package:path_provider/path_provider.dart';
+
+import '../../vpn/platform_channels.dart';
 
 import 'usage_counters.dart';
 
@@ -258,9 +261,10 @@ bool _legacyRegistered(Map<String, dynamic> j, DateTime? idAt) {
 /// Файл состояния. Читается с диска перед каждым решением; пишется через
 /// временный файл с переименованием.
 class UsageStatsStore {
-  UsageStatsStore(this.dir);
+  UsageStatsStore(this.dir, {bool nativeCas = false}) : _nativeCas = nativeCas;
 
   final Directory dir;
+  final bool _nativeCas;
 
   File get file => File('${dir.path}/$kUsageShareFile');
   File get windowMarker => File('${dir.path}/$kUsageWindowFile');
@@ -277,35 +281,92 @@ class UsageStatsStore {
     try {
       final files = await getApplicationSupportDirectory();
       return UsageStatsStore(Directory(
-          '${files.parent.path}/no_backup/$kUsageStatsDir'));
+          '${files.parent.path}/no_backup/$kUsageStatsDir'), nativeCas: Platform.isAndroid);
     } catch (_) {
       return null;
     }
   }
 
-  Future<UsageStatsState> read() async {
+  Future<String?> _raw() async {
+    if (!await file.exists()) return null;
+    return file.readAsString();
+  }
+
+  static UsageStatsState _decode(String? raw) {
     try {
-      if (!await file.exists()) return const UsageStatsState();
-      final j = jsonDecode(await file.readAsString());
+      final j = raw == null ? null : jsonDecode(raw);
       if (j is Map<String, dynamic>) return UsageStatsState.fromJson(j);
     } catch (_) {}
     return const UsageStatsState();
   }
 
-  Future<void> write(UsageStatsState s) async {
-    await dir.create(recursive: true);
-    final tmp = File('${file.path}.tmp');
-    await tmp.writeAsString(jsonEncode(s.toJson()), flush: true);
-    await tmp.rename(file.path);
-    // Сервис держит журнал 30 суток только при включённой статистике.
+  Future<UsageStatsState> read() async {
     try {
-      if (s.share) {
-        await windowMarker.writeAsString('$kUsageWindowDaysOn');
-      } else if (await windowMarker.exists()) {
-        await windowMarker.delete();
+      return _decode(await _raw());
+    } catch (_) {
+      // A read failure must never authorize telemetry.
+      return const UsageStatsState();
+    }
+  }
+
+  /// Read-modify-compare-and-swap. Both Flutter engines run in the Android
+  /// :ui process; their independent Dart isolates share this private file.
+  /// The native handler compares and commits in one synchronized operation.
+  /// A delayed computation may retry against the live state, but it never
+  /// blindly restores an older consent or anonymous ID.
+  Future<UsageStatsState?> update(
+      UsageStatsState? Function(UsageStatsState current) change) async {
+    for (var attempt = 0; attempt < 32; attempt++) {
+      final raw = await _raw();
+      final next = change(_decode(raw));
+      if (next == null) return null;
+      if (await compareAndSwap(raw, next)) return next;
+    }
+    throw StateError('Usage state changed repeatedly');
+  }
+
+  /// Also used by test fixtures. Production calls [update] with field-level
+  /// mutations, never a previously-read full snapshot.
+  Future<void> write(UsageStatsState s) async {
+    await update((_) => s);
+  }
+
+  Future<bool> compareAndSwap(String? expected, UsageStatsState next) async {
+    final raw = jsonEncode(next.toJson());
+    if (_nativeCas) {
+      // Do not fall back on a failed channel: that would silently remove the
+      // only cross-engine synchronization. A failed write is not consent.
+      const channel = MethodChannel(PlatformChannels.bgUpdate);
+      return await channel.invokeMethod<bool>('usageStateCompareAndSwap', {
+            'expected': expected,
+            'next': raw,
+            'share': next.share,
+          }) ??
+          (throw StateError('Usage state commit unavailable'));
+    }
+    // Host tests / non-Android frontend have no Android background engine.
+    // Keep comparison and replacement synchronous (no yield to another
+    // mutation in this isolate); every write has its own temporary file.
+    dir.createSync(recursive: true);
+    final current = file.existsSync() ? file.readAsStringSync() : null;
+    if (current != expected) return false;
+    final tmp = File('${file.path}.${newUsageId()}.tmp');
+    try {
+      tmp.writeAsStringSync(raw, flush: true);
+      tmp.renameSync(file.path);
+    } finally {
+      if (tmp.existsSync()) tmp.deleteSync();
+    }
+    try {
+      if (next.share) {
+        windowMarker.writeAsStringSync('$kUsageWindowDaysOn');
+      } else if (windowMarker.existsSync()) {
+        windowMarker.deleteSync();
       }
     } catch (_) {}
+    return true;
   }
+
 }
 
 /// Суточные счётчики периода: окно по галочке, без суток до [UsageStatsState.floor].

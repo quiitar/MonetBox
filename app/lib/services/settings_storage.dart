@@ -26,8 +26,9 @@ import '../vpn/box_vpn_client.dart';
 import 'app_log.dart';
 import 'backup_merge.dart';
 import 'config_dirty_check.dart';
+import 'json_clone.dart' show deepCopyJson, deepEqualsJson;
 import 'l10n/app_language_reconcile.dart';
-import 'listed_values.dart' show refuseForeignValues;
+import 'listed_values.dart' show refuseForeignValues, validTunAppsRecord;
 import 'node_link_address.dart' show containerFinalForm;
 import 'pending_group_picks.dart' show PendingGroupPicks;
 import 'record_vars.dart';
@@ -86,18 +87,16 @@ class SettingsStorage {
   static const _fileName = 'lxbox_settings.json';
   static const _bakSuffix = '.bak';
   static const _tmpSuffix = '.tmp';
-  // §141 P1.5 — монотонный суффикс tmp-файлов. Два перекрывающихся `_save()`
-  // раньше писали в ОДИН фиксированный `.tmp` и оба делали `tmp.rename(main)`;
-  // второй rename бросал `PathNotFoundException` (первый уже консумировал tmp)
-  // как unhandled async. Уникальный per-write tmp (эталон — HttpCache._tmpSeq)
-  // развязывает их: каждый save renamуется из своего файла. Last-writer-wins
-  // на main безвреден — оба пишут консистентный снимок общего `_cache`.
+  // §141 P1.5 — monotonic temporary-file suffix.
+  // Unique temporary files isolate writes. A non-failing queue tail also
+  // orders snapshots (a later edit must not be overwritten by older I/O).
   static int _tmpSeq = 0;
   static Map<String, dynamic>? _cache;
   static Future<void>? _pendingSave;
-  // §751 — все незавершённые `_atomicSave` (их бывает несколько: `_save()`
-  // зовут fire-and-forget, `_pendingSave` хранит только последнюю). Нужно
-  // тестам — дождаться записей перед удалением временного каталога.
+  // Monotonic reservation identity; failed import rollback may not undo
+  // newer saves, even if they happen to contain equal JSON values.
+  static int _saveRevision = 0;
+  // Includes queued saves so workspace swaps and tests can drain all writes.
   static final Set<Future<void>> _savesInFlight = {};
 
   // ---------------------------------------------------------------------------

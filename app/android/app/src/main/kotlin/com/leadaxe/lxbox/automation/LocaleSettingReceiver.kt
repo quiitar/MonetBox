@@ -3,9 +3,9 @@ package com.leadaxe.lxbox.automation
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import com.leadaxe.lxbox.vpn.QuickActionActivity
 import android.net.VpnService
 import android.util.Log
-import com.leadaxe.lxbox.MainActivity
 import com.leadaxe.lxbox.vpn.AutomationRelay
 import com.leadaxe.lxbox.vpn.BootReceiver
 import com.leadaxe.lxbox.vpn.BoxVpnService
@@ -69,10 +69,7 @@ class LocaleSettingReceiver : BroadcastReceiver() {
             VpnService.prepare(context.applicationContext) == null) {
             BoxVpnService.start(context)
         } else {
-            val launch = Intent(context, MainActivity::class.java).apply {
-                putExtra(MainActivity.EXTRA_ACTION, MainActivity.ACTION_TOGGLE)
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            val launch = QuickActionActivity.intent(context, QuickActionActivity.ACTION_TOGGLE)
             context.startActivity(launch)
         }
     }

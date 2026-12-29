@@ -58,26 +58,90 @@ class HttpCache {
     return d;
   }
 
+  // Local provenance only; these files travel with the workspace cache.
+  static File _defaultMarker(Directory dir, String url) =>
+      File('${dir.path}/${_hash(url)}.default-profile-v2');
+  static File _pendingIsolation(Directory dir, String url) =>
+      File('${dir.path}/${_hash(url)}.legacy-isolation-pending');
+
+  /// A raw URL cache from older versions may contain a Custom response. Move
+  /// ambiguous bytes aside without assigning them to a profile or deleting
+  /// them. A completed marker avoids re-quarantining newly verified defaults.
+  /// The pending marker prevents reads after an interrupted migration.
+  static Future<bool> isolateAmbiguousLegacyDefault(String url,
+      {bool Function()? stillCurrent}) async {
+    try {
+      final dir = await _dir();
+      if (stillCurrent?.call() == false) return false;
+      final verified = _defaultMarker(dir, url);
+      final pending = _pendingIsolation(dir, url);
+      if (verified.existsSync()) {
+        if (pending.existsSync()) pending.deleteSync();
+        return true;
+      }
+      pending.writeAsStringSync('pending', flush: true);
+      // Both cache hash schemes may be present. Retain every original file.
+      for (final key in {_hash(url), legacyKeyFor(url)}) {
+        for (final suffix in const ['', '.headers']) {
+          final original = File('${dir.path}/$key$suffix');
+          if (!original.existsSync()) continue;
+          var n = 0;
+          File destination;
+          do {
+            destination = File('${dir.path}/legacy-ambiguous-$key$suffix.${n++}');
+          } while (destination.existsSync());
+          original.renameSync(destination.path);
+        }
+      }
+      verified.writeAsStringSync('isolated', flush: true);
+      pending.deleteSync();
+      return true;
+    } catch (_) {
+      // Preserve the pending marker and any bytes already relocated. A later
+      // refresh may retry the isolation but must never read the old body.
+      return false;
+    }
+  }
+
   static Future<void> save(
     String url,
     String body,
-    Map<String, String> headers,
-  ) async {
+    Map<String, String> headers, {
+    bool Function()? stillCurrent,
+    bool verifiedDefault = false,
+    bool requireLegacyIsolation = false,
+  }) async {
     final dir = await _dir();
+    if (stillCurrent?.call() == false) return;
+    if (requireLegacyIsolation || _pendingIsolation(dir, url).existsSync()) {
+      if (!verifiedDefault ||
+          !await isolateAmbiguousLegacyDefault(url, stillCurrent: stillCurrent)) {
+        return;
+      }
+      if (stillCurrent?.call() == false) return;
+    }
     final key = _hash(url);
     await _migrateLegacy(dir, url);
+    if (stillCurrent?.call() == false) return;
     // §101 — атомарно (tmp → rename): save вызывается unawaited, kill
     // процесса mid-write не должен оставить обрезанное тело (rehydrate
     // распарсит его в 0 нод при «живом» lastNodeCount).
-    await _writeAtomic('${dir.path}/$key', body);
-    await _writeAtomic('${dir.path}/$key.headers', jsonEncode(headers));
+    final bodySaved = await _writeAtomic('${dir.path}/$key', body, stillCurrent);
+    if (!bodySaved) return;
+    final headersSaved = await _writeAtomic(
+        '${dir.path}/$key.headers', jsonEncode(headers), stillCurrent);
+    if (verifiedDefault && headersSaved) {
+      await _writeAtomic(_defaultMarker(dir, url).path, 'verified', stillCurrent);
+    }
   }
 
   /// Монотонный суффикс tmp-файлов: конкурентные save одного URL не должны
   /// красть tmp друг у друга (rename бросал бы PathNotFound в unawaited).
   static int _tmpSeq = 0;
 
-  static Future<void> _writeAtomic(String path, String content) async {
+  static Future<bool> _writeAtomic(String path, String content,
+      bool Function()? stillCurrent) async {
+    if (stillCurrent?.call() == false) return false;
     final tmp = File('$path.${_tmpSeq++}.tmp');
     try {
       // Директория могла исчезнуть между _dir() и записью (в тестах — очистка
@@ -85,13 +149,21 @@ class HttpCache {
       // идемпотентен, не бросает если уже есть.
       await tmp.parent.create(recursive: true);
       await tmp.writeAsString(content, flush: true);
-      await tmp.rename(path);
+      if (stillCurrent?.call() == false) {
+        await tmp.delete();
+        return false;
+      }
+      // The ownership check and short atomic rename must not yield to another
+      // source/scene edit between the two operations.
+      tmp.renameSync(path);
+      return true;
     } catch (_) {
       // Кэш опционален (save вызывается unawaited, §101). Провал записи не
       // должен ни ронять поток, ни всплывать как unhandled из unawaited-future.
       try {
         if (tmp.existsSync()) tmp.deleteSync();
       } catch (_) {}
+      return false;
     }
   }
 
@@ -108,6 +180,7 @@ class HttpCache {
   static Future<String?> loadBody(String url) async {
     try {
       final dir = await _dir();
+      if (_pendingIsolation(dir, url).existsSync()) return null;
       await _migrateLegacy(dir, url);
       final f = File('${dir.path}/${_hash(url)}');
       if (!f.existsSync()) return null;
@@ -123,6 +196,7 @@ class HttpCache {
   static Future<Map<String, String>?> loadHeaders(String url) async {
     try {
       final dir = await _dir();
+      if (_pendingIsolation(dir, url).existsSync()) return null;
       await _migrateLegacy(dir, url);
       final f = File('${dir.path}/${_hash(url)}.headers');
       if (!f.existsSync()) return null;
@@ -154,6 +228,7 @@ class HttpCache {
   static Future<void> remove(String url) async {
     try {
       final dir = await _dir();
+      if (_pendingIsolation(dir, url).existsSync()) return;
       await _migrateLegacy(dir, url);
       final key = _hash(url);
       final body = File('${dir.path}/$key');

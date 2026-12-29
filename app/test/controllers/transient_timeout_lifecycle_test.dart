@@ -127,4 +127,17 @@ void main() {
       expect(cancelled, isTrue);
     });
   });
+  test('unconfirmed force stop leaves state stopping', () {
+    fakeAsync((clock) {
+      forceStop = () async => false;
+      controller.debugSetTransientTimeouts(stoppingMs: 2000);
+      controller.debugHandleStatusEvent(event(TunnelStatus.stopping));
+      clock.elapse(const Duration(milliseconds: 2100));
+      expect(forceCalls, 1);
+      expect(controller.state.tunnel, TunnelStatus.stopping);
+      controller.debugHandleStatusEvent(event(TunnelStatus.disconnected));
+      expect(controller.state.tunnel, TunnelStatus.disconnected);
+    });
+  });
+
 }

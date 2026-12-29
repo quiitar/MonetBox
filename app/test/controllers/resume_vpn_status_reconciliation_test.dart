@@ -52,6 +52,7 @@ void main() {
     for (final channel in [methods, ccStatus, ccGroups, statusEvents]) {
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'getVpnStatus') return await getStatus();
+        if (call.method == 'forceStopVPN') return true;
         return null;
       });
     }

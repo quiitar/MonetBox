@@ -145,7 +145,29 @@ List<String> refuseForeignValues(
       vpn['mode'] = fits(mode) ? mode : const VpnModeConfig.defaults().mode;
     }
   }
+  // A malformed list in an otherwise valid JSON backup must not poison
+  // the recipient's persistent split-tunnel settings or change its policy.
+  if (doc.containsKey('tun_apps') && !validTunAppsRecord(doc['tun_apps'])) {
+    refused.add('tun_apps');
+    final have = current['tun_apps'];
+    if (validTunAppsRecord(have)) {
+      doc['tun_apps'] = have;
+    } else {
+      doc.remove('tun_apps');
+    }
+  }
   return refused;
+}
+
+/// The packages list may be omitted in a legacy record (empty list), but a
+/// non-list or non-string member is not a valid routing policy.
+bool validTunAppsRecord(Object? value) {
+  if (value is! Map || value['mode'] is! String ||
+      !TunAppsConfig.isValidMode(value['mode'] as String)) {
+    return false;
+  }
+  final packages = value['packages'];
+  return packages == null || (packages is List && packages.every((e) => e is String));
 }
 
 Iterable<Map> _records(Object? list, String kind) => list is List

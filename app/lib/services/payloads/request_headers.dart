@@ -45,21 +45,24 @@ Future<Map<String, String>> resolveSubscriptionIdentityHeaders(
       throw const FormatException('Community adapter is unavailable');
     }
     final profile = id ?? SubscriptionIdentity.snapshotGlobal();
+    final includeDevice = profile.sendHwid && profile.hwid.isNotEmpty;
+    // Do not hand device values to templates when the user opted out. Even
+    // User-Agent may contain placeholders; discarded headers need not render.
     final adapterHeaders = adapter.renderHeaders({
-      'hwid_md5_32': profile.hwid,
-      'hwid_uuid': profile.hwid,
-      'device_model': profile.deviceModel,
-      'device_os': profile.deviceOs,
-      'ver_os': profile.verOs,
-      'android_ver': profile.verOs,
+      if (includeDevice) ...{
+        'hwid_md5_32': profile.hwid,
+        'hwid_uuid': profile.hwid,
+        'device_model': profile.deviceModel,
+        'device_os': profile.deviceOs,
+        'ver_os': profile.verOs,
+        'android_ver': profile.verOs,
+        'locale': Platform.localeName,
+        'timezone': DateTime.now().timeZoneName,
+      },
       'app_version': VersionInfo.I.version,
       'app_build': VersionInfo.I.buildNumber,
-      'locale': Platform.localeName,
-      'timezone': DateTime.now().timeZoneName,
-    });
-    if (!profile.sendHwid || profile.hwid.isEmpty) {
-      adapterHeaders.removeWhere((name, _) => name != 'User-Agent');
-    } else {
+    }, includeDeviceHeaders: includeDevice);
+    if (includeDevice) {
       // A payload can request the profile identifier, but cannot replace it.
       if (adapterHeaders.containsKey('x-hwid')) {
         adapterHeaders['x-hwid'] = profile.hwid;

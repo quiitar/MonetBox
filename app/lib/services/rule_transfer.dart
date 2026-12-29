@@ -381,8 +381,30 @@ SanitizedImportRule sanitizeImportedRule(
     forceDisable = true;
   }
 
-  // ── dns.serverTag / resolve.serverTag: только inline/srs (у preset DNS
-  // живёт в шаблоне). Лечение мутирует копию через type-specific copyWith.
+  rule = repairImportedDnsReferences(rule, dnsServerTags, warnings);
+
+  // ── srs: кэша `.srs` у получателя нет — правило приезжает выключенным
+  // («tap ☁ to download, then enable», предикат `_copyPreset`). §398 —
+  // preset-ветки здесь больше нет: пресеты до этой точки не доходят.
+  final needsSrs = rule.allRefs.isNotEmpty; // §757 — наборы дерева
+  if (needsSrs || forceDisable) {
+    rule = rule.withEnabled(false);
+  }
+
+  return SanitizedImportRule(
+    rule: rule,
+    displayLabel: rule.name,
+    warnings: warnings,
+    needsSrsDownload: needsSrs,
+    renamedFrom: renamedFrom,
+  );
+}
+
+/// Recheck DNS references against the recipient's actual selection. The
+/// preview initially considers every offered server, but the user may remove
+/// any of them before importing. Keep independent DNS options intact.
+CustomRule repairImportedDnsReferences(CustomRule rule,
+    Set<String> dnsServerTags, List<ImportRuleWarning> warnings) {
   final dns = rule.dns;
   if (dns != null &&
       dns.serverTag.isNotEmpty &&
@@ -401,21 +423,38 @@ SanitizedImportRule sanitizeImportedRule(
     rule = _withResolve(rule, resolve.copyWith(serverTag: ''));
   }
 
-  // ── srs: кэша `.srs` у получателя нет — правило приезжает выключенным
-  // («tap ☁ to download, then enable», предикат `_copyPreset`). §398 —
-  // preset-ветки здесь больше нет: пресеты до этой точки не доходят.
-  final needsSrs = rule.allRefs.isNotEmpty; // §757 — наборы дерева
-  if (needsSrs || forceDisable) {
-    rule = rule.withEnabled(false);
-  }
+  return rule;
+}
 
+/// The same sanitation for an already-parsed preview item, retaining its id,
+/// name and SRS metadata. Rebuilding the preview must not mutate the source.
+SanitizedImportRule revalidateImportedRuleDns(
+    SanitizedImportRule item, Set<String> dnsServerTags) {
+  final rule = item.rule;
+  if (rule == null) return item;
+  final warnings = [...item.warnings];
+  final repaired = repairImportedDnsReferences(rule, dnsServerTags, warnings);
   return SanitizedImportRule(
-    rule: rule,
-    displayLabel: rule.name,
+    rule: repaired,
+    displayLabel: item.displayLabel,
     warnings: warnings,
-    needsSrsDownload: needsSrs,
-    renamedFrom: renamedFrom,
+    needsSrsDownload: item.needsSrsDownload,
+    renamedFrom: item.renamedFrom,
   );
+}
+
+/// An independent imported DNS rule may also refer to an unselected server.
+/// Preserve its definition, but do not claim the rule can run until repaired.
+DnsRuleRef revalidateImportedDnsRule(
+    DnsRuleRef entry, Set<String> dnsServerTags) {
+  final server = switch (entry) {
+    DnsRuleInline(:final rule) => rule['server'],
+    DnsRuleSrs(:final server, :final body, :final rule) =>
+      server ?? body?['server'] ?? rule?['server'],
+    DnsRuleTemplate() || DnsRulePreset() => null,
+  };
+  return server is String && server.isNotEmpty && !dnsServerTags.contains(server)
+      ? entry.withEnabled(false) : entry;
 }
 
 /// Санация всех элементов `rules[]` файла по порядку. [takenNames] — видимые

@@ -38,6 +38,7 @@ class _CcMethods {
   static const ccSetImpair = 'ccSetImpair';
   static const ccPauseClients = 'ccPauseClients';
   static const ccResumeClients = 'ccResumeClients';
+  static const ccRestartStatus = 'ccRestartStatus';
   static const ccResyncForReopen = 'ccResyncForReopen';
   static const ccSelectOutbound = 'ccSelectOutbound';
   static const ccApplyPendingGroupPicks = 'ccApplyPendingGroupPicks';

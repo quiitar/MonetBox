@@ -58,7 +58,11 @@ class WorkspaceController extends ChangeNotifier {
   /// отказа). Контроллеры прежнего `HomeScreen` считают себя `stale` уже
   /// с этого момента, а не только после инкремента. Снимается на всех
   /// ветках, в том числе без смены слота: живой экран снова пишет.
-  bool get switching => _switching;
+  bool get switching => _switching || _manifest.pending != null;
+
+  /// A failed file swap may have left the scene in the target workspace.
+  /// Only retrying load (or startup recovery) may resolve that journal.
+  bool get recoveryRequired => _manifest.pending != null;
 
   String? _loadingName;
 
@@ -107,17 +111,21 @@ class WorkspaceController extends ChangeNotifier {
     String name, {
     required Future<bool> Function() stopVpn,
   }) async {
-    if (_busy || restoring) return WorkspaceLoadOutcome.busy;
+    if (_busy || restoring || _switching) return WorkspaceLoadOutcome.busy;
     final target = name.trim();
     _busy = true;
     _loadingName = target;
     notifyListeners();
     try {
       final before = await _store.readManifest();
-      if (before.current == target) return WorkspaceLoadOutcome.alreadyCurrent;
+      if (before.current == target && before.pending == null) {
+        return WorkspaceLoadOutcome.alreadyCurrent;
+      }
       final wasUp = await stopVpn();
       _switching = true;
-      await SettingsStorage.flushToDisk();
+      // A pending load has saved (or is saving) the old workspace and may
+      // already have installed target files. Do not flush a stale live cache.
+      if (before.pending == null) await SettingsStorage.flushToDisk();
       // Задача 811 — пары выбора групп относились к прежнему слоту; выбор
       // ручных групп нового слота ядро не видит — его засеет сборка, а
       // конфиг прежнего слота до неё грязный и после смерти процесса.
@@ -149,6 +157,12 @@ class WorkspaceController extends ChangeNotifier {
       _pendingAutoConnect = wasUp;
       _generation++;
       return WorkspaceLoadOutcome.loaded;
+    } catch (_) {
+      // Preserve the pending journal in the controller too. Old scene
+      // owners now remain stale until a successful retry; no import/save-as
+      // can run against these potentially mixed files.
+      _manifest = await _store.readManifest();
+      rethrow;
     } finally {
       _busy = false;
       _switching = false;
@@ -173,25 +187,41 @@ class WorkspaceController extends ChangeNotifier {
   /// прежнего: их список устарел, а правки молча не пишутся (stale). Их
   /// закрывает [onExternalRemount]. У загрузки слота хука нет: она идёт с
   /// главного экрана и сама закрывает свой диалог прогресса.
-  Future<void> remountAfterExternalWrite() async {
-    // §515 — прежние контроллеры не пишут уже во время перечитывания.
-    _switching = true;
+  Future<void> remountAfterExternalWrite() =>
+      _exclusiveMutation(_remountAfterExternalWrite, switching: true);
+
+  Future<void> _remountAfterExternalWrite() async {
+    SettingsStorage.markConfigDirty();
+    await SettingsStorage.flushToDisk();
+    await PendingGroupPicks.settingsReplaced();
+    await _reloadStateFromDisk();
+    onExternalRemount?.call();
+    _pendingSubscriptionRefresh = true;
+    _generation++;
+  }
+
+  /// Import/restore and slot mutations own the same scene lease as load.
+  /// Reject a competing operation before its first await: waiting would
+  /// apply an edit intended for the old workspace to a newly loaded one.
+  Future<T> _exclusiveMutation<T>(Future<T> Function() body,
+      {bool switching = false}) async {
+    if (_busy || this.switching || restoring) {
+      throw StateError('Workspace is busy or requires load recovery');
+    }
+    _busy = true;
+    _switching = switching;
+    notifyListeners();
     try {
-      // 781 — флаг до flush: `_save()` при снятом флаге выровнял бы mtime
-      // конфига, и после смерти процесса старый конфиг считался бы свежим.
-      SettingsStorage.markConfigDirty();
-      await SettingsStorage.flushToDisk();
-      // Задача 811 — пары выбора групп относились к прежним настройкам;
-      // выбор ручных групп новых ядро не видит — его засеет сборка.
-      await PendingGroupPicks.settingsReplaced();
-      await _reloadStateFromDisk();
-      onExternalRemount?.call();
-      _pendingSubscriptionRefresh = true;
-      _generation++;
+      // The on-disk journal is authoritative even if a background operation
+      // changed the manifest since the UI last refreshed.
+      _manifest = await _store.readManifest();
+      if (recoveryRequired) throw StateError('Workspace load recovery required');
+      return await body();
     } finally {
       _switching = false;
+      _busy = false;
+      notifyListeners();
     }
-    notifyListeners();
   }
 
   /// 781 — единственный вход для записи хранилища в обход контроллеров
@@ -203,19 +233,16 @@ class WorkspaceController extends ChangeNotifier {
   /// поднимается ДО записи (mtime конфига не выравнивается), после записи —
   /// [remountAfterExternalWrite], даже если [write] бросил: часть могла лечь
   /// на диск. Сама запись идёт вне зоны владельца сцены, барьер её не режет.
-  Future<T> runExternalWrite<T>(Future<T> Function() write) async {
-    _switching = true;
-    SettingsStorage.markConfigDirty();
-    try {
-      // Задача 811 — отметка «настройки заменены» ДО записи: смерть
-      // процесса посреди записи не оставит новые настройки без неё
-      // ([remountAfterExternalWrite] ставит её ещё раз).
-      await PendingGroupPicks.settingsReplaced();
-      return await write();
-    } finally {
-      await remountAfterExternalWrite();
-    }
-  }
+  Future<T> runExternalWrite<T>(Future<T> Function() write) =>
+      _exclusiveMutation(() async {
+        SettingsStorage.markConfigDirty();
+        try {
+          await PendingGroupPicks.settingsReplaced();
+          return await write();
+        } finally {
+          await _remountAfterExternalWrite();
+        }
+      }, switching: true);
 
   /// Сцена возвращается из снапшота: [copy] кладёт файлы и отвечает, отстал ли
   /// конфиг от настроек (`true` — пересобрать). Тот же путь, что у загрузки
@@ -223,9 +250,11 @@ class WorkspaceController extends ChangeNotifier {
   /// останавливается, конфиг вернулся вместе с настройками, а чат на экране
   /// остаётся. Перечитывание идёт, даже если [copy] бросил: часть могла лечь.
   Future<void> runSceneRestore(Future<bool> Function() copy) async {
+    if (recoveryRequired) throw StateError('Workspace load recovery required');
     while (_busy || _switching) {
       await Future<void>.delayed(const Duration(milliseconds: 50));
     }
+    if (recoveryRequired) throw StateError('Workspace load recovery required');
     _busy = true;
     _switching = true;
     notifyListeners();
@@ -263,28 +292,29 @@ class WorkspaceController extends ChangeNotifier {
   }
 
   /// Скопировать сцену в слот [name] и сделать его `current`.
-  Future<void> saveAs(String name) async {
+  Future<void> saveAs(String name) => _exclusiveMutation(() async {
     await SettingsStorage.flushToDisk();
     await _store.saveAs(name);
     await refresh();
-  }
+  });
 
   /// Скопировать сцену в новый слот [name], оставаясь в текущем.
-  Future<void> copyTo(String name) async {
+  Future<void> copyTo(String name) => _exclusiveMutation(() async {
     await SettingsStorage.flushToDisk();
     await _store.copyTo(name);
     await refresh();
-  }
+  });
 
-  Future<void> rename(String oldName, String newName) async {
-    await _store.rename(oldName, newName);
-    await refresh();
-  }
+  Future<void> rename(String oldName, String newName) =>
+      _exclusiveMutation(() async {
+        await _store.rename(oldName, newName);
+        await refresh();
+      });
 
-  Future<void> delete(String name) async {
+  Future<void> delete(String name) => _exclusiveMutation(() async {
     await _store.delete(name);
     await refresh();
-  }
+  });
 
   /// Статические шаги бутстрапа (`main.dart`), которые читают сторадж и
   /// не принадлежат `HomeScreen`. Каждый best-effort — как и в `main()`:

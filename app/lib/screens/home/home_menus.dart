@@ -21,10 +21,12 @@ Future<void> showSortOptionsMenu(
 ) async {
   await showAppBottomSheet<void>(
     context: context,
+    isScrollControlled: true,
+    useSafeArea: true,
     builder: (sheetCtx) => StatefulBuilder(
       builder: (sheetCtx, setSheetState) {
         final s = controller.state;
-        return SafeArea(
+        return SingleChildScrollView(
           child: Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 16),
             child: Column(
@@ -155,12 +157,13 @@ Future<void> showPingSettings(
   await showAppBottomSheet<void>(
     context: context,
     isScrollControlled: true,
+    useSafeArea: true,
     builder: (ctx) => DisposesWith(
       controllers: [urlCtrl, timeoutCtrl],
       child: StatefulBuilder(
       builder: (ctx, setSheetState) {
         final canApplyToGroup = currentGroup.isNotEmpty;
-        return Padding(
+        return SingleChildScrollView(
           padding: const EdgeInsets.all(16),
           child: Column(
             mainAxisSize: MainAxisSize.min,

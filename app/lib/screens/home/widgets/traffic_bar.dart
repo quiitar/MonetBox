@@ -74,7 +74,10 @@ class _TrafficBarState extends State<TrafficBar> {
     final cs = Theme.of(context).colorScheme;
     final compact = !widget.showDetails;
     final scoped = ThemeFeedbackScope.maybeOf(context, listen: true) != null;
-    bool visible() => mounted && ModalRoute.of(context)?.isCurrent != false;
+    bool visible() =>
+        mounted &&
+        TickerMode.valuesOf(context).enabled &&
+        ModalRoute.of(context)?.isCurrent != false;
     void toggleMode() {
       if (!visible()) return;
       // Changing the readout is not opening its details. It inherits the

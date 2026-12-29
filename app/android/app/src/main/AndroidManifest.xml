@@ -136,6 +136,15 @@
             </intent-filter>
         </activity>
 
+        <activity
+            android:name=".vpn.QuickActionActivity"
+            android:process=":bg"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.leadaxe.lxbox.quickaction"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
+
         <!-- 027F — обновление подписок и наборов правил при закрытом окне:
              будильник JobScheduler в процессе окна, без самого окна. -->
         <service

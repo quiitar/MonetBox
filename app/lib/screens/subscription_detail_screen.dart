@@ -815,7 +815,7 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _sourceError = humanizeError(e);
+        _sourceError = subscriptionFetchError(e);
         _sourceLoading = false;
       });
     }
@@ -1330,12 +1330,14 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
                   else
                     const SizedBox(width: 18),
                   const SizedBox(width: 8),
-                  Text(switch (h) {
-                    < 0 => getLocalText.s("Don't auto-update"),
-                    0 => asSubscriptionIntervalLabel(
-                        list.meta?.updateIntervalHours),
-                    _ => getLocalText.s("%1\$dh (%2\$s)", h, intervalHuman(h)),
-                  }),
+                  Expanded(
+                    child: Text(switch (h) {
+                      < 0 => getLocalText.s("Don't auto-update"),
+                      0 => asSubscriptionIntervalLabel(
+                          list.meta?.updateIntervalHours),
+                      _ => getLocalText.s("%1\$dh (%2\$s)", h, intervalHuman(h)),
+                    }),
+                  ),
                 ],
               ),
             ),

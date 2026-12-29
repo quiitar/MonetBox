@@ -80,7 +80,7 @@ class SubscriptionEntry extends ChangeNotifier {
   int get uploadBytes => meta?.uploadBytes ?? 0;
   int get downloadBytes => meta?.downloadBytes ?? 0;
   int get totalBytes => meta?.totalBytes ?? 0;
-  int get expireTimestamp => meta?.expireTimestamp ?? 0;
+  int get expireTimestamp => validSubscriptionExpiry(meta?.expireTimestamp) ?? 0;
   String get supportUrl => meta?.supportUrl ?? '';
   String get webPageUrl => meta?.webPageUrl ?? '';
   /// §648 — описание подписки (заголовок `announce`), пустое — блока нет.

@@ -86,7 +86,9 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
   String _debugToken = '';
   int _debugPort = SettingsStorage.debugPortDefault;
   late final TextEditingController _debugPortCtl;
-  String _debugPortError = '';
+  bool _debugPortInvalid = false;
+  bool _debugApplying = false;
+  int _debugApplyGeneration = 0;
 
   bool _coreLogsEnabled = false;
   bool _configLocked = false;
@@ -107,6 +109,7 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    DebugServer.I.statusChanges.addListener(_onDebugServerChanged);
     _debugPortCtl = TextEditingController();
     if (widget._appearanceOnly) {
       unawaited(_loadAppearance());
@@ -142,9 +145,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
     });
   }
 
+  void _onDebugServerChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    DebugServer.I.statusChanges.removeListener(_onDebugServerChanged);
     _debugPortCtl.dispose();
     _coreLogsHighlightTimer?.cancel();
     super.dispose();
@@ -256,6 +264,18 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
   // и приводит DebugServer в соответствие (start/stop/rebind).
   // ---------------------------------------------------------------------------
 
+  Future<void> _applyDebugApiAndRefresh() async {
+    final generation = ++_debugApplyGeneration;
+    if (mounted) setState(() => _debugApplying = true);
+    try {
+      await applyDebugApiSettings();
+    } finally {
+      if (mounted && generation == _debugApplyGeneration) {
+        setState(() => _debugApplying = false);
+      }
+    }
+  }
+
   Future<void> _toggleDebugApi(bool enable) async {
     setState(() => _debugEnabled = enable);
     await SettingsStorage.setDebugEnabled(enable);
@@ -272,14 +292,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
       await SettingsStorage.setConfigLockedForDebug(false);
       if (mounted) setState(() => _configLocked = false);
     }
-    await applyDebugApiSettings();
+    await _applyDebugApiAndRefresh();
   }
 
   Future<void> _regenerateDebugToken() async {
     final token = DebugServer.generateToken();
     await SettingsStorage.setDebugToken(token);
     if (mounted) setState(() => _debugToken = token);
-    await applyDebugApiSettings();
+    await _applyDebugApiAndRefresh();
   }
 
   Future<void> _copyDebugToken() async {
@@ -298,20 +318,19 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
     if (port == null ||
         port < SettingsStorage.debugPortMin ||
         port > SettingsStorage.debugPortMax) {
-      setState(() => _debugPortError =
-          'port must be ${SettingsStorage.debugPortMin}..${SettingsStorage.debugPortMax}');
+      setState(() => _debugPortInvalid = true);
       return;
     }
     if (port == _debugPort) {
-      setState(() => _debugPortError = '');
+      setState(() => _debugPortInvalid = false);
       return;
     }
     setState(() {
       _debugPort = port;
-      _debugPortError = '';
+      _debugPortInvalid = false;
     });
     await SettingsStorage.setDebugPort(port);
-    await applyDebugApiSettings();
+    await _applyDebugApiAndRefresh();
   }
 
   /// §043: toggle forwarding sing-box логов в наш AppLog как `DebugSource.core`.
@@ -388,22 +407,30 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
   ///               with permission still denied (user picked "Don't allow", or
   ///               had previously selected "Don't ask again"), fall back to
   ///               the App Permissions screen.
+  bool _requestingNotifications = false;
+
   Future<void> _onNotificationsTap() async {
-    final granted = await ul.UrlLauncher.checkNotificationPermission();
-    if (granted) {
-      await _vpn.openNotificationSettings();
-      return;
-    }
-    await ul.UrlLauncher.requestNotificationPermission();
-    // Re-check; system dialog is async, but on API 33+ it resolves before the
-    // call returns. If "Don't ask again" was previously chosen, the prompt
-    // is silently skipped — push the user to Settings instead.
-    final after = await ul.UrlLauncher.checkNotificationPermission();
-    if (mounted) {
+    if (_requestingNotifications) return;
+    _requestingNotifications = true;
+    try {
+      final granted = await ul.UrlLauncher.checkNotificationPermission();
+      if (!mounted) return;
+      if (granted) {
+        await _vpn.openNotificationSettings();
+        return;
+      }
+      final choice = await ul.UrlLauncher.requestNotificationPermission();
+      // Null means the request was interrupted or the native method returned
+      // before resolving. Refresh on resume; do not race the permission dialog.
+      if (!mounted || choice == null) return;
+      final after = await ul.UrlLauncher.checkNotificationPermission();
+      if (!mounted) return;
       setState(() => _notificationsEnabled = after);
-    }
-    if (!after) {
-      await ul.UrlLauncher.openAppSettings();
+      if (!after && choice == false) {
+        await ul.UrlLauncher.openAppSettings();
+      }
+    } finally {
+      _requestingNotifications = false;
     }
   }
 
@@ -741,9 +768,14 @@ class _AppSettingsScreenState extends State<AppSettingsScreen> with WidgetsBindi
       nearbyWifiGranted: _nearbyWifiGranted,
       wifiLocationIssue: _wifiLocationIssue,
       debugEnabled: _debugEnabled,
+      debugRunning: DebugServer.I.running && DebugServer.I.port == _debugPort,
+      debugApplying: _debugApplying,
       debugPort: _debugPort,
       debugToken: _debugToken,
-      debugPortError: _debugPortError,
+      debugPortError: _debugPortInvalid
+          ? getLocalText.s('Port must be %1\$d..%2\$d',
+              SettingsStorage.debugPortMin, SettingsStorage.debugPortMax)
+          : '',
       debugPortCtl: _debugPortCtl,
       configLocked: _configLocked,
       coreLogsEnabled: _coreLogsEnabled,

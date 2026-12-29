@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:math';
 
+import 'package:flutter/foundation.dart';
+
 import '../../app_log.dart';
 import '../../settings_storage.dart';
 import '../context.dart';
@@ -101,6 +103,11 @@ class DebugServer {
   /// ([DebugServerConfig.requestTimeout]), предел — для путей с большим сроком.
   static const _drainLimit = Duration(seconds: 30);
 
+  // Expose actual bind state to Settings, including restarts initiated from
+  // another route. The configured preference alone is not a running socket.
+  final ValueNotifier<int> _statusChanges = ValueNotifier(0);
+  Listenable get statusChanges => _statusChanges;
+
   bool get running => _server != null;
   int get port => _config?.port ?? 0;
 
@@ -140,6 +147,7 @@ class DebugServer {
     _pipeline = pipeline;
 
     AppLog.I.info('Debug API: listening on 127.0.0.1:${config.port}');
+    _statusChanges.value++;
 
     server.listen(
       _accept,
@@ -162,6 +170,7 @@ class DebugServer {
       _context = null;
       _router = null;
       _pipeline = null;
+      _statusChanges.value++;
       final closing = _shutDown(s, _inFlight.toList());
       _closing = closing;
       unawaited(closing.whenComplete(() {

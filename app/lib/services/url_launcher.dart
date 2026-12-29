@@ -234,14 +234,14 @@ class UrlLauncher {
     }
   }
 
-  /// Triggers the system POST_NOTIFICATIONS permission dialog (API 33+).
-  /// No-op on older Android. The dialog is asynchronous — re-check status
-  /// after this call to learn the user's choice.
-  static Future<void> requestNotificationPermission() async {
+  /// Resolves after the Android runtime permission result, not before the
+  /// prompt. Null means cancelled/unavailable (including legacy native
+  /// implementations which return immediately); never treat it as denial.
+  static Future<bool?> requestNotificationPermission() async {
     try {
-      await _channel.invokeMethod('requestNotificationPermission');
+      return await _channel.invokeMethod<bool>('requestNotificationPermission');
     } catch (_) {
-      // ignore
+      return null;
     }
   }
 

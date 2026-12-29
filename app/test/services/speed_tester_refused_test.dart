@@ -23,9 +23,11 @@ void main() {
     const tester = SpeedTester();
     expect(await tester.download([at('refused')], 0, 2), 0);
     SpeedTestServer? used;
+    final attempts = <String>[];
     final mbps = await tester.download([at('refused'), at('ok')], 0, 2,
-        onUsed: (s) => used = s);
+        onUsed: (s) => used = s, onAttempt: (s) => attempts.add(s.id));
     expect(mbps, greaterThan(0));
     expect(used?.id, 'ok');
+    expect(attempts, ['refused', 'ok']);
   });
 }

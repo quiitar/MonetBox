@@ -1,4 +1,9 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart';
+import 'package:lxbox/services/l10n/locale_controller.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/models/home_state.dart';
 import 'package:lxbox/models/theme_feedback.dart';
@@ -91,6 +96,63 @@ double _change(List<Offset> a, List<Offset> b) {
 }
 
 void main() {
+  testWidgets(
+    'Russian Signal verbs stay whole at 360dp / 125% with actual Onest',
+    (tester) async {
+      _phone(tester, const Size(360, 760));
+      await tester.runAsync(() async {
+        final font = FontLoader('Onest');
+        for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+          font.addFont(
+            Future.value(
+              ByteData.sublistView(
+                File('assets/fonts/Onest-$weight.ttf').readAsBytesSync(),
+              ),
+            ),
+          );
+        }
+        await font.load();
+        await LocaleController.I.bootstrap('ru');
+      });
+      addTearDown(() => LocaleController.I.bootstrap('en'));
+      Size? previous;
+      for (final state in [
+        HomeState(),
+        HomeState(tunnel: TunnelStatus.connected),
+        HomeState(tunnel: TunnelStatus.connecting),
+        HomeState(tunnel: TunnelStatus.stopping),
+      ]) {
+        await tester.pumpWidget(_app(state, reduce: true, scale: 1.25));
+        for (final key in ['Connect', 'Disconnect', 'Wait', 'Stopping…']) {
+          final label = getLocalText.s(key);
+          final finder = find.descendant(
+            of: find.byKey(_heroKey),
+            matching: find.text(label),
+          );
+          if (finder.evaluate().isEmpty) continue;
+          final paragraph = tester.renderObject<RenderParagraph>(finder);
+          final boxes = paragraph.getBoxesForSelection(
+            TextSelection(baseOffset: 0, extentOffset: label.length),
+          );
+          expect(
+            boxes.map((box) => box.top).toSet().length,
+            1,
+            reason:
+                'Keep $label on one visual line when using the stacked layout.',
+          );
+        }
+        // The chosen horizontal/stacked composition cannot flip each time
+        // the native action changes. Height can vary with legitimate wrapping.
+        final icon = tester.getSize(
+          find.byKey(const ValueKey('signal-hero-icon')),
+        );
+        if (previous != null) expect(icon, previous);
+        previous = icon;
+        expect(tester.takeException(), isNull);
+      }
+    },
+  );
+
   testWidgets('Signal is opt-in: default hero stays square', (tester) async {
     _phone(tester, const Size(400, 840));
     await tester.pumpWidget(_app(HomeState(), signal: false, reduce: true));

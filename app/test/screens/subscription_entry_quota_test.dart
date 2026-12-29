@@ -78,6 +78,8 @@ void main() {
     );
   }
 
+  testWidgets('invalid provider expiry does not crash card',(tester)async{await pumpTile(tester,const SubscriptionMeta(expireTimestamp:9999999999999)); await tester.pumpAndSettle(); expect(tester.takeException(),isNull);});
+
   testWidgets('quota animates on arrival and changes, then settles', (
     tester,
   ) async {

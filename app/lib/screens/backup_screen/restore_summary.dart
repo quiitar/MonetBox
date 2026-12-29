@@ -23,7 +23,9 @@ String restoreSummaryText(
       countLabel(
           apply.routingApplied,
           getLocalText.plural("routing (%d rules)", apply.routingApplied),
-          getLocalText.s("routing (1 rule)")),
+          getLocalText.s("routing (1 rule)"))
+    else if (apply.routingSettingsApplied)
+      getLocalText.s("routing settings"),
     if (apply.appSettingsApplied > 0)
       countLabel(
           apply.appSettingsApplied,
@@ -64,9 +66,4 @@ String restoreSummaryText(
 }
 
 /// Применилась ли хоть одна категория — есть ли смысл предлагать рестарт.
-bool restoreAppliedAnything(BackupApplyResult apply) =>
-    apply.serverListsApplied > 0 ||
-    apply.routingApplied > 0 ||
-    apply.appSettingsApplied > 0 ||
-    apply.debugConfigApplied > 0 ||
-    apply.vpnSettingsApplied > 0;
+bool restoreAppliedAnything(BackupApplyResult apply) => apply.totalApplied > 0;

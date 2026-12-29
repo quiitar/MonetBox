@@ -75,7 +75,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         /// движка эти вызовы — пустые.
         private val SCREEN_CLIENT_METHODS = setOf(
             "ccConnectScreen", "ccDisconnectScreen", "ccConnectProfiler",
-            "ccDisconnectProfiler", "ccPauseClients", "ccResumeClients",
+            "ccDisconnectProfiler", "ccPauseClients", "ccResumeClients", "ccRestartStatus",
             "ccResyncForReopen", "ccSetStatusFast",
             "ccConnectScreenDns", "ccDisconnectScreenDns",
         )
@@ -104,6 +104,8 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     private var activity: Activity? = null
     private var statusSink: EventChannel.EventSink? = null
     private var pendingVpnResult: MethodChannel.Result? = null
+    private var pendingVpnToken: String? = null
+    private var activeVpnToken: String? = null
     private val vpnStartConsent = VpnStartConsentState<MethodChannel.Result>()
 
 
@@ -124,39 +126,39 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     @OptIn(ExperimentalCoroutinesApi::class)
     private val appIconDispatcher = Dispatchers.IO.limitedParallelism(4)
 
+    private val statusDelivery = TunnelStatusDelivery()
+    private var mirrorConfirmed = false
+
     private val statusReceiver = object : BroadcastReceiver() {
         override fun onReceive(ctx: Context?, intent: Intent?) {
-            if (intent?.action != BoxVpnService.BROADCAST_STATUS) return
-            val name = intent.getStringExtra(BoxVpnService.EXTRA_STATUS) ?: return
-            val error = intent.getStringExtra("error")
-            // §276 — признак перехвата слота чужим VPN (едет рядом со Stopped).
-            val revoked = intent.getBooleanExtra(BoxVpnService.EXTRA_REVOKED, false)
-            // Фича 478 / Д-1 — сырой текст ядра без обёрток приложения.
-            val coreError = intent.getStringExtra(BoxVpnService.EXTRA_CORE_ERROR)
-            Log.d(TAG, "[vpn] plugin.statusReceiver.onReceive name=$name${if (error != null) " error=$error" else ""}${if (revoked) " revoked=true" else ""} sink=${statusSink != null}")
-            // §747 — копия состояния туннеля в окне: её пишут только этот
-            // приёмник и запрос снимка. Клиент ядра экрана живёт в `:bg`.
-            BgEvents.wireOf(intent)?.let { applyTunnelWire(it) }
-            mainHandler.post {
-                val event = mutableMapOf<String, Any>("status" to name)
-                if (error != null) event["error"] = error
-                if (revoked) event[BoxVpnService.EXTRA_REVOKED] = true
-                if (!coreError.isNullOrEmpty()) {
-                    event[BoxVpnService.EXTRA_CORE_ERROR] = coreError
-                }
-                // §155 — sink может указывать на мёртвый Dart-engine (process
-                // killed / engine detached между post и доставкой). success()
-                // тогда бросает DeadObjectException на main thread → краш всего
-                // приложения. Глотаем: статус всё равно пере-эмитится при
-                // следующем onListen после реконнекта.
-                runCatching { statusSink?.success(event) }
-                    .onFailure { Log.w(TAG, "[vpn] statusSink.success failed: $it") }
-            }
+            if (!attached || owner !== this || intent?.action != BoxVpnService.BROADCAST_STATUS) return
+            val wire = BgEvents.wireOf(intent) ?: return
+            if (TunnelState.mirrorOrder(wire) == MirrorOrder.OLDER) return
+            applyTunnelWire(wire)
+            mirrorConfirmed = true
+            val matching = intent.getStringExtra(BoxVpnService.EXTRA_STATUS) == wire.snapshot.status.name
+            emitTunnelStatus(
+                wire,
+                if (matching) intent.getStringExtra("error") else null,
+                if (matching) intent.getStringExtra(BoxVpnService.EXTRA_CORE_ERROR) else null,
+            )
         }
     }
 
+    private fun emitTunnelStatus(wire: TunnelState.Wire, error: String? = null, coreError: String? = null) {
+        if (!attached || owner !== this || TunnelState.mirrorOrder(wire) == MirrorOrder.OLDER) return
+        val sink = statusSink ?: return
+        if (!statusDelivery.shouldDeliver(wire, !error.isNullOrEmpty() || !coreError.isNullOrEmpty())) return
+        val event = mutableMapOf<String, Any>("status" to wire.snapshot.status.name)
+        if (wire.snapshot.revoked) event[BoxVpnService.EXTRA_REVOKED] = true
+        if (!error.isNullOrEmpty()) event["error"] = error
+        if (!coreError.isNullOrEmpty()) event[BoxVpnService.EXTRA_CORE_ERROR] = coreError
+        runCatching { sink.success(event) }
+            .onFailure { Log.w(TAG, "[vpn] status sink delivery failed", it) }
+    }
+
     /// Движок подключён (между onAttachedToEngine и onDetachedFromEngine).
-    private var attached = false
+    @Volatile private var attached = false
 
     /// Метка запуска `:bg` из последнего принятого снимка: смена — процесс
     /// `:bg` перезапущен.
@@ -195,6 +197,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         context = binding.applicationContext
         attached = true
         owner?.let { Log.i(TAG, "[vpn] engine attached while the previous one is still attached — it is superseded") }
+        owner?.cancelVpnStart()
         owner = this
         BoxApplication.initialize(context)
 
@@ -209,6 +212,8 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             override fun onListen(args: Any?, sink: EventChannel.EventSink?) {
                 Log.d(TAG, "[vpn] statusEventChannel.onListen — sink installed")
                 statusSink = sink
+                statusDelivery.reset()
+                if (mirrorConfirmed) TunnelState.mirrorWire()?.let { emitTunnelStatus(it) }
             }
             override fun onCancel(args: Any?) {
                 Log.d(TAG, "[vpn] statusEventChannel.onCancel — sink cleared")
@@ -243,10 +248,10 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         // onAttachedToEngine, до того как плагин готов. Симметрично к
         // runCatching на unregisterReceiver в onDetachedFromEngine.
         runCatching {
-            context.registerReceiver(
-                statusReceiver,
+            androidx.core.content.ContextCompat.registerReceiver(
+                context, statusReceiver,
                 IntentFilter(BoxVpnService.BROADCAST_STATUS),
-                Context.RECEIVER_NOT_EXPORTED
+                androidx.core.content.ContextCompat.RECEIVER_NOT_EXPORTED
             )
         }.onFailure { Log.e(TAG, "[vpn] registerReceiver(statusReceiver) failed: $it") }
         attachToBg()
@@ -318,7 +323,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     /// снова (при отказе — с растущей паузой и не бесконечно).
     private fun attachFinished(connected: Boolean, wire: TunnelState.Wire?) {
         attaching = false
-        if (!attached) return
+        if (!attached || owner !== this) return
         val ok = connected && wire != null
         if (wire != null) {
             // Метка запуска процесса, к которому подключились. Если по
@@ -326,6 +331,10 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             val seen = bgEpoch
             if (seen != null && seen > wire.epoch) reattachNeeded = true
             applyTunnelWire(wire)
+            if (connected) {
+                mirrorConfirmed = true
+                TunnelState.mirrorWire()?.let { emitTunnelStatus(it) }
+            }
         }
         when {
             reattachNeeded -> attachToBg()
@@ -347,6 +356,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     /// `:bg` ушёл — подключиться к новому.
     private fun onBgLost() {
         if (!attached || owner !== this) return
+        mirrorConfirmed = false
         Log.i(TAG, "[bg] event channel ended — re-attaching to the service process")
         attachToBg()
     }
@@ -365,6 +375,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             val name = m["name"] as? String ?: return
             val args = (m["args"] as? Map<*, *>).orEmpty().entries
                 .associate { (k, v) -> k.toString() to v }
+            if (name == "vpn-stop-requested") cancelVpnStart()
             AutomationBridge.handleAutomationAction(name, args)
             return
         }
@@ -446,6 +457,9 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     override fun onDetachedFromEngine(binding: FlutterPlugin.FlutterPluginBinding) {
         val owned = owner === this
         Log.d(TAG, "[vpn] onDetachedFromEngine: unregisterReceiver(statusReceiver) owner=$owned")
+        cancelVpnStart()
+        pendingVpnResult = null
+        pendingVpnToken = null
         attached = false
         attaching = false
         methodChannel.setMethodCallHandler(null)
@@ -493,7 +507,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             // тело — в `BgMethods` / `BgCcMethods`, здесь пересылка под тем же
             // именем. Форма ответа прежняя. Окно ядро не грузит вовсе.
             // Быстрые — синхронным вызовом на упорядоченной полосе.
-            "forceStopVPN", "getTunnelUptimeMs", "getReloadsDone", "isForeignVpnActive", "isVpnHoldingNetwork", "reloadVPN", "resetNetwork",
+            "getTunnelUptimeMs", "getReloadsDone", "isForeignVpnActive", "isVpnHoldingNetwork", "reloadVPN", "resetNetwork",
             "getLastCoreStop", "clearLastCoreStop", "setCoreHangLimit",
             "setQuicKnob", "setNotificationTitle", "setNotificationText",
             "setAutoStart", "getAutoStart", "setKeepOnExit", "getKeepOnExit",
@@ -510,7 +524,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             "ccStopOpenConnectCallback", "setAppLanguage", "ccCancelPing", "ccConnectProfiler",
             "ccConnectScreen", "ccDisconnectProfiler", "ccDisconnectScreen", "ccPauseClients",
             "ccConnectScreenDns", "ccDisconnectScreenDns",
-            "ccResumeClients", "ccResyncForReopen", "ccSetStatusFast", "ccStartConnectionTest",
+            "ccResumeClients", "ccRestartStatus", "ccResyncForReopen", "ccSetStatusFast", "ccStartConnectionTest",
             "ccStartTaildropInbox", "ccStartTailscalePing", "ccStartTailscaleStatus",
             "ccStopConnectionTest", "ccStopNetworkQualityTest", "ccStopStunTest", "ccStopTaildropInbox", "ccStopTailscalePing",
             "ccStopTailscaleStatus" -> toBg(call, result)
@@ -518,7 +532,11 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             // проверка конфига, профиль, отправка) — запуск той же полосой,
             // исполнение на своём потоке `:bg`, ответ кадром канала событий:
             // сотня параллельных замеров не занимает пул Binder.
-            "stopVPN", "getMemoryInfo", "ccSubmitOpenConnectForm", "ccCancelOpenConnectChallenge",
+            "stopVPN", "forceStopVPN" -> {
+                cancelVpnStart()
+                toBg(call, result, long = true)
+            }
+            "getMemoryInfo", "ccSubmitOpenConnectForm", "ccCancelOpenConnectChallenge",
             "ccStartOpenConnectCallback", "ccClearDnsCache", "ccCloseConnection", "ccCloseConnections",
             "ccGetDnsGroups", "ccGetGroup", "ccGetGroups", "ccGetImpairStatus", "ccGetOutbounds", "ccGetPool",
             "ccGetRules", "ccScheduleImpair", "ccSetImpair",
@@ -568,6 +586,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
             // Reading the system consent dialog is not service startup time.
             "isVpnConsentOpen" -> result.success(pendingVpnResult != null && activity != null)
             "getVpnConsentState" -> result.success(vpnStartConsent.phase)
+            "cancelVpnStart" -> { cancelVpnStart(); result.success(null) }
             "getVpnStatus" -> {
                 // Pull-метод для re-sync UI после reattach Flutter-процесса
                 // (broadcast'ятся только переходы — если service уже Started,
@@ -581,8 +600,15 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                 BgClient.onLane {
                     val wire = fetchTunnelWire()
                     BgClient.onMain {
-                        if (wire != null) applyTunnelWire(wire)
-                        val st = wire?.snapshot ?: TunnelState.snapshot
+                        if (wire == null || !attached || owner !== this) {
+                            result.success(null)
+                            return@onMain
+                        }
+                        applyTunnelWire(wire)
+                        mirrorConfirmed = true
+                        val accepted = TunnelState.mirrorWire() ?: wire
+                        emitTunnelStatus(accepted)
+                        val st = accepted.snapshot
                         result.success(
                             mapOf(
                                 "status" to st.status.name,
@@ -593,6 +619,7 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
                 }
             }
             "quitApp" -> {
+                cancelVpnStart()
                 // §043 follow-up: завершить приложение целиком, чтобы следующий
                 // запуск пересоздал libbox с новым флагом `debug` (setup зовётся
                 // один раз за жизнь процесса).
@@ -1081,66 +1108,79 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
     }
 
     private fun finishVpnStart(result: MethodChannel.Result, ok: Boolean) {
-        if (vpnStartConsent.finish(result)) result.success(ok)
+        if (vpnStartConsent.finish(result)) {
+            activeVpnToken = null
+            runCatching { result.success(ok) }
+        }
+    }
+
+    private fun cancelToken(token: String) {
+        BgClient.onLane { BgClient.callOr(context, "cancelVpnStartIntent", mapOf("token" to token), false) }
+    }
+
+    private fun cancelVpnStart() {
+        val result = vpnStartConsent.cancel()
+        val token = activeVpnToken
+        activeVpnToken = null
+        if (token != null) cancelToken(token)
+        if (result != null) runCatching { result.success(false) }
+        // Keep the old pending dialog slot until its result arrives. A late
+        // result must never become the consent result for a newer request.
     }
 
     private fun startVpn(result: MethodChannel.Result, guarded: Boolean) {
-        if (activity == null) {
-            result.error("NO_ACTIVITY", "No activity", null)
-            return
-        }
-        // A second interactive request must neither reopen consent nor reset
-        // the first request's sticky history while its service reply is pending.
-        if (!vpnStartConsent.begin(result)) {
+        if (activity == null || !attached || owner !== this || pendingVpnResult != null ||
+            !vpnStartConsent.begin(result)) {
             result.success(false)
             return
         }
-        // §192 — proxy-режим (port-only, без TUN): НЕ зовём VpnService.prepare()
-        // — он зря забирает системный VPN-слот и отзывает чужой активный VPN
-        // (onRevoke). Стартуем сервис напрямую; ядро в proxy не зовёт openTun.
-        // §747 — `has_tun` хранит `:bg`; вопрос идёт той же полосой, что
-        // предшествующий `setHasTun`, диалог согласия — на главном потоке.
         BgClient.onLane {
-            val hasTun = BgClient.callOr(context, "getHasTun", null, true)
-            if (!hasTun) {
-                val ok = startService(guarded)
-                BgClient.onMain { finishVpnStart(result, ok) }
-                return@onLane
-            }
+            val reply = BgClient.callOr<Map<*, *>?>(context, "beginVpnStart", null, null)
+            val token = reply?.get("token") as? String
+            val hasTun = reply?.get("hasTun") as? Boolean
             BgClient.onMain {
+                if (!attached || owner !== this || !vpnStartConsent.owns(result)) {
+                    if (token != null) cancelToken(token)
+                    finishVpnStart(result, false)
+                    return@onMain
+                }
+                activeVpnToken = token
                 val act = activity
-                if (act == null) {
-                    if (vpnStartConsent.finish(result)) {
-                        result.error("NO_ACTIVITY", "No activity", null)
-                    }
+                if (act == null || token == null || hasTun == null) {
+                    if (token != null) cancelToken(token)
+                    finishVpnStart(result, false)
                     return@onMain
                 }
                 try {
-                    val intent = VpnService.prepare(act)
-                    if (intent != null) {
+                    val prep = if (hasTun) VpnService.prepare(act) else null
+                    if (prep != null) {
                         vpnStartConsent.showDialog(result)
                         pendingVpnResult = result
                         pendingVpnGuarded = guarded
-                        act.startActivityForResult(intent, VPN_REQUEST_CODE)
+                        pendingVpnToken = token
+                        act.startActivityForResult(prep, VPN_REQUEST_CODE)
                     } else {
-                        BgClient.onLane {
-                            val ok = startService(guarded)
-                            BgClient.onMain { finishVpnStart(result, ok) }
-                        }
+                        sendVpnStart(result, guarded, token)
                     }
                 } catch (_: Exception) {
-                    if (pendingVpnResult === result) pendingVpnResult = null
+                    if (pendingVpnResult === result) {
+                        pendingVpnResult = null
+                        pendingVpnToken = null
+                    }
+                    cancelToken(token)
                     finishVpnStart(result, false)
                 }
             }
         }
     }
 
-    /// Команда старта сервису — вызовом `:bg` на полосе: к этому моменту до
-    /// него дошли все предыдущие записи настроек и «конфиг сохранён».
-    /// Блокирует; звать с полосы.
-    private fun startService(guarded: Boolean): Boolean =
-        BgClient.callOr(context, "startVpnService", mapOf("guarded" to guarded), false)
+    private fun sendVpnStart(result: MethodChannel.Result, guarded: Boolean, token: String) {
+        BgClient.onLane {
+            val ok = attached && vpnStartConsent.owns(result) &&
+                BgClient.callOr(context, "startVpnService", mapOf("guarded" to guarded, "token" to token), false)
+            BgClient.onMain { finishVpnStart(result, ok) }
+        }
+    }
 
     // -------------------------------------------------------------------------
     // ActivityAware
@@ -1160,9 +1200,9 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         activity = null
         // Unlike a configuration change, permanent detachment cannot return a
         // pending system dialog to this Activity. Do not retain its owner.
-        val pending = pendingVpnResult
         pendingVpnResult = null
-        if (pending != null) finishVpnStart(pending, false)
+        pendingVpnToken = null
+        cancelVpnStart()
     }
 
     // -------------------------------------------------------------------------
@@ -1231,15 +1271,15 @@ class VpnPlugin : FlutterPlugin, MethodChannel.MethodCallHandler, ActivityAware,
         if (requestCode != VPN_REQUEST_CODE) return false
         val r = pendingVpnResult ?: return true
         val guarded = pendingVpnGuarded
+        val token = pendingVpnToken
         pendingVpnResult = null
+        pendingVpnToken = null
+        if (!vpnStartConsent.owns(r)) return true
         vpnStartConsent.closeDialog(r)
-        if (resultCode == Activity.RESULT_OK) {
-            BgClient.onLane {
-                val ok = startService(guarded)
-                BgClient.onMain { finishVpnStart(r, ok) }
-            }
+        if (resultCode == Activity.RESULT_OK && token != null) {
+            sendVpnStart(r, guarded, token)
         } else {
-            // Статистика использования: старт без разрешения VPN (1030).
+            if (token != null) cancelToken(token)
             UsageEvents.count(context, 1030, split = true)
             finishVpnStart(r, false)
         }

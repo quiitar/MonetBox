@@ -196,11 +196,18 @@ class WorkspaceStore {
   // Операции
   // ---------------------------------------------------------------------------
 
+  static void _requireSettled(WorkspaceManifest manifest) {
+    if (manifest.pending != null) {
+      throw StateError('Workspace load recovery required');
+    }
+  }
+
   /// Скопировать сцену в слот [rawName] и сделать его `current`.
   /// Существующий слот перезаписывается — подтверждение спрашивает UI.
   Future<void> saveAs(String rawName) => _locked(() async {
         final name = _requireValid(rawName);
         var m = await readManifest();
+        _requireSettled(m);
         await _copySceneToSlot(name);
         final next =
             m.withSlotSaved(name, DateTime.now()).copyWith(current: name);
@@ -219,6 +226,7 @@ class WorkspaceStore {
   Future<void> copyTo(String rawName) => _locked(() async {
         final name = _requireValid(rawName);
         final m = await readManifest();
+        _requireSettled(m);
         // `current` без папки («Default» до первой загрузки) тоже занят.
         if (m.names.contains(name) || await _slotExists(name)) {
           throw WorkspaceError(WorkspaceErrorKind.exists, name);
@@ -243,6 +251,23 @@ class WorkspaceStore {
   Future<bool> load(String rawName) => _locked(() async {
         final name = rawName.trim();
         var m = await readManifest();
+        // An earlier attempt may already have saved the old scene. Never
+        // replace its journal with sceneSaved=false: the live files could
+        // already be from its target. Finish the recorded transaction first.
+        final pending = m.pending;
+        if (pending != null) {
+          if (pending.op != WorkspacePending.opLoad ||
+              !await _slotExists(pending.target)) {
+            throw StateError('Workspace load recovery required');
+          }
+          if (name != pending.target && name != m.current &&
+              !await _slotExists(name)) {
+            throw WorkspaceError(WorkspaceErrorKind.notFound, name);
+          }
+          await _performLoad(m);
+          m = await readManifest();
+          if (name == m.current) return true;
+        }
         if (name == m.current) return false;
         if (!await _slotExists(name)) {
           throw WorkspaceError(WorkspaceErrorKind.notFound, name);
@@ -311,6 +336,7 @@ class WorkspaceStore {
         final newName = _requireValid(rawNew);
         if (oldName == newName) return;
         var m = await readManifest();
+        _requireSettled(m);
         if (!m.hasSlot(oldName)) {
           throw WorkspaceError(WorkspaceErrorKind.notFound, oldName);
         }
@@ -335,6 +361,7 @@ class WorkspaceStore {
   Future<void> delete(String rawName) => _locked(() async {
         final name = rawName.trim();
         final m = await readManifest();
+        _requireSettled(m);
         if (name == m.current) {
           throw WorkspaceError(WorkspaceErrorKind.isCurrent, name);
         }

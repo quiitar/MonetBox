@@ -95,11 +95,11 @@ void main() {
   test(
       'эскалация stopping-таймаута больше Dart-бюджета stopVPN — '
       'force-stop не гонится со штатной остановкой', () async {
-    // Лестница бюджетов §415: native 9с < Dart stopVPN 10с < эскалация 12с.
+    // Лестница бюджетов §415: native 30с < Dart stopVPN 32с < эскалация 35с.
     // Проверяем нижнюю границу эскалации: она обязана быть строго больше
     // Dart-бюджета, иначе force-stop прилетит поверх ещё живой штатной
     // остановки (ровно тот баг, из-за которого юзер видел ложную ошибку).
-    const dartStopBudget = Duration(seconds: 10);
+    const dartStopBudget = Duration(seconds: 32);
     final stoppingMs = controller.debugTransientTimeouts.stoppingMs;
 
     expect(stoppingMs, greaterThan(dartStopBudget.inMilliseconds));

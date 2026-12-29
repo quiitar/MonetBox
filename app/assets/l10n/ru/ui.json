@@ -1,4 +1,19 @@
 {
+  "Tap \"Allow Wi-Fi info\" to grant via system prompt, then restart the VPN.": {
+    "value": "Нажмите «Разрешить доступ к Wi-Fi», выдайте разрешение в системном диалоге и перезапустите VPN."
+  },
+  "Background Location can only be granted in Settings → Permissions → Location → \"Allow all the time\". After granting, restart the VPN.": {
+    "value": "Доступ к местоположению в фоне можно выдать только через «Настройки → Разрешения → Местоположение → Разрешать всегда». После этого перезапустите VPN."
+  },
+  "Port must be %1$d..%2$d": {
+    "value": "Порт должен быть в диапазоне %1$d..%2$d"
+  },
+  "Starting Debug API…": {
+    "value": "Запуск Debug API…"
+  },
+  "Debug API is enabled but not listening. Check the port.": {
+    "value": "Debug API включён, но сервер не слушает порт. Проверьте номер порта."
+  },
   "This link is empty or damaged": {
     "value": "Ссылка пустая или повреждена"
   },
@@ -79,6 +94,9 @@
   },
   "The file is too large": {
     "value": "Файл слишком большой"
+  },
+  "Your sing-box config uses Wi-Fi-based rules (wifi_ssid / wifi_bssid). Reading the current Wi-Fi SSID requires:": {
+    "value": "Конфигурация sing-box использует правила для Wi-Fi (wifi_ssid / wifi_bssid). Для чтения SSID текущей сети Wi-Fi нужны разрешения:"
   },
   "timed out": {
     "value": "истекло время ожидания"
@@ -2362,6 +2380,9 @@
   "DNS Final": {
     "value": "Финальный DNS"
   },
+  "DNS rules with missing servers will be imported disabled.": {
+    "value": "DNS-правила с отсутствующими серверами будут импортированы выключенными."
+  },
   "DNS Rules": {
     "value": "DNS-правила"
   },
@@ -4002,6 +4023,9 @@
   },
   "No valid outbounds in JSON": {
     "value": "В JSON нет валидных outbound-объектов"
+  },
+  "routing settings": {
+    "value": "настройки маршрутизации"
   },
   "Nothing imported": {
     "value": "Ничего не импортировано"
@@ -6214,8 +6238,23 @@
   "This frees %s. Memory profiles cannot be recovered afterwards.": {
     "value": "Освободится %s. Восстановить профили памяти после удаления нельзя."
   },
-  "This is OS-level split-tunneling. It controls which apps see the VPN tunnel at all — packets from excluded apps go directly via cellular/wifi without entering sing-box.\n\n• Off — every app uses the VPN (default)\n• Allow-list — ONLY listed apps go through VPN; everything else bypasses\n• Deny-list — listed apps bypass VPN; everything else goes through\n\nNote: apps in the Allow-list still go through your normal routing rules. Apps that bypass the tunnel are not visible to sing-box at all — your custom rules with package_name will not match them.\n\nChanges apply when the tunnel is created next — restart or reload the core from the home screen banner (Android reads the list only while creating the tun interface).\n\nIn Proxy mode there is no tun interface, so this list has no effect.": {
-    "value": "Это разделение туннеля на уровне ОС: оно определяет, какие приложения вообще видят VPN-туннель — пакеты исключённых приложений идут напрямую через мобильную сеть или Wi-Fi, минуя sing-box.\n\n• Выключено — все приложения используют VPN (по умолчанию)\n• Белый список — через VPN идут ТОЛЬКО перечисленные приложения, остальные в обход\n• Чёрный список — перечисленные приложения идут в обход VPN, остальные через туннель\n\nВажно: приложения из белого списка по-прежнему проходят через обычные правила маршрутизации. Приложения в обход туннеля для sing-box невидимы — правила с package_name их не поймают.\n\nИзменения вступают в силу при следующем создании туннеля — перезапустите или перезагрузите ядро из баннера на главном экране (Android читает список только при создании tun-интерфейса).\n\nВ режиме Proxy tun-интерфейса нет, и этот список не действует."
+  "OS-level split-tunneling. When the allow-list is empty, all apps use VPN. Excluded apps bypass VPN and are invisible to routing rules.": {
+    "value": "Раздельное туннелирование на уровне ОС. Когда белый список пуст, все приложения используют VPN. Исключённые приложения идут в обход VPN и недоступны правилам маршрутизации."
+  },
+  "The allow-list is empty: all apps go through VPN until you add an app.": {
+    "value": "Белый список пуст: все приложения используют VPN, пока вы не добавите приложение."
+  },
+  "Only selected apps go through VPN. Others bypass via cellular/wifi.": {
+    "value": "Только выбранные приложения используют VPN. Остальные идут напрямую через мобильную сеть или Wi-Fi."
+  },
+  "Selected apps bypass VPN. Others go through.": {
+    "value": "Выбранные приложения идут в обход VPN. Остальные используют VPN."
+  },
+  "All apps go through VPN (default).": {
+    "value": "Все приложения используют VPN (по умолчанию)."
+  },
+  "This is OS-level split-tunneling. It controls which apps see the VPN tunnel at all — packets from excluded apps go directly via cellular/wifi without entering sing-box.\n\n• Off — every app uses the VPN (default)\n• Allow-list — ONLY listed apps go through VPN; everything else bypasses. If the list is empty, every app uses VPN.\n• Deny-list — listed apps bypass VPN; everything else goes through\n\nNote: apps in the Allow-list still go through your normal routing rules. Apps that bypass the tunnel are not visible to sing-box at all — your custom rules with package_name will not match them.\n\nChanges apply when the tunnel is created next — restart or reload the core from the home screen banner (Android reads the list only while creating the tun interface).\n\nIn Proxy mode there is no tun interface, so this list has no effect.": {
+    "value": "Это разделение туннеля на уровне ОС: оно определяет, какие приложения вообще видят VPN-туннель — пакеты исключённых приложений идут напрямую через мобильную сеть или Wi-Fi, минуя sing-box.\n\n• Выключено — все приложения используют VPN (по умолчанию)\n• Белый список — через VPN идут ТОЛЬКО перечисленные приложения, остальные в обход. Если список пуст, все приложения используют VPN.\n• Чёрный список — перечисленные приложения идут в обход VPN, остальные через туннель\n\nВажно: приложения из белого списка по-прежнему проходят через обычные правила маршрутизации. Приложения в обход туннеля для sing-box невидимы — правила с package_name их не поймают.\n\nИзменения вступают в силу при следующем создании туннеля — перезапустите или перезагрузите ядро из баннера на главном экране (Android читает список только при создании tun-интерфейса).\n\nВ режиме Proxy tun-интерфейса нет, и этот список не действует."
   },
   "This rule changes DNS settings — it adds a DNS server and/or a DNS rule. See DNS Settings.": {
     "value": "Правило меняет настройки DNS — добавляет DNS-сервер и/или DNS-правило. См. «Настройки DNS»."
@@ -6575,6 +6614,12 @@
   },
   "Workspace name": {
     "value": "Имя рабочего пространства"
+  },
+  "A workspace load was interrupted. Select a workspace to retry before saving or managing workspaces.": {
+    "value": "Загрузка пространства прервана. Выберите пространство для повторной загрузки, прежде чем сохранять или изменять пространства."
+  },
+  "Workspace operation failed: %s": {
+    "value": "Не удалось выполнить операцию с рабочим пространством: %s"
   },
   "Workspace not found": {
     "value": "Рабочее пространство не найдено"
@@ -8837,6 +8882,9 @@
   },
   "Empty = all nodes. New matching nodes join on every rebuild.": {
     "value": "Пусто — все узлы. Новые подходящие узлы входят при каждой пересборке."
+  },
+  "filtered": {
+    "value": "по фильтру"
   },
   "all nodes": {
     "value": "все узлы"
