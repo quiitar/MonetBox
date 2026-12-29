@@ -32,18 +32,21 @@ class HttpCache {
   /// §603 — одноразовый перенос файлов старого ключа под новый. Переносим, а
   /// не прогреваем заново: у файловой подписки снапшот — единственная копия
   /// данных. Новый файл уже есть → старый не нужен, удаляем. Best-effort.
-  static Future<void> _migrateLegacy(Directory dir, String url) async {
+  static void _migrateLegacy(
+      Directory dir, String url, bool Function()? stillCurrent) {
     final legacy = legacyKeyFor(url);
     final key = keyFor(url);
     for (final suffix in const ['', '.headers']) {
+      if (stillCurrent?.call() == false) return;
       try {
         final old = File('${dir.path}/$legacy$suffix');
         if (!old.existsSync()) continue;
         final target = File('${dir.path}/$key$suffix');
+        // The ownership check and mutation stay in the same isolate turn.
         if (target.existsSync()) {
-          await old.delete();
+          old.deleteSync();
         } else {
-          await old.rename(target.path);
+          old.renameSync(target.path);
         }
       } catch (_) {
         // best-effort: кэш опционален
@@ -51,10 +54,12 @@ class HttpCache {
     }
   }
 
-  static Future<Directory> _dir() async {
+  static Future<Directory> _dir({bool Function()? stillCurrent}) async {
     final root = await getApplicationSupportDirectory();
     final d = Directory('${root.path}/sub_cache');
-    if (!d.existsSync()) await d.create(recursive: true);
+    if (stillCurrent?.call() != false && !d.existsSync()) {
+      d.createSync(recursive: true);
+    }
     return d;
   }
 
@@ -71,7 +76,7 @@ class HttpCache {
   static Future<bool> isolateAmbiguousLegacyDefault(String url,
       {bool Function()? stillCurrent}) async {
     try {
-      final dir = await _dir();
+      final dir = await _dir(stillCurrent: stillCurrent);
       if (stillCurrent?.call() == false) return false;
       final verified = _defaultMarker(dir, url);
       final pending = _pendingIsolation(dir, url);
@@ -111,7 +116,7 @@ class HttpCache {
     bool verifiedDefault = false,
     bool requireLegacyIsolation = false,
   }) async {
-    final dir = await _dir();
+    final dir = await _dir(stillCurrent: stillCurrent);
     if (stillCurrent?.call() == false) return;
     if (requireLegacyIsolation || _pendingIsolation(dir, url).existsSync()) {
       if (!verifiedDefault ||
@@ -121,7 +126,7 @@ class HttpCache {
       if (stillCurrent?.call() == false) return;
     }
     final key = _hash(url);
-    await _migrateLegacy(dir, url);
+    _migrateLegacy(dir, url, stillCurrent);
     if (stillCurrent?.call() == false) return;
     // §101 — атомарно (tmp → rename): save вызывается unawaited, kill
     // процесса mid-write не должен оставить обрезанное тело (rehydrate
@@ -177,30 +182,40 @@ class HttpCache {
     }
   }
 
-  static Future<String?> loadBody(String url) async {
+  static Future<String?> loadBody(String url,
+      {bool Function()? stillCurrent}) async {
     try {
-      final dir = await _dir();
-      if (_pendingIsolation(dir, url).existsSync()) return null;
-      await _migrateLegacy(dir, url);
+      final dir = await _dir(stillCurrent: stillCurrent);
+      if (stillCurrent?.call() == false ||
+          _pendingIsolation(dir, url).existsSync()) {
+        return null;
+      }
+      _migrateLegacy(dir, url, stillCurrent);
       final f = File('${dir.path}/${_hash(url)}');
       if (!f.existsSync()) return null;
       // await обязателен: без него ошибка чтения пролетит мимо catch ниже
       // и вместо null прилетит исключение вызывающему (lint
       // unawaited_return_in_try_block, Flutter 3.47).
-      return await f.readAsString();
+      final body = await f.readAsString();
+      return stillCurrent?.call() == false ? null : body;
     } catch (_) {
       return null;
     }
   }
 
-  static Future<Map<String, String>?> loadHeaders(String url) async {
+  static Future<Map<String, String>?> loadHeaders(String url,
+      {bool Function()? stillCurrent}) async {
     try {
-      final dir = await _dir();
-      if (_pendingIsolation(dir, url).existsSync()) return null;
-      await _migrateLegacy(dir, url);
+      final dir = await _dir(stillCurrent: stillCurrent);
+      if (stillCurrent?.call() == false ||
+          _pendingIsolation(dir, url).existsSync()) {
+        return null;
+      }
+      _migrateLegacy(dir, url, stillCurrent);
       final f = File('${dir.path}/${_hash(url)}.headers');
       if (!f.existsSync()) return null;
       final raw = await f.readAsString();
+      if (stillCurrent?.call() == false) return null;
       final decoded = jsonDecode(raw);
       if (decoded is Map) {
         return decoded.map((k, v) => MapEntry(k.toString(), v.toString()));
@@ -214,27 +229,37 @@ class HttpCache {
   /// §603 — скопировать кэш [from] под [to] (смена адреса подписки без
   /// фетча: прежние узлы живут до первого успешного обновления по новому
   /// адресу). Кэша [from] нет или у [to] уже свой — ничего не делаем.
-  static Future<void> copy(String from, String to) async {
-    if (from == to) return;
-    if (await loadBody(to) != null) return;
-    final body = await loadBody(from);
-    if (body == null) return;
-    await save(to, body, await loadHeaders(from) ?? const {});
+  static Future<void> copy(String from, String to,
+      {bool Function()? stillCurrent}) async {
+    if (from == to || stillCurrent?.call() == false) return;
+    if (await loadBody(to, stillCurrent: stillCurrent) != null ||
+        stillCurrent?.call() == false) {
+      return;
+    }
+    final body = await loadBody(from, stillCurrent: stillCurrent);
+    if (body == null || stillCurrent?.call() == false) return;
+    final headers = await loadHeaders(from, stillCurrent: stillCurrent);
+    if (stillCurrent?.call() == false) return;
+    await save(to, body, headers ?? const {}, stillCurrent: stillCurrent);
   }
 
   /// §129 — удалить кэш (тело + headers) осиротевшего ключа. Используется при
   /// смене источника подписки: старый url больше не адресуется, его снапшот
   /// не нужен. Best-effort: отсутствие файлов — не ошибка.
-  static Future<void> remove(String url) async {
+  static Future<void> remove(String url, {bool Function()? stillCurrent}) async {
     try {
-      final dir = await _dir();
-      if (_pendingIsolation(dir, url).existsSync()) return;
-      await _migrateLegacy(dir, url);
+      final dir = await _dir(stillCurrent: stillCurrent);
+      if (stillCurrent?.call() == false ||
+          _pendingIsolation(dir, url).existsSync()) {
+        return;
+      }
+      _migrateLegacy(dir, url, stillCurrent);
       final key = _hash(url);
-      final body = File('${dir.path}/$key');
-      final headers = File('${dir.path}/$key.headers');
-      if (body.existsSync()) await body.delete();
-      if (headers.existsSync()) await headers.delete();
+      for (final suffix in const ['', '.headers']) {
+        if (stillCurrent?.call() == false) return;
+        final file = File('${dir.path}/$key$suffix');
+        if (file.existsSync()) file.deleteSync();
+      }
     } catch (_) {
       // best-effort
     }

@@ -118,7 +118,8 @@ extension _NodeBudgetOps on SubscriptionController {
   Future<void> _recutFromCache(
       SubscriptionEntry entry, SubscriptionServers list, int quota) async {
     final shortUrl = maskSubscriptionUrl(list.url);
-    final body = await HttpCache.loadBody(list.cacheKey);
+    final body = await HttpCache.loadBody(list.cacheKey,
+        stillCurrent: () => !stale);
     if (stale || body == null || body.isEmpty) return;
     final protected = await _protectedNodeTagsFor(list);
     final parsed = await _parseCachedBody(

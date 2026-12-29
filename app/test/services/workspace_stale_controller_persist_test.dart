@@ -14,6 +14,7 @@ import 'package:lxbox/services/config_dirty_check.dart';
 import 'package:lxbox/services/pending_group_picks.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/subscription/auto_updater.dart';
+import 'package:lxbox/services/subscription/http_cache.dart';
 import 'package:lxbox/services/warp/masque_account.dart';
 import 'package:lxbox/services/warp/warp_client.dart';
 import 'package:lxbox/services/workspaces/workspace_controller.dart';
@@ -42,6 +43,7 @@ void main() {
   late Directory support;
   const channel = MethodChannel('plugins.flutter.io/path_provider');
   final ws = WorkspaceController.I;
+  Future<void> Function()? beforeSupportPath;
 
   const urlWifi = 'http://x/wifi';
   const urlCell = 'http://x/cell';
@@ -60,6 +62,7 @@ void main() {
   setUp(() async {
     // Задача 811 — очередь файла пар прошлого теста сюда не тянется.
     PendingGroupPicks.resetForTesting();
+    beforeSupportPath = null;
     TestWidgetsFlutterBinding.ensureInitialized();
     docs = await Directory.systemTemp.createTemp('lxbox_515_docs_');
     support = await Directory.systemTemp.createTemp('lxbox_515_support_');
@@ -71,6 +74,7 @@ void main() {
           return docs.path;
         case 'getApplicationSupportDirectory':
         case 'getApplicationSupportPath':
+          await beforeSupportPath?.call();
           return support.path;
       }
       return null;
@@ -117,6 +121,56 @@ void main() {
     expect(c.entries.single.list.id, 'wifi');
     return c;
   }
+
+  test('file source cleanup preserves a snapshot in the newly loaded workspace',
+      () async {
+    const fileUrl = 'file:workspace-fixture';
+    await SettingsStorage.saveServerLists([
+      sub(fileUrl).copyWith(lastNodeCount: 2, updateIntervalHours: -1),
+    ]);
+    await HttpCache.save(fileUrl, bodyWifi, const {});
+    await ws.saveAs('Home');
+    await ws.saveAs('Work');
+    final controller = SubscriptionController();
+    addTearDown(controller.dispose);
+    await controller.init();
+    await controller.rehydrationDone;
+    expect(controller.entries.single.list.nodes, hasLength(2));
+
+    final entered = Completer<void>();
+    final release = Completer<void>();
+    final previousObserver = SettingsStorage.saveObserver;
+    SettingsStorage.saveObserver = (doc) {
+      previousObserver?.call(doc);
+      if (controller.entries.single.url != fileUrl && !entered.isCompleted) {
+        beforeSupportPath = () async {
+          beforeSupportPath = null; // Only the old cleanup waits here.
+          if (!entered.isCompleted) entered.complete();
+          await release.future;
+        };
+      }
+    };
+    final edit = controller.updateSourceAt(0,
+        fileBody: bodyWifi.replaceAll('#W', '#Edited'));
+    try {
+      await entered.future.timeout(const Duration(seconds: 20));
+      expect(await ws.load('Home', stopVpn: () async => false),
+          WorkspaceLoadOutcome.loaded);
+      expect(await HttpCache.loadBody(fileUrl), bodyWifi);
+    } finally {
+      beforeSupportPath = null;
+      SettingsStorage.saveObserver = previousObserver;
+      release.complete();
+      await edit;
+    }
+    expect(await HttpCache.loadBody(fileUrl), bodyWifi,
+        reason: 'cleanup from Work must not touch the loaded Home cache');
+    final fresh = SubscriptionController();
+    addTearDown(fresh.dispose);
+    await fresh.init();
+    await fresh.rehydrationDone;
+    expect(fresh.entries.single.list.nodes, hasLength(2));
+  });
 
   test('РЕГРЕСС (а): отложенный фетч старого контроллера не трогает новый слот',
       () async {

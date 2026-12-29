@@ -614,7 +614,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       final body = list.cacheKey == list.url &&
               _legacyDefaultUnavailable.contains(list.url)
           ? null
-          : await HttpCache.loadBody(list.cacheKey);
+          : await HttpCache.loadBody(list.cacheKey,
+              stillCurrent: () => _isCurrentRequest(entry, list));
       _hydrateReadUs += clock.elapsedMicroseconds;
       if (!_isCurrentRequest(entry, list)) return;
       if (body == null || body.isEmpty) {
@@ -2240,7 +2241,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
           headers: result.headers);
       await _persist();
       if (!stale && old.cacheKey != next.cacheKey) {
-        await _removeCacheIfOrphan(old.cacheKey, except: entry);
+        await _removeCacheIfOrphan(old.cacheKey);
       }
       notifyListeners();
       AppLog.I.info(
@@ -2355,9 +2356,13 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     final trusted = {...current.trustedRedirectOrigins, origin.origin};
     final next = current.copyWith(trustedRedirectOrigins: trusted.toList());
     if (current.cacheKey != next.cacheKey) {
-      await HttpCache.copy(current.cacheKey, next.cacheKey);
+      await HttpCache.copy(current.cacheKey, next.cacheKey,
+          stillCurrent: () => _isCurrentRequest(entry, requested));
     }
-    if (!identical(entry.list, current) || stale) return false;
+    if (!identical(entry.list, current) ||
+        !_isCurrentRequest(entry, requested)) {
+      return false;
+    }
     entry._replaceList(next);
     await _persist(keepDirtyFlag: true);
     return !stale && identical(entry.list, next);
@@ -2376,9 +2381,15 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     if (previous.cacheKey != next.cacheKey) {
       // Entering an adapter from a legacy shared URL should not overwrite
       // the snapshot of another subscription when switching back.
-      if (id != null) await HttpCache.copy(previous.cacheKey, next.cacheKey);
+      if (id != null) {
+        await HttpCache.copy(previous.cacheKey, next.cacheKey,
+            stillCurrent: () => _isCurrentRequest(entry, previous));
+      }
     }
-    if (!identical(entry.list, previous) || stale) return;
+    if (!identical(entry.list, previous) ||
+        !_isCurrentRequest(entry, previous)) {
+      return;
+    }
     entry._replaceList(next);
     await _persist(keepDirtyFlag: true);
     notifyListeners();
@@ -2832,8 +2843,10 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
   }
 
   Future<void> replaceList(int index, ServerList next) async {
-    if (index < 0 || index >= _entries.length) return;
-    final prev = _entries[index].list;
+    if (stale || index < 0 || index >= _entries.length) return;
+    final entry = _entries[index];
+    final prev = entry.list;
+    String? orphanedKey;
     // §603 (вопрос 5 аудита §591, решение A) — смена адреса без фетча (Debug
     // API `PUT /subs/{id}`): прежние узлы и кэш живут до первого успешного
     // обновления по новому адресу. Кэш адресован URL — переносим его под
@@ -2841,24 +2854,30 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     if (prev is SubscriptionServers &&
         next is SubscriptionServers &&
         prev.url != next.url) {
-      await HttpCache.copy(prev.cacheKey, next.cacheKey);
-      await _removeCacheIfOrphan(prev.cacheKey, except: _entries[index]);
+      await HttpCache.copy(prev.cacheKey, next.cacheKey,
+          stillCurrent: () => _isCurrentRequest(entry, prev));
+      if (!_isCurrentRequest(entry, prev)) return;
+      orphanedKey = prev.cacheKey;
     }
-    _entries[index]._replaceList(next);
+    if (stale || !_entries.contains(entry)) return;
+    entry._replaceList(next);
     await _persist();
+    if (orphanedKey != null) await _removeCacheIfOrphan(orphanedKey);
     notifyListeners();
   }
 
-  /// §603 — кэш адресован URL, и две записи с одним URL делят его: удаляем,
-  /// только если адрес больше никому не нужен.
-  Future<void> _removeCacheIfOrphan(String key,
-      {required SubscriptionEntry except}) async {
-    if (stale || _legacyDefaultUnavailable.contains(key)) return;
-    final used = _entries.any((e) =>
-        !identical(e, except) &&
-        e.list is SubscriptionServers &&
-        (e.list as SubscriptionServers).cacheKey == key);
-    if (!used) await HttpCache.remove(key);
+  /// §603 — a snapshot is removed only while this scene owns it and no
+  /// current source refers to its key. Recheck after asynchronous path I/O.
+  Future<void> _removeCacheIfOrphan(String key) async {
+    bool stillOrphan() =>
+        !stale &&
+        !_legacyDefaultUnavailable.contains(key) &&
+        !_entries.any((e) =>
+            e.list is SubscriptionServers &&
+            (e.list as SubscriptionServers).cacheKey == key);
+    if (stillOrphan()) {
+      await HttpCache.remove(key, stillCurrent: stillOrphan);
+    }
   }
 
   /// §652 (б) — [ensureHydrated] для всех включённых подписок без узлов.
@@ -3274,7 +3293,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     // Новый файл — только через Edit source → Choose file (updateSourceAt).
     final isFile = isFileSubscription(list.url);
     if (isFile && prefetched == null) {
-      final body = await HttpCache.loadBody(list.cacheKey);
+      final body = await HttpCache.loadBody(list.cacheKey,
+          stillCurrent: () => _isCurrentRequest(entry, list));
       if (body == null || body.isEmpty) {
         // §734 — раньше пропуск молчал (debug): пользователь жал Update и не
         // видел ничего. Признак [SubscriptionEntry.fileNeedsRepick] уже
@@ -3283,8 +3303,12 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
             'its file is not on this device — choose it again via Edit source');
         return false;
       }
-      prefetched =
-          FetchResult(body, null, await HttpCache.loadHeaders(list.cacheKey) ?? {});
+      prefetched = FetchResult(
+          body,
+          null,
+          await HttpCache.loadHeaders(list.cacheKey,
+                  stillCurrent: () => _isCurrentRequest(entry, list)) ??
+              {});
     }
     if (!_isCurrentRequest(entry, list)) return false;
     final pre = prefetched;
