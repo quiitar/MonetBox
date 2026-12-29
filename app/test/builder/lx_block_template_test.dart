@@ -172,6 +172,17 @@ void main() {
     expect(((r['wg'] as Map)['idle'] as Map)['build_max'], 0);
   });
 
+  test('rc.15 — лимит туннелей не превращается в мягкий потолок', () {
+    for (final limit in ['3', '5', '8', '12']) {
+      final r = lx({'wg_build_max': limit}) as Map;
+      final idle = (r['wg'] as Map)['idle'] as Map;
+      expect(idle['build_max'], int.parse(limit));
+      // Без ключа ядро сохраняет build_overflow=wait. Включение build
+      // сверх лимита потребовало бы отдельного решения по ресурсам.
+      expect(idle.containsKey('build_overflow'), isFalse);
+    }
+  });
+
   test('758 — ядро lx.36: прежние плоские ключи сна не пишутся (ошибка загрузки)', () {
     for (final vars in <Map<String, String>>[
       {},

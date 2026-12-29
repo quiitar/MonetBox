@@ -4,6 +4,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/services/config_dirty_check.dart';
+import 'package:lxbox/services/backup_service.dart';
+import 'package:lxbox/services/subscription/subscription_identity.dart';
+import 'package:lxbox/services/payloads/request_headers.dart';
 import 'package:lxbox/services/debug/context.dart';
 import 'package:lxbox/services/debug/debug_registry.dart';
 import 'package:lxbox/services/debug/handlers/backup.dart';
@@ -105,6 +108,206 @@ void main() {
     await PendingGroupPicks.read();
     PendingGroupPicks.resetForTesting();
     await box.dispose();
+  });
+
+  const donorHwid = '11111111111111111111111111111111';
+  const localHwid = '22222222222222222222222222222222';
+
+  Future<BackupContents> donorBackup() async {
+    return BackupContents(
+      storage: {
+        'storage_version': 3,
+        'sources': [
+          {
+            'kind': 'subscription',
+            'id': 'donor',
+            'name': 'Donor',
+            'url': 'https://example.invalid/sub',
+            'enabled': false,
+          },
+          {
+            'kind': 'subscription',
+            'id': 'donor-2',
+            'name': 'Donor 2',
+            'url': 'https://example.invalid/another',
+            'enabled': false,
+          },
+        ],
+        'vars': {
+          SubscriptionIdentity.varHwid: donorHwid,
+          SubscriptionIdentity.varSendHwid: 'true',
+          SubscriptionIdentity.varUserAgent: 'Donor/1',
+          SubscriptionIdentity.varDeviceOs: 'android',
+          SubscriptionIdentity.varVerOs: '13',
+          SubscriptionIdentity.varDeviceModel: 'Donor phone',
+        },
+      },
+    );
+  }
+
+  Future<void> seedIdentity({bool custom = false, bool withSub = false}) async {
+    await SettingsStorage.setVar(SubscriptionIdentity.varHwid, localHwid);
+    if (custom) {
+      await SubscriptionIdentity.saveProfile(
+        const SubscriptionIdentityOverride(
+          hwid: localHwid,
+          sendHwid: false,
+          userAgent: 'Local/1',
+          deviceOs: 'android',
+          verOs: '15',
+          deviceModel: 'Local phone',
+        ),
+      );
+    }
+    if (withSub) await SettingsStorage.saveServerLists([sub(urlKept)]);
+    await SubscriptionIdentity.init();
+    expect(SubscriptionIdentity.hwid, localHwid);
+  }
+
+  for (final (merge, custom, withSub, expected) in [
+    (true, false, false, donorHwid),
+    (true, false, true, localHwid),
+    (true, true, false, localHwid),
+    (true, true, true, localHwid),
+    (false, true, true, donorHwid),
+  ]) {
+    test(
+      'backup identity merge=$merge custom=$custom existing=$withSub',
+      () async {
+        await seedIdentity(custom: custom, withSub: withSub);
+        final file = await donorBackup();
+        final workspace = WorkspaceController.I;
+        final generation = workspace.generation;
+        Map<String, String>? headersAtRemount;
+        // The first listener to see the new generation sees the new identity
+        // before HomeScreen can start an automatic subscription refresh.
+        void listener() {
+          if (workspace.generation != generation) {
+            headersAtRemount = SubscriptionIdentity.fetchHeaders();
+          }
+        }
+
+        workspace.addListener(listener);
+        addTearDown(() => workspace.removeListener(listener));
+        const service = BackupService();
+        final preview = await service.previewMerge(file);
+        final result = await workspace.runExternalWrite(
+          () => service.applyImport(
+            file,
+            merge: merge,
+            include: {BackupCategory.serverLists, BackupCategory.appSettings},
+          ),
+        );
+        expect(result.errors, isEmpty);
+        expect(
+          await SettingsStorage.getVar(SubscriptionIdentity.varHwid, ''),
+          expected,
+        );
+        expect(SubscriptionIdentity.hwid, expected);
+        expect(workspace.generation, generation + 1);
+        expect(
+          headersAtRemount!['x-hwid'],
+          custom && merge ? isNull : expected,
+        );
+        final headers = await resolveSubscriptionIdentityHeaders(null, null);
+        if (custom && merge) {
+          expect(headers, {'User-Agent': 'Local/1'});
+          // The bundled adapter is loaded locally, never fetched from network.
+          expect(
+            await resolveSubscriptionIdentityHeaders(null, 'happ-android'),
+            {'User-Agent': 'Local/1'},
+          );
+          expect(SubscriptionIdentity.deviceModelOverride, 'Local phone');
+          expect(SubscriptionIdentity.verOsOverride, '15');
+        } else if (expected == donorHwid) {
+          expect(headers['User-Agent'], 'Donor/1');
+          expect(headers['x-device-model'], 'Donor phone');
+          expect(headers['x-ver-os'], '13');
+        } else {
+          expect(SubscriptionIdentity.userAgentOverride, isEmpty);
+          expect(SubscriptionIdentity.deviceOsOverride, isEmpty);
+          expect(SubscriptionIdentity.verOsOverride, isEmpty);
+          expect(SubscriptionIdentity.deviceModelOverride, isEmpty);
+        }
+        if (merge && !custom && !withSub) {
+          expect(preview[BackupCategory.appSettings]!.added, greaterThan(0));
+        }
+        expect(await SettingsStorage.getServerLists(),
+            hasLength(merge && withSub ? 3 : 2));
+        // A custom subscription's independently saved identity is not replaced
+        // by the newly restored global profile.
+        final perSub = await resolveSubscriptionIdentityHeaders(
+          const SubscriptionIdentityOverride(
+            hwid: 'per-sub',
+            sendHwid: true,
+            userAgent: 'PerSub/1',
+            deviceOs: 'android',
+            verOs: '12',
+            deviceModel: 'Independent',
+          ),
+          null,
+        );
+        expect(perSub['x-hwid'], 'per-sub');
+        expect(perSub['User-Agent'], 'PerSub/1');
+      },
+    );
+  }
+
+  test('merge only selected server lists does not import identity', () async {
+    await seedIdentity();
+    const service = BackupService();
+    final file = await donorBackup();
+    await WorkspaceController.I.runExternalWrite(
+      () => service.applyImport(
+        file,
+        merge: true,
+        include: {BackupCategory.serverLists},
+      ),
+    );
+    expect(SubscriptionIdentity.hwid, localHwid);
+    expect(SubscriptionIdentity.userAgentOverride, isEmpty);
+  });
+
+  test('workspace switch reloads identity including opt-out', () async {
+    final workspace = WorkspaceController.I;
+    await seedIdentity(custom: true);
+    await workspace.saveAs('Local profile');
+    await SubscriptionIdentity.saveProfile(
+      const SubscriptionIdentityOverride(
+        hwid: donorHwid,
+        sendHwid: true,
+        userAgent: 'Donor/1',
+        deviceOs: 'android',
+        verOs: '13',
+        deviceModel: 'Donor phone',
+      ),
+    );
+    await workspace.saveAs('Donor profile');
+    expect(
+      await workspace.load('Local profile', stopVpn: () async => false),
+      WorkspaceLoadOutcome.loaded,
+    );
+    expect(SubscriptionIdentity.hwid, localHwid);
+    expect(await resolveSubscriptionIdentityHeaders(null, null), {
+      'User-Agent': 'Local/1',
+    });
+  });
+
+  test('restore without HWID generates a new persisted identity', () async {
+    await seedIdentity();
+    await WorkspaceController.I.runExternalWrite(
+      () => SettingsStorage.replaceRaw({
+        'storage_version': 3,
+        'vars': {SubscriptionIdentity.varSendHwid: 'true'},
+      }),
+    );
+    final generated = SubscriptionIdentity.hwid;
+    expect(generated, matches(RegExp(r'^[0-9a-f]{32}$')));
+    expect(generated, isNot(localHwid));
+    expect(
+      await SettingsStorage.getVar(SubscriptionIdentity.varHwid, ''),
+      generated,
+    );
   });
 
   test(

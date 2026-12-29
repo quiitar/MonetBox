@@ -31,6 +31,63 @@ const Set<String> kRoutingStorageKeys = {
   kMixinsKey, // §704 — миксины итогового конфига
 };
 
+const _hwidKey = 'subscription_hwid';
+const _identityKeys = {
+  _hwidKey,
+  'subscription_user_agent',
+  'subscription_send_hwid',
+  'subscription_device_os',
+  'subscription_ver_os',
+  'subscription_device_model',
+};
+
+/// A fresh recipient may adopt a backed-up global identity. An existing
+/// subscription may already be bound to the local profile, including disabled
+/// subscriptions. A deliberately configured device profile or HWID opt-out
+/// belongs to the recipient even before they add their first subscription.
+bool canRestoreGlobalIdentity(Map<String, dynamic> doc) {
+  final sources = doc[kSourcesKey];
+  if (sources != null &&
+      (sources is! List ||
+          sources.any((s) => s is Map && s['kind'] == 'subscription'))) {
+    return false;
+  }
+  final vars = doc['vars'];
+  if (vars == null) return true;
+  if (vars is! Map) return false;
+  // saveProfile persists all six fields, including empty overrides and an
+  // explicit send flag. Even a user who changes only the HWID has chosen a
+  // profile. Startup generation normally persists only the HWID.
+  if (_identityKeys.every(vars.containsKey)) return false;
+  return vars['subscription_send_hwid']?.toString().trim() != 'false' &&
+      !_identityKeys
+          .where((key) => key != _hwidKey && key != 'subscription_send_hwid')
+          .any((key) => (vars[key]?.toString().trim() ?? '').isNotEmpty);
+}
+
+/// Accept the same printable HTTP header characters as a device profile.
+bool _validIdentityHeader(Object? value) =>
+    value is String &&
+    value.length <= 256 &&
+    value.codeUnits.every((c) => (c >= 32 && c <= 126) ||
+        (c >= 160 && c <= 255));
+
+/// A corrupt, blank or incomplete donor profile must not replace a working
+/// recipient identity. All supplied headers and the privacy flag are checked.
+bool _validDonorIdentity(Map value) {
+  final hwid = value[_hwidKey];
+  return hwid is String &&
+      hwid.trim().isNotEmpty &&
+      _identityKeys.every((key) {
+        if (!value.containsKey(key)) return true;
+        final field = value[key];
+        if (key == 'subscription_send_hwid') {
+          return field == 'true' || field == 'false';
+        }
+        return _validIdentityHeader(field);
+      });
+}
+
 /// §633 — слияние документа настроек при импорте бэкапа в режиме Merge.
 ///
 /// Правило одно для всех ключей: Merge добавляет то, чего у получателя нет, и
@@ -48,7 +105,7 @@ const Set<String> kRoutingStorageKeys = {
 /// | `dns.rules` | preset — `ref`, template — `name`, прочие — `id` или отпечаток | новые в конец |
 /// | `tun_apps` | пакет | объединение пакетов; режим получателя, если он не `off` |
 /// | `sources` | `id`, у цепочки — `tag` | новые в конец (вход Debug API; UI сливает источники на моделях) |
-/// | `vars` | подключ | отсутствующие у получателя подключи |
+/// | `vars` | подключ | отсутствующие у получателя подключи; профиль устройства из файла только для нового получателя |
 /// | прочие ключи | ключ | только отсутствующие у получателя |
 ///
 /// [takeWhole] — ключи, которые берутся из файла целиком, а не сливаются:
@@ -65,8 +122,11 @@ StorageMergeStats mergeStorageDoc(
   Map<String, dynamic> current,
   Map<String, dynamic> incoming, {
   Set<String> takeWhole = const {},
+  // BackupService merges models first; capture eligibility before that write.
+  bool? restoreGlobalIdentity,
 }) {
   final stats = StorageMergeStats();
+  final canRestore = restoreGlobalIdentity ?? canRestoreGlobalIdentity(current);
   for (final entry in incoming.entries) {
     final key = entry.key;
     final value = entry.value;
@@ -116,23 +176,34 @@ StorageMergeStats mergeStorageDoc(
       continue;
     }
     if (key == 'vars' && value is Map) {
-      if (have is Map) {
-        final vars = current[key] = _map(have);
-        for (final v in value.entries) {
-          final vk = v.key.toString();
-          if (vars.containsKey(vk)) {
-            stats.keptKeys.add('vars.$vk');
-          } else {
-            vars[vk] = deepCloneJson(v.value);
-            stats.addedKeys.add('vars.$vk');
-          }
+      final vars = current[key] = have is Map ? _map(have) : <String, dynamic>{};
+      final takeIdentity = canRestore && _validDonorIdentity(value);
+      // A backup may intentionally have no HWID because transmission was
+      // disabled. Only the opt-out can travel independently; metadata
+      // without a valid matching identifier must never be merged.
+      final takeOptOut = canRestore &&
+          !value.containsKey(_hwidKey) &&
+          value['subscription_send_hwid'] == 'false';
+      for (final v in value.entries) {
+        final vk = v.key.toString();
+        final identity = _identityKeys.contains(vk);
+        final restoreIdentityField =
+            takeIdentity || (takeOptOut && vk == 'subscription_send_hwid');
+        // Keep the entire recipient identity when it is already in use,
+        // explicitly customized, or the donor profile is incomplete.
+        if (identity && !restoreIdentityField) {
+          stats.keptKeys.add('vars.$vk');
+          continue;
         }
-        continue;
-      }
-      // У получателя `vars` нет — берётся целиком: все подключи новые.
-      current[key] = deepCloneJson(value);
-      for (final vk in value.keys) {
-        stats.addedKeys.add('vars.$vk');
+        // On a fresh installation a valid file identity replaces generated
+        // defaults as a coherent profile, not an isolated HWID.
+        if (vars.containsKey(vk) &&
+            (!(identity && restoreIdentityField) || vars[vk] == v.value)) {
+          stats.keptKeys.add('vars.$vk');
+        } else {
+          vars[vk] = deepCloneJson(v.value);
+          stats.addedKeys.add('vars.$vk');
+        }
       }
       continue;
     }

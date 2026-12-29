@@ -37,6 +37,117 @@ void main() {
     'vars': ?vars,
   };
 
+  group('mergeStorageDoc — HWID', () {
+    Map<String, dynamic> doc(String hwid, {String? kind,
+        Map<String, dynamic> identity = const {}}) => {
+      'vars': {'subscription_hwid': hwid, 'log_level': 'warn', ...identity},
+      if (kind != null) 'sources': [{'kind': kind, 'id': 'mine'}],
+    };
+    String hwidOf(Map<String, dynamic> data) =>
+        (data['vars'] as Map)['subscription_hwid'] as String;
+
+    test('a fresh recipient restores HWID before incoming sources are merged', () {
+      for (final kind in [null, 'server', 'folder']) {
+        final mine = doc('mine', kind: kind);
+        final file = {
+          'sources': [{'kind': 'subscription', 'id': 'donor'}],
+          'vars': {'subscription_hwid': 'donor', 'log_level': 'info'},
+        };
+        final result = mergeStorageDoc(mine, file);
+        expect(hwidOf(mine), 'donor', reason: '$kind');
+        expect(mine['vars']['log_level'], 'warn');
+        expect(result.addedKeys, contains('vars.subscription_hwid'));
+        expect(file['vars'], {'subscription_hwid': 'donor', 'log_level': 'info'});
+      }
+    });
+
+    test('existing subscriptions and local profiles protect their identity', () {
+      for (final mine in [
+        doc('mine', kind: 'subscription'),
+        doc('mine', identity: {'subscription_user_agent': 'Local/1'}),
+        doc('mine', identity: {'subscription_device_model': 'Local phone'}),
+        doc('mine', identity: {'subscription_send_hwid': 'false'}),
+      ]) {
+        final originalVars = Map.of(mine['vars'] as Map);
+        final result = mergeStorageDoc(mine, doc('donor', identity: {
+          'subscription_send_hwid': 'true',
+          'subscription_user_agent': 'Donor/1',
+          'subscription_device_model': 'Donor phone',
+        }));
+        expect(mine['vars'], originalVars);
+        expect(result.keptKeys, contains('vars.subscription_hwid'));
+      }
+    });
+
+    test('missing or malformed donor HWID does not mix donor metadata', () {
+      for (final fields in [
+        <String, dynamic>{},
+        {'subscription_hwid': ''},
+        {'subscription_hwid': 'bad\nheader'},
+        {'subscription_hwid': null},
+        {'subscription_hwid': 123},
+      ]) {
+        final mine = doc('mine');
+        mergeStorageDoc(mine, {'vars': {
+          ...fields,
+          'subscription_send_hwid': 'true',
+          'subscription_user_agent': 'Donor/1',
+          'subscription_device_model': 'Donor phone',
+        }});
+        expect(mine['vars'], {'subscription_hwid': 'mine', 'log_level': 'warn'});
+      }
+    });
+
+    test('HWID-less donor opt-out keeps the local identifier and metadata', () {
+      final mine = doc('mine', identity: {'subscription_send_hwid': 'true'});
+      mergeStorageDoc(mine, {'vars': {
+        'subscription_send_hwid': 'false',
+        'subscription_user_agent': 'Donor/1',
+        'subscription_device_model': 'Donor phone',
+      }});
+      expect(mine['vars'], {
+        'subscription_hwid': 'mine', 'log_level': 'warn',
+        'subscription_send_hwid': 'false',
+      });
+    });
+
+    test('explicitly saved HWID-only profile keeps its chosen identifier', () {
+      final mine = doc('22222222222222222222222222222222', identity: {
+        'subscription_send_hwid': 'true',
+        'subscription_user_agent': '',
+        'subscription_device_os': '',
+        'subscription_ver_os': '',
+        'subscription_device_model': '',
+      });
+      mergeStorageDoc(mine, doc('11111111111111111111111111111111'));
+      expect(hwidOf(mine), '22222222222222222222222222222222');
+    });
+
+    test('valid donor HWID with malformed identity fields is not restored', () {
+      for (final (key, value) in [
+        ('subscription_device_model', 'bad\nheader'),
+        ('subscription_device_model', 123),
+        ('subscription_user_agent', List.filled(257, 'x').join()),
+        ('subscription_send_hwid', 'unknown'),
+      ]) {
+        final mine = doc('mine');
+        mergeStorageDoc(mine, doc('donor', identity: {
+          'subscription_user_agent': 'Donor/1',
+          key: value,
+        }));
+        expect(mine['vars'], {'subscription_hwid': 'mine', 'log_level': 'warn'});
+      }
+    });
+
+    test('blank, null and non-string backup HWIDs cannot replace local HWID', () {
+      for (final value in ['', ' ', null, 123, 'bad\nheader']) {
+        final mine = doc('mine');
+        mergeStorageDoc(mine, {'vars': {'subscription_hwid': value}});
+        expect(hwidOf(mine), 'mine');
+      }
+    });
+  });
+
   group('mergeStorageDoc — правила', () {
     test('новые — в конец пользовательских, совпавшие по id и по содержимому '
         'пропущены', () {

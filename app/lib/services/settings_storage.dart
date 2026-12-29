@@ -1692,12 +1692,14 @@ class SettingsStorage {
   static Future<List<String>> replaceRaw(
     Map<String, dynamic> snapshot, {
     bool merge = false,
+    bool? restoreGlobalIdentity,
     bool Function(String key)? keepTopLevel,
     bool Function(String varKey)? keepVar,
     void Function(StorageMergeStats stats)? onMerged,
   }) =>
       _replaceRaw(snapshot,
           merge: merge,
+          restoreGlobalIdentity: restoreGlobalIdentity,
           keepTopLevel: keepTopLevel,
           keepVar: keepVar,
           onMerged: onMerged);

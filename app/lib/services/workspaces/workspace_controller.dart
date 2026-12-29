@@ -7,6 +7,7 @@ import '../automation/automation_sync.dart';
 import '../l10n/locale_controller.dart';
 import '../pending_group_picks.dart';
 import '../settings_storage.dart';
+import '../subscription/subscription_identity.dart';
 import '../template_loader.dart';
 import 'workspace_store.dart';
 
@@ -305,6 +306,23 @@ class WorkspaceController extends ChangeNotifier {
     });
     // §605 — гейты + receiver'ы: набор мог принести другой тумблер приёма.
     await _step('automation', syncAutomationFromStorage);
+    // The global HTTP identity must match the restored workspace before
+    // HomeScreen can start fetching subscriptions after generation changes.
+    try {
+      await SubscriptionIdentity.init();
+    } catch (_) {
+      // Never let a failing reload reuse the previous workspace's identity.
+      // Avoid logging the underlying error, which may contain profile values.
+      SubscriptionIdentity.apply(
+        sendHwid: false,
+        hwid: '',
+        userAgentOverride: '',
+        deviceOsOverride: '',
+        verOsOverride: '',
+        deviceModelOverride: '',
+      );
+      AppLog.I.error('workspaces: reload step "subscription identity" failed');
+    }
   }
 
   static Future<void> _step(String what, Future<void> Function() f) async {

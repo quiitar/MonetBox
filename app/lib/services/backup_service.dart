@@ -440,6 +440,19 @@ class BackupService {
       final mergeChains = mergeServerLists;
       final filtered = _filterStorage(raw, include: include);
       if (merge) filtered.remove(kSourcesKey);
+      // The model-level merge writes sources before replacing vars. Inspect
+      // the recipient BEFORE that write, otherwise the donor subscriptions
+      // would make a fresh recipient look like a device already in use.
+      bool? restoreGlobalIdentity;
+      if (mergeServerLists) {
+        try {
+          restoreGlobalIdentity =
+              canRestoreGlobalIdentity(await SettingsStorage.exportRaw());
+        } catch (_) {
+          // Fail closed: an unreadable recipient must keep its identity.
+          restoreGlobalIdentity = false;
+        }
+      }
 
       if (mergeServerLists) {
         for (final e in contents._serverLists.corrupt) {
@@ -504,6 +517,7 @@ class BackupService {
         final dropped = await SettingsStorage.replaceRaw(
           filtered,
           merge: merge,
+          restoreGlobalIdentity: restoreGlobalIdentity,
           keepTopLevel: (k) {
             final cat = categoryOfTopLevelKey(k);
             return cat != null && !include.contains(cat);

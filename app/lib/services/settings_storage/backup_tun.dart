@@ -39,6 +39,7 @@ Future<Map<String, dynamic>> _dumpCache() async {
 Future<List<String>> _replaceRaw(
   Map<String, dynamic> snapshot, {
   bool merge = false,
+  bool? restoreGlobalIdentity,
   bool Function(String key)? keepTopLevel,
   bool Function(String varKey)? keepVar,
   void Function(StorageMergeStats stats)? onMerged,
@@ -61,6 +62,7 @@ Future<List<String>> _replaceRaw(
   // заменял ключ получателя.
   final current = await _load();
   final stats = mergeStorageDoc(current, filtered,
+      restoreGlobalIdentity: restoreGlobalIdentity,
       takeWhole: await _isFactoryRouting(current)
           ? kRoutingStorageKeys
           : const <String>{});

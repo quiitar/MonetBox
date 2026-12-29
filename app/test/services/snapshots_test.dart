@@ -239,7 +239,13 @@ void main() {
     SettingsStorage.resetCacheForTesting();
     await write(settings(), jsonEncode({
       'storage_version': 3,
-      'vars': {'scene': 'before', 'dns_final': 'a', 'dns_default_domain_resolver': 'a'},
+      'vars': {
+        'scene': 'before',
+        'dns_final': 'a',
+        'dns_default_domain_resolver': 'a',
+        // A running app has already generated an HWID before a snapshot.
+        'subscription_hwid': 'h',
+      },
       'dns': {
         'servers': [
           for (final t in ['a', 'b'])

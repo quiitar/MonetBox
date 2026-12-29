@@ -196,6 +196,7 @@ jobs:
         run: |
           bash scripts/test-beta-release.sh
           python3 scripts/test-apk-signer.py
+          python3 scripts/test-core-callbacks.py
 
       - name: Flutter version pin
         id: flutter_pin
@@ -827,6 +828,15 @@ jobs:
             fi
           done
 
+      - name: Verify core callbacks are not merged by R8 (APK)
+        # Inspect the actual compiled code for every ABI, including build-fast.
+        run: |
+          set -euo pipefail
+          for apk in build/app/outputs/flutter-apk/app-*-release.apk; do
+            echo "Checking core callbacks in $apk"
+            python3 ../scripts/check-core-callbacks.py "$apk"
+          done
+
       - name: Upload APKs (release)
         # Все 4 таргета: universal + 3 per-ABI.
         uses: actions/upload-artifact@v7
@@ -868,6 +878,10 @@ jobs:
             --build-name "$VERSION_NAME" --build-number "$CODE"
           echo "::endgroup::"
           ls -la build/app/outputs/bundle/release/app-release.aab
+
+      - name: Verify core callbacks are not merged by R8 (AAB)
+        if: github.event.inputs.run_mode != 'build-fast' && github.event.inputs.run_mode != 'beta-release' && github.event.inputs.run_mode != 'stable-release'
+        run: python3 ../scripts/check-core-callbacks.py build/app/outputs/bundle/release/app-release.aab
 
       - name: Upload AAB (release)
         if: github.event.inputs.run_mode != 'build-fast' && github.event.inputs.run_mode != 'beta-release' && github.event.inputs.run_mode != 'stable-release'

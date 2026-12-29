@@ -153,7 +153,8 @@ android {
                 }
             // §624 — sora-editor: jcodings/joni/tm4e ищут классы по имени,
             // без keep-правил release падает при открытии редактора.
-            proguardFiles("proguard-sora.pro")
+            // Keep the core callbacks separate (Android 8 JIT regression).
+            proguardFiles("proguard-sora.pro", "proguard-libbox.pro")
         }
     }
 
