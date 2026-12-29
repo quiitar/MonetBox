@@ -47,6 +47,13 @@ def apk_name(tag, variant='universal'):
     require(variant in VARIANTS,'Unexpected APK variant')
     return f'LxBox-{stable_tag(tag)}-{variant}.apk'
 
+def telegram_apk_name(asset_name):
+    # GitHub/OTA keep the legacy asset name. Only the Telegram document name changes.
+    match = re.fullmatch(r'LxBox-(v[0-9.]+)-universal\.apk', asset_name)
+    require(match is not None, 'Unexpected universal APK filename')
+    return f'MonetBox-{stable_tag(match[1])}-universal.apk'
+
+
 def file_sha(path):
     with Path(path).open('rb') as f: return hashlib.file_digest(f,'sha256').hexdigest()
 
@@ -139,7 +146,7 @@ def photo_caption(tag,notes):
 def apk_caption(tag,size,digest):
     require(type(size) is int and 0<size<=300*1024*1024 and SHA256.fullmatch(digest),'Invalid verified APK metadata')
     return validate_caption(f'<b>MonetBox {stable_tag(tag)}</b> · <code>Stable</code>\n'
-        f'<code>{apk_name(tag)}</code>\n{size/1024/1024:.1f} МБ · Android 7.0+\n'
+        f'<code>{telegram_apk_name(apk_name(tag))}</code>\n{size/1024/1024:.1f} МБ · Android 7.0+\n'
         'Универсальная сборка · arm64-v8a, armeabi-v7a, x86_64\n\n'
         f'SHA-256: <code>{digest}</code>\n\n#monetbox #apk #stable')
 
@@ -205,7 +212,7 @@ class TelegramBot:
 async def deliver(bot,client,peer,banner,apk,digest,caption,file_caption,keyboard):
     # Upload first without publishing so a failed (large) upload cannot leave an orphan banner.
     require(file_sha(apk)==digest,'APK changed before upload')
-    uploaded=await client.upload_file(str(apk),file_name=Path(apk).name)
+    uploaded=await client.upload_file(str(apk),file_name=telegram_apk_name(Path(apk).name))
     require(file_sha(apk)==digest,'APK changed during upload')
     bot.send_photo(banner,caption,keyboard)
     try:
