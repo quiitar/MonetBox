@@ -1,0 +1,135 @@
+"""Offline release poster and stable-only guards. Never contacts GitHub/Telegram."""
+import asyncio
+import hashlib
+import tempfile
+import unittest
+from pathlib import Path
+from unittest.mock import AsyncMock, Mock
+
+import poster
+
+TAG = 'v2.27.4'
+SHA = 'a' * 40
+REPO = 'https://github.com/quiitar/MonetBox'
+URL = REPO + '/releases/tag/' + TAG
+NOTES = '# MonetBox v2.27.4\n\n<details open>\n<summary>English</summary>\n- English only.\n</details>\n<details open>\n<summary>Русский</summary>\n- **Сигнал.** Цвет & <контур>. `code` [Документация](https://example.test/a?x=1&y=2)\n- Исправления стабильности.\n</details>\n<details open>\n<summary>简体中文</summary>\n- 中文\n</details>\n'
+
+
+def fixture(folder):
+    assets = []
+    sums = []
+    for variant in poster.VARIANTS:
+        name = f'LxBox-{TAG}-{variant}.apk'
+        data = ('APK fixture ' + variant).encode()
+        digest = hashlib.sha256(data).hexdigest()
+        assets.append(dict(name=name, state='uploaded', size=len(data), digest='sha256:'+digest,
+                           browser_download_url=REPO+'/releases/download/'+TAG+'/'+name))
+        sums.append(digest+'  '+name+'\n')
+        if variant == 'universal': (folder/name).write_bytes(data)
+    checksum = ''.join(sums).encode()
+    (folder/'checksums.txt').write_bytes(checksum)
+    assets.append(dict(name='checksums.txt',state='uploaded',size=len(checksum),digest='sha256:'+hashlib.sha256(checksum).hexdigest(),browser_download_url=REPO+'/releases/download/'+TAG+'/checksums.txt'))
+    release = dict(id=42, name='MonetBox '+TAG, tag_name=TAG, target_commitish=SHA, draft=False, prerelease=False, html_url=URL, published_at='2026-12-29T00:00:00Z', body=NOTES, assets=assets)
+    ref = dict(ref='refs/tags/'+TAG, object=dict(type='commit',sha=SHA))
+    return release,ref
+
+
+class PosterTest(unittest.TestCase):
+    def test_caption_russian_tags_escaping_and_limit(self):
+        cap=poster.photo_caption(TAG,NOTES)
+        self.assertIn('#monetbox #stable', cap)
+        self.assertIn('<blockquote expandable>',cap)
+        self.assertIn('Цвет &amp; &lt;контур&gt;',cap)
+        self.assertIn('<b>Сигнал.</b>',cap)
+        self.assertIn('<code>code</code>',cap)
+        self.assertNotIn('English only',cap)
+        self.assertNotIn('中文',cap)
+        self.assertIn(URL,cap)
+        poster.validate_caption(cap)
+        long=NOTES.replace('- Исправления стабильности.','\n'.join('- <очень> длинное изменение '+('русский текст '*12) for _ in range(25)))
+        result=poster.photo_caption(TAG,long)
+        self.assertIn('полный список',result)
+        poster.validate_caption(result)
+        self.assertLessEqual(len(result.encode('utf-16-le'))//2,1024)
+
+    def test_long_changelog_keeps_all_short_topic_summaries(self):
+        previous = '- Исправления стабильности.'
+        bullets = '\n'.join(f'- **Тема {i}.** Короткое описание. ' + 'Длинное дополнительное объяснение. '*30 for i in range(1,5))
+        notes = NOTES.replace(previous, bullets)
+        caption = poster.photo_caption(TAG,notes)
+        for i in range(1,5): self.assertIn(f'<b>Тема {i}.</b>',caption)
+        self.assertIn('полный список',poster.validate_caption(caption))
+
+    def test_stable_and_exact_notes_only(self):
+        for tag in ('v2.27.4-rc.2','v2.027.4','v2.27.4-beta','../v2.27.4'):
+            with self.assertRaises(ValueError): poster.photo_caption(tag,NOTES)
+        for notes in (NOTES.replace('v2.27.4','v2.27.3'), NOTES.replace('Русский','Other')):
+            with self.assertRaises(ValueError): poster.photo_caption(TAG,notes)
+
+    def test_apk_caption_and_buttons(self):
+        cap=poster.apk_caption(TAG,100,'b'*64)
+        self.assertIn('#monetbox #apk #stable',cap)
+        self.assertIn('Android 7.0+',cap)
+        self.assertIn('LxBox-'+TAG+'-universal.apk',cap)
+        self.assertIn('b'*64,cap)
+        poster.validate_caption(cap)
+        self.assertIn('arm64-v8a.apk',str(poster.buttons(TAG)))
+        with self.assertRaises(ValueError): poster.apk_caption(TAG,100,'bad')
+
+    def test_release_and_checksums_are_pinned(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder=Path(d); release,ref=fixture(folder)
+            apk,digest=poster.verify_release(TAG,SHA,release,ref,folder)
+            self.assertEqual(apk.name,'LxBox-'+TAG+'-universal.apk')
+            self.assertEqual(hashlib.sha256(apk.read_bytes()).hexdigest(),digest)
+            for k,v in [('draft',True),('prerelease',True),('target_commitish','b'*40),('html_url','https://example.test'),('body',NOTES.replace(TAG,'v2.27.3'))]:
+                with self.subTest(k=k), self.assertRaises(ValueError): poster.verify_release(TAG,SHA,{**release,k:v},ref,folder)
+            with self.assertRaises(ValueError): poster.verify_release(TAG,SHA,release,{**ref,'object':{'type':'commit','sha':'c'*40}},folder)
+            with self.assertRaises(ValueError): poster.verify_release(TAG,SHA,{**release,'assets':release['assets'][:-1]},ref,folder)
+            apk.write_bytes(b'changed')
+            with self.assertRaises(ValueError): poster.verify_release(TAG,SHA,release,ref,folder)
+
+    def test_banner_uses_real_brand_assets(self):
+        try: from PIL import Image
+        except ImportError: self.skipTest('Pillow available in render environment')
+        with tempfile.TemporaryDirectory() as d:
+            output=Path(d)/'banner.png'
+            poster.generate_banner(TAG,output)
+            with Image.open(output) as image:
+                self.assertEqual(image.format,'PNG'); self.assertEqual(image.size,(1200,630)); self.assertEqual(image.mode,'RGB')
+
+    def test_delivery_order_and_silent_apk(self):
+        with tempfile.TemporaryDirectory() as d:
+            folder=Path(d); release,ref=fixture(folder); apk,digest=poster.verify_release(TAG,SHA,release,ref,folder)
+            banner=folder/'banner.png'; banner.write_bytes(b'fixture')
+            seen=[]
+            async def upload(*args,**kwargs): seen.append('upload'); return object()
+            async def send(*args,**kwargs): seen.append('apk'); self.assertTrue(kwargs['silent']); self.assertEqual(kwargs['parse_mode'],'html'); self.assertTrue(kwargs['force_document'])
+            bot=Mock(); bot.send_photo.side_effect=lambda *args: seen.append('photo')
+            client=Mock(); client.upload_file=AsyncMock(side_effect=upload); client.send_file=AsyncMock(side_effect=send)
+            asyncio.run(poster.deliver(bot,client,'peer',banner,apk,digest,poster.photo_caption(TAG,NOTES),poster.apk_caption(TAG,apk.stat().st_size,digest),poster.buttons(TAG)))
+            self.assertEqual(seen,['upload','photo','apk'])
+            seen.clear(); bot.send_photo.side_effect=RuntimeError('test transport error')
+            with self.assertRaises(RuntimeError): asyncio.run(poster.deliver(bot,client,'peer',banner,apk,digest,'caption','file',[]))
+            self.assertEqual(seen,['upload'])
+
+    def test_production_channel_permission(self):
+        bot=poster.TelegramBot.__new__(poster.TelegramBot); bot.call=Mock(side_effect=[{'id':7},{'id':-1001,'type':'channel','username':'hackrealese'},{'status':'administrator','can_post_messages':True}])
+        self.assertEqual(bot.resolve(),-1001)
+        bot.call=Mock(side_effect=[{'id':7},{'id':-1002,'type':'channel','username':'test-channel'}])
+        with self.assertRaises(ValueError): bot.resolve()
+        bot.call=Mock(side_effect=[{'id':7},{'id':-1001,'type':'channel','username':'hackrealese'},{'status':'administrator','can_post_messages':False}])
+        with self.assertRaises(ValueError): bot.resolve()
+
+    def test_caption_validator_rejects_bad_tags_and_limits(self):
+        for caption in ('<b>bad', '<script>x</script>', '<a href="javascript:bad">x</a>', '🧡'*513):
+            with self.subTest(caption=caption[:15]), self.assertRaises(ValueError): poster.validate_caption(caption)
+
+    def test_workflow_stable_only(self):
+        text=(poster.ROOT/'.github/workflows/ci.yml').read_text()
+        section=text.split('  telegram-release:',1)[1]
+        for phrase in ("github.repository == 'quiitar/MonetBox'", "github.ref == 'refs/heads/main'", "github.event.inputs.run_mode == 'stable-release'", "needs.meta.outputs.is_prerelease != 'true'", "needs.publish-manifest.result == 'success'", "needs.release.result == 'success'", 'github.run_attempt == 1', '@hackrealese'):
+            self.assertIn(phrase,section)
+        self.assertIn('continue-on-error: true',section)
+
+if __name__ == '__main__': unittest.main()
