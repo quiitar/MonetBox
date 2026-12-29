@@ -5,6 +5,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
+import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/services/builder/build_config.dart';
 import 'package:lxbox/services/dns/dns_backup.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
@@ -13,6 +14,7 @@ import 'package:lxbox/services/lx_backup_import.dart';
 import 'package:lxbox/services/record_vars.dart';
 import 'package:lxbox/services/rule_set_downloader.dart';
 import 'package:lxbox/services/settings_storage.dart';
+import 'package:lxbox/services/storage_migration/legacy_form_v0.dart';
 import 'package:lxbox/services/subscription/http_cache.dart';
 import 'package:lxbox/services/warp/warp_backup.dart';
 import 'package:path_provider_platform_interface/path_provider_platform_interface.dart';
@@ -150,15 +152,38 @@ class StorageSandbox {
     }
     final subs = Directory('$kStorageFixturesDir/sub_cache/$name');
     if (subs.existsSync()) {
+      // Synthetic bodies are declared by these fixtures, not arbitrary legacy
+      // URL caches. Read the original v0 identity and id, independently of
+      // migration/import output: an incorrect imported profile must still miss
+      // the expected cache key and fail the golden.
+      final original = jsonDecode(await fixtureFile(name).readAsString())
+          as Map<String, dynamic>;
+      final originalSubs = [
+        for (final row in (original['server_lists'] as List)
+            .whereType<Map<String, dynamic>>())
+          if (row['type'] == 'subscription')
+            readLegacyServerList(row) as SubscriptionServers,
+      ];
       final re = RegExp(r'^sub_(\d+)\.txt$');
       for (final f in subs.listSync().whereType<File>()) {
         final m = re.firstMatch(f.uri.pathSegments.last);
         if (m == null) continue;
-        await HttpCache.save(
-          'https://example.com/sub/${m.group(1)}',
-          await f.readAsString(),
-          const {},
-        );
+        final url = 'https://example.com/sub/${m.group(1)}';
+        final body = await f.readAsString();
+        // The v0 link translator needs the historical URL-keyed body. Keep it;
+        // the production controller will quarantine it for Custom profiles.
+        await HttpCache.save(url, body, const {});
+        final owners = originalSubs.where((sub) => sub.url == url).toList();
+        // Only a unique, explicitly known fixture profile receives the same
+        // synthetic response as if fetched with that identity. Never assign
+        // an ambiguous URL snapshot to multiple profiles.
+        if (owners.length == 1 && owners.single.identity != null) {
+          final key = owners.single.cacheKey;
+          expect(key, isNot(url));
+          await HttpCache.save(key, body, const {});
+          expect(await HttpCache.loadBody(key), body,
+              reason: 'Known synthetic response for ${owners.single.id}');
+        }
       }
     }
     final sets = Directory('$kStorageFixturesDir/rule_sets/$name');

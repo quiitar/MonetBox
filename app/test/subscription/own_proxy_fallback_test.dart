@@ -156,11 +156,14 @@ void main() {
     expect(viaProxy, hasLength(1));
     final lines = log();
     expect(lines, hasLength(2));
-    expect(lines.first, startsWith('Direct fetch failed for '));
+    expect(lines.first, allOf(
+        startsWith('Direct fetch failed for '),
+        contains('No connection — check network or URL')));
     expect(
         lines.last,
         "Fetch through the app's own proxy failed for "
-        'http://127.0.0.1/***: HttpException: HTTP 502');
+        'http://127.0.0.1/***: Server error (502) — provider is down, try later');
+    expect(lines.join('\n'), isNot(contains('/sub/token')));
   });
 
   test('https goes through the proxy as CONNECT to the subscription host',

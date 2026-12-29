@@ -85,8 +85,14 @@ void main() {
       {Future<void> Function()? settings,
       Map<String, String> vars = const {}}) async {
     final applied = Completer<void>();
+    final initialGeneration = WorkspaceController.I.generation;
     void onRemount() {
-      if (applied.isCompleted) return;
+      // Busy/switching notifications are not a HomeScreen remount: the actual
+      // app recreates the scene only when the workspace generation changes.
+      if (applied.isCompleted ||
+          WorkspaceController.I.generation == initialGeneration) {
+        return;
+      }
       DebugRegistry.I.sub = null;
       Timer.run(() async {
         final sub = SubscriptionController();
@@ -108,6 +114,7 @@ void main() {
         },
       });
       await applied.future;
+      expect(WorkspaceController.I.generation, initialGeneration + 1);
       return r;
     } finally {
       WorkspaceController.I.removeListener(onRemount);

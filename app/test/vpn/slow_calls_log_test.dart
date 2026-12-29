@@ -55,7 +55,10 @@ void main() {
 
   testWidgets('не остановленный VPN — ошибка', (tester) async {
     unawaited(BoxVpnClient().stopVPN());
-    await tester.pump(const Duration(seconds: 10));
+    // Native has 30 s for bounded teardown; Dart reports failure at 32 s.
+    await tester.pump(const Duration(seconds: 31));
+    expect(lines(DebugLevel.error), isEmpty);
+    await tester.pump(const Duration(seconds: 1));
     expect(lines(DebugLevel.error).single, contains('stopVPN timed out'));
     await tester.pump(const Duration(seconds: 1));
   });

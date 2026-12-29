@@ -20,6 +20,14 @@ class _Usage extends UsageStatsStore {
   Future<UsageStatsState> read() async => s;
   @override
   Future<void> write(UsageStatsState next) async => s = next;
+  @override
+  Future<UsageStatsState?> update(
+      UsageStatsState? Function(UsageStatsState current) change) async {
+    // Match the atomic store contract without touching real files in fake async.
+    final next = change(s);
+    if (next != null) s = next;
+    return next;
+  }
 }
 
 class _Chat extends AiChatStore {
@@ -90,6 +98,16 @@ void main() {
     ));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Share usage statistics'));
+    await tester.pump();
+    // A consent dialog is not a Delete my data request; an unrelated
+    // indeterminate indicator behind it also prevents pumpAndSettle.
+    final deleteTile = find.ancestor(
+        of: find.text('Delete my data'), matching: find.byType(ListTile));
+    expect(deleteTile, findsOneWidget);
+    expect(
+        find.descendant(
+            of: deleteTile, matching: find.byType(CircularProgressIndicator)),
+        findsNothing);
     await tester.pumpAndSettle();
   }
 

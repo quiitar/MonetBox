@@ -27,6 +27,7 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
   UsageSender get _sender => widget.sender ?? UsageSender.I;
   UsageStatsState? _s;
   bool _busy = false;
+  bool _deleting = false;
 
   /// AI-чат активен: без статистики он не работает, выключаются вместе.
   bool _chat = false;
@@ -164,7 +165,10 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
       ),
     );
     if (ok != true || !mounted) return;
-    setState(() => _busy = true);
+    setState(() {
+      _busy = true;
+      _deleting = true;
+    });
     try {
       final r = await _sender.deleteMyData(keepOn: _chat || _letters);
       if (!mounted) return;
@@ -182,7 +186,12 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
     } catch (_) {
       _snack(getLocalText.s('Something went wrong. Please try again.'));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _deleting = false;
+        });
+      }
     }
   }
 
@@ -245,7 +254,7 @@ class _UsageStatsBlockState extends State<UsageStatsBlock> {
           leading: const Icon(Icons.delete_outline),
           title: Text(getLocalText.s("Delete my data")),
           enabled: s?.id != null && !_busy,
-          trailing: _busy
+          trailing: _deleting
               ? const SizedBox(
                   width: 18,
                   height: 18,

@@ -105,13 +105,20 @@ void main() {
         call('/subs/$id/refresh', query: {'wait': '30'}),
         throwsA(isA<UpstreamError>().having((e) => e.message, 'message',
             allOf(contains('the previous servers stay: 1'), contains('404')))));
-    // Причина названа, адрес подписки в ней — нет.
+    // A safe error category is useful; arbitrary transport text and the
+    // subscription token are not safe to pass through the Debug API.
     answer = () async => throw http.ClientException(
         'broken', Uri.parse('https://p.example/sub?token=SECRET'));
     await expectLater(
         call('/subs/$id/refresh', query: {'wait': '30'}),
-        throwsA(isA<UpstreamError>().having((e) => e.message, 'message',
-            allOf(contains('broken'), isNot(contains('SECRET'))))));
+        throwsA(isA<UpstreamError>().having(
+            (e) => e.message,
+            'message',
+            allOf(
+                contains('the previous servers stay: 1'),
+                contains('No connection — check network or URL'),
+                isNot(contains('broken')),
+                isNot(contains('SECRET'))))));
   });
 
   test('не успела — «ещё идёт», загрузка доходит до конца', () async {

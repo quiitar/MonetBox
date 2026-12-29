@@ -18,8 +18,16 @@ class _MemStore extends UsageStatsStore {
   @override
   Future<UsageStatsState> read() async => s;
 
+  // UsageSender now mutates the store through the CAS-backed update API.
+  // Keep the widget fixture atomic and entirely in memory instead of
+  // accidentally reaching its nonexistent on-disk directory.
   @override
-  Future<void> write(UsageStatsState next) async => s = next;
+  Future<UsageStatsState?> update(
+      UsageStatsState? Function(UsageStatsState current) change) async {
+    final next = change(s);
+    if (next != null) s = next;
+    return next;
+  }
 }
 
 final _checkbox = find.byKey(const ValueKey('usage-prompt-share'));
@@ -133,6 +141,8 @@ void main() {
     await open(tester, InstallSource.play);
     await tester.tap(_ok);
     await tester.pumpAndSettle();
+    expect(store.s.share, isTrue);
+    expect(store.s.asked, isTrue);
     expect(store.s.noRoaming, isTrue);
   });
 
@@ -198,6 +208,7 @@ void main() {
     await tester.tap(_no);
     await tester.pumpAndSettle();
     expect(store.s.share, isFalse);
+    expect(store.s.asked, isTrue);
   });
 
   testWidgets('small screen, large font: content scrolls, No reachable',
