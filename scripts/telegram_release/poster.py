@@ -14,11 +14,16 @@ import logging
 import os
 import re
 import sys
+import tempfile
+import time
+from contextlib import suppress
 from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from banner import generate_banner, ROOT, TAG
+from banner import generate_banner, ROOT, TAG, SIZE
+from delivery_receipt import DeliveryError, DeliveryReceipt, positive
+from artwork_selection import select_artwork
 
 REPO = 'https://github.com/quiitar/MonetBox'
 CHAT = '@hackrealese'
@@ -184,57 +189,263 @@ def verify_release(tag,commit,release,ref,folder):
 
 
 class TelegramBot:
-    def __init__(self,token):
+    READ_METHODS = frozenset(('getMe', 'getChat', 'getChatMember'))
+    TRANSIENT_STATUS = frozenset((408, 429, 500, 502, 503, 504))
+    MAX_READ_ATTEMPTS = 3
+    MAX_RETRY_WAIT = 20
+
+    def __init__(self, token):
         import requests
-        self.session=requests.Session(); self.endpoint='https://api.telegram.org/bot'+token+'/'
-    def call(self,method,*,data=None,files=None):
-        # Never print request URLs, response bodies, or exception messages: bot token is in URL.
-        try:
-            response=self.session.post(self.endpoint+method,data=data,files=files,timeout=(15,120))
-            result=response.json()
-        except Exception: raise RuntimeError(f'Telegram {method} returned an uncertain error') from None
-        if response.status_code!=200 or result.get('ok') is not True: raise RuntimeError(f'Telegram {method} rejected request')
-        return result['result']
+        self.session = requests.Session()
+        self.endpoint = 'https://api.telegram.org/bot' + token + '/'
+        self._retryable_errors = (requests.exceptions.ConnectionError, requests.exceptions.Timeout)
+        self._tls_errors = (requests.exceptions.SSLError,)
+
+    def call(self, method, *, data=None, files=None):
+        # Only read-only preflight calls can retry. Never follow redirects or
+        # print request URLs, response bodies, or original exceptions.
+        if method not in self.READ_METHODS | {'sendPhoto'}:
+            raise DeliveryError('Unsupported Telegram operation')
+        is_read = method in self.READ_METHODS
+        attempts = self.MAX_READ_ATTEMPTS if is_read else 1
+        for attempt in range(attempts):
+            delay = 2 ** attempt
+            try:
+                response = self.session.post(
+                    self.endpoint + method, data=data, files=files,
+                    timeout=(15, 30 if is_read else 120), allow_redirects=False,
+                )
+            except Exception as error:
+                if attempt + 1 < attempts and isinstance(error, self._retryable_errors) and not isinstance(error, self._tls_errors):
+                    time.sleep(delay)
+                    continue
+                raise DeliveryError(f'Telegram {method} returned an uncertain error') from None
+            try:
+                payload = response.json()
+            except Exception:
+                payload = None
+            status = response.status_code
+            if (status == 200 and isinstance(payload, dict) and payload.get('ok') is True
+                    and isinstance(payload.get('result'), dict)):
+                return payload['result']
+            code = payload.get('error_code') if status == 200 and isinstance(payload, dict) and payload.get('ok') is False else status
+            if type(code) is int and code in self.TRANSIENT_STATUS and attempt + 1 < attempts:
+                if code == 429:
+                    params = payload.get('parameters') if isinstance(payload, dict) else None
+                    wait = params.get('retry_after') if isinstance(params, dict) else None
+                    if type(wait) is not int or not 0 <= wait <= self.MAX_RETRY_WAIT:
+                        raise DeliveryError(f'Telegram {method} rate limited; stop preflight') from None
+                    delay = max(delay, wait)
+                time.sleep(delay)
+                continue
+            if not is_read:
+                raise DeliveryError('Photo acknowledgement not verified; inspect channel before recovery')
+            raise DeliveryError(f'Telegram {method} failed preflight')
+
     def resolve(self):
-        bot=self.call('getMe'); chat=self.call('getChat',data={'chat_id':CHAT})
-        require(chat.get('type')=='channel' and str(chat.get('username','')).lower()==CHAT[1:].lower() and type(chat.get('id')) is int,'Production channel identity not verified')
-        member=self.call('getChatMember',data={'chat_id':chat['id'],'user_id':bot['id']})
-        require(member.get('status')=='creator' or member.get('status')=='administrator' and member.get('can_post_messages') is True,'Bot lacks channel posting permission')
-        self.chat_id=chat['id']
+        bot = self.call('getMe')
+        require(positive(bot.get('id')) and bot.get('is_bot') is True, 'Telegram bot identity not verified')
+        chat = self.call('getChat', data={'chat_id': CHAT})
+        require(chat.get('type') == 'channel' and isinstance(chat.get('username'), str)
+                and chat['username'].lower() == CHAT[1:].lower()
+                and type(chat.get('id')) is int and chat['id'] < 0,
+                'Production channel identity not verified')
+        member = self.call('getChatMember', data={'chat_id': chat['id'], 'user_id': bot['id']})
+        user = member.get('user')
+        require(isinstance(user, dict) and type(user.get('id')) is int and user['id'] == bot['id'],
+                'Telegram channel membership identity not verified')
+        require(member.get('status') == 'creator' or member.get('status') == 'administrator' and member.get('can_post_messages') is True,
+                'Bot lacks channel posting permission')
+        self.bot_id = bot['id']
+        self.chat_id = chat['id']
         return self.chat_id
-    def send_photo(self,banner,caption,keyboard):
+
+    def send_photo(self, banner, caption, keyboard):
         with Path(banner).open('rb') as photo:
-            result=self.call('sendPhoto',data={'chat_id':self.chat_id,'caption':caption,'parse_mode':'HTML','reply_markup':json.dumps({'inline_keyboard':keyboard})},files={'photo':photo})
-        require(type(result.get('message_id')) is int and result['message_id']>0 and result.get('chat',{}).get('id')==self.chat_id,'Photo send acknowledgement missing')
+            result = self.call('sendPhoto', data={
+                'chat_id': self.chat_id, 'caption': caption, 'parse_mode': 'HTML',
+                'disable_notification': 'false',
+                'reply_markup': json.dumps({'inline_keyboard': keyboard}),
+            }, files={'photo': photo})
+        chat = result.get('chat')
+        if not (positive(result.get('message_id')) and isinstance(chat, dict)
+                and chat.get('id') == self.chat_id
+                and isinstance(result.get('photo'), list) and result['photo']):
+            raise DeliveryError('Photo acknowledgement not verified; inspect channel before recovery')
         return result['message_id']
 
 
-async def deliver(bot,client,peer,banner,apk,digest,caption,file_caption,keyboard):
-    # Upload first without publishing so a failed (large) upload cannot leave an orphan banner.
-    require(file_sha(apk)==digest,'APK changed before upload')
-    uploaded=await client.upload_file(str(apk),file_name=telegram_apk_name(Path(apk).name))
-    require(file_sha(apk)==digest,'APK changed during upload')
-    bot.send_photo(banner,caption,keyboard)
+async def deliver(bot, client, peer, banner, apk, digest, caption, file_caption, keyboard, *, receipt, get_peer_id):
+    # Upload first without publishing so failed uploads cannot leave an orphan
+    # banner. The checkpoint must be stored before each message operation.
+    state = receipt.state
+    apk = Path(apk)
+    size = apk.stat().st_size
+    if (state['stage'] != 'not_sent' or not receipt.matches_peer(bot.chat_id)
+            or state['apk_name'] != apk.name or state['sha256'] != digest or state['size_bytes'] != size):
+        raise DeliveryError('Verified APK or destination differs from delivery receipt')
+    require(file_sha(apk) == digest, 'APK changed before upload')
+    name = telegram_apk_name(apk.name)
     try:
-        await client.send_file(peer,uploaded,caption=file_caption,parse_mode='html',force_document=True,silent=True)
-    except Exception: raise RuntimeError('Banner may be posted; APK delivery uncertain. Do not retry the whole announcement.') from None
+        uploaded = await client.upload_file(str(apk), file_name=name, file_size=size)
+    except Exception:
+        raise DeliveryError('APK upload failed before any message publication') from None
+    if uploaded is None:
+        raise DeliveryError('APK upload not acknowledged before publication')
+    require(apk.stat().st_size == size and file_sha(apk) == digest, 'APK changed during upload')
+    receipt.mark('banner_pending')
+    try:
+        banner_id = bot.send_photo(banner, caption, keyboard)
+    except Exception:
+        raise DeliveryError('Photo delivery uncertain; inspect channel before recovery') from None
+    if not positive(banner_id):
+        raise DeliveryError('Photo acknowledgement not verified; inspect channel before recovery')
+    receipt.mark('banner_confirmed', banner_id=banner_id)
+    receipt.mark('apk_pending')
+    try:
+        message = await client.send_file(
+            peer, uploaded, caption=file_caption, parse_mode='html',
+            force_document=True, silent=True, mime_type='application/vnd.android.package-archive',
+        )
+        apk_id = getattr(message, 'id', None)
+        document = getattr(message, 'document', None)
+        file = getattr(message, 'file', None)
+        confirmed = (
+            positive(apk_id) and apk_id != banner_id
+            and get_peer_id(message.peer_id) == bot.chat_id
+            and getattr(document, 'size', None) == size
+            and getattr(file, 'name', None) == name
+        )
+    except Exception:
+        raise DeliveryError('Banner may be posted; APK delivery uncertain. Do not retry the whole announcement.') from None
+    if not confirmed:
+        raise DeliveryError('APK acknowledgement not verified; inspect channel before recovery')
+    receipt.mark('complete', apk_id=apk_id)
+    return banner_id, apk_id
 
 
-async def publish(banner,apk,digest,caption,file_caption,keyboard):
+async def publish(banner, apk, digest, caption, file_caption, keyboard, *, receipt):
     from telethon import TelegramClient, utils
     from telethon.sessions import MemorySession
     import cryptg  # Fail before any publication if the pinned accelerated transport is unavailable.
-    token=os.environ.get('TG_BOT_TOKEN',''); api_id=os.environ.get('TG_API_ID',''); api_hash=os.environ.get('TG_API_HASH','')
-    require(bool(token and api_id.isdecimal() and api_hash),'Telegram credentials missing')
-    bot=TelegramBot(token)
-    chat_id=bot.resolve()
-    client=TelegramClient(MemorySession(),int(api_id),api_hash,request_retries=0,connection_retries=0,auto_reconnect=False,flood_sleep_threshold=0)
+    token = os.environ.get('TG_BOT_TOKEN', '')
+    api_id = os.environ.get('TG_API_ID', '')
+    api_hash = os.environ.get('TG_API_HASH', '')
+    require(bool(token and api_id.isdecimal() and api_hash), 'Telegram credentials missing')
+    bot = TelegramBot(token)
+    client = None
     try:
+        chat_id = bot.resolve()
+        client = TelegramClient(
+            MemorySession(), int(api_id), api_hash, request_retries=0,
+            connection_retries=0, auto_reconnect=False, flood_sleep_threshold=0,
+        )
         await client.start(bot_token=token)
-        peer=await client.get_input_entity(CHAT)
-        require(utils.get_peer_id(peer)==chat_id,'MTProto destination differs from verified channel')
-        await deliver(bot,client,peer,banner,apk,digest,caption,file_caption,keyboard)
-    finally: await client.disconnect()
+        identity = await client.get_me()
+        require(getattr(identity, 'bot', None) is True and getattr(identity, 'id', None) == bot.bot_id,
+                'MTProto bot differs from verified bot')
+        peer = await client.get_input_entity(CHAT)
+        require(utils.get_peer_id(peer) == chat_id, 'MTProto destination differs from verified channel')
+        receipt.bind_peer(chat_id)
+        return await deliver(bot, client, peer, banner, apk, digest, caption, file_caption, keyboard,
+                             receipt=receipt, get_peer_id=utils.get_peer_id)
+    finally:
+        # Cleanup failure does not invalidate already confirmed messages.
+        if client is not None:
+            with suppress(Exception):
+                await client.disconnect()
+        with suppress(Exception):
+            bot.session.close()
+
+
+HOLIDAY_ART = frozenset(('new-year', 'christmas', 'lunar-new-year', 'valentine',
+                         'spring', 'easter', 'april-fools', 'halloween'))
+ART_DIRS = (ROOT/'scripts/telegram_release/resonance_art',
+            ROOT/'scripts/telegram_release/resonance_holiday_art')
+
+
+def _verify_rendered_banner(path):
+    from PIL import Image
+    if not path.is_file() or path.is_symlink() or not 0 < path.stat().st_size <= 8 * 1024**2:
+        raise ValueError('Artwork render missing or oversized')
+    with Image.open(path) as image:
+        if image.format != 'PNG' or image.size != SIZE or image.mode != 'RGB':
+            raise ValueError('Artwork render does not match the required PNG canvas')
+        image.verify()
+    with Image.open(path) as image:
+        image.load()
+
+
+def render_release_banner(tag, output, selection):
+    """Render the immutable selected artwork, or the unchanged original card.
+
+    The shared renderer verifies manifest metadata and source bytes. We verify
+    the resulting PNG, then atomically move it into the requested output slot.
+    Artwork is optional: no failed candidate can block the verified release or
+    replace it with a partial/non-PNG render. Never try another rotation index.
+    """
+    output = Path(output)
+    _protect_artwork_output(output)
+    if selection.theme == 'standard':
+        if selection.fallback:
+            print('::warning title=Release artwork::Optional artwork history or publication date unavailable; original banner retained.')
+        generate_banner(tag, output)
+        return 'standard'
+    try:
+        # Keep the optional renderer import inside the fallback boundary. The
+        # default stock banner remains available even if artwork isn't checked out.
+        from resonance_banner import generate_resonance_banner, generate_resonance_holiday_banner
+        if selection.theme == 'rotation':
+            if type(selection.index) is not int or not 0 <= selection.index < 21:
+                raise ValueError('Invalid rotation index')
+        elif selection.theme not in HOLIDAY_ART or selection.index is not None:
+            raise ValueError('Invalid holiday artwork key')
+        output.parent.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix='.monetbox-art-', dir=output.parent) as temp:
+            candidate = Path(temp)/'candidate.png'
+            if selection.theme == 'rotation':
+                generate_resonance_banner(tag, candidate, selection.index, fallback_to_default=False)
+            else:
+                generate_resonance_holiday_banner(tag, candidate, selection.theme, fallback_to_default=False)
+            _verify_rendered_banner(candidate)
+            os.replace(candidate, output)
+        if selection.theme == 'rotation':
+            round_no, position = selection.key
+            print(f'Artwork: round {round_no}, position {position}.')
+        else:
+            print(f'Artwork: {selection.theme}.')
+        return selection.theme
+    except Exception:
+        # Never include paths/raw decoder or renderer text. Preserve the ordinal
+        # and calendar plan; do not skip to another design after a failure.
+        print('::warning title=Release artwork::Selected artwork unavailable or invalid; original banner retained.')
+    generate_banner(tag, output)
+    return 'standard'
+
+
+def _protect_artwork_output(path):
+    # Dry-run files and receipts are outputs, never a way to rewrite approved
+    # source artwork or the app's original branding assets.
+    resolved = path.resolve()
+    protected = [ROOT/'app/assets/fonts/Onest-Bold.ttf', ROOT/'app/assets/fonts/Onest-Medium.ttf',
+                 ROOT/'app/assets/icons/app_icon.png']
+    for directory in ART_DIRS:
+        if resolved.is_relative_to(directory.resolve()):
+            raise ValueError('Output path aliases a protected release file or receipt')
+        if directory.is_dir():
+            protected.extend(p for p in directory.iterdir() if p.is_file())
+    _distinct_paths(path, protected)
+
+
+
+def _distinct_paths(output, protected):
+    # A user-specified dry-run path must never rewrite the verified input
+    # bytes or an earlier delivery receipt (including local aliases).
+    for path in protected:
+        if output.resolve() == path.resolve() or (
+                output.exists() and path.exists() and output.samefile(path)):
+            raise ValueError('Output path aliases a protected release file or receipt')
+
 
 
 def main(argv=None):
@@ -242,25 +453,69 @@ def main(argv=None):
     parser.add_argument('--tag',required=True); parser.add_argument('--commit',required=True)
     parser.add_argument('--release-json',type=Path,required=True); parser.add_argument('--tag-ref-json',type=Path,required=True)
     parser.add_argument('--assets-dir',type=Path,required=True); parser.add_argument('--banner',type=Path,required=True)
+    parser.add_argument('--receipt',type=Path)
+    parser.add_argument('--release-history',type=Path,help='Optional public release metadata for artwork selection')
     parser.add_argument('--dry-run',action='store_true')
     args=parser.parse_args(argv)
     try:
         release=json.loads(args.release_json.read_text()); ref=json.loads(args.tag_ref_json.read_text())
         apk,digest=verify_release(args.tag,args.commit,release,ref,args.assets_dir)
         photo=photo_caption(args.tag,release['body']); file=apk_caption(args.tag,apk.stat().st_size,digest); keyboard=buttons(args.tag)
-        generate_banner(args.tag,args.banner)
+        inputs = [args.release_json, args.tag_ref_json, args.assets_dir/'checksums.txt']
+        inputs.extend(args.assets_dir/apk_name(args.tag, variant) for variant in VARIANTS)
+        if args.release_history is not None:
+            inputs.append(args.release_history)
+        if args.receipt is not None:
+            _distinct_paths(args.receipt, [*inputs, args.banner])
+        _distinct_paths(args.banner, [*inputs, *([args.receipt] if args.receipt is not None else [])])
+        if args.receipt is not None:
+            _protect_artwork_output(args.receipt)
+        selection = select_artwork(release, args.release_history)
+        render_release_banner(args.tag, args.banner, selection)
         if args.dry_run:
             print('DRY RUN — no Telegram requests\n\n'+photo+'\n\n'+file); return 0
-        # When not configured, do not attempt any network request to Telegram.
-        require(os.environ.get('GITHUB_REPOSITORY')=='quiitar/MonetBox' and os.environ.get('GITHUB_REF')=='refs/heads/main' and os.environ.get('RUN_MODE')=='stable-release' and os.environ.get('GITHUB_RUN_ATTEMPT')=='1' and os.environ.get('SKIP_TELEGRAM')=='false','Live publication is limited to an enabled first-run Stable dispatch')
-        logging.disable(logging.CRITICAL)
-        asyncio.run(publish(args.banner,apk,digest,photo,file,keyboard))
-        print('MonetBox Stable: banner and universal APK sent to the configured public channel.'); return 0
+        # No Telegram transport without an enabled exact first-attempt dispatch.
+        run_id = os.environ.get('GITHUB_RUN_ID', '')
+        require(
+            os.environ.get('GITHUB_REPOSITORY') == 'quiitar/MonetBox'
+            and os.environ.get('GITHUB_REF') == 'refs/heads/main'
+            and os.environ.get('GITHUB_EVENT_NAME') == 'workflow_dispatch'
+            and os.environ.get('GITHUB_SHA') == args.commit
+            and os.environ.get('RUN_MODE') == 'stable-release'
+            and os.environ.get('GITHUB_RUN_ATTEMPT') == '1'
+            and os.environ.get('SKIP_TELEGRAM') == 'false'
+            and re.fullmatch(r'[1-9][0-9]{0,20}', run_id),
+            'Live publication is limited to an enabled first-run Stable dispatch',
+        )
+        require(args.receipt is not None, 'Live publication requires an unused receipt path')
+        receipt = DeliveryReceipt.create(
+            args.receipt, tag=args.tag, commit=args.commit, release_id=release['id'],
+            apk=apk, digest=digest, run_id=int(run_id), run_attempt=1,
+        )
+        previous_logging = logging.root.manager.disable
+        try:
+            logging.disable(logging.CRITICAL)
+            ids = asyncio.run(publish(args.banner, apk, digest, photo, file, keyboard, receipt=receipt))
+        finally:
+            logging.disable(previous_logging)
+        if receipt.state['stage'] != 'complete' or ids != (receipt.state['banner_id'], receipt.state['apk_id']):
+            raise DeliveryError('Delivery completion was not confirmed')
+        print('MonetBox Stable: banner and universal APK confirmed in the configured public channel.')
+        return 0
     except Exception as e:
-        # Only known local validation messages; never expose tokens or API response text.
-        print('MonetBox Telegram poster failed; inspect delivery before any manual retry.',file=sys.stderr)
-        if isinstance(e, (ValueError,RuntimeError)) and str(e) in ('Telegram credentials missing','Bot lacks channel posting permission','Production channel identity not verified','Banner may be posted; APK delivery uncertain. Do not retry the whole announcement.'):
-            print(str(e),file=sys.stderr)
+        # Only safe fixed diagnostics; never expose tokens or API response text.
+        print('MonetBox Telegram poster failed; inspect delivery before any manual retry.', file=sys.stderr)
+        if isinstance(e, DeliveryError) or isinstance(e, ValueError) and str(e) in (
+            'Telegram credentials missing', 'Bot lacks channel posting permission',
+            'Telegram bot identity not verified', 'Telegram channel membership identity not verified',
+            'Production channel identity not verified', 'MTProto bot differs from verified bot',
+            'MTProto destination differs from verified channel',
+            'Live publication is limited to an enabled first-run Stable dispatch',
+            'Live publication requires an unused receipt path',
+            'APK changed before upload', 'APK changed during upload',
+            'Output path aliases a protected release file or receipt',
+        ):
+            print(str(e), file=sys.stderr)
         return 1
 
 if __name__=='__main__': raise SystemExit(main())

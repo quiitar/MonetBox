@@ -1,0 +1,62 @@
+[
+  {
+    "name": "Spring",
+    "side": "left",
+    "ink": "#FFF4EB",
+    "accent": "#FFD0B9",
+    "muted": "#D6E4BD",
+    "badge_fill": "#FFBDA5",
+    "badge_ink": "#183831",
+    "rule": "#8DAD8E",
+    "footer_rule": "#557C64",
+    "theme": "spring",
+    "filename": "spring.jpg",
+    "sha256": "8566fa365253c2b47290ba2dc8a9977aa701f9142ad849f9b7f657c34d07606d",
+    "size_bytes": 207561
+  },
+  {
+    "name": "Easter",
+    "side": "right",
+    "ink": "#173B32",
+    "accent": "#9A553E",
+    "muted": "#3E6252",
+    "badge_fill": "#1E5549",
+    "badge_ink": "#FFF4E4",
+    "rule": "#74917D",
+    "footer_rule": "#A6BBA8",
+    "theme": "easter",
+    "filename": "easter.jpg",
+    "sha256": "ce341faf2d4506688ce59bba1071a6f94a0a86526b4892c1503cf10265180e3b",
+    "size_bytes": 160354
+  },
+  {
+    "name": "April Fools",
+    "side": "left",
+    "ink": "#FBF1EA",
+    "accent": "#FFBDA5",
+    "muted": "#A9CCE0",
+    "badge_fill": "#FFC0AF",
+    "badge_ink": "#232D44",
+    "rule": "#699DAF",
+    "footer_rule": "#3C5673",
+    "theme": "april-fools",
+    "filename": "april-fools.jpg",
+    "sha256": "f9bc5359c7feacb3fd64b2e05af250527d12dc828b1f009d8268862dc396845e",
+    "size_bytes": 190356
+  },
+  {
+    "name": "Halloween",
+    "side": "right",
+    "ink": "#FFF1E2",
+    "accent": "#FFC18F",
+    "muted": "#E0CCAE",
+    "badge_fill": "#F1AD83",
+    "badge_ink": "#291D28",
+    "rule": "#A67D7C",
+    "footer_rule": "#735460",
+    "theme": "halloween",
+    "filename": "halloween.jpg",
+    "sha256": "4c8ad20cb0217459b9048fa0962c7d5fe9dde13a15718ebbed9cd885a0025b53",
+    "size_bytes": 207443
+  }
+]
