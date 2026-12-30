@@ -196,6 +196,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v7
 
+      - name: Install pinned release artwork test renderer
+        working-directory: .
+        run: |
+          python3 -m pip install --quiet --no-deps "$(grep -E '^Pillow==[0-9]+\.[0-9]+\.[0-9]+$' scripts/telegram_release/requirements.txt)"
+
       - name: GitHub release policy tests (offline)
         working-directory: .
         run: |
@@ -1239,6 +1244,8 @@ jobs:
             app/assets/icons/app_icon.png
           sparse-checkout-cone-mode: false
       - name: Verify published release and announce to @hackrealese
+        id: announce
+        continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
           TG_BOT_TOKEN: ${{ secrets.TG_BOT_TOKEN || secrets.UPDATER_BOT }}
@@ -1250,13 +1257,16 @@ jobs:
         run: |
           set -euo pipefail
           if [ "${SKIP_TELEGRAM:-}" != false ]; then
+            echo "skipped=disabled" >> "$GITHUB_OUTPUT"
             echo "Telegram announcement not enabled for this dispatch; no posts sent."
             exit 0
           fi
           if [ -z "${TG_BOT_TOKEN:-}" ] || [ -z "${TG_API_ID:-}" ] || [ -z "${TG_API_HASH:-}" ]; then
+            echo "skipped=missing-credentials" >> "$GITHUB_OUTPUT"
             echo "Telegram credentials not configured; Stable GitHub release is unaffected."
             exit 0
           fi
+          echo "attempted=true" >> "$GITHUB_OUTPUT"
           [[ "$RELEASE_TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           assets="$RUNNER_TEMP/monetbox-telegram-assets"
@@ -1264,7 +1274,62 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY/releases/tags/$RELEASE_TAG" > "$assets/release.json"
           gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$RELEASE_TAG" > "$assets/tag-ref.json"
           gh release download "$RELEASE_TAG" --repo "$GITHUB_REPOSITORY" --dir "$assets" --pattern "LxBox-$RELEASE_TAG-universal.apk" --pattern checksums.txt
+          # Optional, compact public history; only after the release/OTA gate
+          # and exact target/tag identity check. Artwork failure never blocks
+          # the release announcement. The poster re-verifies all APK metadata.
+          history="$assets/release-history.json"
+          history_args=()
+          if ! jq -e --arg tag "$RELEASE_TAG" --arg commit "$GITHUB_SHA" \
+                '.tag_name == $tag and .target_commitish == $commit and .draft == false and .prerelease == false and (.id | type == "number")' \
+                "$assets/release.json" >/dev/null 2>&1 ||
+             ! jq -e --arg tag "$RELEASE_TAG" --arg commit "$GITHUB_SHA" \
+                '.ref == ("refs/tags/" + $tag) and .object.type == "commit" and .object.sha == $commit' \
+                "$assets/tag-ref.json" >/dev/null 2>&1 ||
+             ! gh api --paginate "repos/$GITHUB_REPOSITORY/releases?per_page=100" 2>/dev/null | \
+                jq -cse 'if length > 0 and all(.[]; type == "array") then
+                    [.[][] | {id,tag_name,published_at,draft,prerelease}]
+                  else error("invalid release history page") end' 2>/dev/null > "$history"; then
+            # Even a failed cleanup must not prevent the announcement or make
+            # a valid-looking partial pagination result eligible for rotation.
+            rm -f "$history" 2>/dev/null || true
+            echo "::warning title=Release artwork::Release history unavailable; original banner retained for ordinary dates."
+          else
+            history_args=(--release-history "$history")
+          fi
           python3 -m pip install --quiet -r scripts/telegram_release/requirements.txt
           python3 scripts/telegram_release/poster.py --tag "$RELEASE_TAG" --commit "$GITHUB_SHA" \
             --release-json "$assets/release.json" --tag-ref-json "$assets/tag-ref.json" \
-            --assets-dir "$assets" --banner "$assets/banner.png"
+            --assets-dir "$assets" --banner "$assets/banner.png" \
+            --receipt "$RUNNER_TEMP/monetbox-telegram-delivery/receipt.json" "${history_args[@]}"
+      - name: Preserve Telegram delivery receipt
+        id: telegram-receipt
+        if: always() && steps.announce.outputs.attempted == 'true'
+        continue-on-error: true
+        uses: actions/upload-artifact@v7
+        with:
+          name: monetbox-telegram-receipt-${{ github.run_id }}-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/monetbox-telegram-delivery/receipt.json
+          if-no-files-found: error
+          retention-days: 30
+      - name: Report optional Telegram delivery result
+        if: always()
+        env:
+          RELEASE_TAG: ${{ needs.meta.outputs.tag }}
+          ATTEMPTED: ${{ steps.announce.outputs.attempted }}
+          SKIPPED: ${{ steps.announce.outputs.skipped }}
+          POSTER_OUTCOME: ${{ steps.announce.outcome }}
+          ARTIFACT_OUTCOME: ${{ steps.telegram-receipt.outcome }}
+        run: |
+          set -euo pipefail
+          if [ ! -f scripts/telegram_release/report_delivery.py ]; then
+            echo "::error::Telegram receipt reporter unavailable; delivery is not confirmed."
+            echo "## Telegram delivery not confirmed; inspect workflow before recovery." >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          python3 scripts/telegram_release/report_delivery.py \
+            --receipt "$RUNNER_TEMP/monetbox-telegram-delivery/receipt.json" \
+            --release-json "$RUNNER_TEMP/monetbox-telegram-assets/release.json" \
+            --tag "$RELEASE_TAG" --commit "$GITHUB_SHA" --run-id "$GITHUB_RUN_ID" \
+            --run-attempt "$GITHUB_RUN_ATTEMPT" --attempted "$ATTEMPTED" --skipped "$SKIPPED" \
+            --outcome "$POSTER_OUTCOME" --artifact-outcome "$ARTIFACT_OUTCOME" \
+            --summary "$GITHUB_STEP_SUMMARY"

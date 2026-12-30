@@ -1,0 +1,62 @@
+[
+  {
+    "theme": "new-year",
+    "name": "New Year",
+    "filename": "new-year.jpg",
+    "side": "left",
+    "ink": "#FFF1E9",
+    "accent": "#FFBDA5",
+    "muted": "#B3D5D5",
+    "badge_fill": "#FFBDA5",
+    "badge_ink": "#142A26",
+    "rule": "#75A9AA",
+    "footer_rule": "#37575A",
+    "sha256": "c2e9a12c071d86da3c3f7e5a79a418b7a915fdcd57bbabe8039f4f953ba58bd8",
+    "size_bytes": 109349
+  },
+  {
+    "theme": "christmas",
+    "name": "Christmas",
+    "filename": "christmas.jpg",
+    "side": "left",
+    "ink": "#FFF1E9",
+    "accent": "#FFBDA5",
+    "muted": "#B6D7BC",
+    "badge_fill": "#FFBDA5",
+    "badge_ink": "#142A26",
+    "rule": "#7BA68B",
+    "footer_rule": "#385749",
+    "sha256": "5b2b00e34ff25d03053929383f407bbb9e07a44893a2251c21bd03d27f3c1c67",
+    "size_bytes": 108771
+  },
+  {
+    "theme": "lunar-new-year",
+    "name": "Lunar New Year",
+    "filename": "lunar-new-year.jpg",
+    "side": "left",
+    "ink": "#FFF1E9",
+    "accent": "#FFBDA5",
+    "muted": "#F2C6A7",
+    "badge_fill": "#FFBDA5",
+    "badge_ink": "#142A26",
+    "rule": "#BA7160",
+    "footer_rule": "#69463D",
+    "sha256": "e8af652cc0ae1bb93a456ff7610ca6c6cd1436e07b66702a1a4b255af16dd0cf",
+    "size_bytes": 124024
+  },
+  {
+    "theme": "valentine",
+    "name": "Valentine",
+    "filename": "valentine.jpg",
+    "side": "left",
+    "ink": "#FFF1E9",
+    "accent": "#FFBDA5",
+    "muted": "#E9BBC9",
+    "badge_fill": "#FFBDA5",
+    "badge_ink": "#142A26",
+    "rule": "#B37991",
+    "footer_rule": "#633F57",
+    "sha256": "c43997c02d5a6529e10d17981940dd92063b0419a7175c46e86232e597fc4758",
+    "size_bytes": 122722
+  }
+]

@@ -5,6 +5,7 @@ import json
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import AsyncMock, Mock, patch
 
 import poster
@@ -106,31 +107,54 @@ class PosterTest(unittest.TestCase):
             folder=Path(d); release,ref=fixture(folder); apk,digest=poster.verify_release(TAG,SHA,release,ref,folder)
             banner=folder/'banner.png'; banner.write_bytes(b'fixture')
             seen=[]
-            async def upload(path,*,file_name):
+            def new_receipt(name):
+                receipt=poster.DeliveryReceipt.create(folder/name,tag=TAG,commit=SHA,release_id=release['id'],apk=apk,digest=digest,run_id=123,run_attempt=1)
+                receipt.bind_peer(-1001)
+                return receipt
+            async def upload(path,*,file_name,file_size):
                 seen.append('upload')
                 self.assertEqual(Path(path),apk)
                 self.assertEqual(Path(path).name,'LxBox-'+TAG+'-universal.apk')
                 self.assertEqual(file_name,'MonetBox-'+TAG+'-universal.apk')
+                self.assertEqual(file_size,apk.stat().st_size)
                 self.assertEqual(poster.file_sha(path),digest)
                 return object()
-            async def send(*args,**kwargs): seen.append('apk'); self.assertTrue(kwargs['silent']); self.assertEqual(kwargs['parse_mode'],'html'); self.assertTrue(kwargs['force_document'])
-            bot=Mock(); bot.send_photo.side_effect=lambda *args: seen.append('photo')
+            async def send(*args,**kwargs):
+                seen.append('apk')
+                self.assertTrue(kwargs['silent'])
+                self.assertEqual(kwargs['parse_mode'],'html')
+                self.assertTrue(kwargs['force_document'])
+                return SimpleNamespace(id=12, peer_id=-1001,
+                    document=SimpleNamespace(size=apk.stat().st_size),
+                    file=SimpleNamespace(name='MonetBox-'+TAG+'-universal.apk'))
+            def photo(*args):
+                seen.append('photo')
+                return 11
+            bot=Mock(chat_id=-1001); bot.send_photo.side_effect=photo
             client=Mock(); client.upload_file=AsyncMock(side_effect=upload); client.send_file=AsyncMock(side_effect=send)
-            asyncio.run(poster.deliver(bot,client,'peer',banner,apk,digest,poster.photo_caption(TAG,NOTES),poster.apk_caption(TAG,apk.stat().st_size,digest),poster.buttons(TAG)))
+            receipt=new_receipt('receipt.json')
+            ids=asyncio.run(poster.deliver(bot,client,'peer',banner,apk,digest,poster.photo_caption(TAG,NOTES),poster.apk_caption(TAG,apk.stat().st_size,digest),poster.buttons(TAG),receipt=receipt,get_peer_id=lambda x:x))
+            self.assertEqual(ids,(11,12))
+            self.assertEqual(receipt.state['stage'],'complete')
             self.assertEqual(seen,['upload','photo','apk'])
             self.assertEqual(poster.file_sha(apk),digest)
             self.assertTrue(apk.is_file())
             self.assertFalse((folder/('MonetBox-'+TAG+'-universal.apk')).exists())
             seen.clear(); bot.send_photo.side_effect=RuntimeError('test transport error')
-            with self.assertRaises(RuntimeError): asyncio.run(poster.deliver(bot,client,'peer',banner,apk,digest,'caption','file',[]))
+            receipt=new_receipt('receipt2.json')
+            with self.assertRaises(RuntimeError): asyncio.run(poster.deliver(bot,client,'peer',banner,apk,digest,'caption','file',[],receipt=receipt,get_peer_id=lambda x:x))
             self.assertEqual(seen,['upload'])
+            self.assertEqual(receipt.state['stage'],'banner_pending')
 
     def test_production_channel_permission(self):
-        bot=poster.TelegramBot.__new__(poster.TelegramBot); bot.call=Mock(side_effect=[{'id':7},{'id':-1001,'type':'channel','username':'hackrealese'},{'status':'administrator','can_post_messages':True}])
+        user={'id':7,'is_bot':True}
+        channel={'id':-1001,'type':'channel','username':'hackrealese'}
+        member={'status':'administrator','can_post_messages':True,'user':{'id':7}}
+        bot=poster.TelegramBot.__new__(poster.TelegramBot); bot.call=Mock(side_effect=[user,channel,member])
         self.assertEqual(bot.resolve(),-1001)
-        bot.call=Mock(side_effect=[{'id':7},{'id':-1002,'type':'channel','username':'test-channel'}])
+        bot.call=Mock(side_effect=[user,{**channel,'username':'test-channel'}])
         with self.assertRaises(ValueError): bot.resolve()
-        bot.call=Mock(side_effect=[{'id':7},{'id':-1001,'type':'channel','username':'hackrealese'},{'status':'administrator','can_post_messages':False}])
+        bot.call=Mock(side_effect=[user,channel,{**member,'can_post_messages':False}])
         with self.assertRaises(ValueError): bot.resolve()
 
     def test_caption_validator_rejects_bad_tags_and_limits(self):
@@ -152,9 +176,11 @@ class PosterTest(unittest.TestCase):
             (folder/'release.json').write_text(json.dumps(release))
             (folder/'ref.json').write_text(json.dumps(ref))
             args=['--tag',TAG,'--commit',SHA,'--release-json',str(folder/'release.json'),
-                  '--tag-ref-json',str(folder/'ref.json'),'--assets-dir',str(folder),'--banner',str(folder/'banner.png')]
+                  '--tag-ref-json',str(folder/'ref.json'),'--assets-dir',str(folder),'--banner',str(folder/'banner.png'),
+                  '--receipt',str(folder/'receipt.json')]
             base={'GITHUB_REPOSITORY':'quiitar/MonetBox','GITHUB_REF':'refs/heads/main',
-                  'RUN_MODE':'stable-release','GITHUB_RUN_ATTEMPT':'1'}
+                  'RUN_MODE':'stable-release','GITHUB_RUN_ATTEMPT':'1','GITHUB_EVENT_NAME':'workflow_dispatch',
+                  'GITHUB_SHA':SHA,'GITHUB_RUN_ID':'123'}
             for choice in ('true','', 'unknown'):
                 with self.subTest(choice=choice), patch.dict('os.environ',{**base,'SKIP_TELEGRAM':choice},clear=True), \
                     patch.object(poster,'generate_banner'), patch.object(poster,'publish',new_callable=AsyncMock) as send:
@@ -162,6 +188,14 @@ class PosterTest(unittest.TestCase):
                     send.assert_not_awaited()
             with patch.dict('os.environ',{**base,'SKIP_TELEGRAM':'false'},clear=True), \
                 patch.object(poster,'generate_banner'), patch.object(poster,'publish',new_callable=AsyncMock) as send:
+                async def confirm(*args, receipt):
+                    receipt.bind_peer(-1001)
+                    receipt.mark('banner_pending')
+                    receipt.mark('banner_confirmed',banner_id=11)
+                    receipt.mark('apk_pending')
+                    receipt.mark('complete',apk_id=12)
+                    return 11,12
+                send.side_effect=confirm
                 self.assertEqual(poster.main(args),0)
                 send.assert_awaited_once()
 
