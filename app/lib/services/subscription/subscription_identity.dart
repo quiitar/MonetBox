@@ -25,6 +25,15 @@ class SubscriptionIdentity {
   static const varVerOs = 'subscription_ver_os';
   static const varDeviceModel = 'subscription_device_model';
 
+  // Invalidates in-flight Default requests even when a user changes a setting
+  // and then restores its former value before the response arrives.
+  static int _revision = 0;
+  static int get revision => _revision;
+  static Object get _settingsSignature => (
+        userAgentOverride, sendHwid, hwid, deviceOsOverride, verOsOverride,
+        deviceModelOverride,
+      );
+
   /// Пусто = слать брендированный `LxBox-android/<ver>` ([resolveSubscriptionUserAgent]).
   static String userAgentOverride = '';
 
@@ -60,6 +69,7 @@ class SubscriptionIdentity {
 
   /// Читает var'ы + device-info. Зовётся в `main()` после `VersionInfo`.
   static Future<void> init() async {
+    _revision++;
     userAgentOverride =
         (await SettingsStorage.getVar(varUserAgent, '')).trim();
     sendHwid = parseSendHwid(await SettingsStorage.getVar(varSendHwid, ''));
@@ -83,6 +93,7 @@ class SubscriptionIdentity {
       // Не-Android (общая lib) / сбой плагина — device-дефолты пустые,
       // effective* отдадут override либо пусто (заголовок не положится).
     }
+    _revision++;
   }
 
   /// Обновляет runtime-значения из App Settings на save (persist делает экран).
@@ -94,6 +105,7 @@ class SubscriptionIdentity {
     String? verOsOverride,
     String? deviceModelOverride,
   }) {
+    final before = _settingsSignature;
     if (userAgentOverride != null) {
       SubscriptionIdentity.userAgentOverride = userAgentOverride.trim();
     }
@@ -108,6 +120,7 @@ class SubscriptionIdentity {
     if (deviceModelOverride != null) {
       SubscriptionIdentity.deviceModelOverride = deviceModelOverride.trim();
     }
+    if (before != _settingsSignature) _revision++;
   }
 
   /// HWID-заголовки для GET подписки (глобальная идентичность). Пусто, если

@@ -48,6 +48,11 @@ class BoxApplication : Application() {
         }
     }
 
+    override fun onConfigurationChanged(newConfig: android.content.res.Configuration) {
+        super.onConfigurationChanged(newConfig)
+        if (ProcessRole.isBg) runCatching { com.leadaxe.lxbox.widget.MonetWidgets.refresh(this) }
+    }
+
     /**
      * Общее: нужно обеим сторонам. `instance` — опора компаньон-прокси
      * (`BoxApplication.application`, системные сервисы); кэш Wi-Fi читает
@@ -78,6 +83,8 @@ class BoxApplication : Application() {
         // §747/§276 — метка «туннель отобрало другое VPN-приложение» от
         // прежнего процесса `:bg`: окно спросит её через `getVpnStatus`.
         runCatching { if (NativeCache.isTunnelRevoked(this)) TunnelState.restoreRevoked() }
+
+        runCatching { com.leadaxe.lxbox.widget.MonetWidgets.refresh(this) }
 
         runCatching { QuickShortcuts.refresh(this) }
             .onFailure { android.util.Log.w(TAG, "QuickShortcuts.refresh failed: ${it.message}") }

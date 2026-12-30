@@ -94,6 +94,7 @@ class QuickActionActivity : Activity() {
     private fun finishAction() {
         consentToken = null
         LxBoxTileService.refreshTile(applicationContext)
+        runCatching { com.leadaxe.lxbox.widget.MonetWidgets.refresh(applicationContext) }
         finish()
     }
 }

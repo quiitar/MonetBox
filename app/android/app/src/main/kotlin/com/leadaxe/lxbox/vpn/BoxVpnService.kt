@@ -120,6 +120,7 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         /// владелец состояния туннеля), затем побочный эффект на стороне сервиса.
         internal fun setCurrentStatus(s: VpnStatus, revoked: Boolean = false) {
             TunnelState.setStatus(s, revoked)
+            runCatching { com.leadaxe.lxbox.widget.MonetWidgets.refresh(BoxApplication.application) }
             // §747 — метка §276 переживает смену процесса `:bg`: пишется та, что
             // получилась в состоянии (Starting / Started её снимают).
             runCatching {

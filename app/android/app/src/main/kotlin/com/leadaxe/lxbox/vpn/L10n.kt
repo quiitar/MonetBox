@@ -100,6 +100,8 @@ object L10n {
         // 4. QS-тайл.
         runCatching { LxBoxTileService.refreshTile(base) }
             .onFailure { Log.w(TAG, "tile refresh failed: ${it.message}") }
+        // Launcher widgets resolve labels under the same locale.
+        runCatching { com.leadaxe.lxbox.widget.MonetWidgets.refresh(base) }
         // 5. Локаль ядра.
         applyLibboxLocale(base)
     }

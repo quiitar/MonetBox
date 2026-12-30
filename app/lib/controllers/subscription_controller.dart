@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:math';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 
@@ -113,6 +114,15 @@ enum _JsonAdd { added, empty, notJson }
 /// `[Peer]`, ни имени файла (последнее звено цепочки имени INI).
 const _kIniDefaultName = 'WireGuard';
 
+// Ephemeral, per-entry proof that the exact response was accepted. This is
+// deliberately separate from the legacy/offline body+headers disk cache.
+final class _AcceptedConditionalSnapshot {
+  const _AcceptedConditionalSnapshot(this.entry, this.stateKey, this.response);
+  final SubscriptionEntry entry;
+  final String stateKey;
+  final FetchResult response;
+}
+
 /// Основной контроллер подписок. Владеет `List<ServerList>`, делает
 /// fetch/parse через `parseFromSource`, собирает конфиг через `buildConfig`.
 class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
@@ -162,6 +172,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
   @override
   void dispose() {
     _disposed = true;
+    _conditionalSnapshots.clear();
     SettingsStorage.nodeBudget.removeListener(_onNodeBudgetChanged);
     super.dispose();
   }
@@ -208,10 +219,70 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
   List<SubscriptionEntry> _entries = [];
   List<SubscriptionEntry> get entries => _entries;
 
+  // Retain at most eight small responses; validation provenance stays in memory. Large
+  // subscriptions still take the existing full-fetch path; an expired process
+  // cannot accidentally attribute a copied disk cache to a different profile.
+  final _conditionalSnapshots = <String, _AcceptedConditionalSnapshot>{};
+
+  static String _conditionalStateKey(SubscriptionServers list) =>
+      sha256.convert(utf8.encode(jsonEncode([
+        list.id,
+        list.cacheKey,
+        list.lastUpdated?.microsecondsSinceEpoch,
+        list.lastNodeCount,
+        list.importRulesEnabled,
+        for (final rule in list.importRules) rule.toJson(),
+        _compositionKey(list.nodes, list.disabledHashes.keys),
+      ]))).toString();
+
+  _AcceptedConditionalSnapshot? _acceptedConditionalResponse(SubscriptionServers list) {
+    final snapshot = _conditionalSnapshots[list.id];
+    if (snapshot == null) return null;
+    if (stale || !_entries.contains(snapshot.entry) ||
+        !snapshot.response.profileStillCurrent) {
+      _conditionalSnapshots.remove(list.id);
+      return null;
+    }
+    if (list.nodes.isEmpty || snapshot.stateKey != _conditionalStateKey(list)) {
+      return null;
+    }
+    // The existing automatic pass coalesces identical cache keys. A 304
+    // belongs to one entry's accepted state, so shared-source URLs use full
+    // requests and retain the established in-pass body-sharing semantics.
+    if (_entries.any((entry) => entry.id != list.id &&
+        entry.list is SubscriptionServers &&
+        (entry.list as SubscriptionServers).cacheKey == list.cacheKey)) {
+      return null;
+    }
+    return snapshot;
+  }
+
+  void _rememberConditionalResponse(SubscriptionEntry entry,
+      SubscriptionServers list, FetchResult response) {
+    // A newer refresh may already own the entry after the persist await.
+    if (stale || !identical(entry.list, list)) return;
+    _conditionalSnapshots.remove(list.id);
+    // Only the accepted current owner and a bounded, direct validator can
+    // arm the next refresh. Failed/empty/redirected results never get here.
+    if (!response.profileStillCurrent || response.revalidationTag == null ||
+        list.nodes.isEmpty || response.body.isEmpty ||
+        response.body.length > 512 * 1024 ||
+        response.headers.entries.fold<int>(0,
+            (size, e) => size + e.key.length + e.value.length) > 32768) {
+      return;
+    }
+    while (_conditionalSnapshots.length >= 8) {
+      _conditionalSnapshots.remove(_conditionalSnapshots.keys.first);
+    }
+    _conditionalSnapshots[list.id] = _AcceptedConditionalSnapshot(
+        entry, _conditionalStateKey(list), response);
+  }
+
   /// §446 — подстановка состава подписок в тестах, без похода в хранение и
   /// сеть. Продовый путь наполнения — `loadFromStorage` / `add*`.
   @visibleForTesting
   void debugSetEntries(List<SubscriptionEntry> entries) {
+    _conditionalSnapshots.clear();
     _entries = entries;
   }
 
@@ -466,6 +537,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     await SettingsStorage.getNodeBudget();
     SettingsStorage.nodeBudget.removeListener(_onNodeBudgetChanged);
     SettingsStorage.nodeBudget.addListener(_onNodeBudgetChanged);
+    _conditionalSnapshots.clear();
     _entries = lists.map((l) => SubscriptionEntry(list: l)).toList();
     _legacyDefaultUnavailable.clear();
     // A previous app could cache Custom responses under their plain URL.
@@ -1991,6 +2063,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     final before = _lists();
     final gone = _entries.removeAt(index);
     final list = gone.list;
+    _conditionalSnapshots.remove(list.id);
     // Статистика использования — вид ответа удалённой подписки забывается.
     if (list is SubscriptionServers) forgetSubscriptionFormat(list.id);
     await _retargetDeleted(targets, to);
@@ -2041,6 +2114,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     final prevKey = diskAt > 0 ? diskKeys[diskAt - 1] : null;
     _entries[index] =
         SubscriptionEntry(list: server, nodeCount: server.nodes.length);
+    _conditionalSnapshots.remove(id);
     forgetSubscriptionFormat(id);
     final freed = await _freeNewNames(before);
     await _relink(
@@ -2175,7 +2249,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       final fetched = toFile
           ? FetchResult(fileBody)
           : await fetchSubscriptionBody(requestSource,
-              confirmRedirect: confirmRedirect);
+              confirmRedirect: confirmRedirect, allowConditional: false);
       // Бюджет узлов — доля подписки и узлы со ссылками режутся в воркере.
       if (!_isCurrentRequest(entry, old)) {
         return const ErrMsg(ErrKey.couldNotLoadNewSource);
@@ -2194,6 +2268,13 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       if (parsed.totalNodeCount == 0 || !_isCurrentRequest(entry, old)) {
         return const ErrMsg(ErrKey.couldNotLoadNewSource);
       }
+      if (!toFile && (!await matchesSubscriptionRequest(UrlSource(
+          newUrl, identity: requestSource.identity,
+          payloadId: requestSource.payloadId,
+          trustedRedirectOrigins: fetched.trustedRedirectOrigins), fetched) ||
+          !_isCurrentRequest(entry, old))) {
+        return const ErrMsg(ErrKey.couldNotLoadNewSource);
+      }
 
       // 3. Коммит: снапшот нового + чистка старого кэша + подмена url/nodes.
       // §603 — онлайн-источник тоже: без снапшота нового ответа офлайн-старт
@@ -2205,11 +2286,12 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         final key = requestSource.copyWith(
             trustedRedirectOrigins: fetched.trustedRedirectOrigins).cacheKey;
         await HttpCache.save(key, result.rawBody, result.headers,
-            stillCurrent: () => _isCurrentRequest(entry, old),
+            stillCurrent: () => _isCurrentRequest(entry, old) &&
+                fetched.profileStillCurrent,
             verifiedDefault: key == newUrl,
             requireLegacyIsolation: _legacyDefaultUnavailable.contains(key));
       }
-      if (!_isCurrentRequest(entry, old)) {
+      if (!_isCurrentRequest(entry, old) || !fetched.profileStillCurrent) {
         return const ErrMsg(ErrKey.couldNotLoadNewSource);
       }
       // §129/§685 — file → interval -1 (никогда авто, сервера нет); с файла на
@@ -2232,6 +2314,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         dropped: summaryDropped(result.dropped),
         nodes: result.nodes,
       );
+      _conditionalSnapshots.remove(old.id);
       entry._replaceList(next);
       entry.status = SubStatusNodes(result.nodes.length);
       entry._budgetQuota = budget.quota;
@@ -2337,12 +2420,33 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
   /// Сетевой запрос тела подписки — тот же, что в [refreshEntry] (своя
   /// identity, тестовый клиент). Проход ручного ⟳ запускает его заранее.
   Future<FetchResult> fetchSubscriptionBody(SubscriptionServers list,
-          {ConfirmSubscriptionRedirect? confirmRedirect}) =>
-      fetchRaw(UrlSource(list.url, identity: list.identity,
-          payloadId: list.payloadId,
-          trustedRedirectOrigins: list.trustedRedirectOrigins,
-          confirmRedirect: confirmRedirect),
-          client: httpClientForTesting);
+          {ConfirmSubscriptionRedirect? confirmRedirect,
+          bool allowConditional = true}) {
+    final snapshot = allowConditional ? _acceptedConditionalResponse(list) : null;
+    return fetchRaw(UrlSource(list.url, identity: list.identity,
+        payloadId: list.payloadId,
+        trustedRedirectOrigins: list.trustedRedirectOrigins,
+        confirmRedirect: confirmRedirect),
+        client: httpClientForTesting,
+        validatedSnapshot: snapshot?.response,
+        validatedStateKey: snapshot?.stateKey);
+  }
+
+  Future<bool> _matchesFetchedRequest(SubscriptionEntry entry,
+      SubscriptionServers expected, FetchResult fetched) async {
+    if (!_isCurrentRequest(entry, expected)) return false;
+    final matches = await matchesSubscriptionRequest(UrlSource(expected.url,
+        identity: expected.identity, payloadId: expected.payloadId,
+        trustedRedirectOrigins: expected.trustedRedirectOrigins), fetched);
+    if (!matches || !_isCurrentRequest(entry, expected) ||
+        !fetched.profileStillCurrent) {
+      return false;
+    }
+    final current = entry.list as SubscriptionServers;
+    return current.lastUpdated == expected.lastUpdated &&
+        (fetched.revalidatedStateKey == null ||
+            fetched.revalidatedStateKey == _conditionalStateKey(current));
+  }
 
   Future<bool> _approveSubscriptionRedirect(SubscriptionEntry entry,
       SubscriptionServers requested, Uri origin,
@@ -2390,6 +2494,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         !_isCurrentRequest(entry, previous)) {
       return;
     }
+    _conditionalSnapshots.remove(previous.id);
     entry._replaceList(next);
     await _persist(keepDirtyFlag: true);
     notifyListeners();
@@ -3278,11 +3383,15 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
     // список снял бы вердикты `core_rejected`, а состав всегда «менялся бы».
     // До фетча — пока кэш тела не перезаписан ответом.
     final initial = requested ?? entry.list;
-    if (initial is! SubscriptionServers || !_isCurrentRequest(entry, initial)) {
-      return false;
-    }
+    if (initial is! SubscriptionServers) return false;
+    bool requestUnchanged() => _isCurrentRequest(entry, initial) &&
+        (requested == null || (pending == null && prefetched == null) ||
+            (entry.list as SubscriptionServers).lastUpdated == initial.lastUpdated);
+    // A pass can download before a manual refresh wins. Never apply the
+    // pending body over a newer successful entry, even with the same URL.
+    if (!requestUnchanged()) return false;
     await ensureHydrated(entry);
-    if (!_isCurrentRequest(entry, initial)) return false;
+    if (!requestUnchanged()) return false;
     final list = entry.list as SubscriptionServers;
 
     // §129 — файловая подписка: источник локальный, снапшот живёт в HttpCache.
@@ -3400,7 +3509,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // переключить пространство. Выходим до разбора результата: писать в
       // чужую сцену нечего (барьер в `_persist` поймал бы и так, но тогда
       // entry и статусы старого контроллера уехали бы в лог как «обновлено»).
-      if (!_isCurrentRequest(entry, expected)) {
+      if (!await _matchesFetchedRequest(entry, expected, fetched)) {
         await discardChangedRequest();
         return false;
       }
@@ -3419,7 +3528,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       timing.lap('parse', note: timing.parseDetail);
       // §515 / §101 — и после воркера: пространство могли переключить,
       // запись — удалить или перевести на другой источник (Edit source).
-      if (!_isCurrentRequest(entry, expected)) {
+      if (!await _matchesFetchedRequest(entry, expected, fetched)) {
         await discardChangedRequest();
         return false;
       }
@@ -3489,12 +3598,15 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
         final key = list.copyWith(
             trustedRedirectOrigins: fetched.trustedRedirectOrigins).cacheKey;
         final saveFuture = HttpCache.save(key, result.rawBody, result.headers,
-            stillCurrent: () => _isCurrentRequest(entry, expected),
+            stillCurrent: () => _isCurrentRequest(entry, expected) &&
+                fetched.profileStillCurrent,
             verifiedDefault: key == list.url,
             requireLegacyIsolation: _legacyDefaultUnavailable.contains(key));
         lastCacheSaveForTesting = saveFuture;
         unawaited(saveFuture);
-        onFetched?.call(fetched);
+        // A 304 replays a particular accepted entry, not a transferable
+        // response for subsequently processed entries in an auto-pass.
+        if (fetched.revalidatedStateKey == null) onFetched?.call(fetched);
       }
       final warnNodes = result.nodes.where((n) => n.warnings.isNotEmpty).length;
       if (warnNodes > 0) {
@@ -3642,6 +3754,7 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       // restore-варианта была гонка с правками юзера во время fetch'а).
       timing.lap('apply');
       await _persist(keepDirtyFlag: sameComposition || !affectsConfig);
+      if (!local && !isFile) _rememberConditionalResponse(entry, next, fetched);
       timing.lap('save');
       compositionChanged = !sameComposition;
       if (sameComposition) {
@@ -3682,7 +3795,8 @@ class SubscriptionController extends ChangeNotifier with _FolderOpsMixin {
       );
     } catch (e) {
       timing = null;
-      if (!_isCurrentRequest(entry, expected)) {
+      if (e is SubscriptionRequestSuperseded ||
+          !_isCurrentRequest(entry, expected)) {
         await discardChangedRequest();
         return false;
       }

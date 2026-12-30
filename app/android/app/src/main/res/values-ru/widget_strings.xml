@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_compact_name">MonetBox · Переключатель</string>
+    <string name="widget_compact_description">Компактная кнопка управления VPN.</string>
+    <string name="widget_dashboard_name">MonetBox · Станция</string>
+    <string name="widget_dashboard_description">Настраиваемая карточка состояния и управления VPN.</string>
+    <string name="widget_customize">Настроить виджет</string>
+    <string name="widget_editor_title">Твой стиль</string>
+    <string name="widget_editor_subtitle">Выбери вид для рабочего стола. У каждого виджета свои настройки.</string>
+    <string name="widget_preview_label">Предпросмотр внешнего вида</string>
+    <string name="widget_preview_hint">Только внешний вид · без подключения VPN</string>
+    <string name="widget_preview_compact_hint">В этом размере помещается только управление VPN. Увеличь «Станцию», чтобы увидеть состояние и кнопку оформления.</string>
+    <string name="widget_preview_controls_hint">В этом размере помещаются только кнопки. Увеличь «Станцию», чтобы увидеть текст.</string>
+    <string name="widget_theme">Поверхность</string>
+    <string name="widget_accent">Акцент</string>
+    <string name="widget_shape">Форма кнопки</string>
+    <string name="widget_show_status">Показывать состояние подключения</string>
+    <string name="widget_surface_system">Системная</string>
+    <string name="widget_surface_light">Светлая</string>
+    <string name="widget_surface_dark">Тёмная</string>
+    <string name="widget_surface_amoled">AMOLED</string>
+    <string name="widget_accent_system">Обои</string>
+    <string name="widget_accent_copper">Медь</string>
+    <string name="widget_accent_ocean">Океан</string>
+    <string name="widget_accent_forest">Лес</string>
+    <string name="widget_accent_iris">Ирис</string>
+    <string name="widget_accent_rose">Роза</string>
+    <string name="widget_accent_slate">Сланец</string>
+    <string name="widget_shape_signal">Сигнал</string>
+    <string name="widget_shape_classic">Классика</string>
+    <string name="widget_save">Применить</string>
+    <string name="widget_cancel">Отмена</string>
+    <string name="widget_vpn_label">VPN</string>
+    <string name="widget_control_description">%1$s. VPN: %2$s</string>
+    <string name="widget_save_error">Не удалось сохранить виджет. Попробуй ещё раз.</string>
+    <string name="widget_wallpaper_fallback">Цвета обоев доступны начиная с Android 12. На старых устройствах используется «Медь».</string>
+</resources>

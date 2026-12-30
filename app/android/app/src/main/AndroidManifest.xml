@@ -145,6 +145,45 @@
             android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:configChanges="orientation|screenSize|keyboardHidden|uiMode" />
 
+        <!-- Native home-screen widgets live alongside the authoritative VPN
+             state. Receivers are private; only the launcher editor is exported. -->
+        <receiver
+            android:name=".widget.CompactWidgetProvider"
+            android:process=":bg"
+            android:exported="false"
+            android:label="@string/widget_compact_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_monet_compact" />
+        </receiver>
+        <receiver
+            android:name=".widget.DashboardWidgetProvider"
+            android:process=":bg"
+            android:exported="false"
+            android:label="@string/widget_dashboard_name">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/widget_monet_dashboard" />
+        </receiver>
+        <activity
+            android:name=".widget.WidgetConfigureActivity"
+            android:process=":bg"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.leadaxe.lxbox.widget_config"
+            android:label="@string/widget_customize"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE"/>
+            </intent-filter>
+        </activity>
+
         <!-- 027F — обновление подписок и наборов правил при закрытом окне:
              будильник JobScheduler в процессе окна, без самого окна. -->
         <service
