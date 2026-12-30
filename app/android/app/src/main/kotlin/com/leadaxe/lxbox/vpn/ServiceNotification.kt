@@ -11,7 +11,11 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.leadaxe.lxbox.R
 
-class ServiceNotification(private val service: Service) {
+class ServiceNotification(
+    private val service: Service,
+    private val pingEnabled: () -> Boolean = { false },
+    private val pingView: (NotificationPing.Key) -> NotificationPing.View? = { null },
+) {
     /// §223 D — может ли система показать уведомление VPN: уведомления
     /// приложения разрешены, канал не выключен. Плюс importance канала
     /// (-1, если канала нет или API < 26) — для дампа.
@@ -65,6 +69,12 @@ class ServiceNotification(private val service: Service) {
 
         /// §223 D — уведомление id=1 среди активных. Отложенное (snooze)
         /// система тоже отдаёт как активное.
+        fun hasPingActionSlot(ctx: Context): Boolean = NotificationPing.hasActionSlot(
+            NotificationButtons.enabled(ctx, NotificationButtons.STOP),
+            NotificationButtons.enabled(ctx, NotificationButtons.RESTART),
+            TaildropClip.available && NotificationButtons.enabled(ctx, NotificationButtons.SEND),
+        )
+
         fun isPresent(): Boolean = runCatching {
             BoxApplication.notificationManager.activeNotifications.any { it.id == NOTIFICATION_ID }
         }.getOrDefault(false)
@@ -201,10 +211,18 @@ class ServiceNotification(private val service: Service) {
             )
         } else null
 
+        val canPing = pingEnabled() && hasPingActionSlot(service)
+        val pingLine = if (!canPing) null else when (val view = pingView(NotificationPing.Key(title, text))) {
+            NotificationPing.View.Checking -> L10n.str(service, R.string.notification_ping_checking)
+            NotificationPing.View.Failed -> L10n.str(service, R.string.notification_ping_failed)
+            is NotificationPing.View.Result -> L10n.str(service, R.string.notification_ping_result, view.ms)
+            null -> null
+        }
+        val displayText = if (pingLine == null) text else "$pingLine · $text"
         val builder = NotificationCompat.Builder(service, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_monetbox_notification)
             .setContentTitle(title)
-            .setContentText(text)
+            .setContentText(displayText)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)
@@ -254,6 +272,16 @@ class ServiceNotification(private val service: Service) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
+        }
+        if (canPing) {
+            builder.addAction(
+                0,
+                L10n.str(service, R.string.notification_action_ping),
+                broadcastPI(BoxVpnService.ACTION_NOTIFICATION_PING, 5),
+            )
+        }
+        if (pingLine != null) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$pingLine"))
         }
         return builder.build()
     }

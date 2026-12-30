@@ -346,6 +346,33 @@ class ServiceCommandClient(private val host: Host) : OpenConnectControl {
         }
     }
 
+    /// One user-requested delay test on the current default-route proxy.
+    /// Use a disposable command client: unrelated UI and service RPCs are
+    /// unaffected by its teardown. Do not retry or fall back to another target.
+    fun notificationPing(route: NotificationPing.Route, isCurrent: () -> Boolean): Long? {
+        if (!isCurrent()) return null
+        val client = newCallClient() ?: return null
+        try {
+            fun resolve(): String? {
+                val groups = getGroupsVia(client) ?: return null
+                val selections = groups.mapNotNull { group ->
+                    val tag = group["tag"] as? String ?: return@mapNotNull null
+                    tag to (group["selected"] as? String).orEmpty()
+                }.toMap()
+                return NotificationPing.selectedProxy(route.finalTag, selections, route.proxyTags)
+            }
+            val tag = resolve() ?: return null
+            if (!isCurrent()) return null
+            val result = client.urlTestOutbound(tag, NotificationPing.TEST_URL, NotificationPing.TIMEOUT_MS)
+            if (!isCurrent() || result.error.isNotEmpty() || resolve() != tag) return null
+            return result.delay.toLong().takeIf { it >= 0 }
+        } catch (_: Exception) {
+            return null
+        } finally {
+            client.runCatching { disconnect() }
+        }
+    }
+
     /// Ручная проверка группы [tag] (та же команда, что у кнопки и Debug API):
     /// ядро запускает её фоном и отвечает сразу. true — команда принята.
     fun urlTestGroup(tag: String): Boolean {

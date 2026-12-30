@@ -39,6 +39,7 @@ void main() {
         reason: 'unknown versions default to the newest included stable notes',
       );
       expect(history.bases, [
+        '2.27.6',
         '2.27.5',
         '2.27.4',
         '2.27.3',
@@ -91,6 +92,16 @@ void main() {
       'v2.27.5-rc.1',
       'v2.27.5',
     ]);
+    final ping = history.find('2.27.6-rc.1');
+    expect(ping, isNotNull);
+    expect(ping!.version.channel, ReleaseChannel.rc);
+    expect(ping.source, 'docs/releases/v2.27.6-rc.1.md');
+    expect(ping.upstream, isFalse);
+    expect(history.initial('2.27.6-rc.1'), same(ping));
+    expect(history.editions('2.27.6').map((r) => r.version.tag), [
+      'v2.27.6-rc.1',
+    ]);
+    expect(history.find('2.27.6'), isNull);
   });
 
   test(
@@ -125,14 +136,25 @@ void main() {
       expect(latest.forLanguage('ru'), contains('Профиль устройства (HWID)'));
       expect(latest.forLanguage('zh'), contains('Android 8'));
       expect(GitHubOtaNotes.parse(rc, tag: 'v2.27.5'), isNull);
-      final current = File('../RELEASE_NOTES.md').readAsStringSync();
-      expect(current, File('../docs/releases/v2.27.5.md').readAsStringSync());
-      final newest = GitHubOtaNotes.parse(current, tag: 'v2.27.5');
+      final previous = File('../docs/releases/v2.27.5.md').readAsStringSync();
+      final newest = GitHubOtaNotes.parse(previous, tag: 'v2.27.5');
       expect(newest, isNotNull);
       expect(newest!.forLanguage('en'), contains('Privacy'));
       expect(newest.forLanguage('ru'), contains('Конфиденциальность'));
       expect(newest.forLanguage('zh'), contains('隐私'));
-      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.5-rc.1'), isNull);
+      expect(GitHubOtaNotes.parse(previous, tag: 'v2.27.5-rc.1'), isNull);
+      final current = File('../RELEASE_NOTES.md').readAsStringSync();
+      expect(
+        current,
+        File('../docs/releases/v2.27.6-rc.1.md').readAsStringSync(),
+      );
+      final ping = GitHubOtaNotes.parse(current, tag: 'v2.27.6-rc.1');
+      expect(ping, isNotNull);
+      expect(ping!.forLanguage('en'), contains('Notification ping'));
+      expect(ping.forLanguage('ru'), contains('Пинг в уведомлении'));
+      expect(ping.forLanguage('zh'), contains('通知栏延迟检测'));
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.6'), isNull);
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.5'), isNull);
     },
   );
 

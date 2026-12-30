@@ -16,6 +16,10 @@
     <string name="status_connected">Подключено</string>
     <string name="notification_action_stop">Остановить</string>
     <string name="notification_action_reconnect">🔄 Рестарт</string>
+    <string name="notification_action_ping">Пинг</string>
+    <string name="notification_ping_checking">Пинг: проверка…</string>
+    <string name="notification_ping_failed">Пинг: не удалось</string>
+    <string name="notification_ping_result">Последний пинг: %1$d мс</string>
     <string name="notification_error_title">Ошибка</string>
     <string name="core_channel_fallback_name">Уведомления ядра</string>
 

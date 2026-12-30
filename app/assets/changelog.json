@@ -2,6 +2,28 @@
   "schema": 1,
   "releases": [
     {
+      "tag": "v2.27.6-rc.1",
+      "upstream": false,
+      "source": "docs/releases/v2.27.6-rc.1.md",
+      "sections": [
+        {
+          "category": "interface",
+          "entries": [
+            {
+              "en": "Notification ping. Tap Ping in the active VPN notification to perform a one-shot latency test of the selected default-route proxy. Checking, the last measured delay in milliseconds, or failure is displayed without opening the app.",
+              "ru": "Пинг в уведомлении. Нажмите «Пинг» в активном уведомлении VPN, чтобы один раз измерить задержку выбранного прокси маршрута по умолчанию. Проверка, последний результат в миллисекундах или ошибка отображаются без открытия приложения.",
+              "zh": "通知栏延迟检测。点击正在运行的 VPN 通知中的「延迟」，即可对默认路由当前选中的代理执行一次延迟测试。无需打开应用，即可显示检测中、上次测得的毫秒延迟或失败。"
+            },
+            {
+              "en": "Stop, Restart and enabled Taildrop Send retain priority in the existing notification action slots. Repeated taps do not overlap tests; stale results after stopping or changing the route are discarded.",
+              "ru": "Кнопки остановки, рестарта и включённой отправки Taildrop сохраняют приоритет в слотах уведомления. Повторные нажатия не запускают параллельные проверки; устаревшие результаты после остановки или смены маршрута отбрасываются.",
+              "zh": "停止、重启及已启用的 Taildrop 发送操作保留通知栏中的优先位置。连续点击不会并行执行检测；会话停止或路由变更后丢弃过时结果。"
+            }
+          ]
+        }
+      ]
+    },
+    {
       "tag": "v2.27.5",
       "upstream": false,
       "source": "docs/releases/v2.27.5.md",

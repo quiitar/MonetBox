@@ -119,6 +119,7 @@ class BoxService(
             override fun cancelSignIn(tag: String) =
                 ServiceNotification.cancelSignIn(BoxApplication.application, tag)
             override fun autoSwitched(s: AutoGroupSwitch) {
+                current?.clearNotificationPing()
                 val ctx = BoxApplication.application
                 UsageEvents.count(ctx, 952) // переключения Auto
                 // Условие Tasker «Active node»: новый сервер показанного Направления.
@@ -236,7 +237,89 @@ class BoxService(
     /// Срок идущего старта; на время починки конфига снимается.
     private var startLimit: kotlinx.coroutines.Job? = null
 
-    private val notification: ServiceNotification by lazy { ServiceNotification(service) }
+    private val notificationPing = NotificationPing()
+    private val notificationPingReloads = java.util.concurrent.atomic.AtomicInteger()
+    // A snapshot of the config that actually started/reloaded, never the
+    // possibly newer pending file. Retain only tags, no subscription secrets.
+    @Volatile private var appliedPingRoute: NotificationPing.Route? = null
+
+    private fun pingRouteFrom(configRaw: String): NotificationPing.Route? = runCatching {
+        val config = JSONObject(configRaw)
+        val finalTag = config.optJSONObject("route")?.optString("final")
+            ?.takeIf { it.isNotEmpty() } ?: return@runCatching null
+        val allowed = setOf("shadowsocks", "vmess", "vless", "trojan", "hysteria",
+            "hysteria2", "tuic", "socks", "http", "ssh", "wireguard", "anytls",
+            "shadowtls", "tor", "naive", "mieru", "openconnect", "tailscale", "amneziawg")
+        val proxyTags = buildSet {
+            for (field in listOf("outbounds", "endpoints")) {
+                val entries = config.optJSONArray(field) ?: continue
+                for (i in 0 until entries.length()) {
+                    val entry = entries.optJSONObject(i) ?: continue
+                    if (entry.optString("type") in allowed) {
+                        entry.optString("tag").takeIf { it.isNotEmpty() }?.let { add(it) }
+                    }
+                }
+            }
+        }
+        NotificationPing.Route(finalTag, proxyTags)
+    }.getOrNull()
+
+    private fun canNotificationPing() = !destroyed && status == VpnStatus.Started &&
+        CoreSession.isUp && appliedPingRoute != null && notificationPingReloads.get() == 0
+
+    private val notification: ServiceNotification by lazy {
+        ServiceNotification(service, ::canNotificationPing, notificationPing::view)
+    }
+
+    private fun pingNotificationKey() = NotificationPing.Key(
+        ConfigManager.notificationTitle,
+        ConfigManager.notificationText.ifEmpty { L10n.str(service, R.string.status_connected) },
+    )
+
+    private fun redrawNotificationPing() {
+        mainHandler.post {
+            if (destroyed || status != VpnStatus.Started) return@post
+            val key = pingNotificationKey()
+            runCatching { notification.show(key.title, key.text, keepWhen = true) }
+                .onFailure { Log.w(TAG, "notification ping redraw failed") }
+        }
+    }
+
+    private fun clearNotificationPing() {
+        if (notificationPing.invalidate()) redrawNotificationPing()
+    }
+
+    private fun runNotificationPing() {
+        if (!canNotificationPing() || !ServiceNotification.hasPingActionSlot(service)) return
+        val cc = CoreSession.client ?: return
+        val route = appliedPingRoute ?: return
+        val key = pingNotificationKey()
+        val id = notificationPing.begin(key) ?: return
+        redrawNotificationPing()
+        fun sessionMatches() = canNotificationPing() && CoreSession.client === cc &&
+            appliedPingRoute === route && pingNotificationKey() == key
+        fun isCurrent() = sessionMatches() && notificationPing.isCurrent(id)
+        // Already a visible foreground service; the broadcast returns promptly.
+        // No Flutter process, periodic scheduler, or group-wide test.
+        val job = serviceScope.launch {
+            val result = runCatching {
+                if (isCurrent()) cc.notificationPing(route, ::isCurrent) else null
+            }.getOrNull()
+            if (!sessionMatches()) notificationPing.invalidate()
+            if (notificationPing.complete(id, result)) redrawNotificationPing()
+        }
+        // The visible checking state has a deadline even if JNI is slow.
+        // Never start another native request until the first returns.
+        val deadline = serviceScope.launch {
+            delay(NotificationPing.DISPLAY_TIMEOUT_MS)
+            if (notificationPing.expire(id)) redrawNotificationPing()
+        }
+        // Cancellation before the coroutine starts still releases its ticket.
+        job.invokeOnCompletion {
+            deadline.cancel()
+            if (notificationPing.complete(id, null)) redrawNotificationPing()
+        }
+    }
 
     private val receiver = object : BroadcastReceiver() {
         /// §373 — увести тело обработчика с main-потока.
@@ -280,6 +363,7 @@ class BoxService(
                     runCatching { BoxVpnService.reconnect(service.applicationContext) }
                         .onFailure { Log.e(TAG, "ACTION_RECONNECT failed", it) }
                 }
+                BoxVpnService.ACTION_NOTIFICATION_PING -> runNotificationPing()
                 BoxVpnService.ACTION_RELOAD -> {
                     // §373 — СТРОГО off-main: `onReceive` крутится на main-потоке, а
                     // `serviceReload` упирается в блокирующий `startOrReloadService`
@@ -579,6 +663,7 @@ class BoxService(
                 addAction(BoxVpnService.ACTION_RECONNECT)   // §182
                 addAction(BoxVpnService.ACTION_RELOAD)
                 addAction(BoxVpnService.ACTION_RESET_NETWORK)
+                addAction(BoxVpnService.ACTION_NOTIFICATION_PING)
                 addAction(BoxVpnService.ACTION_UPDATE_NOTIFICATION)   // §223
                 // §340 — вне when(mode): нудж на пробуждение экрана нужен в любом
                 // фоновом режиме (стухший NAT от энергорежима не зависит).
@@ -651,6 +736,7 @@ class BoxService(
     fun onDestroy(current: Boolean = true) {
         Log.d(TAG, "[vpn] onDestroy status=${status.name} receiverRegistered=$receiverRegistered current=$current")
         destroyed = true
+        notificationPing.invalidate()
         serviceScope.cancel()
         if (receiverRegistered) {
             runCatching { service.unregisterReceiver(receiver) }
@@ -998,6 +1084,7 @@ class BoxService(
             Log.w(TAG, "[vpn §387] status=${status.name} after start returned — skip setStatus(Started)")
             return
         }
+        appliedPingRoute = pingRouteFrom(config)
         setStatus(VpnStatus.Started)
         // §637 — старт удался: ошибка прошлой попытки (id=2) больше не актуальна.
         notification.cancelAlert()
@@ -1436,6 +1523,10 @@ class BoxService(
         }
         Log.d(TAG, "[vpn] setStatus(${newStatus.name})${if (error != null) " error=$error" else ""} — sendBroadcast")
         status = newStatus
+        if (newStatus != VpnStatus.Started) {
+            appliedPingRoute = null
+            notificationPing.invalidate()
+        }
         BoxVpnService.setCurrentStatus(newStatus, revoked)
         // §428 — туннель поднялся: окно sticky-рестартов закрыто, туннель
         // «желателен», сторож взведён. Stopped (любой явный путь: doStop /
@@ -1557,6 +1648,17 @@ class BoxService(
     /// throw пролетел бы через JNI = `Runtime::Abort` всего процесса. Оборачиваем
     /// всё тело внешним runCatching.
     override fun serviceReload() {
+        notificationPingReloads.incrementAndGet()
+        clearNotificationPing()
+        try {
+            serviceReloadCore()
+        } finally {
+            notificationPingReloads.decrementAndGet()
+            redrawNotificationPing()
+        }
+    }
+
+    private fun serviceReloadCore() {
         lastReloadAt = SystemClock.elapsedRealtime()
         runCatching {
             val cs = commandServer.get() ?: run {
@@ -1585,6 +1687,7 @@ class BoxService(
             }
             result
                 .onSuccess {
+                    appliedPingRoute = pingRouteFrom(config)
                     TunnelState.reloadDone()
                     // §654 C — после reload прежний стрим статуса мог
                     // закончиться молча, а состав endpoint'ов — смениться.

@@ -151,7 +151,12 @@ The feature protects three principles:
   the clipboard window over the current app
   ([032-TAILDROP](../032-TAILDROP/FEATURE.md#promises)). App Settings → General →
   Quick connect chooses which of them are shown; all by default (task 707,
-  iteration 8).
+  iteration 8). When an action slot is available, a **Ping** button performs
+  one existing core URL delay test of the currently selected default-route
+  proxy. It shows checking, the last measured delay, or failure in the same
+  notification, even with no UI process. No arbitrary target or periodic ping;
+  Stop, Restart and available Send retain priority. A route change, reload or
+  stop clears the result; duplicate requests never overlap.
   **Witness**: manual check (§182 device-verified; buttons and their list —
   task 707, iteration 8, not verified on a device). **Mutation**: Stop via the
   UI process.

@@ -44,6 +44,7 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         /// §182 — кнопка Reconnect в foreground-уведомлении: native-side
         /// reconnect (stopAwait→start), переживает убитый UI-движок.
         const val ACTION_RECONNECT = "com.leadaxe.lxbox.ACTION_RECONNECT"
+        const val ACTION_NOTIFICATION_PING = "com.leadaxe.lxbox.ACTION_NOTIFICATION_PING"
         /// §223 — live-перерисовка лейблов уведомления при смене ноды (#20).
         const val ACTION_UPDATE_NOTIFICATION = "com.leadaxe.lxbox.ACTION_UPDATE_NOTIFICATION"
         /// §430 — запасной путь снятия зависшего уведомления: поднять сервис
