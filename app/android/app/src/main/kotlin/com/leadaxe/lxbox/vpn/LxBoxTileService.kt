@@ -31,19 +31,19 @@ class LxBoxTileService : TileService() {
         /// Дополнительно дёргает `requestListeningState` чтобы поднять
         /// instance если он ещё не bound.
         ///
-        /// На API < 30 (наша primary tier — Android 11+) тихо no-op:
-        /// QS-tile фича не входит в гарантированный набор для best-effort
-        /// устройств 8-10, и любой сбой здесь не должен валить старт VPN.
+        /// On Android 7–10 refresh a bound tile without asking SystemUI to
+        /// wake an unbound tile (the existing best-effort compatibility policy).
         fun refreshTile(ctx: android.content.Context) {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return
             try {
                 instanceRef?.get()?.let { svc ->
                     mainHandler.post { runCatching { svc.renderTile() } }
                 }
-                requestListeningState(
-                    ctx,
-                    ComponentName(ctx, LxBoxTileService::class.java),
-                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    requestListeningState(
+                        ctx,
+                        ComponentName(ctx, LxBoxTileService::class.java),
+                    )
+                }
             } catch (e: Throwable) {
                 // Throwable, не Exception — ловим и Error (NoClassDefFoundError,
                 // VerifyError на проблемных OEM/Android-версиях).
@@ -61,6 +61,7 @@ class LxBoxTileService : TileService() {
     }
 
     override fun onDestroy() {
+        if (instanceRef?.get() === this) instanceRef = null
         BgLifecycle.release(applicationContext)
         super.onDestroy()
     }
@@ -79,28 +80,19 @@ class LxBoxTileService : TileService() {
 
     override fun onClick() {
         super.onClick()
-        val cur = TunnelState.status
-        Log.d(TAG, "onClick — currentStatus=${cur.name}")
-        when (cur) {
-            VpnStatus.Stopped -> {
-                // Optimistic: рисуем сразу финальное состояние «Started»
-                // (синяя + Connected), как будто действие уже произошло.
-                // BoxVpnService через broadcast → refreshTile отдаст
-                // реальный статус когда он будет известен.
-                renderTile(VpnStatus.Started)
-                connectOrPromptConsent()
+        val cur = QuickSurfaceState.status()
+        Log.d(TAG, "onClick — surfaceStatus=${cur.name}")
+        try {
+            when (QuickSurfacePolicy.tileAction(cur)) {
+                QuickTileAction.Connect -> connectOrPromptConsent()
+                QuickTileAction.Stop -> BoxVpnService.stop(applicationContext)
+                null -> Unit
             }
-            // Starting — тоже Stop: старт с починкой конфига (задача 818)
-            // длится секунды, до минуты, и отменить его надо с плитки же.
-            VpnStatus.Starting, VpnStatus.Started -> {
-                renderTile(VpnStatus.Stopped)
-                BoxVpnService.stop(applicationContext)
-            }
-            // Уже останавливается — второй раз не нужно.
-            VpnStatus.Stopping -> {
-                Log.d(TAG, "onClick ignored in transient state ${cur.name}")
-                renderTile()
-            }
+        } catch (_: Exception) {
+            Log.w(TAG, "Quick Settings action failed")
+        } finally {
+            // A denied consent or a failed start must never show Connected.
+            renderTile()
         }
     }
 
@@ -109,7 +101,7 @@ class LxBoxTileService : TileService() {
         val needConsent = BootReceiver.hasTun(applicationContext) &&
             VpnService.prepare(applicationContext) != null
         if (!needConsent) {
-            if (!BoxVpnService.start(applicationContext)) renderTile()
+            BoxVpnService.start(applicationContext)
             return
         }
         val intent = QuickActionActivity.intent(applicationContext, QuickActionActivity.ACTION_CONNECT)
@@ -130,35 +122,22 @@ class LxBoxTileService : TileService() {
         }
     }
 
-    /// `override` — если передан, рисуем именно его (optimistic flip
-    /// в onClick). Иначе берём реальный `TunnelState.status`.
-    private fun renderTile(override: VpnStatus? = null) {
+    private fun renderTile() {
         val tile = qsTile ?: return
-        val effective = override ?: TunnelState.status
-        // §279 — subtitle/label через L10n в момент рендера (без кэша).
-        val (state, subtitle) = when (effective) {
-            VpnStatus.Started ->
-                Tile.STATE_ACTIVE to L10n.str(this, R.string.status_connected)
-            // ACTIVE (а не INACTIVE) на Starting — чтобы тап на серую плитку
-            // мгновенно менял цвет, юзер видит реакцию на тап.
-            VpnStatus.Starting ->
-                Tile.STATE_ACTIVE to L10n.str(this, R.string.tile_status_connecting)
-            // INACTIVE на Stopping — симметрично: тап на синюю флипает в
-            // серую сразу, юзер видит «отжалось» и subtitle подтверждает.
-            VpnStatus.Stopping ->
-                Tile.STATE_INACTIVE to L10n.str(this, R.string.tile_status_stopping)
-            VpnStatus.Stopped ->
-                Tile.STATE_INACTIVE to L10n.str(this, R.string.tile_status_disconnected)
-        }
-        tile.state = state
-        tile.label = L10n.str(this, R.string.app_name)
-        // Tile.setSubtitle добавлен в API 29 (Android 10). Извлечено в
-        // @RequiresApi-helper чтобы ART class verifier на API < 29 не
-        // встретил ссылку на отсутствующий метод и не отказался грузить
-        // класс целиком (NoSuchMethodError при первом обращении).
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            applySubtitle(tile, subtitle)
-        }
+        val status = QuickSurfaceState.status()
+        val subtitle = L10n.str(this, when (status) {
+            VpnStatus.Started -> R.string.status_connected
+            VpnStatus.Starting -> R.string.tile_status_connecting
+            VpnStatus.Stopping -> R.string.tile_status_stopping
+            VpnStatus.Stopped -> R.string.tile_status_disconnected
+        })
+        val appLabel = L10n.str(this, R.string.app_name)
+        val supportsSubtitle = Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q
+        tile.state = if (QuickSurfacePolicy.tileActive(status)) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
+        tile.label = QuickSurfacePolicy.tileLabel(appLabel, subtitle, supportsSubtitle)
+        tile.contentDescription = QuickSurfacePolicy.tileDescription(appLabel, subtitle)
+        // Tile.setSubtitle needs Android 10; the label carries status on older versions.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) applySubtitle(tile, subtitle)
         try {
             tile.icon = Icon.createWithResource(this, R.drawable.ic_lxbox_tile)
         } catch (_: Exception) {

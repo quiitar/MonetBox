@@ -6,6 +6,7 @@ import '../../services/l10n/locale_controller.dart';
 import '../../widgets/blocks.dart';
 import '../../widgets/safe_bottom.dart';
 import '../speed_test_screen.dart';
+import 'diagnostic_summary_screen.dart';
 import 'dns_tool.dart';
 import 'exits_tool.dart';
 import 'keys_tool.dart';
@@ -219,6 +220,16 @@ class _DiagnosticsWorkspaceState extends State<_DiagnosticsWorkspace> {
           ],
         ),
     ].where((section) => section.$2.isNotEmpty).toList();
+    final support = getLocalText.s('Support');
+    final summaryTitle = getLocalText.s('Summary for support');
+    final summarySubtitle = getLocalText.s('Preview and copy basic app status');
+    final summaryMatches = words.every(
+      (word) => [
+        support,
+        summaryTitle,
+        summarySubtitle,
+      ].join(' ').toLowerCase().contains(word),
+    );
     return PopScope<Object?>(
       canPop: !_searching,
       onPopInvokedWithResult: (didPop, _) {
@@ -276,7 +287,33 @@ class _DiagnosticsWorkspaceState extends State<_DiagnosticsWorkspace> {
                   bottom: 16,
                 ).withSafeBottom(context),
                 children: [
-                  if (sections.isEmpty)
+                  if (summaryMatches) ...[
+                    BlockTitle(support),
+                    Block(
+                      children: [
+                        BlockLinkRow(
+                          key: const ValueKey('diagnostics-support-summary'),
+                          icon: Icons.fact_check_outlined,
+                          title: summaryTitle,
+                          subtitle: summarySubtitle,
+                          onTap: () {
+                            FocusManager.instance.primaryFocus?.unfocus();
+                            final home = widget.homeController;
+                            final report = captureDiagnosticSummary(
+                              home.stale ? null : home.state,
+                            );
+                            Navigator.of(context).push(
+                              MaterialPageRoute<void>(
+                                builder: (_) =>
+                                    DiagnosticSummaryScreen(summary: report),
+                              ),
+                            );
+                          },
+                        ),
+                      ],
+                    ),
+                  ],
+                  if (sections.isEmpty && !summaryMatches)
                     Padding(
                       padding: const EdgeInsets.all(24),
                       child: Semantics(

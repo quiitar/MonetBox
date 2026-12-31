@@ -8,6 +8,7 @@ import '../models/theme_feedback.dart';
 import '../services/l10n/locale_controller.dart';
 import '../services/settings_storage.dart';
 import '../widgets/blocks.dart';
+import '../widgets/mosaic_navigation_grid.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import '../widgets/expressive/expressive_glyph_plate.dart';
 import 'routing_screen.dart';
@@ -116,7 +117,9 @@ class _RoutesWorkspaceScreenState extends State<RoutesWorkspaceScreen> {
         future: _mode,
         builder: (_, snapshot) => ListView(
           key: const PageStorageKey('routes-workspace-list'),
-          padding: const EdgeInsets.only(bottom: 24), // bottom-inset: handled by the primary shell dock.
+          padding: const EdgeInsets.only(
+            bottom: 24,
+          ), // bottom-inset: handled by the primary shell dock.
           children: [
             RoutesWorkspaceContent(
               modeLabel: _modeLabel(
@@ -196,38 +199,43 @@ class RoutesWorkspaceContent extends StatelessWidget {
         ],
       ),
       BlockTitle(getLocalText.s('Routing and DNS')),
-      Block(
-        children: [
-          _row(
-            context,
-            RoutesWorkspaceTarget.directions,
-            getLocalText.s('Directions'),
-            Icons.route_outlined,
-            subtitle: getLocalText.s('Choose where traffic goes'),
-          ),
-          _row(
-            context,
-            RoutesWorkspaceTarget.rules,
-            getLocalText.s('Rules'),
-            Icons.rule_rounded,
-            subtitle: getLocalText.s('Manage routing rules'),
-          ),
-          _row(
-            context,
-            RoutesWorkspaceTarget.presets,
-            getLocalText.s('Presets'),
-            Icons.tune_rounded,
-            subtitle: getLocalText.s('Use ready-made rules'),
-          ),
-          _row(
-            context,
-            RoutesWorkspaceTarget.dns,
-            getLocalText.s('DNS'),
-            Icons.dns_outlined,
-            subtitle: getLocalText.s('Configure name resolution'),
-          ),
-        ],
-      ),
+      _routingLinks(context),
     ],
   );
+  Widget _routingLinks(BuildContext context) {
+    final links = <Widget>[
+      _row(
+        context,
+        RoutesWorkspaceTarget.directions,
+        getLocalText.s('Directions'),
+        Icons.route_outlined,
+        subtitle: getLocalText.s('Choose where traffic goes'),
+      ),
+      _row(
+        context,
+        RoutesWorkspaceTarget.rules,
+        getLocalText.s('Rules'),
+        Icons.rule_rounded,
+        subtitle: getLocalText.s('Manage routing rules'),
+      ),
+      _row(
+        context,
+        RoutesWorkspaceTarget.presets,
+        getLocalText.s('Presets'),
+        Icons.tune_rounded,
+        subtitle: getLocalText.s('Use ready-made rules'),
+      ),
+      _row(
+        context,
+        RoutesWorkspaceTarget.dns,
+        getLocalText.s('DNS'),
+        Icons.dns_outlined,
+        subtitle: getLocalText.s('Configure name resolution'),
+      ),
+    ];
+    return MosaicNavigationGrid(
+      fallback: Block(children: links),
+      children: links,
+    );
+  }
 }

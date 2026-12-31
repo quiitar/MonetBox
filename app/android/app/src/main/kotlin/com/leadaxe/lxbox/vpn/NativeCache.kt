@@ -11,6 +11,7 @@ import android.content.SharedPreferences
 /// `boxvpn_boot` (ARCHITECTURE.md → «Persistent storage»). §707 итер. 9.
 object NativeCache {
     private const val PREF_NAME = "lxbox_native_cache"
+    private const val WIDGET_PREF_NAME = "monetbox_widget_preferences"
 
     private const val KEY_CLIP_TAG = "clip_tag"
     private const val KEY_CLIP_PEER = "clip_peer"
@@ -37,6 +38,27 @@ object NativeCache {
         val app = ctx.applicationContext ?: ctx
         if (!legacyDropped) dropLegacyBootKeys(app)
         return app.getSharedPreferences(PREF_NAME, Context.MODE_PRIVATE)
+    }
+
+    // Separate launcher-owned appearance records, not global app settings.
+    // Preserve the established file/key namespace and use the same :bg owner.
+    private fun widgetPrefs(ctx: Context): SharedPreferences =
+        (ctx.applicationContext ?: ctx).getSharedPreferences(WIDGET_PREF_NAME, Context.MODE_PRIVATE)
+
+    internal fun widgetAppearanceRecord(ctx: Context, id: Int): String? {
+        if (!ProcessRole.isBg || id <= 0) return null
+        return runCatching { widgetPrefs(ctx).getString("widget_$id", null) }.getOrNull()
+    }
+
+    internal fun replaceWidgetAppearanceRecords(ctx: Context, changes: Map<Int, String?>): Boolean {
+        if (!ProcessRole.isBg || changes.keys.any { it <= 0 }) return false
+        return runCatching {
+            widgetPrefs(ctx).edit().apply {
+                changes.forEach { (id, value) ->
+                    if (value == null) remove("widget_$id") else putString("widget_$id", value)
+                }
+            }.commit()
+        }.getOrDefault(false)
     }
 
     @Synchronized

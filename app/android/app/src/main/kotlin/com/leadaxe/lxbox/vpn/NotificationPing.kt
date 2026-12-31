@@ -3,6 +3,7 @@ package com.leadaxe.lxbox.vpn
 /// The notification's local, non-persistent one-shot test state. The result
 /// is historical display data, never a trigger for a new network request.
 class NotificationPing {
+    // Raw routing labels, independent of the displayed notification title.
     data class Key(val title: String, val text: String)
 
     data class Route(val finalTag: String, val proxyTags: Set<String>)

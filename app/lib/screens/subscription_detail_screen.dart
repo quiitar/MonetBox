@@ -1111,12 +1111,21 @@ class _SubscriptionDetailScreenState extends State<SubscriptionDetailScreen>
       },
       onDetourChainModeChanged: (val) => unawaited(_setDetourChainMode(val)),
       onCopyUrl: () async {
-        final list = widget.entry.list as SubscriptionServers;
-        await Clipboard.setData(ClipboardData(text: list.url));
-        if (!mounted) return;
+        final entryId = widget.entry.id;
+        final url = widget.entry.url;
+        String message;
+        try {
+          await Clipboard.setData(ClipboardData(text: url));
+          message = getLocalText.s("URL copied");
+        } catch (_) {
+          message = getLocalText.s("Could not copy URL");
+        }
+        if (!mounted || widget.entry.id != entryId || widget.entry.url != url) {
+          return;
+        }
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-              content: Text(getLocalText.s("URL copied")),
+              content: Text(message),
               duration: const Duration(seconds: 1)),
         );
       },

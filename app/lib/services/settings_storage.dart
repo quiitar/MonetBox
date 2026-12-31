@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart' show ValueNotifier, visibleForTesting;
 import 'package:path_provider/path_provider.dart';
 
 import '../models/background_mode.dart';
+import '../models/home_design.dart';
 import '../models/codec/chain_record.dart';
 import '../models/codec/link_group_record.dart';
 import '../models/codec/dns_record.dart';
@@ -1817,7 +1818,7 @@ class SettingsStorage {
       if (dynamicColor != null) 'dynamic_color': dynamicColor.toString(),
       'theme_accent_preset': ?accentPreset,
       if (homeDesign != null)
-        'home_design': homeDesign == 'signal' ? 'signal' : 'standard',
+        'home_design': HomeDesign.fromWire(homeDesign).name,
     };
     final nativeChanges = <String, Object>{
       if (mode != null)

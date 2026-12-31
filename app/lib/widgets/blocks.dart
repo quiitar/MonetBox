@@ -2,11 +2,14 @@ import 'dart:io' show InternetAddress;
 
 import 'package:flutter/material.dart';
 
+import '../models/home_design.dart';
 import '../models/theme_personalization.dart';
 import '../models/theme_feedback.dart';
+import '../ui/theme/client_design.dart';
 import '../ui/theme/expressive_theme_extension.dart';
 import '../ui/theme/theme_feedback_scope.dart';
 import 'expressive/expressive_widgets.dart';
+import 'mosaic_navigation_grid.dart';
 
 import '../services/haptic_service.dart';
 import '../services/l10n/locale_controller.dart';
@@ -22,6 +25,33 @@ import '../services/l10n/locale_controller.dart';
 
 const double _kGutter = 16;
 const double _kMinTouch = 48;
+
+// Design-specific rhythm shared by label/value/switch rows. The minimum
+// remains a minimum: content and the user's text scaler determine height.
+double _rowHeight(HomeDesign design) => switch (design) {
+  HomeDesign.compact || HomeDesign.instrument => 52,
+  HomeDesign.mosaic || HomeDesign.prism => 60,
+  _ => 56,
+};
+
+double _rowPadding(HomeDesign design) => switch (design) {
+  HomeDesign.editorial || HomeDesign.obsidian => 12,
+  HomeDesign.instrument => 10,
+  HomeDesign.mosaic || HomeDesign.prism => 16,
+  _ => 14,
+};
+
+double _rowVerticalPadding(HomeDesign design) => switch (design) {
+  HomeDesign.compact || HomeDesign.instrument => 7,
+  HomeDesign.mosaic || HomeDesign.prism => 11,
+  _ => 9,
+};
+
+FontWeight _rowWeight(HomeDesign design) => switch (design) {
+  HomeDesign.editorial || HomeDesign.mosaic => FontWeight.w600,
+  HomeDesign.obsidian => FontWeight.w400,
+  _ => FontWeight.w500,
+};
 
 /// Цвет слова-состояния. Состояние всегда называется словом, цвет — добавка.
 enum BlockTone { ok, warning, error }
@@ -44,31 +74,51 @@ class BlockTitle extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final design = ClientDesign.of(context);
+    final colors = theme.colorScheme;
+    final textStyle = switch (design) {
+      HomeDesign.editorial => theme.textTheme.titleLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+      HomeDesign.compact => theme.textTheme.titleSmall?.copyWith(
+        fontWeight: FontWeight.w600,
+      ),
+      HomeDesign.instrument => theme.textTheme.labelLarge?.copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+      HomeDesign.mosaic || HomeDesign.prism =>
+        theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
+      _ => theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w600),
+    };
     final title = Semantics(
       header: true,
-      child: Text(
-        text,
-        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-          fontWeight: FontWeight.w600,
-          color: Theme.of(context).colorScheme.onSurface,
-        ),
-      ),
+      child: Text(text, style: textStyle?.copyWith(color: colors.onSurface)),
     );
+    final content = trailing == null
+        ? title
+        : Row(
+            children: [
+              Expanded(child: title),
+              trailing!,
+            ],
+          );
+    final top = switch (design) {
+      HomeDesign.editorial => 26.0,
+      HomeDesign.compact || HomeDesign.instrument => 14.0,
+      HomeDesign.obsidian => 24.0,
+      _ => 20.0,
+    };
     return Padding(
       padding: EdgeInsets.fromLTRB(
-        _kGutter + 4,
-        trailing == null ? 20 : 6,
+        design == HomeDesign.editorial || design == HomeDesign.instrument
+            ? _kGutter
+            : _kGutter + 4,
+        trailing == null ? top : 6,
         _kGutter,
-        8,
+        design == HomeDesign.editorial ? 12 : 8,
       ),
-      child: trailing == null
-          ? title
-          : Row(
-              children: [
-                Expanded(child: title),
-                trailing!,
-              ],
-            ),
+      child: content,
     );
   }
 }
@@ -86,7 +136,7 @@ class BlockNote extends StatelessWidget {
   );
 }
 
-/// Expressive island: tonal rows separated by a small gap, not rules.
+/// Shared section of rows, with surfaces resolved by the selected design.
 class Block extends StatelessWidget {
   const Block({
     super.key,
@@ -97,6 +147,7 @@ class Block extends StatelessWidget {
 
   final List<Widget> children;
   final EdgeInsetsGeometry margin;
+
   /// Optional semantic accent for an individual row. Neutral on custom
   /// transparent cards, or when the proposed blend cannot keep text readable.
   final Color? Function(BuildContext, Widget)? rowTint;
@@ -105,35 +156,104 @@ class Block extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final style = ExpressiveThemeExtension.of(context);
-    Color surfaceFor(Widget row) => style.tintedCardSurface(
-      cs,
-      cs.surfaceContainerLow,
-      rowTint?.call(context, row),
-    );
+    final design = ClientDesign.of(context);
+    final ruled =
+        design == HomeDesign.editorial ||
+        design == HomeDesign.compact ||
+        design == HomeDesign.instrument;
+    final gap = design.isLegacy
+        ? style.spacing(3, component: ThemeComponentId.island)
+        : ruled
+        ? 1.0
+        : design == HomeDesign.prism
+        ? 4.0
+        : 8.0;
+    Color surfaceFor(Widget row) {
+      final accent = rowTint?.call(context, row);
+      if ((design == HomeDesign.editorial || design == HomeDesign.obsidian) &&
+          accent == null) {
+        return cs.surface;
+      }
+      return style.tintedCardSurface(
+        cs,
+        design == HomeDesign.prism
+            ? cs.surfaceContainerHigh
+            : cs.surfaceContainerLow,
+        accent,
+      );
+    }
 
+    BorderRadius radiusFor(int index) {
+      final radius = switch (design) {
+        HomeDesign.standard ||
+        HomeDesign.signal => expressiveIslandRadius(index, children.length),
+        HomeDesign.editorial || HomeDesign.obsidian => BorderRadius.zero,
+        HomeDesign.compact => BorderRadius.vertical(
+          top: Radius.circular(index == 0 ? 18 : 0),
+          bottom: Radius.circular(index == children.length - 1 ? 18 : 0),
+        ),
+        HomeDesign.instrument => BorderRadius.zero,
+        HomeDesign.mosaic => BorderRadius.circular(20),
+        HomeDesign.prism => expressiveIslandRadius(index, children.length),
+      };
+      return design == HomeDesign.editorial ||
+              design == HomeDesign.obsidian ||
+              design == HomeDesign.instrument
+          ? radius
+          : style.radius(radius, component: ThemeComponentId.island);
+    }
+
+    final outer = switch (design) {
+      HomeDesign.instrument => BoxDecoration(
+        border: Border.all(color: cs.outlineVariant),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      HomeDesign.prism => BoxDecoration(
+        color: style.requestedCardOpacity == 1
+            ? cs.surfaceContainerLow
+            : Colors.transparent,
+        borderRadius: BorderRadius.circular(28),
+      ),
+      _ => const BoxDecoration(),
+    };
+    final inset = switch (design) {
+      HomeDesign.instrument => 1.0,
+      HomeDesign.prism => 4.0,
+      _ => 0.0,
+    };
     return Padding(
       padding: margin,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (final (i, child) in children.indexed) ...[
-            if (i > 0)
-              SizedBox(
-                height: style.spacing(3, component: ThemeComponentId.island),
-              ),
-            Material(
-              animationDuration: Duration.zero,
-              color: surfaceFor(child),
-              borderRadius: style.radius(
-                expressiveIslandRadius(i, children.length),
-                component: ThemeComponentId.island,
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: child,
-            ),
-          ],
-        ],
+      child: DecoratedBox(
+        decoration: outer,
+        child: Padding(
+          padding: EdgeInsets.all(inset),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final (i, child) in children.indexed) ...[
+                if (i > 0)
+                  SizedBox(
+                    height: gap,
+                    child: ruled
+                        ? Divider(
+                            height: 1,
+                            thickness: 1,
+                            color: cs.outlineVariant,
+                          )
+                        : null,
+                  ),
+                Material(
+                  animationDuration: Duration.zero,
+                  color: surfaceFor(child),
+                  borderRadius: radiusFor(i),
+                  clipBehavior: Clip.antiAlias,
+                  child: child,
+                ),
+              ],
+            ],
+          ),
+        ),
       ),
     );
   }
@@ -256,6 +376,7 @@ class BlockRow extends StatelessWidget {
     this.feedbackAction,
     this.feedbackManagedByOwner = false,
     this.allowCustomFeedback = true,
+    this.tile = false,
   }) : assert(subtitle == null || details == null);
 
   final String title;
@@ -273,6 +394,10 @@ class BlockRow extends StatelessWidget {
   final bool feedbackManagedByOwner;
   final bool allowCustomFeedback;
 
+  /// Opt-in only for a suitable navigation leaf in a Mosaic grid.
+  /// Never set this for forms or independently actionable trailing controls.
+  final bool tile;
+
   /// Сколько строк [subtitle] видно до «more».
   final int hintLines;
 
@@ -280,13 +405,17 @@ class BlockRow extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final style = ExpressiveThemeExtension.of(context);
+    final design = ClientDesign.of(context);
+    final asTile =
+        (tile || MosaicNavigationGrid.inTile(context)) &&
+        design == HomeDesign.mosaic;
     final second =
         details ??
         (subtitle == null || subtitle!.isEmpty
             ? null
             : BlockHint(subtitle!, maxLines: hintLines));
     final titleStyle = theme.textTheme.bodyLarge?.copyWith(
-      fontWeight: style.weight(FontWeight.w500),
+      fontWeight: style.weight(_rowWeight(design)),
       height: 1.25,
       letterSpacing: 0,
       color: titleColor,
@@ -297,80 +426,188 @@ class BlockRow extends StatelessWidget {
       semanticsLabel: semanticTitle ?? (display != title ? title : null),
       style: titleStyle,
     );
+    final titleColumn = Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (labelId == null)
+          titleText(title)
+        else
+          LayoutBuilder(
+            builder: (context, limits) => titleText(
+              style.labelForWidth(
+                context,
+                labelId,
+                title,
+                titleStyle,
+                limits.maxWidth,
+              ),
+            ),
+          ),
+        if (second != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 1),
+            child: DefaultTextStyle.merge(
+              style: TextStyle(
+                fontSize: 14,
+                height: 1.35,
+                color: theme.colorScheme.onSurfaceVariant,
+              ),
+              child: second,
+            ),
+          ),
+      ],
+    );
+    final leadingIcon = leading == null
+        ? null
+        : IconTheme.merge(
+            data: IconThemeData(
+              size: 22,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            child: leading!,
+          );
+    final trailingIcon = trailing == null
+        ? null
+        : IconTheme.merge(
+            data: IconThemeData(
+              size: 20,
+              color: theme.colorScheme.onSurfaceVariant,
+            ),
+            child: trailing!,
+          );
     final row = ConstrainedBox(
       constraints: BoxConstraints(
-        minHeight: style.rowMinHeight(56, component: ThemeComponentId.island),
+        minHeight: asTile
+            ? 108
+            : style.rowMinHeight(
+                _rowHeight(design),
+                component: ThemeComponentId.island,
+              ),
       ),
       child: Padding(
         padding: EdgeInsets.symmetric(
           horizontal: style.padding(
-            14,
+            _rowPadding(design),
             max: 24,
             component: ThemeComponentId.island,
           ),
           vertical: style.verticalPadding(
-            9,
+            _rowVerticalPadding(design),
             max: 24,
             component: ThemeComponentId.island,
           ),
         ),
-        child: Row(
-          children: [
-            if (leading != null) ...[
-              IconTheme.merge(
-                data: IconThemeData(
-                  size: 22,
-                  color: theme.colorScheme.onSurfaceVariant,
-                ),
-                child: leading!,
-              ),
-              SizedBox(width: style.spacing(12, max: 16)),
-            ],
-            Expanded(
-              child: Column(
+        child: LayoutBuilder(
+          builder: (context, limits) {
+            if (asTile) {
+              return Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  if (labelId == null)
-                    titleText(title)
-                  else
-                    LayoutBuilder(
-                      builder: (context, limits) => titleText(
-                        style.labelForWidth(
-                          context,
-                          labelId,
-                          title,
-                          titleStyle,
-                          limits.maxWidth,
-                        ),
-                      ),
+                  if (leadingIcon != null || trailingIcon != null) ...[
+                    Row(
+                      children: [?leadingIcon, const Spacer(), ?trailingIcon],
                     ),
-                  if (second != null)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 1),
-                      child: DefaultTextStyle.merge(
-                        style: TextStyle(
+                    const SizedBox(height: 12),
+                  ],
+                  titleColumn,
+                ],
+              );
+            }
+            // A navigation chevron is decorative, not a trailing action. If
+            // both readable labels fit beside it, avoid an extra empty line.
+            // Larger controls, independent hints and arbitrary details keep
+            // their existing accessibility reflow.
+            bool keepChevronInline() {
+              final chevron = trailing;
+              final detailText = details;
+              if (leadingIcon != null ||
+                  onTap == null ||
+                  chevron is! Icon ||
+                  chevron.semanticLabel != null ||
+                  (chevron.icon != Icons.chevron_right &&
+                      chevron.icon != Icons.chevron_right_rounded) ||
+                  subtitle != null ||
+                  (detailText != null &&
+                      (detailText is! Text || detailText.data == null))) {
+                return false;
+              }
+              final available = limits.maxWidth - 12 - (chevron.size ?? 20);
+              bool fits(String value, TextStyle? textStyle, {Text? text}) {
+                final painter = TextPainter(
+                  text: TextSpan(
+                    text: value,
+                    style: DefaultTextStyle.of(context).style.merge(textStyle),
+                  ),
+                  textDirection:
+                      text?.textDirection ?? Directionality.of(context),
+                  textScaler:
+                      text?.textScaler ?? MediaQuery.textScalerOf(context),
+                  locale: text?.locale ?? Localizations.maybeLocaleOf(context),
+                )..layout();
+                final fits =
+                    painter.minIntrinsicWidth.ceilToDouble() + 2 <= available;
+                painter.dispose();
+                return fits;
+              }
+
+              return fits(title, titleStyle) &&
+                  (detailText == null ||
+                      fits(
+                        (detailText as Text).data!,
+                        const TextStyle(
                           fontSize: 14,
                           height: 1.35,
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        child: second,
-                      ),
-                    ),
+                        ).merge(detailText.style),
+                        text: detailText,
+                      ));
+            }
+
+            // Legacy keeps its exact side-by-side arrangement. Constrained
+            // new-style rows otherwise reflow their controls at large type.
+            final stacked =
+                !design.isLegacy &&
+                limits.maxWidth < 328 &&
+                MediaQuery.textScalerOf(context).scale(16) > 22 &&
+                (leadingIcon != null || trailingIcon != null) &&
+                !keepChevronInline();
+            return Flex(
+              direction: stacked ? Axis.vertical : Axis.horizontal,
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: stacked
+                  ? CrossAxisAlignment.stretch
+                  : CrossAxisAlignment.center,
+              children: [
+                if (leadingIcon != null) ...[
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    widthFactor: stacked ? null : 1,
+                    heightFactor: 1,
+                    child: leadingIcon,
+                  ),
+                  SizedBox(
+                    width: stacked ? 0 : style.spacing(12, max: 16),
+                    height: stacked ? 6 : 0,
+                  ),
                 ],
-              ),
-            ),
-            if (trailing != null) ...[
-              const SizedBox(width: 12),
-              IconTheme.merge(
-                data: IconThemeData(
-                  size: 20,
-                  color: theme.colorScheme.onSurfaceVariant,
+                Flexible(
+                  flex: stacked ? 0 : 1,
+                  fit: stacked ? FlexFit.loose : FlexFit.tight,
+                  child: titleColumn,
                 ),
-                child: trailing!,
-              ),
-            ],
-          ],
+                if (trailingIcon != null) ...[
+                  SizedBox(width: stacked ? 0 : 12, height: stacked ? 6 : 0),
+                  Align(
+                    alignment: AlignmentDirectional.centerEnd,
+                    widthFactor: stacked ? null : 1,
+                    heightFactor: 1,
+                    child: trailingIcon,
+                  ),
+                ],
+              ],
+            );
+          },
         ),
       ),
     );
@@ -483,7 +720,7 @@ class BlockValueRow extends StatelessWidget {
     final muted = theme.colorScheme.onSurfaceVariant;
     final style = ExpressiveThemeExtension.of(context);
     final titleStyle = theme.textTheme.bodyLarge?.copyWith(
-      fontWeight: style.weight(FontWeight.w500),
+      fontWeight: style.weight(_rowWeight(ClientDesign.of(context))),
       height: 1.25,
       letterSpacing: 0,
     );
@@ -534,12 +771,26 @@ class BlockValueRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final style = ExpressiveThemeExtension.of(context);
+    final design = ClientDesign.of(context);
     final row = ConstrainedBox(
-      constraints: BoxConstraints(minHeight: style.rowMinHeight(56, component: ThemeComponentId.island)),
+      constraints: BoxConstraints(
+        minHeight: style.rowMinHeight(
+          _rowHeight(design),
+          component: ThemeComponentId.island,
+        ),
+      ),
       child: Padding(
         padding: EdgeInsets.symmetric(
-          horizontal: style.padding(14, max: 24, component: ThemeComponentId.island),
-          vertical: style.verticalPadding(9, max: 24, component: ThemeComponentId.island),
+          horizontal: style.padding(
+            _rowPadding(design),
+            max: 24,
+            component: ThemeComponentId.island,
+          ),
+          vertical: style.verticalPadding(
+            _rowVerticalPadding(design),
+            max: 24,
+            component: ThemeComponentId.island,
+          ),
         ),
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -660,7 +911,8 @@ class BlockMainButton extends StatelessWidget {
     padding: const EdgeInsets.fromLTRB(_kGutter, 12, _kGutter, 0),
     child: FilledButton(
       style: FilledButton.styleFrom(
-        enableFeedback: feedbackManagedByOwner &&
+        enableFeedback:
+            feedbackManagedByOwner &&
                 ThemeFeedbackScope.maybeOf(context, listen: true) != null
             ? false
             : null,

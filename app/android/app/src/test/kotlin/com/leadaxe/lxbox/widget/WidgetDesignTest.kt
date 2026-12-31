@@ -151,6 +151,117 @@ class WidgetDesignTest {
         )
     }
 
+    @Test fun extendedAppearanceRecordPreservesKnownLegacyFields() {
+        val settings = WidgetSettings.decode("Light|Ocean|Classic|0|Mosaic")
+        assertEquals(WidgetTheme.Light, settings.theme)
+        assertEquals(WidgetAccent.Ocean, settings.accent)
+        assertEquals(WidgetShape.Classic, settings.shape)
+        assertFalse(settings.showStatus)
+    }
+
+    @Test fun unknownOptionalStyleDoesNotEraseKnownAppearance() {
+        val settings = WidgetSettings.decode("Amoled|Iris|Classic|0|FutureStyle")
+        assertEquals(WidgetTheme.Amoled, settings.theme)
+        assertEquals(WidgetAccent.Iris, settings.accent)
+        assertEquals(WidgetShape.Classic, settings.shape)
+        assertFalse(settings.showStatus)
+    }
+
+    @Test fun widgetStyleWireIsBackwardCompatibleAndRoundTripsNewChoices() {
+        val standard = WidgetSettings(WidgetTheme.Light, WidgetAccent.Ocean, WidgetShape.Classic, false)
+        assertEquals("Light|Ocean|Classic|0", standard.encode())
+        assertEquals(standard, WidgetSettings.decode(standard.encode()))
+        assertEquals(standard, WidgetSettings.decode("Light|Ocean|Classic|0|unknown"))
+        for (style in listOf(WidgetStyle.Mosaic, WidgetStyle.Console)) {
+            val value = standard.copy(style = style)
+            assertEquals("Light|Ocean|Classic|0|${style.name}", value.encode())
+            assertEquals(value, WidgetSettings.decode(value.encode()))
+        }
+        assertEquals(WidgetSettings(), WidgetSettings.decode("bad|Ocean|Classic|0|Mosaic"))
+        assertEquals(WidgetSettings(), WidgetSettings.decode("Light|Ocean|Classic|8|Mosaic"))
+    }
+
+    @Test fun widgetStyleRemainsIndependentDuringOverlappingRestore() {
+        val records = MapRecords()
+        val store = WidgetSettingsStore(records)
+        val a = WidgetSettings(theme = WidgetTheme.Amoled, style = WidgetStyle.Mosaic)
+        val b = WidgetSettings(theme = WidgetTheme.Light, style = WidgetStyle.Console)
+        assertTrue(store.save(1, a))
+        assertTrue(store.save(2, b))
+        assertTrue(store.restore(intArrayOf(1, 2), intArrayOf(2, 3)))
+        assertEquals(a, store.load(2))
+        assertEquals(b, store.load(3))
+        assertEquals(WidgetSettings(), store.load(1))
+    }
+
+    @Test fun styledWidgetLayoutRequiresSpaceAndKeepsOriginalFallback() {
+        for (style in listOf(WidgetStyle.Mosaic, WidgetStyle.Console)) {
+            fun chosen(width: Int, height: Int, font: Float = 1f, kind: WidgetKind = WidgetKind.Dashboard) =
+                WidgetPresentation.choose(kind, width, height, font, style)
+            assertEquals(WidgetPresentation(WidgetLayout.Compact, style), chosen(48, 48, kind = WidgetKind.Compact))
+            assertEquals(WidgetPresentation(WidgetLayout.Compact, WidgetStyle.Standard), chosen(98, 42))
+            assertEquals(WidgetPresentation(WidgetLayout.Controls, WidgetStyle.Standard), chosen(110, 54))
+            assertEquals(WidgetPresentation(WidgetLayout.Bar, WidgetStyle.Standard), chosen(175, 64))
+            assertEquals(WidgetPresentation(WidgetLayout.Bar, style), chosen(176, 64))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(183, 144))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(184, 123))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, style), chosen(184, 124))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, style), chosen(320, 144))
+            assertEquals(WidgetPresentation(WidgetLayout.Bar, WidgetStyle.Standard), chosen(220, 150, 1.8f))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(320, 144, 1.7f))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(416, 235, 3f))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(484, 235, 3f))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, style), chosen(320, 176, 1.6f))
+            assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(320, 176, 1.7f))
+            assertEquals(WidgetPresentation(WidgetLayout.Bar, style), chosen(176, 64, Float.NaN))
+        }
+        for (w in listOf(40, 110, 160, 184, 320, 1600)) {
+            for (h in listOf(40, 52, 64, 124, 144, 1600)) {
+                for (scale in listOf(1f, 1.3f, 1.7f, 3f, Float.NaN)) {
+                    assertEquals(
+                        WidgetPresentation(WidgetLayout.choose(WidgetKind.Dashboard, w, h, scale), WidgetStyle.Standard),
+                        WidgetPresentation.choose(WidgetKind.Dashboard, w, h, scale, WidgetStyle.Standard),
+                    )
+                }
+            }
+        }
+    }
+
+    @Test fun styledPanelBitmapBudgetIsIndependentOfHostHints() {
+        for (w in listOf(-1, 0, 40, 184, 320, 1600, Int.MAX_VALUE)) {
+            for (h in listOf(-1, 0, 40, 64, 144, 1600, Int.MAX_VALUE)) {
+                val bitmap = WidgetBitmapSize.forPanel(w, h)
+                assertTrue(bitmap.width in 1..240)
+                assertTrue(bitmap.height in 1..120)
+                assertTrue(bitmap.scale.isFinite())
+                assertTrue(bitmap.scale in 0f..2f)
+                assertTrue(bitmap.width * bitmap.height * 4 * 3 * 2 <= 691_200)
+            }
+        }
+        assertEquals(WidgetBitmapSize(240, 108, .75f), WidgetBitmapSize.forPanel(320, 144))
+    }
+
+    @Test fun styledOutlineAndEveryPendingGlyphAreReadable() {
+        for (theme in WidgetTheme.entries) {
+            for (accent in WidgetAccent.entries) {
+                for (dark in listOf(false, true)) {
+                    for (system in listOf(null, 0xff000000.toInt(), 0xffffffff.toInt(), 0xffb0b0b0.toInt())) {
+                        val palette = WidgetPalette.resolve(WidgetSettings(theme, accent), dark, system)
+                        assertTrue(WidgetPalette.contrast(palette.surface, palette.controlOutline()) >= 3)
+                        assertTrue(WidgetPalette.contrast(palette.pendingPlate, palette.onPending) >= 4.5)
+                        for ((fill, on) in listOf(
+                            palette.activePlate to palette.onActive,
+                            palette.idlePlate to palette.onIdle,
+                            palette.pendingPlate to palette.onPending,
+                        )) {
+                            assertTrue(WidgetPalette.contrast(palette.actionRim(fill, on), on) >= 4.5)
+                        }
+                    }
+                }
+            }
+        }
+    }
+
     private class MapRecords : WidgetRecords {
         val values = mutableMapOf<Int, String>()
         var fail = false

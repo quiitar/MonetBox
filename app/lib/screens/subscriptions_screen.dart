@@ -10,6 +10,7 @@ import '../services/haptic_service.dart';
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
 import '../models/auto_select.dart';
+import '../models/home_design.dart';
 import '../models/direction.dart';
 import '../models/server_list.dart';
 import '../models/theme_personalization.dart';
@@ -50,6 +51,7 @@ import 'chain_edit/new_chain_dialog.dart';
 import 'link_group/link_group_edit_flow.dart';
 import 'link_group/new_link_group_dialog.dart';
 import '../ui/motion/expressive_motion.dart';
+import '../ui/theme/client_design.dart';
 import '../ui/theme/expressive_theme_extension.dart';
 import '../ui/theme/theme_labels.dart';
 import '../ui/theme/theme_feedback_scope.dart';
@@ -1753,39 +1755,60 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             media.size.width >= 360 &&
             media.size.height -
                     media.viewPadding.top -
-                    math.max(media.viewPadding.bottom, media.viewInsets.bottom) >=
+                    math.max(
+                      media.viewPadding.bottom,
+                      media.viewInsets.bottom,
+                    ) >=
                 600 &&
             media.textScaler.scale(16) <= 21.6;
+        final design = ClientDesign.of(context);
+        // Keep the bottom thumb controls out of the way on short displays,
+        // with large text, or while the keyboard occupies the viewport.
+        final bottomControls =
+            design == HomeDesign.instrument &&
+            _split &&
+            !widget.onboardingImport &&
+            canPinLabels &&
+            media.viewInsets.bottom == 0 &&
+            media.size.height -
+                    media.viewPadding.top -
+                    media.viewPadding.bottom >=
+                700;
         final pinAdd =
             canPinLabels &&
-            addAlias &&
+            (addAlias || bottomControls) &&
             (allRows.isNotEmpty || (ctrl.busy && !_addSheetOpen));
         final pinRefresh =
             canPinLabels &&
-            refreshAlias &&
+            (refreshAlias || bottomControls) &&
             (hasSubscriptions || _refreshingAll);
+        final pinnedActions = pinAdd || pinRefresh
+            ? _sourceActions(
+                ctrl,
+                add: pinAdd,
+                refresh: pinRefresh,
+                reachDeck: bottomControls,
+              )
+            : null;
         // Pinned actions keep the same one real callback and semantic node
         // when a source list is long. Keep viewport ancestry stable as
         // profiles and screen constraints change.
         final sourceList = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (pinAdd || pinRefresh)
-              _sourceActions(ctrl, add: pinAdd, refresh: pinRefresh),
+            if (!bottomControls && pinnedActions != null) pinnedActions,
             Expanded(
+              key: const ValueKey('servers-sources-viewport'),
               child: RefreshIndicator(
                 // A pull only ever refreshes subscriptions.
                 notificationPredicate: (notification) =>
                     (hasSubscriptions || _refreshingAll) &&
                     notification.depth == 0,
                 onRefresh: () => _updateAll(userInitiated: true),
-                child: _buildList(
-                  ctrl,
-                  allRows: allRows,
-                  addAlias: addAlias,
-                ),
+                child: _buildList(ctrl, allRows: allRows, addAlias: addAlias),
               ),
             ),
+            if (bottomControls && pinnedActions != null) pinnedActions,
           ],
         );
         WidgetsBinding.instance.addPostFrameCallback(
@@ -1855,7 +1878,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     onPressed:
                         ctrl.busy || _refreshingAll || _welcomeOperationInFlight
                         ? null
-                        : () => unawaited(_updateAll(userInitiated: true, stockClick: true)),
+                        : () => unawaited(
+                            _updateAll(userInitiated: true, stockClick: true),
+                          ),
                     icon: ExpressiveRotatingIcon(
                       active: _refreshingAll,
                       child: const Icon(Icons.refresh_rounded),
@@ -1877,8 +1902,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                 ? sourceList
                 : Column(
                     children: [
-                      _modeSwitch(context),
+                      if (!bottomControls) _modeSwitch(context),
                       Expanded(
+                        key: const ValueKey('servers-destination-panes'),
                         child: IndexedStack(
                           index: _showingSources ? 1 : 0,
                           children: [
@@ -1913,6 +1939,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                           ],
                         ),
                       ),
+                      if (bottomControls) _modeSwitch(context),
                     ],
                   ),
           ),
@@ -1934,6 +1961,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = ExpressiveThemeExtension.of(context);
+    final design = ClientDesign.of(context);
+    final flat =
+        design == HomeDesign.editorial || design == HomeDesign.obsidian;
+    final segmentRadius = switch (design) {
+      HomeDesign.compact => 10.0,
+      HomeDesign.mosaic => 16.0,
+      HomeDesign.prism => 12.0,
+      HomeDesign.editorial || HomeDesign.obsidian => 0.0,
+      _ => 25.0,
+    };
+    final railRadius = design.isLegacy
+        ? 28.0
+        : flat
+        ? 0.0
+        : segmentRadius + 3;
+    final railColor = flat ? colors.surface : colors.surfaceContainerHigh;
     final nodes = getLocalText.s('Nodes');
     final sources = getLocalText.s('Sources');
     final labelStyle =
@@ -1971,44 +2014,67 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               ? 'servers-mode-nodes'
               : 'servers-mode-sources',
         ),
-        borderRadius: BorderRadius.circular(25),
+        borderRadius: BorderRadius.circular(segmentRadius),
         // Update paired ink/container roles atomically.
         surfaceAnimationDuration: Duration.zero,
-        color: mode == _mode ? colors.primaryContainer : Colors.transparent,
+        color: !flat && mode == _mode
+            ? colors.primaryContainer
+            : Colors.transparent,
         onTap: () => _selectMode(mode),
         feedbackManagedByOwner: true,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        padding: flat
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32),
-          child: Center(
-            child: LayoutBuilder(
-              builder: (context, bounds) {
-                final ink = labelStyle.copyWith(
-                  color: mode == _mode
-                      ? colors.onPrimaryContainer
-                      : colors.onSurface,
-                  fontWeight: tokens.weight(
-                    mode == _mode ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                );
-                final aliasId = mode == _ServersMode.nodes
-                    ? ThemeLabelId.serversTabNodes
-                    : ThemeLabelId.serversTabSources;
-                final caption = tokens.labelForWidth(
-                  context,
-                  aliasId,
-                  label,
-                  ink,
-                  bounds.maxWidth,
-                  maxLines: 2,
-                );
-                return Text(
-                  caption,
-                  semanticsLabel: caption == label ? null : label,
-                  textAlign: TextAlign.center,
-                  style: ink,
-                );
-              },
+          constraints: BoxConstraints(minHeight: flat ? 48 : 32),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: flat
+                  ? Border(
+                      bottom: BorderSide(
+                        color: mode == _mode
+                            ? colors.primary
+                            : colors.outlineVariant,
+                        width: mode == _mode ? 3 : 1,
+                      ),
+                    )
+                  : null,
+            ),
+            child: Padding(
+              padding: flat
+                  ? const EdgeInsets.symmetric(horizontal: 8)
+                  : EdgeInsets.zero,
+              child: Center(
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    final ink = labelStyle.copyWith(
+                      color: mode == _mode && !flat
+                          ? colors.onPrimaryContainer
+                          : colors.onSurface,
+                      fontWeight: tokens.weight(
+                        mode == _mode ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    );
+                    final aliasId = mode == _ServersMode.nodes
+                        ? ThemeLabelId.serversTabNodes
+                        : ThemeLabelId.serversTabSources;
+                    final caption = tokens.labelForWidth(
+                      context,
+                      aliasId,
+                      label,
+                      ink,
+                      bounds.maxWidth,
+                      maxLines: 2,
+                    );
+                    return Text(
+                      caption,
+                      semanticsLabel: caption == label ? null : label,
+                      textAlign: TextAlign.center,
+                      style: ink,
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
@@ -2016,12 +2082,13 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      key: const ValueKey('servers-mode-switch'),
+      padding: EdgeInsets.fromLTRB(flat ? 8 : 16, 4, flat ? 8 : 16, 4),
       child: Material(
-        color: colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(28),
+        color: railColor,
+        borderRadius: BorderRadius.circular(railRadius),
         child: Padding(
-          padding: const EdgeInsets.all(3),
+          padding: flat ? EdgeInsets.zero : const EdgeInsets.all(3),
           child: LayoutBuilder(
             builder: (context, limits) {
               final nodesWidth = minimumWidth(nodes);
@@ -2151,7 +2218,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     SubscriptionController ctrl, {
     required bool add,
     required bool refresh,
+    bool reachDeck = false,
   }) => Padding(
+    key: const ValueKey('servers-source-reach-actions'),
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
     child: Wrap(
       spacing: 8,
@@ -2161,7 +2230,11 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           FilledButton.icon(
             key: const ValueKey('servers-add'),
             style: ButtonStyle(
-              enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              enableFeedback:
+                  ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              minimumSize: reachDeck
+                  ? const WidgetStatePropertyAll(Size(48, 48))
+                  : null,
             ),
             onPressed:
                 ctrl.busy ||
@@ -2179,11 +2252,17 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         if (refresh)
           OutlinedButton.icon(
             style: ButtonStyle(
-              enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              enableFeedback:
+                  ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              minimumSize: reachDeck
+                  ? const WidgetStatePropertyAll(Size(48, 48))
+                  : null,
             ),
             onPressed: ctrl.busy || _refreshingAll || _welcomeOperationInFlight
                 ? null
-                : () => unawaited(_updateAll(userInitiated: true, stockClick: true)),
+                : () => unawaited(
+                    _updateAll(userInitiated: true, stockClick: true),
+                  ),
             icon: ExpressiveRotatingIcon(
               active: _refreshingAll,
               child: const Icon(Icons.refresh_rounded),
@@ -2214,6 +2293,15 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               })
               .toList(growable: false);
     final colors = Theme.of(context).colorScheme;
+    final design = widget.onboardingImport
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
+    final listInset = switch (design) {
+      HomeDesign.editorial || HomeDesign.obsidian => 8.0,
+      HomeDesign.compact => 12.0,
+      HomeDesign.prism => 14.0,
+      _ => 16.0,
+    };
     final error = _addSheetOpen ? null : ctrl.lastError;
     final loadingEmpty = allRows.isEmpty && ctrl.busy && !_addSheetOpen;
     final progress = _addSheetOpen
@@ -2232,7 +2320,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       slivers: [
         if (error != null || progress != null)
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: EdgeInsets.fromLTRB(listInset, 8, listInset, 4),
             sliver: SliverToBoxAdapter(
               child: Semantics(
                 liveRegion: true,
@@ -2319,7 +2407,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           )
         else if (allRows.isNotEmpty) ...[
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: EdgeInsets.fromLTRB(listInset, 8, listInset, 4),
             sliver: SliverToBoxAdapter(
               child: Row(
                 children: [
@@ -2376,7 +2464,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           ),
           if (_sourceSearchOpen)
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              padding: EdgeInsets.fromLTRB(listInset, 0, listInset, 10),
               sliver: SliverToBoxAdapter(
                 child: TextField(
                   controller: _sourceSearchController,
@@ -2416,7 +2504,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             )
           else if (_sourceSearchOpen)
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: listInset),
               sliver: SliverList.builder(
                 itemCount: rows.length,
                 itemBuilder: (context, index) =>
@@ -2425,7 +2513,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: listInset),
               sliver: SliverReorderableList(
                 itemCount: rows.length,
                 proxyDecorator:
@@ -2535,12 +2623,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 
   Widget _sourceRow(BuildContext context, _SourceRow row) {
+    final design = widget.onboardingImport
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
+    final rowGap = switch (design) {
+      HomeDesign.editorial || HomeDesign.obsidian => 1.0,
+      HomeDesign.compact => 2.0,
+      HomeDesign.instrument => 8.0,
+      HomeDesign.prism => 10.0,
+      _ => 6.0,
+    };
     final group = row.group;
     if (group != null) {
       return KeyedSubtree(
         key: ValueKey('group:${group.tag}'),
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: EdgeInsets.only(bottom: rowGap),
           child: LinkGroupEntryTile(
             group: group,
             onTap: () => unawaited(_editLinkGroup(group)),
@@ -2555,7 +2653,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       return KeyedSubtree(
         key: ValueKey('chain:${chain.tag}'),
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: EdgeInsets.only(bottom: rowGap),
           child: ChainEntryTile(
             chain: chain,
             onTap: () => unawaited(_editChain(chain)),
@@ -2577,7 +2675,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       key: ValueKey(entry.id),
       child: Padding(
         key: _tileKey(entry.id),
-        padding: const EdgeInsets.only(bottom: 6),
+        padding: EdgeInsets.only(bottom: rowGap),
         child: SubscriptionEntryTile(
           entry: entry,
           privacySafeStatus: widget.onboardingImport,
@@ -2602,8 +2700,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   entry.lastUpdateStatus == UpdateStatus.inProgress
               ? null
               : () => unawaited(_refreshEntry(entry)),
-          onReviewHappAdapter: !widget.subController.busy &&
-                  !_welcomeOperationInFlight && recommendHappAdapter(entry)
+          onReviewHappAdapter:
+              !widget.subController.busy &&
+                  !_welcomeOperationInFlight &&
+                  recommendHappAdapter(entry)
               ? () => unawaited(_reviewHappAdapter(entry))
               : null,
           onIncreaseLimit: () => unawaited(_increaseNodeBudget()),

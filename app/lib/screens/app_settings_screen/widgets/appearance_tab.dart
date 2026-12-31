@@ -168,16 +168,16 @@ class AppearanceTab extends StatelessWidget {
           }
         },
       ),
-      BlockTitle(getLocalText.s('Home screen design')),
-      DpadRadioGroup<bool>(
-        groupValue: themeNotifier.signalHome,
+      BlockTitle(getLocalText.s('Interface design')),
+      DpadRadioGroup<HomeDesign>(
+        groupValue: themeNotifier.homeDesign,
         onChanged: (value) async {
-          if (value == null || value == themeNotifier.signalHome || !loaded) {
+          if (value == null || value == themeNotifier.homeDesign || !loaded) {
             return;
           }
           _selection(context, ThemeFeedbackAction.settingsGeneric);
           try {
-            await themeNotifier.setSignalHome(value);
+            await themeNotifier.setHomeDesign(value);
           } catch (_) {
             if (context.mounted) {
               showExpressiveSnack(
@@ -190,27 +190,34 @@ class AppearanceTab extends StatelessWidget {
         child: Block(
           margin: EdgeInsets.zero,
           children: [
-            for (final signal in [false, true])
-              RadioListTile<bool>(
-                key: ValueKey(
-                  signal ? 'home-design-signal' : 'home-design-standard',
-                ),
+            for (final design in HomeDesign.values)
+              RadioListTile<HomeDesign>(
+                key: ValueKey('home-design-${design.name}'),
                 enabled: loaded,
                 enableFeedback: ThemeFeedbackScope.maybeOf(context) == null,
-                value: signal,
-                selected: themeNotifier.signalHome == signal,
+                value: design,
+                selected: themeNotifier.homeDesign == design,
                 selectedTileColor: Theme.of(
                   context,
                 ).colorScheme.secondaryContainer,
-                activeColor: themeNotifier.signalHome == signal
+                activeColor: themeNotifier.homeDesign == design
                     ? Theme.of(context).colorScheme.onSecondaryContainer
                     : Theme.of(context).colorScheme.onSurfaceVariant,
                 controlAffinity: ListTileControlAffinity.trailing,
                 title: Text(
-                  signal ? getLocalText.s('Signal') : getLocalText.s('Default'),
+                  switch (design) {
+                    HomeDesign.standard => getLocalText.s('Default'),
+                    HomeDesign.signal => getLocalText.s('Signal'),
+                    HomeDesign.editorial => getLocalText.s('Poster'),
+                    HomeDesign.compact => getLocalText.s('Section'),
+                    HomeDesign.instrument => getLocalText.s('Axis'),
+                    HomeDesign.mosaic => getLocalText.s('Mosaic'),
+                    HomeDesign.prism => getLocalText.s('Prism'),
+                    HomeDesign.obsidian => getLocalText.s('Obsidian'),
+                  },
                   style: expressiveListTileInk(
                     context,
-                    onSecondaryContainer: themeNotifier.signalHome == signal,
+                    onSecondaryContainer: themeNotifier.homeDesign == design,
                   ),
                 ),
               ),
@@ -235,9 +242,11 @@ class AppearanceTab extends StatelessWidget {
                 style: expressiveListTileInk(context, supporting: true),
               ),
               contentPadding: _compactControls(context)
-                  ? const EdgeInsets.symmetric(horizontal: 8) : null,
+                  ? const EdgeInsets.symmetric(horizontal: 8)
+                  : null,
               secondary: _compactControls(context)
-                  ? null : const Icon(Icons.screen_rotation),
+                  ? null
+                  : const Icon(Icons.screen_rotation),
               value: allowRotation,
               onChanged: loaded
                   ? (next) => _switch(context, next, onAllowRotationChanged)
@@ -256,9 +265,11 @@ class AppearanceTab extends StatelessWidget {
               style: expressiveListTileInk(context, supporting: true),
             ),
             contentPadding: _compactControls(context)
-                ? const EdgeInsets.symmetric(horizontal: 8) : null,
+                ? const EdgeInsets.symmetric(horizontal: 8)
+                : null,
             secondary: _compactControls(context)
-                ? null : const Icon(Icons.view_column_outlined),
+                ? null
+                : const Icon(Icons.view_column_outlined),
             value: nodeListTwoColumns,
             onChanged: loaded
                 ? (next) => _switch(context, next, onNodeListTwoColumnsChanged)

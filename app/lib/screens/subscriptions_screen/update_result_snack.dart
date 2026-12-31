@@ -20,7 +20,13 @@ void showSubscriptionUpdateSnack(
   required int servers,
 }) {
   final String text;
-  if (changed > 0) {
+  if (changed > 0 && failed > 0) {
+    text = getLocalText.s(
+      "Subscriptions: %d updated · %d failed",
+      changed,
+      failed,
+    );
+  } else if (changed > 0) {
     final count = countLabel(
       servers,
       getLocalText.plural("%d servers", servers),

@@ -115,6 +115,28 @@ class ExportCard extends StatelessWidget {
               onChanged: (v) =>
                   onChange(BackupCategory.debugConfig, v ?? false),
             ),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      serverLists
+                          ? getLocalText.s("Unencrypted JSON backup. Server lists may contain private subscription links, passwords and keys.")
+                          : getLocalText.s("Unencrypted JSON backup. Keep private settings safe."),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
             Align(
               alignment: Alignment.centerRight,
               child: FilledButton.icon(

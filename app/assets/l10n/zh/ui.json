@@ -2017,6 +2017,24 @@
   "Copy URI": {
     "value": "复制 URI"
   },
+  "Link hidden": {
+    "value": "链接已隐藏"
+  },
+  "Show URL": {
+    "value": "显示链接"
+  },
+  "Hide URL": {
+    "value": "隐藏链接"
+  },
+  "Could not copy URL": {
+    "value": "无法复制链接"
+  },
+  "Unencrypted JSON backup. Server lists may contain private subscription links, passwords and keys.": {
+    "value": "JSON 备份未加密。服务器列表可能包含私密订阅链接、密码和密钥。"
+  },
+  "Unencrypted JSON backup. Keep private settings safe.": {
+    "value": "JSON 备份未加密，请妥善保管私密设置。"
+  },
   "Copy URL": {
     "value": "复制 URL"
   },
@@ -5702,6 +5720,9 @@
   "Subscriptions updated: %s": {
     "value": "订阅已更新：%s"
   },
+  "Subscriptions: %d updated · %d failed": {
+    "value": "订阅：已更新 %d 项 · 失败 %d 项"
+  },
   "Subscriptions and rule sets updated: %s": {
     "value": "订阅和规则集已更新：%s"
   },
@@ -5731,6 +5752,36 @@
   },
   "Substitute part": {
     "value": "替换部分"
+  },
+  "Summary for support": {
+    "value": "支持诊断摘要"
+  },
+  "Preview and copy basic app status": {
+    "value": "预览并复制应用基本状态"
+  },
+  "Platform: %s": {
+    "value": "平台：%s"
+  },
+  "VPN state in app: %s": {
+    "value": "应用中的 VPN 状态：%s"
+  },
+  "Saved configuration has pending changes": {
+    "value": "已保存的配置更改尚未应用"
+  },
+  "Last start reported an error": {
+    "value": "上次启动时报告了错误"
+  },
+  "Snapshot of the app state, not a connection test.": {
+    "value": "这是应用状态的快照，并非连接测试。"
+  },
+  "Only basic app status is included. No server names, addresses, keys or logs. Review before sharing.": {
+    "value": "仅包含应用基本状态，不含服务器名称、地址、密钥或日志。分享前请检查。"
+  },
+  "Copy summary": {
+    "value": "复制摘要"
+  },
+  "Could not copy summary": {
+    "value": "无法复制摘要"
   },
   "Support": {
     "value": "支持"
@@ -7758,6 +7809,9 @@
   },
   "Appears only while a Tailscale node has Allow Taildrop.": {
     "value": "仅当 Tailscale 节点启用 Allow Taildrop 时显示。"
+  },
+  "Android displays up to 3 buttons. Ping needs a connected proxy route and a free slot; switch off another button if needed.": {
+    "value": "Android 最多显示 3 个按钮。延迟测试需要已连接的代理路由和空余位置。如需腾出位置，请关闭另一个按钮。"
   },
   "no route": {
     "value": "无路由"
@@ -12078,6 +12132,27 @@
   },
   "Home screen design": {
     "value": "主页设计"
+  },
+  "Interface design": {
+    "value": "界面设计"
+  },
+  "Poster": {
+    "value": "海报"
+  },
+  "Section": {
+    "value": "分区"
+  },
+  "Axis": {
+    "value": "轴线"
+  },
+  "Mosaic": {
+    "value": "马赛克"
+  },
+  "Prism": {
+    "value": "棱镜"
+  },
+  "Obsidian": {
+    "value": "黑曜石"
   },
   "Signal": {
     "value": "信号"

@@ -8,6 +8,8 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/main.dart' show LxBoxApp, themeNotifier;
+import 'package:lxbox/models/home_design.dart';
+import 'package:lxbox/ui/theme/client_design.dart';
 import 'package:lxbox/screens/home_screen.dart';
 import 'package:lxbox/services/debug/debug_registry.dart';
 import 'package:lxbox/services/first_run_welcome.dart';
@@ -408,6 +410,61 @@ void main() {
       expect(hero.hitTestable(), findsOneWidget);
       expect(DebugRegistry.I.home, same(controllerBeforeDesign));
       expect(nativeCalls, isNot(contains('startVPN')));
+
+      // Each live design changes the existing root, not its controllers or
+      // the meaning of an accepted action. The four destinations stay reachable.
+      for (final design in HomeDesign.values.where(
+        (value) => !value.isLegacy,
+      )) {
+        await tester.runAsync(() => themeNotifier.setHomeDesign(design));
+        await _idle(tester);
+        expect(_key('client-home-layout-${design.name}'), findsOneWidget);
+        expect(_key('client-action-${design.name}'), findsOneWidget);
+        final action = _key('client-action-${design.name}');
+        expect(ClientDesign.of(tester.element(action)), design);
+        expect(tester.state(home), same(homeState));
+        expect(DebugRegistry.I.home, same(controllerBeforeDesign));
+        await _tap(tester, _key('home-tab-1'));
+        expect(add.hitTestable(), findsOneWidget);
+        await _tap(tester, _key('home-tab-2'));
+        expect(_key('routes-workspace'), findsOneWidget);
+        await _tap(tester, _key('home-tab-3'));
+        expect(_key('settings-hub'), findsOneWidget);
+        await _tap(tester, _key('home-tab-0'));
+        expect(action, findsOneWidget);
+        expect(nativeCalls, isNot(contains('startVPN')));
+        await _frame(tester, 'client-design-${design.name}-amoled-narrow');
+        if (_capture.isNotEmpty) {
+          tester.view.physicalSize = const Size(400, 840);
+          tester.platformDispatcher.textScaleFactorTestValue = 1;
+          await tester.runAsync(
+            () => themeNotifier.setAppearanceMode(ExpressiveAppearance.light),
+          );
+          await _idle(tester);
+          for (var destination = 0; destination < 4; destination++) {
+            if (destination > 0) {
+              await _tap(tester, _key('home-tab-$destination'));
+            }
+            await _frame(
+              tester,
+              'client-design-${design.name}-tab-$destination-light',
+            );
+          }
+          await _tap(tester, _key('home-tab-0'));
+          tester.view.physicalSize = const Size(320, 680);
+          tester.platformDispatcher.textScaleFactorTestValue = 1.7;
+          await tester.runAsync(
+            () => themeNotifier.setAppearanceMode(ExpressiveAppearance.amoled),
+          );
+          await _idle(tester);
+        }
+      }
+      await tester.runAsync(
+        () => themeNotifier.setHomeDesign(HomeDesign.standard),
+      );
+      await _idle(tester);
+      expect(_key('signal-hero-shape'), findsNothing);
+      expect(DebugRegistry.I.home, same(controllerBeforeDesign));
 
       // System appearance follows the platform while retaining the accent.
       await tester.runAsync(

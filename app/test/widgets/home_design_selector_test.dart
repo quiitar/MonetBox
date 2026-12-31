@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/main.dart' show themeNotifier;
+import 'package:lxbox/models/home_design.dart';
 import 'package:lxbox/screens/app_settings_screen/widgets/appearance_tab.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/widgets/expressive/expressive_theme.dart';
@@ -61,18 +62,22 @@ void main() {
     );
     final standard = find.byKey(const ValueKey('home-design-standard'));
     final signal = find.byKey(const ValueKey('home-design-signal'));
+    final editorial = find.byKey(const ValueKey('home-design-editorial'));
     final scroll = find.byType(Scrollable).first;
     await tester.scrollUntilVisible(signal, 140, scrollable: scroll);
     await tester.pumpAndSettle();
     expect(signal.hitTestable(), findsOneWidget);
-    expect(tester.widget<RadioListTile<bool>>(standard).selected, isTrue);
-    expect(tester.widget<RadioListTile<bool>>(signal).selected, isFalse);
+    expect(tester.widget<RadioListTile<HomeDesign>>(standard).selected, isTrue);
+    expect(tester.widget<RadioListTile<HomeDesign>>(signal).selected, isFalse);
     await tester.runAsync(() async {
       await tester.tap(signal);
     });
     await tester.pumpAndSettle();
-    expect(tester.widget<RadioListTile<bool>>(signal).selected, isTrue);
-    expect(tester.widget<RadioListTile<bool>>(standard).selected, isFalse);
+    expect(tester.widget<RadioListTile<HomeDesign>>(signal).selected, isTrue);
+    expect(
+      tester.widget<RadioListTile<HomeDesign>>(standard).selected,
+      isFalse,
+    );
     await tester.ensureVisible(standard);
     await tester.pumpAndSettle();
     expect(standard.hitTestable(), findsOneWidget);
@@ -80,7 +85,19 @@ void main() {
       await tester.tap(standard);
     });
     await tester.pumpAndSettle();
-    expect(tester.widget<RadioListTile<bool>>(standard).selected, isTrue);
+    expect(tester.widget<RadioListTile<HomeDesign>>(standard).selected, isTrue);
+    await tester.scrollUntilVisible(editorial, 160, scrollable: scroll);
+    await tester.pumpAndSettle();
+    expect(editorial.hitTestable(), findsOneWidget);
+    await tester.runAsync(() async {
+      await tester.tap(editorial);
+    });
+    await tester.pumpAndSettle();
+    expect(themeNotifier.homeDesign, HomeDesign.editorial);
+    expect(
+      tester.widget<RadioListTile<HomeDesign>>(editorial).selected,
+      isTrue,
+    );
     expect(tester.takeException(), isNull);
   });
 }

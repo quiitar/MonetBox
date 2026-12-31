@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/main.dart' show ThemeNotifier;
+import 'package:lxbox/models/home_design.dart';
+import 'package:lxbox/ui/theme/client_design.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/vpn/platform_channels.dart';
 import 'package:lxbox/widgets/app_theme_seed.dart';
@@ -82,6 +84,43 @@ void main() {
     expect(await SettingsStorage.getVar('home_design', ''), 'future_design');
     expect(SettingsStorage.allowedVarKeys(const []), contains('home_design'));
   });
+
+  test(
+    'new product design persists and is applied without changing palette',
+    () async {
+      await notifier.load();
+      await notifier.setAppearanceMode(ExpressiveAppearance.amoled);
+      await notifier.setAccentPalette(
+        dynamicColor: false,
+        preset: AccentPreset.ocean,
+      );
+      await notifier.setHomeDesign(HomeDesign.editorial);
+      expect(notifier.homeDesign, HomeDesign.editorial);
+      expect(
+        notifier
+            .standardThemeFor(Brightness.light)
+            .extension<ClientDesign>()
+            ?.design,
+        HomeDesign.editorial,
+      );
+      expect(
+        notifier
+            .standardThemeFor(Brightness.dark, amoled: true)
+            .extension<ClientDesign>()
+            ?.design,
+        HomeDesign.editorial,
+      );
+      SettingsStorage.resetCacheForTesting();
+      await notifier.load();
+      expect(notifier.homeDesign, HomeDesign.editorial);
+      expect(notifier.signalHome, isFalse);
+      expect(notifier.accentPreset, AccentPreset.ocean);
+      expect(notifier.appearanceMode, ExpressiveAppearance.amoled);
+      expect(await SettingsStorage.getVar('home_design', ''), 'editorial');
+      await notifier.setSignalHome(true);
+      expect(notifier.homeDesign, HomeDesign.signal);
+    },
+  );
 
   test('Signal survives reload without changing mode or palette', () async {
     await notifier.load();

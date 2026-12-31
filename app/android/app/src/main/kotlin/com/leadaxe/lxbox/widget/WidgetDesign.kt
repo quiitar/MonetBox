@@ -18,6 +18,7 @@ internal enum class WidgetAccent(val seed: Int) {
 }
 
 internal enum class WidgetShape { Signal, Classic }
+internal enum class WidgetStyle { Standard, Mosaic, Console }
 internal enum class WidgetKind { Compact, Dashboard }
 
 internal enum class WidgetAction {
@@ -42,6 +43,41 @@ internal enum class WidgetLayout {
             if (kind == WidgetKind.Compact || width < 104 || height < 52) return Compact
             if (width < 152 + 60 * extra || height < 54 + 34 * extra) return Controls
             return if (width >= 176 + 65 * extra && height >= 106 + 40 * extra) Card else Bar
+        }
+    }
+}
+
+internal data class WidgetPresentation(val layout: WidgetLayout, val style: WidgetStyle) {
+    companion object {
+        fun choose(kind: WidgetKind, width: Int, height: Int, scale: Float, requested: WidgetStyle): WidgetPresentation {
+            val layout = WidgetLayout.choose(kind, width, height, scale)
+            val textScale = if (scale.isFinite()) scale.coerceIn(1f, 3f) else 1f
+            val extra = textScale - 1f
+            val fits = when (layout) {
+                WidgetLayout.Compact -> kind == WidgetKind.Compact
+                WidgetLayout.Controls -> false
+                WidgetLayout.Bar -> width >= 176 + 110 * extra && height >= 62 + 32 * extra
+                // The card command row is 56dp; a very large CJK font plus
+                // glyph can exceed it even when the host is otherwise roomy.
+                WidgetLayout.Card -> textScale <= 1.6f && width >= 184 + 150 * extra && height >= 124 + 52 * extra
+            }
+            return WidgetPresentation(layout, if (fits) requested else WidgetStyle.Standard)
+        }
+    }
+}
+
+/** Limit three independently painted panels plus their alternate-orientation copies. */
+internal data class WidgetBitmapSize(val width: Int, val height: Int, val scale: Float) {
+    companion object {
+        fun forPanel(width: Int, height: Int): WidgetBitmapSize {
+            val w = width.coerceIn(1, 2000)
+            val h = height.coerceIn(1, 2000)
+            val scale = minOf(240f / w, 120f / h, 2f)
+            return WidgetBitmapSize(
+                (w * scale).roundToInt().coerceIn(1, 240),
+                (h * scale).roundToInt().coerceIn(1, 120),
+                scale,
+            )
         }
     }
 }
@@ -85,12 +121,16 @@ internal data class WidgetSettings(
     val accent: WidgetAccent = WidgetAccent.System,
     val shape: WidgetShape = WidgetShape.Signal,
     val showStatus: Boolean = true,
+    val style: WidgetStyle = WidgetStyle.Standard,
 ) {
-    fun encode(): String = "${theme.name}|${accent.name}|${shape.name}|${if (showStatus) 1 else 0}"
+    fun encode(): String {
+        val legacy = "${theme.name}|${accent.name}|${shape.name}|${if (showStatus) 1 else 0}"
+        return if (style == WidgetStyle.Standard) legacy else "$legacy|${style.name}"
+    }
 
     companion object {
         fun decode(raw: String?): WidgetSettings {
-            val parts = raw?.split('|')?.takeIf { it.size == 4 } ?: return WidgetSettings()
+            val parts = raw?.split('|')?.takeIf { it.size == 4 || it.size == 5 } ?: return WidgetSettings()
             val theme = WidgetTheme.entries.firstOrNull { it.name == parts[0] } ?: return WidgetSettings()
             val accent = WidgetAccent.entries.firstOrNull { it.name == parts[1] } ?: return WidgetSettings()
             val shape = WidgetShape.entries.firstOrNull { it.name == parts[2] } ?: return WidgetSettings()
@@ -99,7 +139,8 @@ internal data class WidgetSettings(
                 "0" -> false
                 else -> return WidgetSettings()
             }
-            return WidgetSettings(theme, accent, shape, status)
+            val style = WidgetStyle.entries.firstOrNull { it.name == parts.getOrNull(4) } ?: WidgetStyle.Standard
+            return WidgetSettings(theme, accent, shape, status, style)
         }
     }
 }
@@ -144,6 +185,17 @@ internal data class WidgetPalette(
 ) {
     fun labelContrast() = contrast(surface, label)
     fun supportContrast() = contrast(surface, support)
+    fun actionRim(fill: Int, onFill: Int): Int {
+        val fartherInk = if (contrast(onFill, black) >= contrast(onFill, white)) black else white
+        return mix(fill, fartherInk, .16)
+    }
+    fun controlOutline(): Int {
+        var result = outline
+        while (contrast(surface, result) < 3.0 && result != label) {
+            result = mix(result, label, .22)
+        }
+        return result
+    }
     // Android 7 uses white navigation icons even in a light editor.
     fun navigationBarColor(supportsDarkIcons: Boolean) =
         if (supportsDarkIcons || contrast(surface, 0xffffffff.toInt()) >= 4.5) surface else label

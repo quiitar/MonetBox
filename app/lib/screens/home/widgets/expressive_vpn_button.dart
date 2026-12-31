@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../models/theme_appearance.dart';
+import '../../../models/home_design.dart';
+import '../../../ui/theme/client_design.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../models/theme_personalization.dart';
 import '../../../services/haptic_service.dart';
@@ -462,7 +464,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     }
     final controller = _signalBreath ??= AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 12),
+      duration: const Duration(seconds: 9),
     );
     final enabled =
         _canAnimate &&
@@ -738,6 +740,8 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
   @override
   Widget build(BuildContext context) {
     if (widget.signal) return _buildSignal(context);
+    final design = ClientDesign.of(context);
+    if (!design.isLegacy) return _buildClientAction(context, design);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final style = ExpressiveThemeExtension.of(context);
@@ -891,6 +895,201 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
                             type: MaterialType.transparency,
                             child: InkWell(
                               customBorder: _HeroInkBorder(geometry, dimension),
+                              onTap: widget.onPressed == null
+                                  ? null
+                                  : _handleTap,
+                              onTapCancel: _clearGestureFeedback,
+                              enableFeedback: false,
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildClientAction(BuildContext context, HomeDesign design) {
+    final theme = Theme.of(context);
+    final style = ExpressiveThemeExtension.of(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final available = constraints.hasBoundedWidth
+            ? constraints.maxWidth
+            : 320.0;
+        final horizontalPadding = switch (design) {
+          HomeDesign.mosaic => 10.0,
+          HomeDesign.obsidian => 16.0,
+          _ => 20.0,
+        };
+        final baseCaptionStyle = theme.textTheme.titleMedium?.copyWith(
+          fontWeight: style.weight(FontWeight.w600),
+        );
+        // Size the circular instrument for the longest supported action word,
+        // not whichever native state happens to be visible this frame.
+        final obsidianWidth = design == HomeDesign.obsidian
+            ? [
+                    widget.label,
+                    for (final key in [
+                      'Connect',
+                      'Disconnect',
+                      'Add server',
+                      'Cancel',
+                      'Wait',
+                      'Stopping…',
+                    ])
+                      getLocalText.s(key),
+                  ]
+                  .expand((label) => label.split(RegExp(r'\s+')))
+                  .map(
+                    (word) =>
+                        TextPainter.computeWidth(
+                          text: TextSpan(text: word, style: baseCaptionStyle),
+                          textDirection: Directionality.of(context),
+                          textScaler: MediaQuery.textScalerOf(context),
+                        ) +
+                        horizontalPadding * 2 +
+                        2,
+                  )
+                  .fold(widget.size.clamp(156.0, 224.0).toDouble(), math.max)
+            : 488.0;
+        final width = math.min(available, obsidianWidth);
+        final vertical =
+            design == HomeDesign.obsidian ||
+            design == HomeDesign.mosaic ||
+            width < 196;
+        final minimumHeight = switch (design) {
+          HomeDesign.editorial => 76.0,
+          HomeDesign.compact => vertical ? 88.0 : 68.0,
+          HomeDesign.instrument => 84.0,
+          HomeDesign.mosaic => 104.0,
+          HomeDesign.prism => 72.0,
+          HomeDesign.obsidian => width,
+          _ => 76.0,
+        };
+        return Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: SizedBox(
+            key: const ValueKey('expressive-vpn-button'),
+            width: width,
+            child: Semantics(
+              label: widget.label,
+              button: true,
+              enabled: widget.onPressed != null,
+              child: Listener(
+                onPointerDown: _pointerDown,
+                onPointerMove: _pointerMove,
+                onPointerUp: _pointerEnd,
+                onPointerCancel: _pointerEnd,
+                child: AnimatedBuilder(
+                  animation: _motion,
+                  builder: (context, _) {
+                    final tone = _currentTones;
+                    final mix = _currentMix;
+                    final radius = switch (design) {
+                      HomeDesign.editorial => 6.0,
+                      HomeDesign.compact => 20.0,
+                      HomeDesign.instrument => 10 + 4 * mix.square,
+                      HomeDesign.mosaic => 22 + 7 * mix.flower,
+                      HomeDesign.prism => minimumHeight / 2,
+                      HomeDesign.obsidian => width / 2,
+                      _ => 18.0,
+                    };
+                    final shape = RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(radius),
+                    );
+                    final captionStyle = theme.textTheme.titleMedium?.copyWith(
+                      color: tone.ink,
+                      fontWeight: style.weight(FontWeight.w600),
+                    );
+                    final id = !widget.transitioning ? widget.aliasId : null;
+                    final caption = id == null
+                        ? Text(
+                            widget.label,
+                            style: captionStyle,
+                            textAlign: vertical
+                                ? TextAlign.center
+                                : TextAlign.start,
+                          )
+                        : ThemeActionLabel(
+                            canonical: widget.label,
+                            id: id,
+                            style: captionStyle,
+                          );
+                    final glyphSize = design == HomeDesign.obsidian
+                        ? (width * .23).clamp(38.0, 54.0).toDouble()
+                        : vertical
+                        ? 34.0
+                        : 28.0;
+                    final glyph = _usesMark
+                        ? SizedBox.square(
+                            dimension: glyphSize,
+                            child: CustomPaint(
+                              painter: _RouteMonogramPainter(
+                                ink: tone.ink,
+                                background: tone.background,
+                                connected:
+                                    _stageFor(widget) == _HeroStage.connected,
+                              ),
+                            ),
+                          )
+                        : Icon(widget.icon, color: tone.ink, size: glyphSize);
+                    return Stack(
+                      key: ValueKey('client-action-${design.name}'),
+                      children: [
+                        Transform.scale(
+                          scale: _press.value.clamp(.94, 1).toDouble(),
+                          transformHitTests: false,
+                          child: Material(
+                            color: tone.background,
+                            shape: shape,
+                            animationDuration: Duration.zero,
+                            child: ConstrainedBox(
+                              constraints: BoxConstraints(
+                                minHeight: minimumHeight,
+                              ),
+                              child: Padding(
+                                padding: EdgeInsets.symmetric(
+                                  horizontal: horizontalPadding,
+                                  vertical: 14,
+                                ),
+                                child: Center(
+                                  heightFactor: 1,
+                                  child: ExcludeSemantics(
+                                    child: vertical
+                                        ? Column(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              glyph,
+                                              const SizedBox(height: 8),
+                                              caption,
+                                            ],
+                                          )
+                                        : Row(
+                                            children: [
+                                              glyph,
+                                              const SizedBox(width: 14),
+                                              Expanded(child: caption),
+                                            ],
+                                          ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              customBorder: shape,
                               onTap: widget.onPressed == null
                                   ? null
                                   : _handleTap,

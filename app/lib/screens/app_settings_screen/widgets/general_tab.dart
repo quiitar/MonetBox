@@ -12,6 +12,7 @@ const Map<String, String> kNotificationButtonPrefKeys = {
   'stop': NativePrefsKeys.notificationStop,
   'restart': NativePrefsKeys.notificationRestart,
   'send': NativePrefsKeys.notificationSend,
+  'ping': NativePrefsKeys.notificationPing,
 };
 
 /// Кнопки уведомления из хранилища (дефолт — все включены).
@@ -207,6 +208,14 @@ class GeneralTab extends StatelessWidget {
               Icons.content_paste,
               getLocalText.s("Send"),
               subtitle: getLocalText.s("Appears only while a Tailscale node has Allow Taildrop."),
+            ),
+            _notificationButton(
+              'ping',
+              Icons.network_ping,
+              getLocalText.s("Ping"),
+              subtitle: getLocalText.s(
+                "Android displays up to 3 buttons. Ping needs a connected proxy route and a free slot; switch off another button if needed.",
+              ),
             ),
           ],
         ),

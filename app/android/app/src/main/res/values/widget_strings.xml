@@ -34,4 +34,9 @@
     <string name="widget_control_description">%1$s. %2$s VPN</string>
     <string name="widget_save_error">Could not save this widget. Try again.</string>
     <string name="widget_wallpaper_fallback">Wallpaper colors are available on Android 12+. Older devices use Copper.</string>
+    <string name="widget_style">Layout style</string>
+    <string name="widget_style_standard">Standard</string>
+    <string name="widget_style_mosaic">Mosaic</string>
+    <string name="widget_style_console">Console</string>
+    <string name="widget_style_fallback_hint">This size uses the standard layout. Enlarge the Station to show its selected style; your preference is kept.</string>
 </resources>

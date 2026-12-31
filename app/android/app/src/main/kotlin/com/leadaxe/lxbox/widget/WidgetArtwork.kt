@@ -52,6 +52,83 @@ internal object WidgetArtwork {
         }
     }
 
+    fun styledCompact(
+        status: VpnStatus, shape: WidgetShape, style: WidgetStyle, color: Int, palette: WidgetPalette,
+    ): Bitmap {
+        val size = 160
+        return Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888).also { bitmap ->
+            val canvas = Canvas(bitmap)
+            val bounds = RectF(2f, 2f, size - 2f, size - 2f)
+            val radius = if (style == WidgetStyle.Console) bounds.width() / 2 else size * .27f
+            val outline = if (status == VpnStatus.Started) palette.outline else palette.controlOutline()
+            surface(canvas, bounds, radius, palette.surface, outline)
+            drawPose(canvas, RectF(size * .085f, size * .085f, size * .915f, size * .915f),
+                status, shape, color, if (status == VpnStatus.Started) null else palette.controlOutline())
+        }
+    }
+
+    fun styledSurface(width: Int, height: Int, palette: WidgetPalette, radiusDp: Float = 25f): Bitmap =
+        panel(width, height) { canvas, bounds, scale ->
+            surface(canvas, bounds, minOf(radiusDp * scale, bounds.width() / 2, bounds.height() / 2),
+                palette.surface, palette.outline)
+        }
+
+    fun styledAction(
+        width: Int, height: Int, status: VpnStatus, shape: WidgetShape, style: WidgetStyle,
+        color: Int, ink: Int, palette: WidgetPalette,
+    ): Bitmap = panel(width, height) { canvas, bounds, scale ->
+        val r = if (style == WidgetStyle.Mosaic) 23f else 20f
+        val radius = minOf(r * scale, bounds.width() / 2, bounds.height() / 2)
+        // The text and glyph use the same readable ink on both color layers,
+        // even at the edges of a stretched contour after a launcher resize.
+        surface(canvas, bounds, radius, palette.actionRim(color, ink),
+            if (status == VpnStatus.Started) null else palette.controlOutline())
+        val inner = RectF(bounds).apply { inset(2f * scale, 2f * scale) }
+        drawPose(canvas, inner, status, shape, color, null)
+    }
+
+    private fun panel(width: Int, height: Int, draw: (Canvas, RectF, Float) -> Unit): Bitmap {
+        val spec = WidgetBitmapSize.forPanel(width, height)
+        return Bitmap.createBitmap(spec.width, spec.height, Bitmap.Config.ARGB_8888).also {
+            val bounds = RectF(1f, 1f, spec.width - 1f, spec.height - 1f)
+            if (bounds.width() > 0 && bounds.height() > 0) draw(Canvas(it), bounds, spec.scale)
+        }
+    }
+
+    private fun surface(canvas: Canvas, bounds: RectF, radius: Float, color: Int, outline: Int?) {
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        canvas.drawRoundRect(bounds, radius, radius, paint)
+        if (outline != null) {
+            paint.color = outline
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = 1f
+            canvas.drawRoundRect(bounds, radius, radius, paint)
+        }
+    }
+
+    private fun drawPose(
+        canvas: Canvas, bounds: RectF, status: VpnStatus, shape: WidgetShape, color: Int, outline: Int?,
+    ) {
+        if (bounds.width() <= 0 || bounds.height() <= 0) return
+        val path = if (shape == WidgetShape.Signal) signalPath(status) else Path().apply {
+            addRoundRect(RectF(.04f, .04f, .96f, .96f),
+                if (status == VpnStatus.Started) .33f else .24f,
+                if (status == VpnStatus.Started) .33f else .24f, Path.Direction.CW)
+        }
+        canvas.save()
+        canvas.translate(bounds.left, bounds.top)
+        canvas.scale(bounds.width(), bounds.height())
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply { this.color = color }
+        canvas.drawPath(path, paint)
+        if (outline != null) {
+            paint.color = outline
+            paint.style = Paint.Style.STROKE
+            paint.strokeWidth = .006f
+            canvas.drawPath(path, paint)
+        }
+        canvas.restore()
+    }
+
     private data class Knot(val x: Float, val y: Float, val tx: Float, val ty: Float)
 
     /**

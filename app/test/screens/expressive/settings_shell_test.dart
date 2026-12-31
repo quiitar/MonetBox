@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
+import 'package:lxbox/models/home_design.dart';
+import 'package:lxbox/ui/theme/client_design.dart';
 import 'package:lxbox/screens/app_settings_screen/widgets/appearance_tab.dart';
 import 'package:lxbox/screens/app_settings_screen/widgets/update_status_row.dart';
 import 'package:lxbox/screens/payloads/device_identity_screen.dart';
@@ -98,6 +100,57 @@ void main() {
       await tester.pumpWidget(footer('0.0.0'));
       expect(version, findsNothing);
       expect(updates.hitTestable(), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Mosaic settings groups actual destinations and preserves navigation',
+    (tester) async {
+      tester.view.physicalSize = const Size(420, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
+      final controller = HomeController();
+      final subscriptions = SubscriptionController();
+      final updater = AutoUpdater(subscriptions);
+      addTearDown(controller.dispose);
+      addTearDown(subscriptions.dispose);
+      addTearDown(updater.dispose);
+      final theme = expressiveTheme(brightness: Brightness.light);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: theme.copyWith(
+            extensions: [
+              ...theme.extensions.values,
+              const ClientDesign(HomeDesign.mosaic),
+            ],
+          ),
+          home: ExpressiveSettingsScreen(
+            controller: controller,
+            subController: subscriptions,
+            autoUpdater: updater,
+            buildRouteScreen: (_) => null,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final appearance = find.byKey(const ValueKey('settings-appearance'));
+      final device = find.byKey(const ValueKey('settings-device'));
+      expect(tester.getTopLeft(appearance).dy, tester.getTopLeft(device).dy);
+      expect(
+        tester.getTopLeft(appearance).dx,
+        lessThan(tester.getTopLeft(device).dx),
+      );
+      final adapters = find.byKey(const ValueKey('settings-adapters'));
+      expect(
+        tester.getSize(adapters).width,
+        greaterThan(tester.getSize(device).width * 1.8),
+      );
+      expect(device.hitTestable(), findsOneWidget);
+      await tester.tap(device);
+      await tester.pumpAndSettle();
+      expect(find.byType(DeviceIdentityScreen), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

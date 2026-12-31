@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../../../controllers/subscription_controller.dart';
 import '../../subscriptions_screen/widgets/subscription_meters.dart';
@@ -10,11 +9,12 @@ import '../../../ui/motion/expressive_motion.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/settings_storage.dart';
 import 'node_budget_cut_row.dart';
+import 'private_subscription_url.dart';
 import 'node_warnings_sheet.dart';
 import 'source_build_codes_row.dart';
 import '../../../services/telegram_link.dart'; // §657
 
-/// Header/meta block on the Nodes tab: url + copy, last-updated, node counts,
+/// Header/meta block on the Nodes tab: private URL controls, last-updated, node counts,
 /// traffic quota bar, expiry, announce text (§648), support/web-page chips. Extracted verbatim from
 /// `_buildMeta`/`_buildTrafficBar`.
 class SubscriptionMeta extends StatelessWidget {
@@ -63,29 +63,9 @@ class SubscriptionMeta extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               if (url.isNotEmpty) ...[
-                Row(
-                  children: [
-                    Expanded(
-                      child: SelectableText(
-                        url,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
-                        ),
-                        maxLines: 2,
-                      ),
-                    ),
-                    ExpressiveIconButton(
-                      icon: const Icon(Icons.copy, size: 16),
-                      tooltip: getLocalText.s("Copy URL"),
-                      onPressed: () {
-                        Clipboard.setData(ClipboardData(text: url));
-                        showExpressiveSnack(
-                          context,
-                          getLocalText.s('URL copied'),
-                        );
-                      },
-                    ),
-                  ],
+                PrivateSubscriptionUrl(
+                  sourceId: entry.id,
+                  url: url,
                 ),
                 const SizedBox(height: 8),
               ],

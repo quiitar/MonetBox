@@ -34,4 +34,9 @@
     <string name="widget_control_description">%1$s。%2$s VPN</string>
     <string name="widget_save_error">无法保存小组件。请重试。</string>
     <string name="widget_wallpaper_fallback">壁纸色适用于 Android 12 及以上。旧版本使用铜色。</string>
+    <string name="widget_style">布局样式</string>
+    <string name="widget_style_standard">标准</string>
+    <string name="widget_style_mosaic">拼贴</string>
+    <string name="widget_style_console">控制台</string>
+    <string name="widget_style_fallback_hint">当前尺寸使用标准布局。放大控制站以查看所选样式，设置会保留。</string>
 </resources>

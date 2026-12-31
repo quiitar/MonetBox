@@ -5,12 +5,14 @@ import '../../../models/home_state.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/app_brand.dart';
+import '../../../ui/theme/client_design.dart';
 import '../../../models/theme_personalization.dart';
 import '../../../ui/motion/expressive_motion.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
+import 'client_home_composition.dart';
 import 'expressive_dashboard.dart';
 
 /// This surface's actual existing owner: raw medium impact on pointer-down
@@ -164,22 +166,28 @@ class VpnDashboardView extends StatelessWidget {
       group: ThemeMotionGroup.hero,
     );
     final since = state.connectedSince;
-    final uptime = state.tunnelUp && since != null
+    Widget clockLabel({bool? alignStart, TextStyle? textStyle}) =>
+        state.tunnelUp && since != null
         ? Text(
             key: const ValueKey('vpn-uptime'),
             _sessionClock(DateTime.now().difference(since)),
-            textAlign: signal ? TextAlign.start : TextAlign.center,
+            textAlign: (alignStart ?? signal)
+                ? TextAlign.start
+                : TextAlign.center,
             style:
                 metricStyle(
-                  signal
-                      ? theme.textTheme.titleLarge
-                      : theme.textTheme.titleMedium,
+                  textStyle ??
+                      (signal
+                          ? theme.textTheme.titleLarge
+                          : theme.textTheme.titleMedium),
                 )?.copyWith(
                   fontWeight: FontWeight.w500,
                   color: cs.onSurfaceVariant,
                 ),
           )
         : const SizedBox.shrink(key: ValueKey('vpn-no-uptime'));
+    final uptime = clockLabel();
+    final design = ClientDesign.of(context);
 
     final content = SafeArea(
       bottom: false,
@@ -259,8 +267,8 @@ class VpnDashboardView extends StatelessWidget {
                       ),
                   ],
                 );
-                Widget heroButton() => ExpressiveVpnButton(
-                  size: heroDiameter,
+                Widget heroButton([double? diameter]) => ExpressiveVpnButton(
+                  size: diameter ?? heroDiameter,
                   signal: signal,
                   label: label,
                   aliasId:
@@ -298,31 +306,148 @@ class VpnDashboardView extends StatelessWidget {
                       : (legacyPressAttempted) =>
                             onHeroAction!(heroAction, legacyPressAttempted),
                 );
-                Widget statusLabel() => Semantics(
-                  liveRegion: true,
-                  child: _StatusSwitch(
-                    duration: duration,
-                    alignment: signal
-                        ? AlignmentDirectional.centerStart
-                        : Alignment.center,
-                    child: WholeWordLabel(
-                      status,
-                      key: ValueKey(status),
-                      textAlign: signal ? TextAlign.start : TextAlign.center,
-                      style: statusStyle?.copyWith(
-                        fontWeight: ExpressiveThemeExtension.of(
-                          context,
-                        ).weight(FontWeight.w600),
-                        color:
-                            signal &&
-                                state.tunnel != TunnelStatus.error &&
-                                state.tunnel != TunnelStatus.revoked
-                            ? cs.onSurface
-                            : statusInk,
+                Widget statusLabel({bool? alignStart, TextStyle? textStyle}) =>
+                    Semantics(
+                      liveRegion: true,
+                      child: _StatusSwitch(
+                        duration: duration,
+                        alignment: (alignStart ?? signal)
+                            ? AlignmentDirectional.centerStart
+                            : Alignment.center,
+                        child: WholeWordLabel(
+                          status,
+                          key: ValueKey(status),
+                          textAlign: (alignStart ?? signal)
+                              ? TextAlign.start
+                              : TextAlign.center,
+                          style: (textStyle ?? statusStyle)?.copyWith(
+                            fontWeight: ExpressiveThemeExtension.of(
+                              context,
+                            ).weight(FontWeight.w600),
+                            color:
+                                (signal || alignStart != null) &&
+                                    state.tunnel != TunnelStatus.error &&
+                                    state.tunnel != TunnelStatus.revoked
+                                ? cs.onSurface
+                                : statusInk,
+                          ),
+                        ),
+                      ),
+                    );
+                Widget setupHeading() => Semantics(
+                  header: true,
+                  child: Text(
+                    getLocalText.s('VPN is not set up yet'),
+                    key: const ValueKey('vpn-setup-heading'),
+                    textAlign: TextAlign.center,
+                    style: (compact
+                        ? theme.textTheme.titleLarge
+                        : theme.textTheme.headlineMedium),
+                  ),
+                );
+                Widget setupGuide() => Center(
+                  child: ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 300),
+                    child: Text(
+                      getLocalText.s(
+                        'Connect a subscription or add a node manually to get started.',
+                      ),
+                      key: const ValueKey('vpn-setup-guide'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: cs.onSurfaceVariant,
                       ),
                     ),
                   ),
                 );
+                Widget recoveryControl() => Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Semantics(
+                    button: true,
+                    child: ExpressivePressable(
+                      key: const ValueKey('home-recovery-diagnostics'),
+                      color: cs.surfaceContainerHigh,
+                      feedbackAction: ThemeFeedbackAction.settingsDiagnostics,
+                      onTap: onOpenDiagnostics,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 8,
+                      ),
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(minHeight: 48),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.troubleshoot_outlined,
+                              color: cs.onSurfaceVariant,
+                            ),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(getLocalText.s('Diagnostics')),
+                            ),
+                            const Icon(Icons.chevron_right_rounded),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+                Widget routeHeading() => Padding(
+                  padding: const EdgeInsetsDirectional.only(
+                    start: 4,
+                    bottom: 8,
+                  ),
+                  child: Semantics(
+                    header: true,
+                    child: Text(
+                      routeLabel,
+                      key: ValueKey(
+                        confirmedRoute
+                            ? 'route-state-confirmed'
+                            : 'route-state-open',
+                      ),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: confirmedRoute
+                            ? cs.primary
+                            : cs.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                );
+                if (!signal && !design.isLegacy) {
+                  final start = ClientHomeComposition.startAligned(design);
+                  return ClientHomeComposition(
+                    design: design,
+                    viewport: limits,
+                    status: statusLabel(
+                      alignStart: start,
+                      textStyle: ClientHomeComposition.statusStyle(
+                        theme,
+                        design,
+                        largeText: largeText,
+                      ),
+                    ),
+                    heroBuilder: heroButton,
+                    uptime: state.tunnelUp && since != null
+                        ? clockLabel(
+                            alignStart: start,
+                            textStyle: ClientHomeComposition.clockStyle(
+                              theme,
+                              design,
+                              largeText: largeText,
+                            ),
+                          )
+                        : null,
+                    setupHeading: setup ? setupHeading() : null,
+                    setupGuide: setup ? setupGuide() : null,
+                    notices: notices,
+                    recovery: showRecovery ? recoveryControl() : null,
+                    routeHeader: setup ? null : routeHeading(),
+                    route: setup ? null : route,
+                    telemetry: setup ? null : traffic,
+                    secondaryNotices: secondaryNotices,
+                  );
+                }
                 return SingleChildScrollView(
                   key: const PageStorageKey('vpn-dashboard-scroll'),
                   child: ConstrainedBox(
@@ -362,23 +487,7 @@ class VpnDashboardView extends StatelessWidget {
                                         CrossAxisAlignment.stretch,
                                     children: [
                                       if (setup) ...[
-                                        Semantics(
-                                          header: true,
-                                          child: Text(
-                                            getLocalText.s(
-                                              'VPN is not set up yet',
-                                            ),
-                                            key: const ValueKey(
-                                              'vpn-setup-heading',
-                                            ),
-                                            textAlign: TextAlign.center,
-                                            style: (compact
-                                                ? theme.textTheme.titleLarge
-                                                : theme
-                                                      .textTheme
-                                                      .headlineMedium),
-                                          ),
-                                        ),
+                                        setupHeading(),
                                         SizedBox(height: compact ? 12 : 24),
                                       ],
                                       if (signal) ...[
@@ -409,26 +518,7 @@ class VpnDashboardView extends StatelessWidget {
                                       ],
                                       if (setup) ...[
                                         const SizedBox(height: 12),
-                                        Center(
-                                          child: ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                              maxWidth: 300,
-                                            ),
-                                            child: Text(
-                                              getLocalText.s(
-                                                'Connect a subscription or add a node manually to get started.',
-                                              ),
-                                              key: const ValueKey(
-                                                'vpn-setup-guide',
-                                              ),
-                                              textAlign: TextAlign.center,
-                                              style: theme.textTheme.bodyMedium
-                                                  ?.copyWith(
-                                                    color: cs.onSurfaceVariant,
-                                                  ),
-                                            ),
-                                          ),
-                                        ),
+                                        setupGuide(),
                                       ],
                                     ],
                                   ),
@@ -442,78 +532,9 @@ class VpnDashboardView extends StatelessWidget {
                                   // priority over route selection. Other
                                   // notices do not push the normal route down.
                                   ?notices,
-                                  if (showRecovery)
-                                    Padding(
-                                      padding: const EdgeInsets.only(
-                                        bottom: 12,
-                                      ),
-                                      child: Semantics(
-                                        button: true,
-                                        child: ExpressivePressable(
-                                          key: const ValueKey(
-                                            'home-recovery-diagnostics',
-                                          ),
-                                          color: cs.surfaceContainerHigh,
-                                          feedbackAction: ThemeFeedbackAction
-                                              .settingsDiagnostics,
-                                          onTap: onOpenDiagnostics,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 14,
-                                            vertical: 8,
-                                          ),
-                                          child: ConstrainedBox(
-                                            constraints: const BoxConstraints(
-                                              minHeight: 48,
-                                            ),
-                                            child: Row(
-                                              children: [
-                                                Icon(
-                                                  Icons.troubleshoot_outlined,
-                                                  color: cs.onSurfaceVariant,
-                                                ),
-                                                const SizedBox(width: 12),
-                                                Expanded(
-                                                  child: Text(
-                                                    getLocalText.s(
-                                                      'Diagnostics',
-                                                    ),
-                                                  ),
-                                                ),
-                                                const Icon(
-                                                  Icons.chevron_right_rounded,
-                                                ),
-                                              ],
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                    ),
+                                  if (showRecovery) recoveryControl(),
                                   if (!setup) ...[
-                                    if (!compact || signal)
-                                      Padding(
-                                        padding:
-                                            const EdgeInsetsDirectional.only(
-                                              start: 4,
-                                              bottom: 8,
-                                            ),
-                                        child: Semantics(
-                                          header: true,
-                                          child: Text(
-                                            routeLabel,
-                                            key: ValueKey(
-                                              confirmedRoute
-                                                  ? 'route-state-confirmed'
-                                                  : 'route-state-open',
-                                            ),
-                                            style: theme.textTheme.labelLarge
-                                                ?.copyWith(
-                                                  color: confirmedRoute
-                                                      ? cs.primary
-                                                      : cs.onSurfaceVariant,
-                                                ),
-                                          ),
-                                        ),
-                                      ),
+                                    if (!compact || signal) routeHeading(),
                                     if (compact && !signal)
                                       Semantics(label: routeLabel, child: route)
                                     else

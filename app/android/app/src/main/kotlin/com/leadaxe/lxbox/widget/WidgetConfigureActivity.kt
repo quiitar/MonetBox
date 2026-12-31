@@ -116,10 +116,15 @@ class WidgetConfigureActivity : Activity() {
         }
         previewPanel.addView(previewSizeHint, rowParams(8))
         addChoices(
-            previewPanel, listOf(VpnStatus.Stopped, VpnStatus.Started, VpnStatus.Starting),
+            previewPanel, listOf(VpnStatus.Stopped, VpnStatus.Started, VpnStatus.Starting, VpnStatus.Stopping),
             { MonetWidgets.statusLabel(this, it) }, { sampleStatus == it },
         ) { sampleStatus = it }
         body.addView(previewPanel)
+
+        section(body, R.string.widget_style)
+        addChoices(body, WidgetStyle.entries, { styleLabel(it) }, { settings.style == it }) {
+            settings = settings.copy(style = it)
+        }
 
         section(body, R.string.widget_theme)
         addChoices(body, WidgetTheme.entries, { themeLabel(it) }, { settings.theme == it }) {
@@ -207,15 +212,23 @@ class WidgetConfigureActivity : Activity() {
             kind, AppWidgetManager.getInstance(this).getAppWidgetOptions(widgetId),
         ).current(landscape = configuration.orientation == Configuration.ORIENTATION_LANDSCAPE)
         val fitted = dimensions.fit((screenWidth - 68).coerceAtLeast(1), 200)
-        val layout = WidgetLayout.choose(kind, fitted.render.width, fitted.render.height, configuration.fontScale)
-        val hint = when {
-            kind != WidgetKind.Dashboard -> null
-            layout == WidgetLayout.Compact -> R.string.widget_preview_compact_hint
-            layout == WidgetLayout.Controls -> R.string.widget_preview_controls_hint
-            else -> null
+        val presentation = WidgetPresentation.choose(
+            kind, fitted.render.width, fitted.render.height, configuration.fontScale, settings.style,
+        )
+        val hints = buildList {
+            if (kind == WidgetKind.Dashboard) {
+                when (presentation.layout) {
+                    WidgetLayout.Compact -> add(R.string.widget_preview_compact_hint)
+                    WidgetLayout.Controls -> add(R.string.widget_preview_controls_hint)
+                    else -> Unit
+                }
+                if (settings.style != WidgetStyle.Standard && presentation.style == WidgetStyle.Standard) {
+                    add(R.string.widget_style_fallback_hint)
+                }
+            }
         }
-        previewSizeHint.visibility = if (hint == null) View.GONE else View.VISIBLE
-        previewSizeHint.text = hint?.let { text(it) }.orEmpty()
+        previewSizeHint.visibility = if (hints.isEmpty()) View.GONE else View.VISIBLE
+        previewSizeHint.text = hints.joinToString("\n") { text(it) }
         preview.removeAllViews()
         preview.layoutParams = preview.layoutParams.apply { height = dp(fitted.display.height) }
         // Render at actual host dimensions; scaling the finished frame keeps
@@ -334,6 +347,12 @@ class WidgetConfigureActivity : Activity() {
         WidgetAccent.Iris -> R.string.widget_accent_iris
         WidgetAccent.Rose -> R.string.widget_accent_rose
         WidgetAccent.Slate -> R.string.widget_accent_slate
+    })
+
+    private fun styleLabel(style: WidgetStyle) = text(when (style) {
+        WidgetStyle.Standard -> R.string.widget_style_standard
+        WidgetStyle.Mosaic -> R.string.widget_style_mosaic
+        WidgetStyle.Console -> R.string.widget_style_console
     })
 
     private fun shapeLabel(shape: WidgetShape) = text(when (shape) {

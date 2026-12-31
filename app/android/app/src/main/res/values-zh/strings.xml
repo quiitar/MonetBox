@@ -15,7 +15,7 @@
     <string name="notification_status_starting">正在启动…</string>
     <string name="status_connected">已连接</string>
     <string name="notification_action_stop">停止</string>
-    <string name="notification_action_reconnect">🔄 重连</string>
+    <string name="notification_action_reconnect">重连</string>
     <string name="notification_action_ping">延迟</string>
     <string name="notification_ping_checking">延迟：检测中…</string>
     <string name="notification_ping_failed">延迟：检测失败</string>

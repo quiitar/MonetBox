@@ -22,6 +22,7 @@ import '../services/subscription/subscription_identity.dart';
 import '../services/version_info.dart';
 import '../services/subscription/auto_updater.dart';
 import '../widgets/blocks.dart';
+import '../widgets/mosaic_navigation_grid.dart';
 import '../widgets/expressive/expressive_glyph_plate.dart';
 import '../widgets/expressive/expressive_theme.dart';
 import '../widgets/expressive/expressive_widgets.dart';
@@ -238,6 +239,7 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
             getLocalText.s('Theme'),
             getLocalText.s('Color palette'),
             getLocalText.s('Home screen design'),
+            getLocalText.s('Interface design'),
             getLocalText.s('Signal'),
             getLocalText.s('Layout'),
             getLocalText.s('Language'),
@@ -774,7 +776,10 @@ class _SettingsSection {
   List<Widget> get widgets => [
     if (links.isNotEmpty) ...[
       BlockTitle(title),
-      Block(rowTint: _settingsRowTint, children: links),
+      MosaicNavigationGrid(
+        fallback: Block(rowTint: _settingsRowTint, children: links),
+        children: links,
+      ),
     ],
   ];
 }

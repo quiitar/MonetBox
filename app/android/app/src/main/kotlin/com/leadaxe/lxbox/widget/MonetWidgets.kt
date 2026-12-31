@@ -18,9 +18,10 @@ import android.widget.RemoteViews
 import androidx.annotation.RequiresApi
 import com.leadaxe.lxbox.R
 import com.leadaxe.lxbox.vpn.L10n
+import com.leadaxe.lxbox.vpn.NativeCache
 import com.leadaxe.lxbox.vpn.ProcessRole
 import com.leadaxe.lxbox.vpn.QuickActionActivity
-import com.leadaxe.lxbox.vpn.TunnelState
+import com.leadaxe.lxbox.vpn.QuickSurfaceState
 import com.leadaxe.lxbox.vpn.VpnStatus
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -58,22 +59,14 @@ class DashboardWidgetProvider : MonetWidgetProvider(false)
 
 internal object MonetWidgets {
     private const val TAG = "MonetWidgets"
-    private const val PREFS = "monetbox_widget_preferences"
     private val scheduled = AtomicBoolean(false)
     private val handler by lazy { Handler(Looper.getMainLooper()) }
 
-    fun settingsStore(context: Context): WidgetSettingsStore {
-        val prefs = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        return WidgetSettingsStore(object : WidgetRecords {
-            override fun read(id: Int) = runCatching { prefs.getString("widget_$id", null) }.getOrNull()
-            override fun replace(changes: Map<Int, String?>): Boolean =
-                prefs.edit().apply {
-                    changes.forEach { (id, value) ->
-                        if (value == null) remove("widget_$id") else putString("widget_$id", value)
-                    }
-                }.commit()
-        })
-    }
+    fun settingsStore(context: Context): WidgetSettingsStore = WidgetSettingsStore(object : WidgetRecords {
+        override fun read(id: Int) = NativeCache.widgetAppearanceRecord(context, id)
+        override fun replace(changes: Map<Int, String?>): Boolean =
+            NativeCache.replaceWidgetAppearanceRecords(context, changes)
+    })
 
     private fun component(context: Context, kind: WidgetKind) = ComponentName(
         context, if (kind == WidgetKind.Compact) CompactWidgetProvider::class.java else DashboardWidgetProvider::class.java,
@@ -107,7 +100,7 @@ internal object MonetWidgets {
             if (kindOf(context, manager, id) != kind) return false
             val config = settingsStore(context).load(id)
             val dimensions = hostSizes(kind, options ?: manager.getAppWidgetOptions(id))
-            val status = TunnelState.status // authoritative owner, never a cached or optimistic connection state
+            val status = QuickSurfaceState.status() // authoritative owner and accepted command in flight
             val portrait = views(context, kind, dimensions.portrait.width, dimensions.portrait.height, config, status, id)
             val landscape = dimensions.landscape.takeIf { it != dimensions.portrait }?.let {
                 views(context, kind, it.width, it.height, config, status, id)
@@ -160,12 +153,22 @@ internal object MonetWidgets {
         context: Context, kind: WidgetKind, width: Int, height: Int,
         config: WidgetSettings, status: VpnStatus, id: Int? = null,
     ): RemoteViews {
-        val layout = WidgetLayout.choose(kind, width, height, context.resources.configuration.fontScale)
+        val presentation = WidgetPresentation.choose(kind, width, height, context.resources.configuration.fontScale, config.style)
+        val layout = presentation.layout
+        val style = presentation.style
         val views = RemoteViews(context.packageName, when (layout) {
             WidgetLayout.Compact -> R.layout.widget_monet_compact
             WidgetLayout.Controls -> R.layout.widget_monet_controls
-            WidgetLayout.Bar -> R.layout.widget_monet_bar
-            WidgetLayout.Card -> R.layout.widget_monet_card
+            WidgetLayout.Bar -> when (style) {
+                WidgetStyle.Standard -> R.layout.widget_monet_bar
+                WidgetStyle.Mosaic -> R.layout.widget_monet_mosaic_bar
+                WidgetStyle.Console -> R.layout.widget_monet_console_bar
+            }
+            WidgetLayout.Card -> when (style) {
+                WidgetStyle.Standard -> R.layout.widget_monet_card
+                WidgetStyle.Mosaic -> R.layout.widget_monet_mosaic_card
+                WidgetStyle.Console -> R.layout.widget_monet_console_card
+            }
         })
         val colors = palette(context, config)
         val action = WidgetAction.forStatus(status)
@@ -175,7 +178,11 @@ internal object MonetWidgets {
             VpnStatus.Starting, VpnStatus.Stopping -> colors.pendingPlate to colors.onPending
         }
         val outline = if (status == VpnStatus.Started) null else colors.outline
-        views.setImageViewBitmap(R.id.widget_plate, WidgetArtwork.plate(status, config.shape, plate.first, outline))
+        if (style == WidgetStyle.Standard) {
+            views.setImageViewBitmap(R.id.widget_plate, WidgetArtwork.plate(status, config.shape, plate.first, outline))
+        } else if (layout == WidgetLayout.Compact) {
+            views.setImageViewBitmap(R.id.widget_plate, WidgetArtwork.styledCompact(status, config.shape, style, plate.first, colors))
+        }
         views.setImageViewResource(R.id.widget_glyph, when (action) {
             WidgetAction.Connect -> R.drawable.ic_qc_play
             WidgetAction.Disconnect -> R.drawable.ic_qc_stop
@@ -190,7 +197,9 @@ internal object MonetWidgets {
         views.setContentDescription(R.id.widget_control, description)
         val control = if (id == null || action == null) null else controlPending(context, id, action, false)
         views.setOnClickPendingIntent(R.id.widget_control, control)
-        if (layout != WidgetLayout.Compact) {
+        if (style != WidgetStyle.Standard && layout != WidgetLayout.Compact) {
+            renderStyledPanels(context, views, presentation, width, height, config, status, colors, plate, statusText, actionText)
+        } else if (layout != WidgetLayout.Compact) {
             views.setImageViewBitmap(
                 R.id.widget_backdrop,
                 WidgetArtwork.backdrop(width, height, colors),
@@ -215,10 +224,52 @@ internal object MonetWidgets {
             if (layout == WidgetLayout.Card || layout == WidgetLayout.Controls) {
                 views.setInt(R.id.widget_edit_icon, "setColorFilter", colors.support)
             }
+        }
+        if (layout != WidgetLayout.Compact) {
             views.setContentDescription(R.id.widget_edit, L10n.str(context, R.string.widget_customize))
             views.setOnClickPendingIntent(R.id.widget_edit, if (id == null) null else configPending(context, id, false))
         }
         return views
+    }
+
+    private fun renderStyledPanels(
+        context: Context, views: RemoteViews, presentation: WidgetPresentation,
+        width: Int, height: Int, config: WidgetSettings, status: VpnStatus, colors: WidgetPalette,
+        plate: Pair<Int, Int>, statusText: String, actionText: String,
+    ) {
+        val card = presentation.layout == WidgetLayout.Card
+        val mosaic = presentation.style == WidgetStyle.Mosaic
+        val actionWidth: Int
+        val actionHeight: Int
+        if (mosaic) {
+            actionWidth = width - 54
+            actionHeight = if (card) 56 else height
+            views.setImageViewBitmap(R.id.widget_edit_plate, WidgetArtwork.styledSurface(48, actionHeight, colors, 21f))
+            if (card) views.setImageViewBitmap(R.id.widget_backdrop, WidgetArtwork.styledSurface(width, height - 62, colors))
+        } else {
+            actionWidth = if (card) width - 16 else width - 56
+            actionHeight = if (card) 56 else height - 8
+            views.setImageViewBitmap(R.id.widget_backdrop, WidgetArtwork.styledSurface(width, height, colors))
+        }
+        views.setImageViewBitmap(R.id.widget_plate, WidgetArtwork.styledAction(
+            actionWidth, actionHeight, status, config.shape, presentation.style, plate.first, plate.second, colors,
+        ))
+        views.setInt(R.id.widget_edit_icon, "setColorFilter", colors.support)
+        if (card) {
+            // If status is hidden, the upper pane remains a simple label;
+            // the command below still reflects the current native state.
+            val primary = if (config.showStatus) statusText else L10n.str(context, R.string.widget_vpn_label)
+            views.setTextViewText(R.id.widget_primary, primary)
+            views.setTextColor(R.id.widget_primary, colors.label)
+            views.setTextViewText(R.id.widget_action, actionText)
+            views.setTextColor(R.id.widget_action, plate.second)
+            views.setTextViewText(R.id.widget_brand, L10n.str(context, R.string.app_name))
+            views.setTextColor(R.id.widget_brand, colors.support)
+            views.setInt(R.id.widget_brand_icon, "setColorFilter", colors.support)
+        } else {
+            views.setTextViewText(R.id.widget_primary, if (config.showStatus) statusText else actionText)
+            views.setTextColor(R.id.widget_primary, plate.second)
+        }
     }
 
     private fun actionIntent(context: Context, id: Int, action: WidgetAction): Intent =

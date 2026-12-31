@@ -2,14 +2,25 @@ import 'package:flutter/material.dart';
 
 import '../../../models/direction.dart' show UrltestMode;
 import '../../../models/home_state.dart';
+import '../../../models/home_design.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
+import '../../../ui/theme/client_design.dart';
+import '../../../ui/motion/expressive_motion.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import 'expressive_dashboard.dart';
 
 // A parked pane keeps its scroll/query state but does not process every ping.
 final Listenable _parkedRouteUpdates = Listenable.merge(const <Listenable>[]);
+
+double _routeListInset(HomeDesign design) => switch (design) {
+  HomeDesign.editorial || HomeDesign.obsidian => 8,
+  HomeDesign.compact => 12,
+  HomeDesign.prism => 18,
+  HomeDesign.mosaic => 14,
+  _ => 16,
+};
 
 /// The quick picker uses the exact current selector's members, not every
 /// subscription concatenated together. It must not manufacture a URLTest
@@ -107,6 +118,7 @@ class DashboardRoutes {
   }
 
   Widget row({
+    BuildContext? context,
     required String tag,
     required BorderRadius radius,
     required VoidCallback? onTap,
@@ -120,31 +132,79 @@ class DashboardRoutes {
     ThemeFeedbackAction? feedbackLongPressAction,
   }) {
     final winner = winnerOf(tag);
+    final design = context == null
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
+    final flat =
+        !featured &&
+        (design == HomeDesign.editorial || design == HomeDesign.obsidian);
+    final gap = switch (design) {
+      HomeDesign.editorial || HomeDesign.obsidian => 0.0,
+      HomeDesign.compact => 2.0,
+      HomeDesign.instrument => 6.0,
+      HomeDesign.mosaic => 4.0,
+      HomeDesign.prism => 8.0,
+      _ => 3.0,
+    };
+    final shape = design.isLegacy || featured
+        ? radius
+        : BorderRadius.circular(switch (design) {
+            HomeDesign.editorial || HomeDesign.obsidian => 0,
+            HomeDesign.compact => 10,
+            HomeDesign.instrument => 18,
+            HomeDesign.mosaic => 16,
+            HomeDesign.prism => 12,
+            _ => 24,
+          });
+    Widget content = ExpressiveRouteRow(
+      name: featured ? automaticTitle(tag) : name(tag),
+      subtitle: winner != null
+          ? name(winner)
+          : featured && tag != '${state.selectedGroup}-auto'
+          ? name(tag)
+          : null,
+      selected: state.activeInGroup == tag,
+      automatic: isAutomatic(tag),
+      latency: delayOf(tag),
+      testing: testing(tag),
+      showDetails: showDetails,
+      pending: pending,
+      onDetails: onDetails,
+      approximate: delayIsApproximate(tag),
+      borderRadius: shape,
+      onTap: onTap,
+      onLongPress: onLongPress,
+      feedbackAction: feedbackAction,
+      feedbackManagedByOwner: feedbackManagedByOwner,
+      feedbackLongPressAction: feedbackLongPressAction,
+    );
+    if (flat && context != null) {
+      final theme = Theme.of(context);
+      final colors = theme.colorScheme;
+      // Preserve the row's selected/pending state and contrast logic; the
+      // unselected table uses the surrounding surface where ink is readable.
+      final surfaceReadable = [colors.onSurface, colors.onSurfaceVariant].every(
+        (ink) => ExpressiveMotion.contrastRatio(colors.surface, ink) >= 4.5,
+      );
+      if (surfaceReadable) {
+        content = Theme(
+          data: theme.copyWith(
+            colorScheme: colors.copyWith(surfaceContainerLow: colors.surface),
+          ),
+          child: content,
+        );
+      }
+      content = DecoratedBox(
+        decoration: BoxDecoration(
+          border: Border(bottom: BorderSide(color: colors.outlineVariant)),
+        ),
+        child: content,
+      );
+    }
     return Padding(
       key: ValueKey(tag),
-      padding: const EdgeInsets.only(bottom: 3),
-      child: ExpressiveRouteRow(
-        name: featured ? automaticTitle(tag) : name(tag),
-        subtitle: winner != null
-            ? name(winner)
-            : featured && tag != '${state.selectedGroup}-auto'
-            ? name(tag)
-            : null,
-        selected: state.activeInGroup == tag,
-        automatic: isAutomatic(tag),
-        latency: delayOf(tag),
-        testing: testing(tag),
-        showDetails: showDetails,
-        pending: pending,
-        onDetails: onDetails,
-        approximate: delayIsApproximate(tag),
-        borderRadius: radius,
-        onTap: onTap,
-        onLongPress: onLongPress,
-        feedbackAction: feedbackAction,
-        feedbackManagedByOwner: feedbackManagedByOwner,
-        feedbackLongPressAction: feedbackLongPressAction,
-      ),
+      padding: EdgeInsets.only(bottom: gap),
+      child: content,
     );
   }
 }
@@ -324,8 +384,9 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
         final regularIndices = {
           for (var i = 0; i < regular.length; i++) regular[i]: i,
         };
+        final inset = _routeListInset(ClientDesign.of(context));
         return SliverPadding(
-          padding: const EdgeInsetsDirectional.fromSTEB(16, 0, 16, 14),
+          padding: EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 14),
           sliver: SliverMainAxisGroup(
             slivers: [
               SliverToBoxAdapter(
@@ -414,6 +475,7 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                   child: Padding(
                     padding: const EdgeInsets.only(bottom: 10),
                     child: routes.row(
+                      context: context,
                       tag: auto,
                       featured: true,
                       radius: BorderRadius.circular(24),
@@ -434,6 +496,7 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                 itemBuilder: (context, i) {
                   final tag = regular[i];
                   return routes.row(
+                    context: context,
                     tag: tag,
                     radius: expressiveIslandRadius(i, regular.length),
                     onTap: onTap(tag),
@@ -603,6 +666,7 @@ class _DashboardRoutePickerState extends State<DashboardRoutePicker> {
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 9),
                 sliver: SliverToBoxAdapter(
                   child: routes.row(
+                    context: context,
                     tag: auto,
                     featured: true,
                     radius: BorderRadius.circular(24),
@@ -620,6 +684,7 @@ class _DashboardRoutePickerState extends State<DashboardRoutePicker> {
                 itemBuilder: (context, i) {
                   final tag = others[i];
                   return routes.row(
+                    context: context,
                     tag: tag,
                     radius: expressiveIslandRadius(i, others.length),
                     onTap: onPick(tag),

@@ -100,6 +100,7 @@ void main() {
     expect(history.initial('2.27.6-rc.1'), same(ping));
     expect(history.editions('2.27.6').map((r) => r.version.tag), [
       'v2.27.6-rc.1',
+      'v2.27.6-rc.2',
     ]);
     expect(history.find('2.27.6'), isNull);
   });
@@ -146,13 +147,27 @@ void main() {
       final current = File('../RELEASE_NOTES.md').readAsStringSync();
       expect(
         current,
-        File('../docs/releases/v2.27.6-rc.1.md').readAsStringSync(),
+        File('../docs/releases/v2.27.6-rc.2.md').readAsStringSync(),
       );
-      final ping = GitHubOtaNotes.parse(current, tag: 'v2.27.6-rc.1');
+      final ping = GitHubOtaNotes.parse(
+        File('../docs/releases/v2.27.6-rc.1.md').readAsStringSync(),
+        tag: 'v2.27.6-rc.1',
+      );
       expect(ping, isNotNull);
       expect(ping!.forLanguage('en'), contains('Notification ping'));
       expect(ping.forLanguage('ru'), contains('Пинг в уведомлении'));
       expect(ping.forLanguage('zh'), contains('通知栏延迟检测'));
+      final newBeta = GitHubOtaNotes.parse(current, tag: 'v2.27.6-rc.2');
+      expect(newBeta, isNotNull);
+      expect(
+        newBeta!.forLanguage('en'),
+        contains('Six optional interface designs'),
+      );
+      expect(
+        newBeta.forLanguage('ru'),
+        contains('шесть дополнительных дизайнов'),
+      );
+      expect(newBeta.forLanguage('zh'), contains('六种可选界面设计'));
       expect(GitHubOtaNotes.parse(current, tag: 'v2.27.6'), isNull);
       expect(GitHubOtaNotes.parse(current, tag: 'v2.27.5'), isNull);
     },
@@ -184,8 +199,9 @@ void main() {
     expect(ReleaseVersion.parse('3.2.1-rc.0'), isNull);
     expect(ReleaseVersion.parse('3.2.1-beta.3junk'), isNull);
     expect(
-      ReleaseVersion.parse('3.2.1')!
-          .compareTo(ReleaseVersion.parse('3.2.1-rc.9')!),
+      ReleaseVersion.parse(
+        '3.2.1',
+      )!.compareTo(ReleaseVersion.parse('3.2.1-rc.9')!),
       greaterThan(0),
     );
     expect(

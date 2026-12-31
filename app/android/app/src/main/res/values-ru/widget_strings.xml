@@ -34,4 +34,9 @@
     <string name="widget_control_description">%1$s. VPN: %2$s</string>
     <string name="widget_save_error">Не удалось сохранить виджет. Попробуй ещё раз.</string>
     <string name="widget_wallpaper_fallback">Цвета обоев доступны начиная с Android 12. На старых устройствах используется «Медь».</string>
+    <string name="widget_style">Стиль виджета</string>
+    <string name="widget_style_standard">Стандартный</string>
+    <string name="widget_style_mosaic">Мозаика</string>
+    <string name="widget_style_console">Пульт</string>
+    <string name="widget_style_fallback_hint">В этом размере используется стандартная раскладка. Увеличь «Станцию», чтобы увидеть выбранный стиль. Настройка сохранится.</string>
 </resources>

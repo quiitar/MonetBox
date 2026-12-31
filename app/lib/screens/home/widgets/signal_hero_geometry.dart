@@ -60,17 +60,24 @@ class SignalHeroGeometry {
 
   Path path(Size size, double phase, {double scale = 1}) {
     final angle = phase * 2 * math.pi;
-    // A very slow, bounded wave only changes the shoulders/lower edge. The
-    // accessible hit rectangle, glyph and label do not translate or scale.
-    final wave = math.sin(angle) * energy.clamp(0, 1);
-    final second = math.sin(angle + math.pi / 2) * energy.clamp(0, 1);
+    // Phase-shifted shoulders make a smooth, organic wave. Only the contour
+    // moves: the accessible hit rectangle, glyph and label stay fixed.
+    final amplitude = energy.clamp(0, 1);
+    final wave =
+        (.80 * math.sin(angle) + .20 * math.sin(2 * angle)) * amplitude;
+    final second =
+        (.84 * math.cos(angle) + .16 * math.cos(2 * angle)) * amplitude;
+    final counter =
+        (.80 * math.sin(angle + math.pi / 3) +
+            .20 * math.sin(2 * angle + math.pi / 3)) *
+        amplitude;
     final breath = [
-      Offset(.002 * second, .012 * wave),
-      Offset(.008 * second, .033 * wave),
-      Offset(.007 * wave, -.024 * wave),
-      Offset(.003 * second, -.018 * wave),
-      Offset(-.009 * second, -.024 * wave),
-      Offset(-.007 * wave, .032 * wave),
+      Offset(.003 * second, .018 * wave),
+      Offset(.012 * second, .058 * wave),
+      Offset(.012 * wave, -.042 * counter),
+      Offset(.004 * second, -.030 * wave),
+      Offset(-.014 * second, -.045 * wave),
+      Offset(-.010 * counter, .055 * counter),
     ];
     Offset mix(Offset a, Offset b, Offset c, Offset d) =>
         a + (b - a) * starting + (c - a) * connected + (d - a) * stopping;

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../controllers/subscription_controller.dart';
+import '../../../models/home_design.dart';
 import '../../../models/server_list.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../services/haptic_service.dart';
@@ -8,6 +9,7 @@ import '../../../services/l10n/locale_controller.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/telegram_link.dart';
 import '../../../ui/motion/expressive_motion.dart';
+import '../../../ui/theme/client_design.dart';
 import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../models/theme_personalization.dart';
@@ -107,10 +109,35 @@ class SubscriptionEntryTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final style = ExpressiveThemeExtension.of(context);
-    final radius = BorderRadius.circular(24);
-    // Availability belongs to the switch and readable status; reserving a
-    // stronger container for the actual selected route keeps feeds quiet.
-    final base = colors.surfaceContainerLow;
+    final design = privacySafeStatus
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
+    final flat =
+        design == HomeDesign.editorial || design == HomeDesign.obsidian;
+    final radius = BorderRadius.circular(switch (design) {
+      HomeDesign.editorial || HomeDesign.obsidian => 0,
+      HomeDesign.compact => 12,
+      HomeDesign.instrument => 28,
+      HomeDesign.mosaic => 18,
+      HomeDesign.prism => 14,
+      _ => 24,
+    });
+    final inks = [
+      colors.onSurface,
+      colors.onSurfaceVariant,
+      colors.primary,
+      colors.error,
+      colors.tertiary,
+    ];
+    // Flat rows share the surrounding surface only if every status ink remains readable.
+    final base =
+        flat &&
+            inks.every(
+              (ink) =>
+                  ExpressiveMotion.contrastRatio(colors.surface, ink) >= 4.5,
+            )
+        ? colors.surface
+        : colors.surfaceContainerLow;
     // Animate only the highlight amount, never a previous palette's tint.
     // The new theme's foreground and background must change in the same frame.
     return TweenAnimationBuilder<double>(
@@ -135,10 +162,12 @@ class SubscriptionEntryTile extends StatelessWidget {
             color: readable && amount != 0
                 ? blended
                 : style.cardSurface(colors, base),
-            borderRadius: style.radius(
-              radius,
-              component: ThemeComponentId.sourceCard,
-            ),
+            borderRadius: flat
+                ? null
+                : style.radius(radius, component: ThemeComponentId.sourceCard),
+            border: flat
+                ? Border(bottom: BorderSide(color: colors.outlineVariant))
+                : null,
           ),
           child: child!,
         );
@@ -294,8 +323,47 @@ class SubscriptionEntryTile extends StatelessWidget {
       ),
     ];
     final style = ExpressiveThemeExtension.of(context);
+    final design = privacySafeStatus
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
     final sourceGap =
-        style.component(ThemeComponentId.sourceCard)?.gapDp?.toDouble() ?? 4;
+        style.component(ThemeComponentId.sourceCard)?.gapDp?.toDouble() ??
+        (switch (design) {
+          HomeDesign.compact ||
+          HomeDesign.editorial ||
+          HomeDesign.obsidian => 2.0,
+          HomeDesign.instrument || HomeDesign.prism => 8.0,
+          HomeDesign.mosaic => 6.0,
+          _ => 4.0,
+        });
+    final panelDesign =
+        design == HomeDesign.mosaic || design == HomeDesign.prism;
+    final meterPanel =
+        panelDesign &&
+        (entry.totalBytes > 0 || entry.expireTimestamp > 0) &&
+        [
+          colors.onSurface,
+          colors.onSurfaceVariant,
+          colors.error,
+          colors.primary,
+          colors.tertiary,
+        ].every(
+          (ink) =>
+              ExpressiveMotion.contrastRatio(
+                colors.surfaceContainerHigh,
+                ink,
+              ) >=
+              4.5,
+        );
+    final meters = SubscriptionMeters(
+      uploadBytes: entry.uploadBytes,
+      downloadBytes: entry.downloadBytes,
+      totalBytes: entry.totalBytes,
+      expiry: entry.expireTimestamp <= 0
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(entry.expireTimestamp * 1000),
+      enabled: entry.enabled,
+    );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         style.padding(14, max: 24, component: ThemeComponentId.sourceCard),
@@ -338,17 +406,24 @@ class SubscriptionEntryTile extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(right: 6),
-            child: SubscriptionMeters(
-              uploadBytes: entry.uploadBytes,
-              downloadBytes: entry.downloadBytes,
-              totalBytes: entry.totalBytes,
-              expiry: entry.expireTimestamp <= 0
-                  ? null
-                  : DateTime.fromMillisecondsSinceEpoch(
-                      entry.expireTimestamp * 1000,
+            child: panelDesign
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: meterPanel
+                          ? colors.surfaceContainerHigh
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(
+                        design == HomeDesign.mosaic ? 14 : 8,
+                      ),
                     ),
-              enabled: entry.enabled,
-            ),
+                    child: Padding(
+                      padding: meterPanel
+                          ? const EdgeInsets.fromLTRB(10, 0, 10, 8)
+                          : EdgeInsets.zero,
+                      child: meters,
+                    ),
+                  )
+                : meters,
           ),
           if (recommendHappAdapter(entry)) ...[
             const SizedBox(height: 8),

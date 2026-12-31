@@ -6,7 +6,7 @@ Add **MonetBox · Control** (1×1) or **MonetBox · Station** (resizable) from y
 Android launcher's widget picker. The editor previews the real launcher layout
 and lets each widget independently select its surface (system, light, dark,
 AMOLED), accent (wallpaper or one of MonetBox's six colors), Classic or Signal
-shape, and whether the Station displays connection status. The preview follows
+shape, layout style (Standard, Mosaic, Console), and whether the Station displays connection status. The new styles are opt-in. Very narrow or large-text hosts use the proven standard layout without losing the selected style. The preview follows
 the launcher-reported size and current orientation. Station keeps two controls
 after shrinking below its text layout threshold, as long as two 48dp touch
 targets fit. Very small hosts show only VPN control; enlarge the Station for
@@ -35,7 +35,7 @@ addresses, node names, credentials, or diagnostic history are displayed.
 Добавь на рабочий стол **MonetBox · Переключатель** (1×1) или
 **MonetBox · Станция** (с изменяемым размером). Для каждого виджета отдельно
 выбираются тема, акцент (цвет обоев Android 12+ или один из шести цветов
-MonetBox), форма «Сигнал» или «Классика» и отображение состояния на «Станции».
+MonetBox), форма «Сигнал» или «Классика», стиль «Стандартный», «Мозаика» или «Пульт» и отображение состояния на «Станции». Новые стили выбираются явно. При узкой сетке или большом тексте используется стандартная раскладка; выбранный стиль сохраняется.
 Предпросмотр учитывает размер и ориентацию виджета. В небольшой «Станции»
 остаются две кнопки, если обе помещаются. Если места хватает лишь на управление
 VPN, увеличь «Станцию», чтобы открыть оформление. Современные лаунчеры также
@@ -54,7 +54,7 @@ VPN, увеличь «Станцию», чтобы открыть оформле
 
 从 Android 桌面小组件列表添加 **MonetBox · 控制**（1×1）或
 **MonetBox · 控制站**（可调整大小）。每个组件可分别选择外观、强调色、
-信号或经典形状；控制站可显示或隐藏状态。预览匹配桌面提供的尺寸和当前方向。
+信号或经典形状、标准或拼贴或控制台布局；控制站可显示或隐藏状态。新布局需要主动选择，尺寸过小或字体过大时使用标准布局，但不会丢失所选样式。预览匹配桌面提供的尺寸和当前方向。
 空间不足时，控制站仅显示按钮；若只能显示 VPN 控制按钮，请放大组件进行外观设置。
 支持重新配置的桌面可通过长按设置；旧版桌面可能需要重新添加小型组件。
 1×1 组件的点击区域取决于桌面网格，整个组件均可点击。

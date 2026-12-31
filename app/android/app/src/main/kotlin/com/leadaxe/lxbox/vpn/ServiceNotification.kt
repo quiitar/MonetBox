@@ -69,11 +69,8 @@ class ServiceNotification(
 
         /// §223 D — уведомление id=1 среди активных. Отложенное (snooze)
         /// система тоже отдаёт как активное.
-        fun hasPingActionSlot(ctx: Context): Boolean = NotificationPing.hasActionSlot(
-            NotificationButtons.enabled(ctx, NotificationButtons.STOP),
-            NotificationButtons.enabled(ctx, NotificationButtons.RESTART),
-            TaildropClip.available && NotificationButtons.enabled(ctx, NotificationButtons.SEND),
-        )
+        fun hasPingActionSlot(ctx: Context): Boolean =
+            NotificationButtons.plan(ctx, pingPermitted = true).ping
 
         fun isPresent(): Boolean = runCatching {
             BoxApplication.notificationManager.activeNotifications.any { it.id == NOTIFICATION_ID }
@@ -211,7 +208,8 @@ class ServiceNotification(
             )
         } else null
 
-        val canPing = pingEnabled() && hasPingActionSlot(service)
+        val actions = NotificationButtons.plan(service, pingPermitted = pingEnabled())
+        val canPing = actions.ping
         val pingLine = if (!canPing) null else when (val view = pingView(NotificationPing.Key(title, text))) {
             NotificationPing.View.Checking -> L10n.str(service, R.string.notification_ping_checking)
             NotificationPing.View.Failed -> L10n.str(service, R.string.notification_ping_failed)
@@ -221,7 +219,8 @@ class ServiceNotification(
         val displayText = if (pingLine == null) text else "$pingLine · $text"
         val builder = NotificationCompat.Builder(service, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_monetbox_notification)
-            .setContentTitle(title)
+            // Raw route labels are retained in the ping key, not shown as a title.
+            .setContentTitle(L10n.str(service, R.string.app_name))
             .setContentText(displayText)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
@@ -249,21 +248,21 @@ class ServiceNotification(
         // открывает окно поверх текущего приложения. Значки кнопок система
         // не показывает, поэтому эмодзи — в подписи.
         // §707 итер. 8 — какие из них показывать, решает App Settings.
-        if (NotificationButtons.enabled(service, NotificationButtons.STOP)) {
+        if (actions.stop) {
             builder.addAction(
                 0,
                 L10n.str(service, R.string.notification_action_stop),
                 broadcastPI(BoxVpnService.ACTION_STOP, 1),
             )
         }
-        if (NotificationButtons.enabled(service, NotificationButtons.RESTART)) {
+        if (actions.restart) {
             builder.addAction(
                 0,
                 L10n.str(service, R.string.notification_action_reconnect),
                 broadcastPI(BoxVpnService.ACTION_RECONNECT, 2),
             )
         }
-        if (TaildropClip.available && NotificationButtons.enabled(service, NotificationButtons.SEND)) {
+        if (actions.send) {
             builder.addAction(
                 0,
                 L10n.str(service, R.string.notification_action_send_clipboard),
