@@ -50,6 +50,7 @@ import 'package:lxbox/services/pending_group_picks.dart';
 import 'package:lxbox/vpn/platform_channels.dart';
 import 'package:lxbox/services/rule_set_downloader.dart';
 import 'package:lxbox/services/selector_info.dart';
+import 'package:lxbox/services/version_info.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/services/subscription/sources.dart'
     show fetchBackoffsForTesting;
@@ -169,6 +170,7 @@ void resetTestGlobals({bool binding = true}) {
 
   // Синглтоны состояния.
   AppLog.I.resetForTesting();
+  VersionInfo.I.resetForTesting();
   SelectorInfo.I.resetForTesting();
   TrafficProfiler.I.resetForTesting();
   CoreRejectState.I.resetForTest();
