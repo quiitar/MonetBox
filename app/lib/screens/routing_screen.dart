@@ -1015,11 +1015,18 @@ class _RoutingScreenState extends State<RoutingScreen>
           final tmpDir = await getTemporaryDirectory();
           final path = '${tmpDir.path}/$filename';
           await File(path).writeAsString(json);
-          await SharePlus.instance.share(ShareParams(
+          final result = await SharePlus.instance.share(ShareParams(
             files: [XFile(path, mimeType: 'application/json', name: filename)],
             subject: '$kAppName rules',
           ));
-          showSnack(getLocalText.s("Rules exported"));
+          switch (result.status) {
+            case ShareResultStatus.success:
+              showSnack(getLocalText.s("Rules handed to the selected app."));
+            case ShareResultStatus.dismissed:
+              break;
+            case ShareResultStatus.unavailable:
+              showSnack(getLocalText.s("The share result could not be confirmed."));
+          }
           return;
         case ExportAction.copyLink:
           return; // обработано выше, до сборки файла

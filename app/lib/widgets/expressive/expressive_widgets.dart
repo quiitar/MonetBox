@@ -357,6 +357,31 @@ class ExpressiveIconButton extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final header = _ClientTopBarActionScope.maybeOf(context);
+    final design = ClientDesign.of(context);
+    final side = tonal
+        ? BorderSide(color: scheme.outlineVariant)
+        : BorderSide.none;
+    final shape = switch (design) {
+      HomeDesign.editorial => CircleBorder(side: side),
+      HomeDesign.instrument => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: side,
+      ),
+      HomeDesign.mosaic => const RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.only(
+          topStart: Radius.circular(18),
+          topEnd: Radius.circular(10),
+          bottomStart: Radius.circular(10),
+          bottomEnd: Radius.circular(18),
+        ),
+      ),
+      _ => const CircleBorder(),
+    };
+    final surface = switch (design) {
+      HomeDesign.editorial => Colors.transparent,
+      HomeDesign.instrument => scheme.surfaceContainerLow,
+      _ => scheme.surfaceContainerHigh,
+    };
     final button = Semantics(
       button: true,
       enabled: onPressed != null,
@@ -367,10 +392,8 @@ class ExpressiveIconButton extends StatelessWidget {
           feedbackAction: feedbackAction,
           feedbackManagedByOwner: feedbackManagedByOwner,
           allowCustomFeedback: allowCustomFeedback,
-          customBorder: header?.shape ?? const CircleBorder(),
-          color: tonal
-              ? header?.surface ?? scheme.surfaceContainerHigh
-              : Colors.transparent,
+          customBorder: header?.shape ?? shape,
+          color: tonal ? header?.surface ?? surface : Colors.transparent,
           child: Center(
             child: IconTheme.merge(
               data: IconThemeData(

@@ -53,7 +53,29 @@ class LxTransferCard extends StatelessWidget {
               ),
               style: theme.textTheme.bodySmall,
             ),
-            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(
+                    Icons.lock_outline,
+                    size: 18,
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      getLocalText.s(
+                        "Unencrypted JSON backup. Server lists may contain private subscription links, passwords and keys.",
+                      ),
+                      style: theme.textTheme.bodySmall,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 4),
             Wrap(
               alignment: WrapAlignment.end,
               spacing: 8,

@@ -8,6 +8,8 @@ import '../main.dart';
 import '../models/server_list.dart';
 import '../models/theme_personalization.dart';
 import '../models/theme_feedback.dart';
+import '../ui/theme/client_design.dart';
+import '../ui/theme/expressive_theme_extension.dart';
 import '../ui/theme/theme_feedback_scope.dart';
 import '../services/ai_chat/chat_controller.dart';
 import '../services/haptic_service.dart';
@@ -42,6 +44,8 @@ import 'settings_screen.dart';
 import 'stats_screen.dart';
 import 'subscriptions_screen.dart';
 
+part 'settings_hub_layout.dart';
+
 /// The Settings destination keeps daily controls up front without removing
 /// any of the engineering or support routes formerly in the navigation drawer.
 class ExpressiveSettingsScreen extends StatefulWidget {
@@ -73,6 +77,7 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
   late Future<String?> _routingMode = _readRoutingMode();
   int _lastConfigGeneration = SettingsStorage.configDirtyGeneration;
   final _search = TextEditingController();
+  final _searchFieldKey = GlobalKey();
   bool _searching = false;
   late Future<bool?> _betaChannel = _readUpdateChannel();
 
@@ -241,6 +246,15 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
             getLocalText.s('Home screen design'),
             getLocalText.s('Interface design'),
             getLocalText.s('Signal'),
+            getLocalText.s('Poster'),
+            getLocalText.s('Section'),
+            getLocalText.s('Axis'),
+            getLocalText.s('Mosaic'),
+            getLocalText.s('Prism'),
+            getLocalText.s('Obsidian'),
+            getLocalText.s('Atlas'),
+            getLocalText.s('Control panel'),
+            getLocalText.s('Form'),
             getLocalText.s('Layout'),
             getLocalText.s('Language'),
             getLocalText.s('AMOLED black'),
@@ -302,228 +316,296 @@ class _ExpressiveSettingsScreenState extends State<ExpressiveSettingsScreen> {
     ];
   }
 
-  Widget _buildHub(BuildContext context) {
-    return Scaffold(
-      key: const ValueKey('settings-hub'),
-      appBar: ExpressiveTopBar(
-        automaticallyImplyLeading: !widget.embedded,
-        title: Text(getLocalText.s('Settings')),
-        actions: [
-          ExpressiveIconButton(
-            key: const ValueKey('settings-search'),
-            feedbackManagedByOwner: true,
-            tooltip: _searching
-                ? getLocalText.s('Close')
-                : getLocalText.s('Search settings'),
-            icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
-            onPressed: _toggleSearch,
-          ),
-        ],
-      ),
-      body: FutureBuilder<String?>(
-        future: _routingMode,
-        builder: (context, mode) => FutureBuilder<bool?>(
-          future: _betaChannel,
-          builder: (context, channel) {
-            final source = InstallSourceResolver.current;
-            // Do not show a previous channel as current while the new local
-            // preference is being loaded, nor infer it on storage failure.
-            final channelLabel = source != InstallSource.github
-                ? source.label
-                : channel.connectionState == ConnectionState.done &&
-                      channel.hasData
-                ? channel.data!
-                      ? getLocalText.s('Beta channel')
-                      : getLocalText.s('Stable channel')
-                : null;
-            final daily = _dailySections(context, mode.data);
-            final advanced = _advancedScreen();
-            final primarySections = advanced.sections(context).skip(2).toList();
-            final advancedLink = _SettingsLink(
-              key: const ValueKey('settings-advanced'),
-              action: ThemeFeedbackAction.settingsAdvanced,
-              icon: Icons.construction_outlined,
-              title: getLocalText.s('Advanced tools'),
-              subtitle: getLocalText.s('DNS, diagnostics and logs'),
-              onTap: () => _openDailyRoute((_) => advanced),
-            );
-            final changelogLink = _SettingsLink(
-              key: const ValueKey('settings-search-changelog'),
-              icon: Icons.history_rounded,
-              title: getLocalText.s('Changelog'),
-              subtitle: getLocalText.s('Browse release history offline'),
-              onTap: () => _openDailyRoute(
-                (_) => ChangelogScreen(installedVersion: VersionInfo.I.version),
+  Widget _searchInput(
+    BuildContext context,
+    String query, {
+    required bool compactSearch,
+  }) => Padding(
+    key: _searchFieldKey,
+    padding: compactSearch
+        ? const EdgeInsets.fromLTRB(8, 12, 8, 2)
+        : const EdgeInsets.fromLTRB(16, 4, 16, 6),
+    child: TextField(
+      key: const ValueKey('settings-search-input'),
+      controller: _search,
+      autofocus: true,
+      textInputAction: TextInputAction.search,
+      onChanged: (_) => setState(() {}),
+      onSubmitted: (_) => FocusManager.instance.primaryFocus?.unfocus(),
+      decoration: InputDecoration(
+        isDense: compactSearch ? true : null,
+        contentPadding: compactSearch
+            ? const EdgeInsets.symmetric(horizontal: 12, vertical: 6)
+            : null,
+        labelText: getLocalText.s('Search'),
+        prefixIcon: const Icon(Icons.search_rounded),
+        filled: true,
+        fillColor: Theme.of(context).colorScheme.surfaceContainerLow,
+        suffixIcon: query.isEmpty
+            ? null
+            : IconButton(
+                tooltip: getLocalText.s('Clear'),
+                onPressed: () {
+                  _search.clear();
+                  setState(() {});
+                },
+                icon: const Icon(Icons.close_rounded),
               ),
-            );
-            final updates = SettingsReleaseFooter(
-              version: VersionInfo.I.version,
-              channelLabel: channelLabel,
-              padding: EdgeInsets.zero,
-              onUpdates: () => _openUpdates(context),
-            );
-            final query = _searching ? _search.text.trim().toLowerCase() : '';
-            final listPadding = EdgeInsets.only(
-              bottom:
-                  24 +
-                  (widget.embedded ? 0 : MediaQuery.paddingOf(context).bottom),
-            );
-            return Column(
-              children: [
-                if (_searching)
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
-                    child: TextField(
-                      key: const ValueKey('settings-search-input'),
-                      controller: _search,
-                      autofocus: true,
-                      textInputAction: TextInputAction.search,
-                      onChanged: (_) => setState(() {}),
-                      onSubmitted: (_) =>
-                          FocusManager.instance.primaryFocus?.unfocus(),
-                      decoration: InputDecoration(
-                        labelText: getLocalText.s('Search'),
-                        prefixIcon: const Icon(Icons.search_rounded),
-                        filled: true,
-                        fillColor: Theme.of(
-                          context,
-                        ).colorScheme.surfaceContainerLow,
-                        suffixIcon: query.isEmpty
-                            ? null
-                            : IconButton(
-                                tooltip: getLocalText.s('Clear'),
-                                onPressed: () {
-                                  _search.clear();
-                                  setState(() {});
-                                },
-                                icon: const Icon(Icons.close_rounded),
+        border: const OutlineInputBorder(
+          borderRadius: BorderRadius.all(Radius.circular(24)),
+        ),
+      ),
+    ),
+  );
+
+  Widget _buildHub(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, bounds) {
+        final media = MediaQuery.of(context);
+        final availableHeight = (media.size.height - media.viewInsets.bottom)
+            .clamp(0.0, bounds.maxHeight);
+        final compactSearch = _searching && availableHeight < 220;
+        final query = _searching ? _search.text.trim().toLowerCase() : '';
+        final searchField = _searching
+            ? _searchInput(context, query, compactSearch: compactSearch)
+            : null;
+        final searchAction = ExpressiveIconButton(
+          key: const ValueKey('settings-search'),
+          feedbackManagedByOwner: true,
+          tooltip: _searching
+              ? getLocalText.s('Close')
+              : getLocalText.s('Search settings'),
+          icon: Icon(_searching ? Icons.close_rounded : Icons.search_rounded),
+          onPressed: _toggleSearch,
+        );
+        final colors = Theme.of(context).colorScheme;
+        return Scaffold(
+          key: const ValueKey('settings-hub'),
+          appBar: compactSearch
+              ? AppBar(
+                  key: const ValueKey('settings-compact-search-bar'),
+                  automaticallyImplyLeading: !widget.embedded,
+                  centerTitle: false,
+                  toolbarHeight: (media.textScaler.scale(16) + 44).clamp(
+                    72.0,
+                    100.0,
+                  ),
+                  titleSpacing: 0,
+                  backgroundColor: colors.surface,
+                  surfaceTintColor: Colors.transparent,
+                  elevation: 0,
+                  scrolledUnderElevation: 0,
+                  title: Builder(
+                    builder: (barContext) => MediaQuery(
+                      data: MediaQuery.of(
+                        barContext,
+                      ).copyWith(textScaler: media.textScaler),
+                      child: Padding(
+                        padding: const EdgeInsetsDirectional.only(
+                          start: 16,
+                          end: 4,
+                        ),
+                        child: Row(
+                          children: [
+                            if (bounds.maxWidth >= 560) ...[
+                              Text(
+                                getLocalText.s('Settings'),
+                                style: Theme.of(context).textTheme.titleLarge,
                               ),
-                        border: const OutlineInputBorder(
-                          borderRadius: BorderRadius.all(Radius.circular(24)),
+                              const SizedBox(width: 8),
+                            ],
+                            Expanded(child: searchField!),
+                          ],
                         ),
                       ),
                     ),
                   ),
-                Expanded(
-                  child: query.isEmpty
-                      ? ListView(
-                          key: const PageStorageKey('settings-list'),
-                          padding: listPadding,
-                          children: [
-                            // Routes now has its own destination. Keep the
-                            // old connection rows indexed by search below.
-                            ...daily.first.widgets,
-                            BlockTitle(getLocalText.s('General')),
-                            Block(
-                              rowTint: _settingsRowTint,
-                              children: [
-                                updates,
-                                ...primarySections.first.links,
-                                advancedLink,
-                              ],
-                            ),
-                            ...primarySections.last.widgets,
-                          ],
-                        )
-                      : ListenableBuilder(
-                          listenable: Listenable.merge([
-                            widget.controller,
-                            AiChatController.I,
-                            LxboxChat.I,
-                          ]),
-                          builder: (context, _) {
-                            final sections =
-                                [
-                                      for (final section in daily)
-                                        section.filtered(query),
-                                      for (final section in advanced.sections(
-                                        context,
-                                      ))
-                                        section.filtered(
-                                          query,
-                                          prefix: getLocalText.s(
-                                            'Advanced tools',
-                                          ),
-                                        ),
-                                    ]
-                                    .where(
-                                      (section) => section.links.isNotEmpty,
-                                    )
-                                    .toList();
-                            final matchesUpdates =
-                                _matchesSettingsQuery(query, [
-                                  getLocalText.s('Updates'),
-                                  getLocalText.s('Receive beta updates'),
-                                  channelLabel ?? '',
-                                  VersionInfo.I.version,
-                                ]);
-                            final matchesChangelog = changelogLink.matches(
-                              query,
-                            );
-                            final matchesAdvanced = _matchesSettingsQuery(
-                              query,
-                              [advancedLink.title],
-                            );
-                            final matchesWorkspaces =
-                                widget.stopForWorkspaceSwitch != null &&
-                                _matchesSettingsQuery(query, [
-                                  getLocalText.s('Workspaces'),
-                                ]);
-                            final hasMatches =
-                                sections.isNotEmpty ||
-                                matchesUpdates ||
-                                matchesChangelog ||
-                                matchesAdvanced ||
-                                matchesWorkspaces;
-                            return ListView(
-                              key: const PageStorageKey(
-                                'settings-search-results',
-                              ),
-                              padding: listPadding,
-                              children: [
-                                for (final section in sections)
-                                  ...section.widgets,
-                                if (matchesUpdates ||
-                                    matchesChangelog ||
-                                    matchesAdvanced) ...[
-                                  BlockTitle(getLocalText.s('General')),
-                                  Block(
-                                    rowTint: _settingsRowTint,
-                                    children: [
-                                      if (matchesUpdates) updates,
-                                      if (matchesChangelog) changelogLink,
-                                      if (matchesAdvanced) advancedLink,
-                                    ],
-                                  ),
-                                ],
-                                if (matchesWorkspaces) ...[
-                                  BlockTitle(getLocalText.s('Workspaces')),
-                                  Block(
-                                    children: [
-                                      WorkspaceMenuButton(
-                                        stopVpn: widget.stopForWorkspaceSwitch!,
-                                      ),
-                                    ],
-                                  ),
-                                ],
-                                if (!hasMatches)
-                                  Padding(
-                                    padding: const EdgeInsets.all(24),
-                                    child: Text(
-                                      getLocalText.s('No matches'),
-                                      textAlign: TextAlign.center,
-                                    ),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
+                  actions: [
+                    Padding(
+                      padding: const EdgeInsetsDirectional.only(end: 16),
+                      child: searchAction,
+                    ),
+                  ],
+                )
+              : ExpressiveTopBar(
+                  automaticallyImplyLeading: !widget.embedded,
+                  title: Text(getLocalText.s('Settings')),
+                  actions: [searchAction],
                 ),
-              ],
-            );
-          },
-        ),
-      ),
+          body: FutureBuilder<String?>(
+            future: _routingMode,
+            builder: (context, mode) => FutureBuilder<bool?>(
+              future: _betaChannel,
+              builder: (context, channel) {
+                final source = InstallSourceResolver.current;
+                // Do not show a previous channel as current while the new local
+                // preference is being loaded, nor infer it on storage failure.
+                final channelLabel = source != InstallSource.github
+                    ? source.label
+                    : channel.connectionState == ConnectionState.done &&
+                          channel.hasData
+                    ? channel.data!
+                          ? getLocalText.s('Beta channel')
+                          : getLocalText.s('Stable channel')
+                    : null;
+                final daily = _dailySections(context, mode.data);
+                final advanced = _advancedScreen();
+                final primarySections = advanced
+                    .sections(context)
+                    .skip(2)
+                    .toList();
+                final advancedLink = _SettingsLink(
+                  key: const ValueKey('settings-advanced'),
+                  action: ThemeFeedbackAction.settingsAdvanced,
+                  icon: Icons.construction_outlined,
+                  title: getLocalText.s('Advanced tools'),
+                  subtitle: getLocalText.s('DNS, diagnostics and logs'),
+                  onTap: () => _openDailyRoute((_) => advanced),
+                );
+                final changelogLink = _SettingsLink(
+                  key: const ValueKey('settings-search-changelog'),
+                  icon: Icons.history_rounded,
+                  title: getLocalText.s('Changelog'),
+                  subtitle: getLocalText.s('Browse release history offline'),
+                  onTap: () => _openDailyRoute(
+                    (_) => ChangelogScreen(
+                      installedVersion: VersionInfo.I.version,
+                    ),
+                  ),
+                );
+                final updates = SettingsReleaseFooter(
+                  version: VersionInfo.I.version,
+                  channelLabel: channelLabel,
+                  padding: EdgeInsets.zero,
+                  onUpdates: () => _openUpdates(context),
+                );
+                final listPadding = EdgeInsets.only(
+                  bottom:
+                      24 +
+                      (widget.embedded
+                          ? 0
+                          : MediaQuery.paddingOf(context).bottom),
+                );
+                final results = query.isEmpty
+                    ? ListView(
+                        // Distinct compositions have different order and row heights.
+                        // Retain each design's own reading position without carrying
+                        // an unrelated offset over to a freshly selected design.
+                        key: ClientDesign.of(context).isLegacy
+                            ? const PageStorageKey('settings-list')
+                            : PageStorageKey(
+                                'settings-list-${ClientDesign.of(context).name}',
+                              ),
+                        padding: listPadding,
+                        children: _settingsLanding(
+                          context,
+                          daily: daily.first,
+                          general: _SettingsSection(getLocalText.s('General'), [
+                            ...primarySections.first.links,
+                            advancedLink,
+                          ]),
+                          support: primarySections.last,
+                          updates: updates,
+                        ),
+                      )
+                    : ListenableBuilder(
+                        listenable: Listenable.merge([
+                          widget.controller,
+                          AiChatController.I,
+                          LxboxChat.I,
+                        ]),
+                        builder: (context, _) {
+                          final sections =
+                              [
+                                    for (final section in daily)
+                                      section.filtered(query),
+                                    for (final section in advanced.sections(
+                                      context,
+                                    ))
+                                      section.filtered(
+                                        query,
+                                        prefix: getLocalText.s(
+                                          'Advanced tools',
+                                        ),
+                                      ),
+                                  ]
+                                  .where((section) => section.links.isNotEmpty)
+                                  .toList();
+                          final matchesUpdates = _matchesSettingsQuery(query, [
+                            getLocalText.s('Updates'),
+                            getLocalText.s('Receive beta updates'),
+                            channelLabel ?? '',
+                            VersionInfo.I.version,
+                          ]);
+                          final matchesChangelog = changelogLink.matches(query);
+                          final matchesAdvanced = _matchesSettingsQuery(query, [
+                            advancedLink.title,
+                          ]);
+                          final matchesWorkspaces =
+                              widget.stopForWorkspaceSwitch != null &&
+                              _matchesSettingsQuery(query, [
+                                getLocalText.s('Workspaces'),
+                              ]);
+                          final hasMatches =
+                              sections.isNotEmpty ||
+                              matchesUpdates ||
+                              matchesChangelog ||
+                              matchesAdvanced ||
+                              matchesWorkspaces;
+                          return ListView(
+                            key: const PageStorageKey(
+                              'settings-search-results',
+                            ),
+                            padding: listPadding,
+                            children: [
+                              for (final section in sections)
+                                ...section.widgets,
+                              if (matchesUpdates ||
+                                  matchesChangelog ||
+                                  matchesAdvanced) ...[
+                                BlockTitle(getLocalText.s('General')),
+                                Block(
+                                  rowTint: _settingsRowTint,
+                                  children: [
+                                    if (matchesUpdates) updates,
+                                    if (matchesChangelog) changelogLink,
+                                    if (matchesAdvanced) advancedLink,
+                                  ],
+                                ),
+                              ],
+                              if (matchesWorkspaces) ...[
+                                BlockTitle(getLocalText.s('Workspaces')),
+                                Block(
+                                  children: [
+                                    WorkspaceMenuButton(
+                                      stopVpn: widget.stopForWorkspaceSwitch!,
+                                    ),
+                                  ],
+                                ),
+                              ],
+                              if (!hasMatches)
+                                Padding(
+                                  padding: const EdgeInsets.all(24),
+                                  child: Text(
+                                    getLocalText.s('No matches'),
+                                    textAlign: TextAlign.center,
+                                  ),
+                                ),
+                            ],
+                          );
+                        },
+                      );
+                return Column(
+                  children: [
+                    if (!compactSearch) ?searchField,
+                    Expanded(child: results),
+                  ],
+                );
+              },
+            ),
+          ),
+        );
+      },
     );
   }
 }
@@ -650,6 +732,10 @@ class _AdvancedSettingsScreen extends StatelessWidget {
           title: getLocalText.s('Diagnostics'),
           action: ThemeFeedbackAction.settingsDiagnostics,
           subtitle: getLocalText.s('URL check and speed test'),
+          searchTerms: [
+            getLocalText.s('Summary for support'),
+            getLocalText.s('Preview and copy basic app status'),
+          ],
           onTap: () => _openSettingsRoute(
             context,
             (_) => DiagnosticsScreen(homeController: controller),
@@ -697,6 +783,7 @@ class _AdvancedSettingsScreen extends StatelessWidget {
           icon: Icons.settings_outlined,
           title: getLocalText.s('App Settings'),
           subtitle: getLocalText.s('Updates, notifications and startup'),
+          searchTerms: [getLocalText.s('Backup & restore')],
           onTap: () =>
               _openSettingsRoute(context, (_) => const AppSettingsScreen()),
         ),
@@ -744,7 +831,8 @@ class _AdvancedSettingsScreen extends StatelessWidget {
           children: [
             // App preferences and support are directly in Settings now;
             // only connection engineering and diagnostics live here.
-            for (final group in groups.take(2)) ...group.widgets,
+            for (final group in groups.take(2))
+              ..._settingsDesignSection(context, group),
             if (stopForWorkspaceSwitch case final stop?) ...[
               BlockTitle(getLocalText.s('Workspaces')),
               Block(children: [WorkspaceMenuButton(stopVpn: stop)]),
@@ -811,6 +899,22 @@ class _SettingsLink extends StatelessWidget {
   bool matches(String query) =>
       _matchesSettingsQuery(query, [title, subtitle ?? '', ...searchTerms]);
 
+  VoidCallback? activationFor(BuildContext context) => onTap == null
+      ? null
+      : () {
+          if (selectionHaptic) {
+            _settingsSelection(context, action);
+          } else {
+            ThemeFeedbackScope.recordAccepted(
+              context,
+              action,
+              stock: ThemeFeedbackStockCues.materialTap,
+              legacyMaterialTap: true,
+            );
+          }
+          onTap!();
+        };
+
   @override
   Widget build(BuildContext context) {
     // At narrow widths and large system text, keep the full meaningful label
@@ -833,21 +937,7 @@ class _SettingsLink extends StatelessWidget {
           ),
       enabled: onTap != null,
       feedbackManagedByOwner: true,
-      onTap: onTap == null
-          ? null
-          : () {
-              if (selectionHaptic) {
-                _settingsSelection(context, action);
-              } else {
-                ThemeFeedbackScope.recordAccepted(
-                  context,
-                  action,
-                  stock: ThemeFeedbackStockCues.materialTap,
-                  legacyMaterialTap: true,
-                );
-              }
-              onTap!();
-            },
+      onTap: activationFor(context),
     );
   }
 }

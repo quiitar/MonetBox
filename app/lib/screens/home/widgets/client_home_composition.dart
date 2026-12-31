@@ -6,11 +6,9 @@ import '../../../models/home_design.dart';
 import '../../../models/theme_personalization.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/motion/expressive_motion.dart';
-import '../../../ui/theme/expressive_theme_extension.dart';
 
-/// Layout of already-resolved dashboard content. This widget owns no state,
-/// tap handlers, tunnel decisions or feedback. The legacy dashboard does not
-/// use it; the same accepted VPN action is supplied to every new design.
+/// The alternate home designs compose the same live dashboard slots. Actions,
+/// session state, route selection and telemetry stay with their original owners.
 class ClientHomeComposition extends StatelessWidget {
   const ClientHomeComposition({
     required this.design,
@@ -26,6 +24,7 @@ class ClientHomeComposition extends StatelessWidget {
     required this.route,
     required this.telemetry,
     required this.secondaryNotices,
+    this.statusPanelColor,
     super.key,
   }) : assert(design != HomeDesign.standard && design != HomeDesign.signal);
 
@@ -42,8 +41,9 @@ class ClientHomeComposition extends StatelessWidget {
   final Widget? route;
   final Widget? telemetry;
   final Widget? secondaryNotices;
+  final Color? statusPanelColor;
 
-  static bool startAligned(HomeDesign design) => design != HomeDesign.obsidian;
+  static bool startAligned(HomeDesign design) => true;
 
   static TextStyle? statusStyle(
     ThemeData theme,
@@ -52,12 +52,15 @@ class ClientHomeComposition extends StatelessWidget {
   }) {
     if (largeText) return theme.textTheme.titleLarge;
     return switch (design) {
-      HomeDesign.editorial => theme.textTheme.displayMedium,
-      HomeDesign.compact => theme.textTheme.titleLarge,
-      HomeDesign.instrument => theme.textTheme.headlineMedium,
-      HomeDesign.mosaic => theme.textTheme.headlineSmall,
-      HomeDesign.prism => theme.textTheme.displaySmall,
-      HomeDesign.obsidian => theme.textTheme.headlineLarge,
+      HomeDesign.editorial ||
+      HomeDesign.compact => theme.textTheme.displayMedium?.copyWith(
+        letterSpacing: -1,
+        height: 1.08,
+      ),
+      HomeDesign.instrument ||
+      HomeDesign.prism => theme.textTheme.headlineSmall,
+      HomeDesign.mosaic || HomeDesign.obsidian =>
+        theme.textTheme.headlineLarge?.copyWith(height: 1.10),
       _ => theme.textTheme.headlineMedium,
     };
   }
@@ -68,120 +71,77 @@ class ClientHomeComposition extends StatelessWidget {
     required bool largeText,
   }) {
     if (largeText) return theme.textTheme.titleMedium;
-    return design == HomeDesign.instrument
-        ? theme.textTheme.headlineMedium
-        : theme.textTheme.titleLarge;
+    return switch (design) {
+      HomeDesign.instrument ||
+      HomeDesign.prism => theme.textTheme.headlineMedium,
+      _ => theme.textTheme.titleLarge,
+    };
   }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = theme.colorScheme;
+    final cs = theme.colorScheme;
+    final short = viewport.maxHeight < 420;
     final width = math.max(0.0, math.min(viewport.maxWidth, 520.0) - 32);
-    final scaled = MediaQuery.textScalerOf(context).scale(16);
-    final roomy = width >= 340 && scaled <= 19.2;
-    // Reserve room against every accepted or pending localized action instead
-    // of the current caption. A tunnel transition never changes this layout.
-    final labels = [
-      for (final key in [
-        'Connect',
-        'Disconnect',
-        'Add server',
-        'Cancel',
-        'Wait',
-        'Stopping…',
-      ])
-        getLocalText.s(key),
-    ];
-    final captionStyle = theme.textTheme.titleMedium?.copyWith(
-      fontWeight: ExpressiveThemeExtension.of(context).weight(FontWeight.w600),
+    final instrument =
+        design == HomeDesign.instrument || design == HomeDesign.prism;
+    final forma = design == HomeDesign.mosaic || design == HomeDesign.obsidian;
+    final hero = heroBuilder(
+      math.min(width, instrument ? (short ? 126.0 : 180.0) : 164.0),
     );
-    // Match the Mosaic CTA's 10dp padding and Obsidian's 16dp padding
-    // per side, plus a small rounding margin. Mosaic also has its 14dp
-    // outer panel padding on each side.
-    const mosaicCaptionInset = 22.0;
-    const obsidianCaptionInset = 34.0;
-    final mosaicLabelWidth = (width - 8) * 4 / 9 - 28 - mosaicCaptionInset;
-    final horizontal =
-        roomy &&
-        (design == HomeDesign.compact ||
-            (design == HomeDesign.mosaic &&
-                labels.every(
-                  (label) => ExpressiveThemeExtension.labelFits(
-                    context,
-                    label,
-                    captionStyle,
-                    mosaicLabelWidth,
-                    maxLines: 1,
-                  ),
-                )));
 
-    double obsidianDiameter() {
-      var minimum = scaled > 22 ? 196.0 : 156.0;
-      for (final label in labels) {
-        final painter = TextPainter(
-          text: TextSpan(
-            text: label,
-            style: DefaultTextStyle.of(context).style.merge(captionStyle),
-          ),
-          textDirection: Directionality.of(context),
-          textScaler: MediaQuery.textScalerOf(context),
-          locale: Localizations.maybeLocaleOf(context),
-        )..layout();
-        minimum = math.max(
-          minimum,
-          painter.minIntrinsicWidth.ceilToDouble() + obsidianCaptionInset,
-        );
-        painter.dispose();
-      }
-      return math.max(roomy ? 214.0 : 156.0, minimum).clamp(156.0, 224.0);
-    }
+    Widget sectionLabel(String text, {Color? ink}) => Text(
+      text,
+      style: theme.textTheme.labelLarge?.copyWith(
+        color: ink ?? cs.onSurfaceVariant,
+        letterSpacing: .5,
+      ),
+    );
 
-    // Keep the action in the same placement and size as native state changes.
-    // On a very short viewport, Prism uses an inline action before the route
-    // instead of a fixed footer which could obscure the scrollable content.
-    final lowerPrism = design == HomeDesign.prism && viewport.maxHeight >= 420;
-    final diameter = switch (design) {
-      HomeDesign.editorial => roomy ? 160.0 : 132.0,
-      HomeDesign.compact => horizontal ? 108.0 : 116.0,
-      HomeDesign.instrument => roomy ? 150.0 : 124.0,
-      HomeDesign.mosaic => horizontal ? 100.0 : 116.0,
-      HomeDesign.prism => lowerPrism ? 104.0 : 120.0,
-      HomeDesign.obsidian => obsidianDiameter(),
-      _ => 148.0,
-    };
-    final hero = heroBuilder(math.min(diameter, width));
-    final summary = Column(
+    Widget statusStack({
+      required bool showClock,
+      Color? labelInk,
+      Widget? accent,
+    }) => Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        if (setupHeading != null) ...[setupHeading!, const SizedBox(height: 8)],
+        if (accent == null)
+          sectionLabel(getLocalText.s('Status'), ink: labelInk)
+        else
+          Row(
+            children: [
+              Expanded(
+                child: sectionLabel(getLocalText.s('Status'), ink: labelInk),
+              ),
+              const SizedBox(width: 8),
+              ExcludeSemantics(child: accent),
+            ],
+          ),
+        const SizedBox(height: 8),
         status,
-        if (uptime != null) ...[const SizedBox(height: 4), uptime!],
+        if (showClock && uptime != null) ...[
+          const SizedBox(height: 8),
+          uptime!,
+        ],
       ],
     );
-    Widget panel(Widget child, {bool secondary = false, double radius = 20}) =>
-        DecoratedBox(
-          decoration: BoxDecoration(
-            color: secondary
-                ? colors.surfaceContainerHigh
-                : colors.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(radius),
-            border: Border.all(color: colors.outlineVariant),
-          ),
-          child: Padding(padding: const EdgeInsets.all(14), child: child),
-        );
 
     Widget telemetrySection() {
-      // The contents are always the current resolved session, never an outgoing
-      // snapshot. Animate only the space beneath the route and before notices.
+      // Only the footprint animates, never an outgoing data snapshot.
       final child = telemetry == null
           ? const SizedBox.shrink()
-          : Padding(
-              padding: EdgeInsets.only(
-                top: design == HomeDesign.compact ? 8 : 16,
-              ),
-              child: telemetry!,
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                SizedBox(height: short ? 10 : 20),
+                if (!instrument && !forma)
+                  Divider(height: 1, color: cs.outlineVariant),
+                if (!instrument && !forma) const SizedBox(height: 12),
+                telemetry!,
+              ],
             );
       final duration = ExpressiveMotion.duration(
         context,
@@ -213,152 +173,140 @@ class ClientHomeComposition extends StatelessWidget {
       ],
     );
 
-    final routeContent = routeSection();
-    Widget centered(Widget child) =>
-        Align(alignment: Alignment.topCenter, child: child);
-
-    final Widget primary = switch (design) {
-      HomeDesign.editorial => Column(
+    final Widget primary;
+    if (instrument) {
+      // A single console encloses the radial control and actual session
+      // clock. The dial decoration carries no numeric or progress meaning.
+      primary = DecoratedBox(
+        key: const ValueKey('pult-console'),
+        decoration: BoxDecoration(
+          color: cs.surfaceContainerHigh,
+          borderRadius: BorderRadius.circular(18),
+          border: Border.all(color: cs.outlineVariant),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(short ? 12 : 16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              statusStack(showClock: false),
+              SizedBox(height: short ? 6 : 14),
+              hero,
+              if (uptime != null) ...[
+                const SizedBox(height: 12),
+                Divider(height: 1, color: cs.outlineVariant),
+                const SizedBox(height: 12),
+                uptime!,
+              ],
+            ],
+          ),
+        ),
+      );
+    } else if (forma) {
+      final slabColor = statusPanelColor ?? cs.secondaryContainer;
+      final slabInk = slabColor == cs.errorContainer
+          ? cs.onErrorContainer
+          : cs.onSecondaryContainer;
+      primary = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          summary,
-          const SizedBox(height: 12),
-          Divider(color: colors.outlineVariant, height: 1),
-          const SizedBox(height: 16),
-          centered(hero),
+          DecoratedBox(
+            key: const ValueKey('forma-status-surface'),
+            decoration: BoxDecoration(
+              color: slabColor,
+              borderRadius: const BorderRadiusDirectional.only(
+                topStart: Radius.circular(32),
+                topEnd: Radius.circular(18),
+                bottomStart: Radius.circular(26),
+                bottomEnd: Radius.circular(8),
+              ),
+            ),
+            child: Padding(
+              padding: EdgeInsetsDirectional.fromSTEB(
+                20,
+                short ? 15 : 22,
+                20,
+                short ? 15 : 24,
+              ),
+              child: statusStack(
+                showClock: true,
+                labelInk: slabInk,
+                accent: SizedBox.square(
+                  dimension: 32,
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: Color.alphaBlend(
+                        slabInk.withValues(alpha: .16),
+                        slabColor,
+                      ),
+                      borderRadius: const BorderRadiusDirectional.only(
+                        topStart: Radius.circular(15),
+                        topEnd: Radius.circular(7),
+                        bottomStart: Radius.circular(15),
+                        bottomEnd: Radius.circular(15),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 10),
+          hero,
         ],
-      ),
-      HomeDesign.compact =>
-        horizontal
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(flex: 5, child: summary),
-                  const SizedBox(width: 8),
-                  Expanded(flex: 4, child: hero),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [summary, const SizedBox(height: 8), centered(hero)],
-              ),
-      HomeDesign.instrument => panel(
-        Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            summary,
-            const SizedBox(height: 12),
-            Divider(color: colors.outlineVariant, height: 1),
-            const SizedBox(height: 14),
-            centered(hero),
-          ],
-        ),
-        radius: 16,
-      ),
-      HomeDesign.mosaic =>
-        horizontal
-            ? Row(
-                crossAxisAlignment: CrossAxisAlignment.center,
-                children: [
-                  Expanded(
-                    flex: 5,
-                    child: panel(
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 150),
-                        child: Align(
-                          alignment: AlignmentDirectional.centerStart,
-                          child: summary,
-                        ),
-                      ),
-                      secondary: true,
-                      radius: 14,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    flex: 4,
-                    child: panel(
-                      ConstrainedBox(
-                        constraints: const BoxConstraints(minHeight: 150),
-                        child: centered(hero),
-                      ),
-                      radius: 14,
-                    ),
-                  ),
-                ],
-              )
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  panel(summary, secondary: true, radius: 14),
-                  const SizedBox(height: 8),
-                  panel(centered(hero), radius: 14),
-                ],
-              ),
-      HomeDesign.prism =>
-        lowerPrism
-            ? summary
-            : Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [summary, const SizedBox(height: 12), centered(hero)],
-              ),
-      HomeDesign.obsidian => Column(
+      );
+    } else {
+      // Atlas deliberately has no enclosing card. Its status and clock
+      // create a typographic header, followed by one wide direct action.
+      primary = Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
-        children: [centered(hero), const SizedBox(height: 16), summary],
-      ),
-      _ => throw StateError('Legacy dashboard must use its existing layout'),
-    };
-
-    Widget scrolling({required List<Widget> children}) => SingleChildScrollView(
-      key: PageStorageKey('vpn-dashboard-scroll-${design.name}'),
-      padding: EdgeInsetsDirectional.fromSTEB(
-        16,
-        design == HomeDesign.compact ? 8 : 16,
-        16,
-        12,
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        mainAxisSize: MainAxisSize.min,
-        children: children,
-      ),
-    );
-
-    final content = <Widget>[
-      primary,
-      if (setupGuide != null) ...[const SizedBox(height: 12), setupGuide!],
-      SizedBox(height: design == HomeDesign.compact ? 10 : 24),
-      if (design == HomeDesign.obsidian)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Divider(height: 1, color: colors.outlineVariant),
-        ),
-      routeContent,
-    ];
-
+        children: [
+          Padding(
+            key: const ValueKey('atlas-status-block'),
+            padding: EdgeInsetsDirectional.only(
+              top: short ? 4 : 12,
+              bottom: short ? 12 : 20,
+            ),
+            child: statusStack(showClock: true),
+          ),
+          const SizedBox(height: 4),
+          hero,
+        ],
+      );
+    }
     return Align(
       key: ValueKey('client-home-layout-${design.name}'),
       alignment: Alignment.topCenter,
       child: ConstrainedBox(
         constraints: const BoxConstraints(maxWidth: 520),
-        child: lowerPrism
-            ? Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  Expanded(child: scrolling(children: content)),
-                  Padding(
-                    padding: const EdgeInsetsDirectional.fromSTEB(16, 4, 16, 8),
-                    child: panel(centered(hero), radius: 24),
-                  ),
-                ],
-              )
-            : scrolling(children: content),
+        child: SingleChildScrollView(
+          key: PageStorageKey('vpn-dashboard-scroll-${design.name}'),
+          padding: EdgeInsetsDirectional.fromSTEB(16, short ? 8 : 14, 16, 12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (setupHeading != null) ...[
+                setupHeading!,
+                const SizedBox(height: 12),
+              ],
+              primary,
+              if (setupGuide != null) ...[
+                const SizedBox(height: 12),
+                setupGuide!,
+              ],
+              SizedBox(height: short ? 16 : 24),
+              if (!instrument && !forma) ...[
+                Divider(height: 1, color: cs.outlineVariant),
+                const SizedBox(height: 12),
+              ],
+              routeSection(),
+            ],
+          ),
+        ),
       ),
     );
   }

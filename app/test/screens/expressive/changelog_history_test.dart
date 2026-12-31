@@ -101,6 +101,7 @@ void main() {
     expect(history.editions('2.27.6').map((r) => r.version.tag), [
       'v2.27.6-rc.1',
       'v2.27.6-rc.2',
+      'v2.27.6-rc.3',
     ]);
     expect(history.find('2.27.6'), isNull);
   });
@@ -147,7 +148,7 @@ void main() {
       final current = File('../RELEASE_NOTES.md').readAsStringSync();
       expect(
         current,
-        File('../docs/releases/v2.27.6-rc.2.md').readAsStringSync(),
+        File('../docs/releases/v2.27.6-rc.3.md').readAsStringSync(),
       );
       final ping = GitHubOtaNotes.parse(
         File('../docs/releases/v2.27.6-rc.1.md').readAsStringSync(),
@@ -157,7 +158,10 @@ void main() {
       expect(ping!.forLanguage('en'), contains('Notification ping'));
       expect(ping.forLanguage('ru'), contains('Пинг в уведомлении'));
       expect(ping.forLanguage('zh'), contains('通知栏延迟检测'));
-      final newBeta = GitHubOtaNotes.parse(current, tag: 'v2.27.6-rc.2');
+      final newBeta = GitHubOtaNotes.parse(
+        File('../docs/releases/v2.27.6-rc.2.md').readAsStringSync(),
+        tag: 'v2.27.6-rc.2',
+      );
       expect(newBeta, isNotNull);
       expect(
         newBeta!.forLanguage('en'),
@@ -170,6 +174,39 @@ void main() {
       expect(newBeta.forLanguage('zh'), contains('六种可选界面设计'));
       expect(GitHubOtaNotes.parse(current, tag: 'v2.27.6'), isNull);
       expect(GitHubOtaNotes.parse(current, tag: 'v2.27.5'), isNull);
+    },
+  );
+
+  test(
+    'rc.3 OTA preview retains all three styles and every archived change',
+    () {
+      const tag = 'v2.27.6-rc.3';
+      final current = File('../RELEASE_NOTES.md').readAsStringSync();
+      final notes = GitHubOtaNotes.parse(current, tag: tag);
+      expect(notes, isNotNull);
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.6-rc.2'), isNull);
+      final record = history.find(tag);
+      expect(record, isNotNull);
+      expect(history.initial(tag), same(record));
+      expect(record!.source, 'docs/releases/$tag.md');
+      final entries = record.sections.expand((s) => s.entries).toList();
+      expect(entries, hasLength(17));
+      for (final (language, names) in [
+        ('en', ['Atlas', 'Control panel', 'Form']),
+        ('ru', ['Атлас', 'Пульт', 'Форма']),
+        ('zh', ['图册', '控制台', '造型']),
+      ]) {
+        final preview = notes!.forLanguage(language);
+        expect(preview, isNotNull);
+        final bullets = preview!.split('\n\n');
+        expect(bullets, hasLength(12));
+        for (final name in names) {
+          expect(bullets.take(3).join(' '), contains(name));
+        }
+        for (final entry in entries) {
+          expect(preview, contains(entry.textFor(language)));
+        }
+      }
     },
   );
 
@@ -199,9 +236,8 @@ void main() {
     expect(ReleaseVersion.parse('3.2.1-rc.0'), isNull);
     expect(ReleaseVersion.parse('3.2.1-beta.3junk'), isNull);
     expect(
-      ReleaseVersion.parse(
-        '3.2.1',
-      )!.compareTo(ReleaseVersion.parse('3.2.1-rc.9')!),
+      ReleaseVersion.parse('3.2.1')!
+          .compareTo(ReleaseVersion.parse('3.2.1-rc.9')!),
       greaterThan(0),
     );
     expect(

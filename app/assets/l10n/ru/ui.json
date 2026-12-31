@@ -1537,8 +1537,8 @@
   "Backup & restore": {
     "value": "Резервное копирование"
   },
-  "Backup exported (%d bytes)": {
-    "value": "Резервная копия экспортирована (%d байт)"
+  "Backup handed to the selected app (%d bytes)": {
+    "value": "Резервная копия передана выбранному приложению (%d байт)"
   },
   "Badge in list (regex)": {
     "value": "Значок в списке (regex)"
@@ -4967,8 +4967,8 @@
   "Rules changed. Refresh the subscription to apply them.": {
     "value": "Правила изменены. Обновите подписку, чтобы применить их."
   },
-  "Rules exported": {
-    "value": "Правила экспортированы"
+  "Rules handed to the selected app.": {
+    "value": "Правила переданы выбранному приложению."
   },
   "Rules menu": {
     "value": "Меню правил"
@@ -12531,6 +12531,15 @@
   },
   "Obsidian": {
     "value": "Обсидиан"
+  },
+  "Atlas": {
+    "value": "Атлас"
+  },
+  "Control panel": {
+    "value": "Пульт"
+  },
+  "Form": {
+    "value": "Форма"
   },
   "Signal": {
     "value": "Сигнал"

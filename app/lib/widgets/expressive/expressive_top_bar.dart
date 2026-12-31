@@ -252,7 +252,8 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
     ).component(ThemeComponentId.titlePill);
     if (component != null) return component.paddingDp?.toDouble() ?? 16;
     return switch (ClientDesign.of(context)) {
-      HomeDesign.compact || HomeDesign.mosaic || HomeDesign.prism => 12,
+      HomeDesign.compact || HomeDesign.prism => 12,
+      HomeDesign.mosaic => 0,
       HomeDesign.editorial || HomeDesign.instrument || HomeDesign.obsidian => 0,
       _ => 4,
     };
@@ -267,11 +268,11 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
         fontWeight: FontWeight.w700,
       ),
       HomeDesign.compact => base.copyWith(fontWeight: FontWeight.w600),
-      HomeDesign.instrument => (typography.titleMedium ?? base).copyWith(
+      HomeDesign.instrument => (typography.titleLarge ?? base).copyWith(
         fontWeight: FontWeight.w700,
       ),
       HomeDesign.mosaic => (typography.headlineSmall ?? base).copyWith(
-        fontWeight: FontWeight.w600,
+        fontWeight: FontWeight.w700,
       ),
       HomeDesign.prism => base.copyWith(fontWeight: FontWeight.w600),
       HomeDesign.obsidian => base.copyWith(fontWeight: FontWeight.w500),
@@ -351,8 +352,7 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
     final surface = personalized
         ? colors.surfaceContainerHigh
         : switch (design) {
-            HomeDesign.compact ||
-            HomeDesign.mosaic => colors.surfaceContainerLow,
+            HomeDesign.compact => colors.surfaceContainerLow,
             HomeDesign.prism => colors.surfaceContainerHigh,
             _ => Colors.transparent,
           };
@@ -368,7 +368,7 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
         ? legacyRadius
         : switch (design) {
             HomeDesign.compact => BorderRadius.circular(14),
-            HomeDesign.mosaic => BorderRadius.circular(20),
+            HomeDesign.mosaic => BorderRadius.zero,
             HomeDesign.prism => const BorderRadiusDirectional.only(
               topStart: Radius.circular(24),
               topEnd: Radius.circular(8),
@@ -427,18 +427,23 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
     final scheme = Theme.of(context).colorScheme;
     final design = ClientDesign.of(context);
     final shape = switch (design) {
-      HomeDesign.editorial => const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(3)),
+      HomeDesign.editorial => CircleBorder(
+        side: BorderSide(color: scheme.outlineVariant),
       ),
       HomeDesign.compact => const RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(14)),
       ),
       HomeDesign.instrument => RoundedRectangleBorder(
-        borderRadius: const BorderRadius.all(Radius.circular(4)),
+        borderRadius: const BorderRadius.all(Radius.circular(12)),
         side: BorderSide(color: scheme.outlineVariant),
       ),
       HomeDesign.mosaic => const RoundedRectangleBorder(
-        borderRadius: BorderRadius.all(Radius.circular(18)),
+        borderRadius: BorderRadiusDirectional.only(
+          topStart: Radius.circular(18),
+          topEnd: Radius.circular(10),
+          bottomStart: Radius.circular(10),
+          bottomEnd: Radius.circular(18),
+        ),
       ),
       HomeDesign.prism => const RoundedRectangleBorder(
         borderRadius: BorderRadiusDirectional.only(
@@ -451,8 +456,8 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
       _ => const CircleBorder(),
     };
     final surface = switch (design) {
-      HomeDesign.instrument || HomeDesign.obsidian => Colors.transparent,
-      HomeDesign.editorial || HomeDesign.compact => scheme.surfaceContainerLow,
+      HomeDesign.editorial || HomeDesign.obsidian => Colors.transparent,
+      HomeDesign.instrument || HomeDesign.compact => scheme.surfaceContainerLow,
       _ => scheme.surfaceContainerHigh,
     };
     final control = _semanticControl(action);
@@ -507,8 +512,8 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-// Keep toolbar styling local; identical icons used elsewhere retain their
-// established circular feedback/hit surfaces.
+// Keep toolbar-specific surfaces local; the surrounding design still
+// determines the common action vocabulary and hit surfaces.
 class _ClientTopBarActionScope extends InheritedWidget {
   const _ClientTopBarActionScope({
     required this.shape,

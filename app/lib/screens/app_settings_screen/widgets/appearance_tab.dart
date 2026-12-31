@@ -190,7 +190,7 @@ class AppearanceTab extends StatelessWidget {
         child: Block(
           margin: EdgeInsets.zero,
           children: [
-            for (final design in HomeDesign.values)
+            for (final design in HomeDesign.visibleValues)
               RadioListTile<HomeDesign>(
                 key: ValueKey('home-design-${design.name}'),
                 enabled: loaded,
@@ -208,12 +208,12 @@ class AppearanceTab extends StatelessWidget {
                   switch (design) {
                     HomeDesign.standard => getLocalText.s('Default'),
                     HomeDesign.signal => getLocalText.s('Signal'),
-                    HomeDesign.editorial => getLocalText.s('Poster'),
-                    HomeDesign.compact => getLocalText.s('Section'),
-                    HomeDesign.instrument => getLocalText.s('Axis'),
-                    HomeDesign.mosaic => getLocalText.s('Mosaic'),
-                    HomeDesign.prism => getLocalText.s('Prism'),
-                    HomeDesign.obsidian => getLocalText.s('Obsidian'),
+                    HomeDesign.editorial ||
+                    HomeDesign.compact => getLocalText.s('Atlas'),
+                    HomeDesign.instrument ||
+                    HomeDesign.prism => getLocalText.s('Control panel'),
+                    HomeDesign.mosaic ||
+                    HomeDesign.obsidian => getLocalText.s('Form'),
                   },
                   style: expressiveListTileInk(
                     context,

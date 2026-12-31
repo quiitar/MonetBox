@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/models/home_design.dart';
 import 'package:lxbox/screens/home/widgets/expressive_home_tabs.dart';
-import 'package:lxbox/ui/theme/client_design.dart';
+import 'package:lxbox/ui/theme/client_design_theme.dart';
 import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 
 Finder _tab(int index) => find.byKey(ValueKey('home-tab-$index'));
@@ -11,9 +11,7 @@ final _dock = find.byKey(const ValueKey('home-floating-dock'));
 
 ThemeData _theme(HomeDesign design) {
   final theme = expressiveTheme(brightness: Brightness.light);
-  return theme.copyWith(
-    extensions: [...theme.extensions.values, ClientDesign(design)],
-  );
+  return projectClientDesign(theme, design);
 }
 
 Widget _app({
@@ -64,7 +62,27 @@ void main() {
       expect(_marker.hitTestable(), findsNothing);
       expect(tester.takeException(), isNull);
     }
-    expect(footprints, hasLength(6));
+    expect(footprints, hasLength(3));
+  });
+
+  testWidgets('Atlas uses a top rule instead of a filled glyph plate', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(400, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _app(design: HomeDesign.editorial, index: 0, onSelect: (_) {}),
+    );
+    await tester.pumpAndSettle();
+    final marker = tester.getRect(_marker);
+    final glyph = tester.getRect(
+      find.byKey(const ValueKey('home-dock-icon-0')),
+    );
+    expect(marker.height, lessThanOrEqualTo(4));
+    expect(marker.bottom, lessThanOrEqualTo(glyph.top));
+    expect(tester.getSize(_tab(0)).height, greaterThanOrEqualTo(48));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('each design preserves compact RTL target bounds and icons', (
@@ -161,7 +179,7 @@ void main() {
         tester.getCenter(_marker).dx,
         closeTo(tester.getCenter(_tab(3)).dx, .01),
       );
-      expect(tester.getSize(_marker), const Size(44, 34));
+      expect(tester.getSize(_marker), const Size(48, 3));
       await tester.pumpWidget(
         _app(
           design: HomeDesign.editorial,

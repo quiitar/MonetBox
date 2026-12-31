@@ -28,6 +28,8 @@ import 'dart:io';
 const kExcluded = <String, String>{
   'test/screens/connections_closed_expiry_test.dart':
       'события CcChannel доходят только в зону теста, первым поднявшего его потоки',
+  'test/audit/idle_ui_timers_audit_test.dart':
+      'тот же CcChannel fixture с живой closed-историей требует свежего изолята',
 };
 
 const _outDir = 'test_bundle';

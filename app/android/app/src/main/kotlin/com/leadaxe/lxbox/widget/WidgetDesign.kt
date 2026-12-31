@@ -61,7 +61,16 @@ internal data class WidgetPresentation(val layout: WidgetLayout, val style: Widg
                 // glyph can exceed it even when the host is otherwise roomy.
                 WidgetLayout.Card -> textScale <= 1.6f && width >= 184 + 150 * extra && height >= 124 + 52 * extra
             }
-            return WidgetPresentation(layout, if (fits) requested else WidgetStyle.Standard)
+            if (requested != WidgetStyle.Standard && fits) return WidgetPresentation(layout, requested)
+
+            val standardBarFits = width >= 176 + 120 * extra && height >= 56 + 34 * extra
+            val standardCardFits = width >= 176 + 110 * extra
+            val standardLayout = when (layout) {
+                WidgetLayout.Card -> if (standardCardFits) WidgetLayout.Card else WidgetLayout.Controls
+                WidgetLayout.Bar -> if (standardBarFits) WidgetLayout.Bar else WidgetLayout.Controls
+                else -> layout
+            }
+            return WidgetPresentation(standardLayout, WidgetStyle.Standard)
         }
     }
 }

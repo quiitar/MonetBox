@@ -1330,8 +1330,8 @@
   "Backup & restore": {
     "value": "备份与恢复"
   },
-  "Backup exported (%d bytes)": {
-    "value": "备份已导出（%d 字节）"
+  "Backup handed to the selected app (%d bytes)": {
+    "value": "已将备份交给所选应用（%d 字节）"
   },
   "Badge in list (regex)": {
     "value": "列表中的标记（正则）"
@@ -4685,8 +4685,8 @@
   "Rules changed. Refresh the subscription to apply them.": {
     "value": "规则已更改。刷新订阅即可应用。"
   },
-  "Rules exported": {
-    "value": "规则已导出"
+  "Rules handed to the selected app.": {
+    "value": "规则已交给所选应用。"
   },
   "Rules menu": {
     "value": "规则菜单"
@@ -12153,6 +12153,15 @@
   },
   "Obsidian": {
     "value": "黑曜石"
+  },
+  "Atlas": {
+    "value": "图册"
+  },
+  "Control panel": {
+    "value": "控制台"
+  },
+  "Form": {
+    "value": "造型"
   },
   "Signal": {
     "value": "信号"

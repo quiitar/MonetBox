@@ -5,8 +5,10 @@ import '../../models/home_design.dart';
 /// The selected visual system carries no networking or controller state.
 @immutable
 class ClientDesign extends ThemeExtension<ClientDesign> {
-  const ClientDesign(this.design);
-  final HomeDesign design;
+  const ClientDesign(this._design);
+  final HomeDesign _design;
+
+  HomeDesign get design => _design.canonical;
 
   static HomeDesign of(BuildContext context) =>
       Theme.of(context).extension<ClientDesign>()?.design ??

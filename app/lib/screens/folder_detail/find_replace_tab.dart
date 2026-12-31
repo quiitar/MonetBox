@@ -306,11 +306,13 @@ class _FolderFindReplaceTabState extends State<FolderFindReplaceTab>
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Row(
+                          OverflowBar(
+                            spacing: 8,
+                            overflowSpacing: 4,
+                            alignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(getLocalText.s("Preview"),
                                   style: theme.textTheme.titleSmall),
-                              const Spacer(),
                               Text(getLocalText.s("%s of %s servers",
                                   '${_plan.matched}', '${_plan.total}')),
                             ],

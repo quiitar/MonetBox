@@ -31,9 +31,11 @@ void main() {
     'all new styles keep one reliable action at 320 dp and 170% text',
     (tester) async {
       var accepted = 0;
-      for (final design in HomeDesign.values.where(
-        (value) => !value.isLegacy,
-      )) {
+      for (final design in [
+        HomeDesign.editorial,
+        HomeDesign.instrument,
+        HomeDesign.mosaic,
+      ]) {
         await _pump(tester, design, 1.7, () => accepted++);
         final surface = find.byKey(ValueKey('client-action-${design.name}'));
         expect(surface, findsOneWidget);
@@ -47,11 +49,11 @@ void main() {
         await tester.tap(surface);
         await tester.pumpAndSettle();
       }
-      expect(accepted, 6);
+      expect(accepted, 3);
     },
   );
 
-  testWidgets('Obsidian keeps a whole Russian action verb at 170% Onest', (
+  testWidgets('Forma keeps a whole Russian action verb at 170% Onest', (
     tester,
   ) async {
     await tester.runAsync(() async {
@@ -70,7 +72,7 @@ void main() {
     for (final label in ['Подключить', 'Отключить']) {
       await _pump(
         tester,
-        HomeDesign.obsidian,
+        HomeDesign.mosaic,
         1.7,
         () {},
         label: label,

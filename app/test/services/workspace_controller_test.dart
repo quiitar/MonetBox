@@ -107,6 +107,123 @@ void main() {
     expect(ws.takePendingAutoConnect(), isFalse, reason: 'одноразовый');
   });
 
+  test(
+    'load projects each workspace node-list layout before generation changes',
+    () async {
+      await SettingsStorage.setNodeListTwoColumns(true);
+      await ws.saveAs('Home');
+      await SettingsStorage.setNodeListTwoColumns(false);
+      await ws.saveAs('Work');
+      expect(SettingsStorage.nodeListTwoColumns.value, isFalse);
+
+      final projections = <bool>[];
+      var generation = ws.generation;
+      void onSceneChanged() {
+        if (generation == ws.generation) return;
+        generation = ws.generation;
+        projections.add(SettingsStorage.nodeListTwoColumns.value);
+      }
+
+      ws.addListener(onSceneChanged);
+      try {
+        for (final (name, enabled) in [
+          ('Home', true),
+          ('Work', false),
+          ('Home', true),
+        ]) {
+          expect(
+            await ws.load(name, stopVpn: () async => false),
+            WorkspaceLoadOutcome.loaded,
+          );
+          expect(SettingsStorage.nodeListTwoColumns.value, enabled);
+          final json = jsonDecode(
+            await File('${docs.path}/lxbox_settings.json').readAsString(),
+          );
+          expect(json['vars']['node_list_two_columns'], enabled.toString());
+        }
+        expect(projections, [true, false, true]);
+      } finally {
+        ws.removeListener(onSceneChanged);
+        SettingsStorage.nodeListTwoColumns.value = true;
+      }
+    },
+  );
+
+  test(
+    'legacy layout default is projected without storing a new preference',
+    () async {
+      await ws.saveAs('Legacy');
+      await SettingsStorage.setNodeListTwoColumns(false);
+      await ws.saveAs('Work');
+      try {
+        await ws.load('Legacy', stopVpn: () async => false);
+        expect(SettingsStorage.nodeListTwoColumns.value, isTrue);
+        final json = jsonDecode(
+          await File('${docs.path}/lxbox_settings.json').readAsString(),
+        );
+        expect(json['vars'], isNot(contains('node_list_two_columns')));
+      } finally {
+        SettingsStorage.nodeListTwoColumns.value = true;
+      }
+    },
+  );
+
+  test(
+    'failed workspace swap keeps previous projection until successful retry',
+    () async {
+      await SettingsStorage.setNodeListTwoColumns(false);
+      await ws.saveAs('Work');
+      await SettingsStorage.setNodeListTwoColumns(true);
+      await ws.saveAs('Home');
+      final generation = ws.generation;
+      final store = WorkspaceStore.I;
+      store.debugAfterSlotToScene = () async =>
+          throw const FileSystemException('simulated manifest failure');
+      try {
+        await expectLater(
+          ws.load('Work', stopVpn: () async => false),
+          throwsA(isA<FileSystemException>()),
+        );
+        expect(ws.generation, generation);
+        expect(ws.recoveryRequired, isTrue);
+        expect(SettingsStorage.nodeListTwoColumns.value, isTrue);
+      } finally {
+        store.debugAfterSlotToScene = null;
+      }
+      try {
+        expect(
+          await ws.load('Work', stopVpn: () async => false),
+          WorkspaceLoadOutcome.loaded,
+        );
+        expect(ws.generation, generation + 1);
+        expect(SettingsStorage.nodeListTwoColumns.value, isFalse);
+      } finally {
+        SettingsStorage.nodeListTwoColumns.value = true;
+      }
+    },
+  );
+
+  test(
+    'external remount reads stored layout without Appearance opening',
+    () async {
+      await SettingsStorage.setNodeListTwoColumns(true);
+      final generation = ws.generation;
+      try {
+        await ws.runExternalWrite(
+          () => SettingsStorage.setVar('node_list_two_columns', 'false'),
+        );
+        expect(ws.generation, generation + 1);
+        expect(SettingsStorage.nodeListTwoColumns.value, isFalse);
+        expect(
+          await SettingsStorage.getVar('node_list_two_columns', 'true'),
+          'false',
+        );
+      } finally {
+        SettingsStorage.nodeListTwoColumns.value = true;
+      }
+    },
+  );
+
   test('external write owns the scene until its remount completes', () async {
     await ws.saveAs('Home');
     await ws.saveAs('Work');

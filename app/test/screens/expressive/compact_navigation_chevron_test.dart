@@ -122,6 +122,7 @@ void main() {
       addTearDown(controller.dispose);
       addTearDown(subscriptions.dispose);
       addTearDown(updater.dispose);
+      final readingPositions = <HomeDesign, double>{};
       for (final design in designs) {
         await tester.pumpWidget(
           app(
@@ -135,17 +136,34 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        inline(tester, key('settings-appearance'));
+        final position = tester
+            .state<ScrollableState>(find.byType(Scrollable).first)
+            .position;
+        expect(
+          position.pixels,
+          closeTo(readingPositions[design.canonical] ?? 0, .1),
+          reason: 'Each canonical design remembers its own reading position',
+        );
+        // An alias restores the same design's saved scroll offset. A lazy
+        // list may no longer mount its first section, so reveal it before
+        // asserting the original compact navigation geometry.
+        position.jumpTo(position.minScrollExtent);
+        await tester.pumpAndSettle();
+        final appearance = key('settings-appearance');
+        inline(tester, appearance);
+        expect(appearance.hitTestable(), findsOneWidget);
         final device = key('settings-device');
         inline(tester, device);
         await tester.ensureVisible(device);
         await tester.pumpAndSettle();
+        expect(device.hitTestable(), findsOneWidget);
         await tester.tap(device);
         await tester.pumpAndSettle();
         expect(find.byType(DeviceIdentityScreen), findsOneWidget);
         await tester.pageBack();
         await tester.pumpAndSettle();
         expect(find.byType(DeviceIdentityScreen), findsNothing);
+        readingPositions[design.canonical] = position.pixels;
         expect(tester.takeException(), isNull);
       }
     },

@@ -35,6 +35,7 @@ class GroupStatusPoller extends ChangeNotifier with WidgetsBindingObserver {
 
   Timer? _timer;
   int _tick = 0;
+  int _pollEpoch = 0;
   bool _inFlight = false;
   bool _disposed = false;
 
@@ -53,6 +54,7 @@ class GroupStatusPoller extends ChangeNotifier with WidgetsBindingObserver {
   }
 
   void _pause() {
+    _pollEpoch++;
     _timer?.cancel();
     _timer = null;
   }
@@ -60,24 +62,29 @@ class GroupStatusPoller extends ChangeNotifier with WidgetsBindingObserver {
   void _onTick() {
     if (_disposed) return;
     _tick++;
+    if (!_checkTunnel()) return;
     if (_tick % pollEvery == 0) unawaited(_poll());
     // время «назад / через» сдвигается каждую секунду
     if (_group != null) notifyListeners();
   }
 
-  Future<void> _poll() async {
-    if (_inFlight || _disposed) return;
-    if (!tunnelUp()) {
-      if (_group != null) {
-        _group = null;
-        notifyListeners();
-      }
-      return;
+  bool _checkTunnel() {
+    if (tunnelUp()) return true;
+    _pollEpoch++;
+    if (_group != null) {
+      _group = null;
+      notifyListeners();
     }
+    return false;
+  }
+
+  Future<void> _poll() async {
+    if (_disposed || !_checkTunnel() || _inFlight) return;
     _inFlight = true;
+    final epoch = _pollEpoch;
     try {
       final g = await _fetch(tag);
-      if (_disposed) return;
+      if (_disposed || epoch != _pollEpoch || !_checkTunnel()) return;
       // null при живом туннеле (ядро не STARTED, группы нет): прошлое
       // значение не держим — оно бы застыло.
       _group = g;

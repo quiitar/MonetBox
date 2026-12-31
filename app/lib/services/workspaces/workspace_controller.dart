@@ -325,6 +325,7 @@ class WorkspaceController extends ChangeNotifier {
     SettingsStorage.clearCache();
     await _step('native prefs', SettingsStorage.bootstrapAndSyncNativePrefs);
     await _step('locale', LocaleController.I.reloadFromStorage);
+    await _step('node list layout', SettingsStorage.getNodeListTwoColumns);
     await _step('directions migration', () async {
       final t = await TemplateLoader.load();
       await SettingsStorage.migrateDirectionsIfNeeded(

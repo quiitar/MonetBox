@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -58,12 +59,14 @@ import '../ui/theme/theme_feedback_scope.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'subscriptions_screen/widgets/subscription_import_sheet.dart';
 import '../widgets/new_entry_highlight.dart';
+import '../widgets/lazy_list_focus.dart';
 import 'subscriptions_screen/widgets/parse_input_error_banner.dart';
 import 'subscriptions_screen/widgets/chains_section.dart';
 import 'subscriptions_screen/widgets/link_group_tile.dart';
 import 'subscriptions_screen/widgets/proxy_hint.dart';
 import 'subscriptions_screen/widgets/subscription_entry_tile.dart';
 import 'subscriptions_screen/widgets/subscriptions_empty_state.dart';
+import 'subscriptions_screen/widgets/server_workspace_chrome.dart';
 import '../services/l10n/locale_controller.dart';
 import '../services/file_import.dart';
 import '../services/telegram_link.dart'; // §657
@@ -220,8 +223,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   // §255 / §504 — прокрутка к строке + подсветка. Локальная (в хранилище не
   // пишется): focusEntryId (detour-cycle) или свежедобавленная запись.
   final _scrollController = ScrollController();
+  final _sourceListKey = GlobalKey();
   final _tileKeys = <String, GlobalKey>{};
   String? _highlightedEntryId;
+  SubscriptionEntry? _focusedEntry;
   _HighlightMode _highlightMode = _HighlightMode.none;
   double _highlightOpacity = 0;
   double? _highlightScrollBaseline;
@@ -269,7 +274,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
     unawaited(_loadAutoUpdateFlag());
     unawaited(_loadCameraAvailability());
-    unawaited(_loadSourceOrder());
+    final initialSourceOrder = _loadSourceOrder();
     unawaited(_loadPayloadNames());
     widget.subController.addListener(_onControllerForSourceOrder);
     // §357 — prefill поля ввода из lxbox-кнопки `add:<uri>` nudges-ленты.
@@ -302,11 +307,16 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         widget.addRequest > 0) {
       _scheduleAddSheet();
     }
-    final focus = widget.focusEntryId;
+    final focusId = widget.focusEntryId;
+    final focus = focusId == null
+        ? null
+        : widget.subController.entries
+            .where((entry) => entry.id == focusId)
+            .firstOrNull;
     if (focus != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _focusEntry(focus, attempt: 0),
-      );
+      unawaited(initialSourceOrder.then((_) => _focusEntry(focus)));
+    } else {
+      unawaited(initialSourceOrder);
     }
   }
 
@@ -359,6 +369,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (!mounted) return;
       setState(() {
         _highlightedEntryId = null;
+        _focusedEntry = null;
         _highlightMode = _HighlightMode.none;
         _highlightOpacity = 0;
         _highlightScrollBaseline = null;
@@ -371,49 +382,52 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (!mounted) return;
       setState(() {
         _highlightedEntryId = null;
+        _focusedEntry = null;
         _highlightMode = _HighlightMode.none;
         _highlightScrollBaseline = null;
       });
     });
   }
 
-  /// §255 — скролл к строке владельца + вспышка. Retry по кадрам: строка за
-  /// вьюпортом в lazy-списке не смонтирована (currentContext null); грубо
-  /// прыгаем по оценке позиции и повторяем ensureVisible.
-  Future<void> _focusEntry(String id, {required int attempt}) async {
+  /// §255 — раскрыть именно владельца, используя порядок единого списка.
+  Future<void> _focusEntry(SubscriptionEntry entry) async {
     if (!mounted) return;
-    if (attempt == 0) {
-      _highlightTimer?.cancel();
-      _highlightFadeTimer?.cancel();
-      setState(() {
-        _modeIntent = _ServersMode.sources;
-        _clearSourceSearch();
-        _highlightedEntryId = id;
-        _highlightMode = _HighlightMode.focus;
-        _highlightOpacity = 1;
-      });
-    }
-    const maxAttempts = 6;
-    final ctx = _tileKeys[id]?.currentContext;
-    if (ctx != null) {
-      await Scrollable.ensureVisible(
-        ctx,
-        duration: ExpressiveMotion.duration(context, ExpressiveMotion.spatial),
-        curve: ExpressiveMotion.spatialCurve,
-        alignment: .3,
-      );
-    } else if (attempt < maxAttempts && _scrollController.hasClients) {
-      final idx = widget.subController.entries.indexWhere((e) => e.id == id);
-      if (idx >= 0) {
-        final target = (idx * 88.0)
-            .clamp(0.0, _scrollController.position.maxScrollExtent);
-        _scrollController.jumpTo(target);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_showingSources || _sourceSearchOpen || _arranging) return;
+    final ctrl = widget.subController;
+    final route = ModalRoute.of(context);
+    final rows = _rows(ctrl);
+    final index = rows.indexWhere((row) => identical(row.entry, entry));
+    if (index < 0) return;
+    final order = rows.map(_rowId).toList(growable: false);
+    bool current() {
+      if (!mounted || ctrl.stale || route?.isCurrent == false ||
+          !TickerMode.valuesOf(context).enabled || !_showingSources ||
+          widget.focusEntryId != entry.id || _sourceSearchOpen || _arranging ||
+          !identical(widget.subController, ctrl)) {
+        return false;
       }
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _focusEntry(id, attempt: attempt + 1));
-      return;
+      final live = _rows(ctrl);
+      return index < live.length && identical(live[index].entry, entry) &&
+          listEquals(order, live.map(_rowId).toList(growable: false));
     }
+
+    final found = await focusLazyListItem(
+      controller: _scrollController,
+      listKey: _sourceListKey,
+      itemKey: _tileKey(entry.id),
+      index: index,
+      isCurrent: current,
+    );
+    if (!found || !current()) return;
     _highlightTimer?.cancel();
+    _highlightFadeTimer?.cancel();
+    setState(() {
+      _highlightedEntryId = entry.id;
+      _focusedEntry = entry;
+      _highlightMode = _HighlightMode.focus;
+      _highlightOpacity = 1;
+    });
     _highlightTimer = Timer(const Duration(milliseconds: 2200), () {
       _dismissHighlight(animated: false);
     });
@@ -428,6 +442,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       _modeIntent = _ServersMode.sources;
       _clearSourceSearch();
       _highlightedEntryId = id;
+      _focusedEntry = null;
       _highlightMode = _HighlightMode.newEntry;
       _highlightOpacity = 1;
       _snackBarClearance = 80;
@@ -516,7 +531,11 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final ids = _entryIds(widget.subController);
     _tileKeys.removeWhere((id, _) => !ids.contains(id));
     final hl = _highlightedEntryId;
-    if (hl != null && !ids.contains(hl)) _dismissHighlight(animated: false);
+    if (hl != null && (!ids.contains(hl) ||
+        (_highlightMode == _HighlightMode.focus &&
+            !widget.subController.entries.contains(_focusedEntry)))) {
+      _dismissHighlight(animated: false);
+    }
   }
 
   /// §524 — жест перестановки общего списка в виджет-тесте: адресуется
@@ -797,6 +816,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     _highlightTimer?.cancel();
     _highlightFadeTimer?.cancel();
     _highlightedEntryId = null;
+    _focusedEntry = null;
     _highlightMode = _HighlightMode.none;
     _highlightOpacity = 0;
     _highlightScrollBaseline = null;
@@ -1967,6 +1987,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final segmentRadius = switch (design) {
       HomeDesign.compact => 10.0,
       HomeDesign.mosaic => 16.0,
+      HomeDesign.instrument => 10.0,
       HomeDesign.prism => 12.0,
       HomeDesign.editorial || HomeDesign.obsidian => 0.0,
       _ => 25.0,
@@ -2297,11 +2318,53 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         ? HomeDesign.standard
         : ClientDesign.of(context);
     final listInset = switch (design) {
-      HomeDesign.editorial || HomeDesign.obsidian => 8.0,
+      HomeDesign.obsidian => 8.0,
+      HomeDesign.editorial => 16.0,
       HomeDesign.compact => 12.0,
       HomeDesign.prism => 14.0,
       _ => 16.0,
     };
+    final renewed = hasServerWorkspaceDesign(design);
+    final showSourceSearch =
+        _split && (allRows.length > 1 || _sourceSearchOpen);
+    final separateSearch =
+        renewed && showSourceSearch && !_sourceSearchOpen && !_arranging;
+    void toggleSourceSearch() => setState(() {
+      _arranging = false;
+      if (_sourceSearchOpen) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        _clearSourceSearch();
+      } else {
+        _sourceSearchOpen = true;
+      }
+    });
+    final title = _split
+        ? getLocalText.s('Sources')
+        : getLocalText.s('Subscriptions');
+    final listActions = <Widget>[
+      if (showSourceSearch && !separateSearch)
+        ExpressiveIconButton(
+          feedbackAction: ThemeFeedbackAction.serversSearch,
+          tooltip: _sourceSearchOpen
+              ? getLocalText.s('Close search')
+              : getLocalText.s('Search'),
+          icon: Icon(_sourceSearchOpen ? Icons.close : Icons.search_rounded),
+          tonal: _sourceSearchOpen,
+          onPressed: toggleSourceSearch,
+        ),
+      if (!_sourceSearchOpen && (allRows.length > 1 || _arranging))
+        ExpressiveIconButton(
+          key: const ValueKey('servers-arrange'),
+          tonal: false,
+          icon: Icon(
+            _arranging ? Icons.check_rounded : Icons.swap_vert_rounded,
+          ),
+          tooltip: _arranging
+              ? getLocalText.s('Close')
+              : getLocalText.s('Change order'),
+          onPressed: () => setState(() => _arranging = !_arranging),
+        ),
+    ];
     final error = _addSheetOpen ? null : ctrl.lastError;
     final loadingEmpty = allRows.isEmpty && ctrl.busy && !_addSheetOpen;
     final progress = _addSheetOpen
@@ -2385,6 +2448,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             padding: const EdgeInsets.all(16),
             sliver: SliverToBoxAdapter(
               child: SubscriptionsEmptyState(
+                design: design,
                 showThemeAlias: addAlias,
                 feedbackManagedByOwner: !widget.onboardingImport,
                 busy:
@@ -2406,62 +2470,64 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             ),
           )
         else if (allRows.isNotEmpty) ...[
+          if (design == HomeDesign.instrument &&
+              !_sourceSearchOpen &&
+              !_arranging)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(listInset, 8, listInset, 4),
+              sliver: SliverToBoxAdapter(
+                child: ServerWorkspaceMetrics(
+                  key: const ValueKey('servers-source-metrics'),
+                  firstLabel: getLocalText.s('Sources'),
+                  firstCount: allRows.length,
+                  secondLabel: getLocalText.s('Number of nodes'),
+                  // This is the same saved per-entry counter as the source
+                  // list, including disabled sources, not live availability.
+                  secondCount: allRows.fold<int>(
+                    0,
+                    (count, row) => count + (row.entry?.nodeCount ?? 0),
+                  ),
+                ),
+              ),
+            ),
           SliverPadding(
             padding: EdgeInsets.fromLTRB(listInset, 8, listInset, 4),
             sliver: SliverToBoxAdapter(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        _split
-                            ? getLocalText.s('Sources')
-                            : getLocalText.s('Subscriptions'),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+              child: renewed
+                  ? ServerWorkspaceHeading(
+                      design: design,
+                      title: title,
+                      count: rows.length,
+                      actions: listActions,
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
                         ),
-                      ),
+                        ...listActions,
+                      ],
                     ),
-                  ),
-                  if (_split && (allRows.length > 1 || _sourceSearchOpen))
-                    ExpressiveIconButton(
-                      feedbackAction: ThemeFeedbackAction.serversSearch,
-                      tooltip: _sourceSearchOpen
-                          ? getLocalText.s('Close search')
-                          : getLocalText.s('Search'),
-                      icon: Icon(
-                        _sourceSearchOpen ? Icons.close : Icons.search_rounded,
-                      ),
-                      tonal: _sourceSearchOpen,
-                      onPressed: () => setState(() {
-                        _arranging = false;
-                        if (_sourceSearchOpen) {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          _clearSourceSearch();
-                        } else {
-                          _sourceSearchOpen = true;
-                        }
-                      }),
-                    ),
-                  if (!_sourceSearchOpen && (allRows.length > 1 || _arranging))
-                    ExpressiveIconButton(
-                      key: const ValueKey('servers-arrange'),
-                      tonal: false,
-                      icon: Icon(
-                        _arranging
-                            ? Icons.check_rounded
-                            : Icons.swap_vert_rounded,
-                      ),
-                      tooltip: _arranging
-                          ? getLocalText.s('Close')
-                          : getLocalText.s('Change order'),
-                      onPressed: () => setState(() => _arranging = !_arranging),
-                    ),
-                ],
-              ),
             ),
           ),
+          if (separateSearch)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(listInset, 4, listInset, 8),
+              sliver: SliverToBoxAdapter(
+                child: ServerWorkspaceSearchTrigger(
+                  key: const ValueKey('servers-source-search-trigger'),
+                  design: design,
+                  onPressed: toggleSourceSearch,
+                ),
+              ),
+            ),
           if (_sourceSearchOpen)
             SliverPadding(
               padding: EdgeInsets.fromLTRB(listInset, 0, listInset, 10),
@@ -2515,6 +2581,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             SliverPadding(
               padding: EdgeInsets.symmetric(horizontal: listInset),
               sliver: SliverReorderableList(
+                key: _sourceListKey,
                 itemCount: rows.length,
                 proxyDecorator:
                     ExpressiveThemeExtension.of(
@@ -2665,7 +2732,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
     final entry = row.entry!;
     final at = row.entryIndex;
-    final highlighted = _highlightedEntryId == entry.id;
+    final highlighted = _highlightedEntryId == entry.id &&
+        (_highlightMode != _HighlightMode.focus || identical(_focusedEntry, entry));
     final showNewBadge =
         highlighted &&
         _highlightMode == _HighlightMode.newEntry &&

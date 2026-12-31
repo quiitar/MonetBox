@@ -221,9 +221,7 @@ internal object MonetWidgets {
                 views.setTextColor(R.id.widget_brand, colors.support)
                 views.setInt(R.id.widget_brand_icon, "setColorFilter", colors.support)
             }
-            if (layout == WidgetLayout.Card || layout == WidgetLayout.Controls) {
-                views.setInt(R.id.widget_edit_icon, "setColorFilter", colors.support)
-            }
+            views.setInt(R.id.widget_edit_icon, "setColorFilter", colors.support)
         }
         if (layout != WidgetLayout.Compact) {
             views.setContentDescription(R.id.widget_edit, L10n.str(context, R.string.widget_customize))

@@ -194,20 +194,20 @@ class WidgetDesignTest {
         assertEquals(WidgetSettings(), store.load(1))
     }
 
-    @Test fun styledWidgetLayoutRequiresSpaceAndKeepsOriginalFallback() {
+    @Test fun styledWidgetLayoutRequiresSpaceAndKeepsSafeFallback() {
         for (style in listOf(WidgetStyle.Mosaic, WidgetStyle.Console)) {
             fun chosen(width: Int, height: Int, font: Float = 1f, kind: WidgetKind = WidgetKind.Dashboard) =
                 WidgetPresentation.choose(kind, width, height, font, style)
             assertEquals(WidgetPresentation(WidgetLayout.Compact, style), chosen(48, 48, kind = WidgetKind.Compact))
             assertEquals(WidgetPresentation(WidgetLayout.Compact, WidgetStyle.Standard), chosen(98, 42))
             assertEquals(WidgetPresentation(WidgetLayout.Controls, WidgetStyle.Standard), chosen(110, 54))
-            assertEquals(WidgetPresentation(WidgetLayout.Bar, WidgetStyle.Standard), chosen(175, 64))
+            assertEquals(WidgetPresentation(WidgetLayout.Controls, WidgetStyle.Standard), chosen(175, 64))
             assertEquals(WidgetPresentation(WidgetLayout.Bar, style), chosen(176, 64))
             assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(183, 144))
             assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(184, 123))
             assertEquals(WidgetPresentation(WidgetLayout.Card, style), chosen(184, 124))
             assertEquals(WidgetPresentation(WidgetLayout.Card, style), chosen(320, 144))
-            assertEquals(WidgetPresentation(WidgetLayout.Bar, WidgetStyle.Standard), chosen(220, 150, 1.8f))
+            assertEquals(WidgetPresentation(WidgetLayout.Controls, WidgetStyle.Standard), chosen(220, 150, 1.8f))
             assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(320, 144, 1.7f))
             assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(416, 235, 3f))
             assertEquals(WidgetPresentation(WidgetLayout.Card, WidgetStyle.Standard), chosen(484, 235, 3f))
@@ -218,10 +218,15 @@ class WidgetDesignTest {
         for (w in listOf(40, 110, 160, 184, 320, 1600)) {
             for (h in listOf(40, 52, 64, 124, 144, 1600)) {
                 for (scale in listOf(1f, 1.3f, 1.7f, 3f, Float.NaN)) {
-                    assertEquals(
-                        WidgetPresentation(WidgetLayout.choose(WidgetKind.Dashboard, w, h, scale), WidgetStyle.Standard),
-                        WidgetPresentation.choose(WidgetKind.Dashboard, w, h, scale, WidgetStyle.Standard),
-                    )
+                    val coarse = WidgetLayout.choose(WidgetKind.Dashboard, w, h, scale)
+                    val presentation = WidgetPresentation.choose(WidgetKind.Dashboard, w, h, scale, WidgetStyle.Standard)
+                    assertEquals(WidgetStyle.Standard, presentation.style)
+                    val permitted = when (coarse) {
+                        WidgetLayout.Bar -> setOf(WidgetLayout.Bar, WidgetLayout.Controls)
+                        WidgetLayout.Card -> setOf(WidgetLayout.Card, WidgetLayout.Controls)
+                        else -> setOf(coarse)
+                    }
+                    assertTrue("$w x $h @ $scale: $presentation", presentation.layout in permitted)
                 }
             }
         }

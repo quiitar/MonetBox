@@ -4,15 +4,19 @@ import 'package:flutter/material.dart';
 
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
+import '../models/home_design.dart';
 import '../models/theme_feedback.dart';
 import '../services/l10n/locale_controller.dart';
 import '../services/settings_storage.dart';
+import '../ui/theme/client_design.dart';
 import '../widgets/blocks.dart';
 import '../widgets/mosaic_navigation_grid.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import '../widgets/expressive/expressive_glyph_plate.dart';
 import 'routing_screen.dart';
 import 'settings_screen.dart';
+
+part 'routes_workspace_design.dart';
 
 /// Routes owns the navigation into the existing routing editors, not their data.
 /// The editors remain normal pushed routes: their write-on-exit contracts and
@@ -172,7 +176,22 @@ class RoutesWorkspaceContent extends StatelessWidget {
   );
 
   @override
-  Widget build(BuildContext context) => Column(
+  Widget build(BuildContext context) {
+    final design = ClientDesign.of(context);
+    if (design == HomeDesign.editorial ||
+        design == HomeDesign.instrument ||
+        design == HomeDesign.mosaic) {
+      return _RoutesWorkspaceDesign(
+        design: design,
+        modeLabel: modeLabel,
+        onOpen: onOpen,
+        feedbackManagedByOwner: feedbackManagedByOwner,
+      );
+    }
+    return _legacy(context);
+  }
+
+  Widget _legacy(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
       BlockTitle(getLocalText.s('Connection')),

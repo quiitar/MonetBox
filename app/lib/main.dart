@@ -13,7 +13,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/theme_profile.dart';
 import 'models/home_design.dart';
-import 'ui/theme/client_design.dart';
+import 'ui/theme/client_design_theme.dart';
 import 'services/theme_studio/portable_theme_codec.dart';
 import 'services/theme_studio/theme_feedback_consent.dart';
 import 'services/haptic_service.dart';
@@ -583,9 +583,9 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
         : _profileState.dark;
   }
 
-  /// Product appearance uses only the existing brightness and palette
-  /// preferences. Stored Studio revisions remain private and intact, but
-  /// never participate in the live application's material.
+  /// Project the selected product design over the existing brightness and
+  /// palette. Stored Studio revisions remain private and intact, but never
+  /// participate in the live application's material.
   ThemeData standardThemeFor(Brightness brightness, {bool amoled = false}) {
     final theme = expressiveTheme(
       brightness: brightness,
@@ -593,10 +593,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
       palettes: palettes,
       amoled: amoled,
     );
-    return theme.copyWith(extensions: [
-      ...theme.extensions.values,
-      ClientDesign(homeDesign),
-    ]);
+    return projectClientDesign(theme, homeDesign);
   }
 
   /// Retained profile renderer for compatibility and internal Studio tests.
@@ -1167,7 +1164,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
     ),
     homeDesign: HomeDesign.fromWire(
       await SettingsStorage.getVar('home_design', ''),
-    ),
+    ).canonical,
   );
 
   void _publish(
@@ -1493,7 +1490,7 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
       amoled: previous.amoled,
       dynamicColor: previous.dynamicColor,
       preset: previous.preset,
-      homeDesign: design,
+      homeDesign: design.canonical,
     ),
   );
 

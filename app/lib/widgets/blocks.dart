@@ -192,13 +192,22 @@ class Block extends StatelessWidget {
           top: Radius.circular(index == 0 ? 18 : 0),
           bottom: Radius.circular(index == children.length - 1 ? 18 : 0),
         ),
-        HomeDesign.instrument => BorderRadius.zero,
-        HomeDesign.mosaic => BorderRadius.circular(20),
+        HomeDesign.instrument => BorderRadius.vertical(
+          top: Radius.circular(index == 0 ? 11 : 0),
+          bottom: Radius.circular(index == children.length - 1 ? 11 : 0),
+        ),
+        HomeDesign.mosaic => const BorderRadiusDirectional.only(
+          topStart: Radius.circular(24),
+          topEnd: Radius.circular(12),
+          bottomStart: Radius.circular(12),
+          bottomEnd: Radius.circular(24),
+        ).resolve(Directionality.of(context)),
         HomeDesign.prism => expressiveIslandRadius(index, children.length),
       };
       return design == HomeDesign.editorial ||
               design == HomeDesign.obsidian ||
-              design == HomeDesign.instrument
+              design == HomeDesign.instrument ||
+              design == HomeDesign.mosaic
           ? radius
           : style.radius(radius, component: ThemeComponentId.island);
     }
@@ -206,7 +215,7 @@ class Block extends StatelessWidget {
     final outer = switch (design) {
       HomeDesign.instrument => BoxDecoration(
         border: Border.all(color: cs.outlineVariant),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(14),
       ),
       HomeDesign.prism => BoxDecoration(
         color: style.requestedCardOpacity == 1

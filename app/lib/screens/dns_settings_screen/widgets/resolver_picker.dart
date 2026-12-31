@@ -35,40 +35,11 @@ class ResolverPicker extends StatelessWidget {
   Widget build(BuildContext context) {
     final cs = Theme.of(context).colorScheme;
     final showWarn = warnIfLocal && value == 'local_dns_resolver';
-    final tile = ListTile(
-      contentPadding: EdgeInsets.zero,
-      title: Row(
-        children: [
-          // ℹ — попап с жирным заголовком (правка владельца §682).
-          InkResponse(
-            radius: 18,
-            onTap: () => _showInfo(context),
-            child: Icon(
-              showWarn ? Icons.warning_amber_rounded : Icons.info_outline,
-              size: 18,
-              color: showWarn
-                  ? bannerIconColor(context, BannerSeverity.warning)
-                  : cs.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 6),
-          Text(title),
-        ],
-      ),
-      subtitle: Text(subtitle, style: const TextStyle(fontSize: 12)),
-      trailing: _dropdown(),
-    );
+    final theme = Theme.of(context);
     final detour = tunnelDetour;
-    if (detour == null) return tile;
-    // ⚠ в строке заголовка у правого края — над пикером, ширину пикера не
-    // трогает (правка владельца §682).
-    return Stack(
-      children: [
-        tile,
-        Positioned(
-          top: 6,
-          right: 0,
-          child: InkResponse(
+    final warning = detour == null
+        ? null
+        : InkResponse(
             key: const ValueKey('resolver_tunnel_warning'),
             radius: 18,
             onTap: () => _showTunnelWarning(context, detour),
@@ -84,9 +55,80 @@ class ResolverPicker extends StatelessWidget {
                 ),
               ),
             ),
+          );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        double textWidth(String value, TextStyle? style) {
+          final painter = TextPainter(
+            text: TextSpan(text: value, style: style),
+            textDirection: Directionality.of(context),
+            textScaler: MediaQuery.textScalerOf(context),
+            maxLines: 1,
+          )..layout();
+          final width = painter.width;
+          painter.dispose();
+          return width;
+        }
+
+        final titleWidth = textWidth(
+          title,
+          theme.listTileTheme.titleTextStyle ?? theme.textTheme.titleMedium,
+        );
+        final tagStyle = theme.textTheme.titleMedium?.copyWith(fontSize: 13);
+        final hintWidth = textWidth(
+          getLocalText.s("select"),
+          theme.textTheme.titleMedium,
+        );
+        final inline =
+            titleWidth + hintWidth + 72 <= constraints.maxWidth &&
+            serverTags.every(
+              (label) =>
+                  titleWidth + textWidth(label, tagStyle) + 72 <=
+                  constraints.maxWidth,
+            );
+        final dropdown = _dropdown(expanded: !inline);
+        final tile = ListTile(
+          contentPadding: EdgeInsets.zero,
+          title: Row(
+            children: [
+              InkResponse(
+                radius: 18,
+                onTap: () => _showInfo(context),
+                child: Icon(
+                  showWarn ? Icons.warning_amber_rounded : Icons.info_outline,
+                  size: 18,
+                  color: showWarn
+                      ? bannerIconColor(context, BannerSeverity.warning)
+                      : cs.onSurfaceVariant,
+                ),
+              ),
+              const SizedBox(width: 6),
+              Expanded(child: Text(title)),
+              if (!inline && warning != null) ...[
+                const SizedBox(width: 4),
+                warning,
+              ],
+            ],
           ),
-        ),
-      ],
+          subtitle: inline
+              ? Text(subtitle, style: const TextStyle(fontSize: 12))
+              : Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(subtitle, style: const TextStyle(fontSize: 12)),
+                    dropdown,
+                  ],
+                ),
+          trailing: inline ? dropdown : null,
+        );
+        if (!inline || warning == null) return tile;
+        return Stack(
+          children: [
+            tile,
+            PositionedDirectional(top: 6, end: 0, child: warning),
+          ],
+        );
+      },
     );
   }
 
@@ -149,8 +191,10 @@ class ResolverPicker extends StatelessWidget {
     );
   }
 
-  Widget _dropdown() {
+  Widget _dropdown({required bool expanded}) {
     return DropdownButton<String>(
+      isExpanded: expanded,
+      itemHeight: expanded ? null : kMinInteractiveDimension,
       value: serverTags.contains(value) ? value : null,
       hint: Text(getLocalText.s("select")),
       items: serverTags

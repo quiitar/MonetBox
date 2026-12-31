@@ -366,14 +366,20 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
   static const _glyphSize = 24.0;
   static const _badgeSize = 8.0;
 
-  _StationContour _restContour(double width, double height, double radius) =>
-      _StationContour.destination(
-        widget.index,
-        includeRoutes: widget.includeRoutes,
-        width: width,
-        height: height,
-        radius: radius,
-      );
+  _StationContour _restContour(
+    HomeDesign design,
+    double width,
+    double height,
+    double radius,
+  ) => design.isLegacy
+      ? _StationContour.destination(
+          widget.index,
+          includeRoutes: widget.includeRoutes,
+          width: width,
+          height: height,
+          radius: radius,
+        )
+      : _StationContour.system(design, widget.index);
 
   _StationPose _stationPose(BuildContext context, _StationPose rest) {
     final progress = _station.value;
@@ -498,8 +504,8 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
         );
     final design = ClientDesign.of(context);
     final legacy = design.isLegacy;
-    // All six layouts still share the measured Station contour engine. The
-    // selected footprint varies, never the canonical action or glyph.
+    // Keep the accepted navigation actions, but give each design a
+    // different indicator system rather than just resizing Station.
     final (markWidth, markHeight) = switch (design) {
       HomeDesign.standard || HomeDesign.signal => (
         style.appearance.dock == ThemeDock.compactIndicator
@@ -507,13 +513,15 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
             : _iconMarkWidth,
         _iconMarkHeight,
       ),
-      HomeDesign.editorial => (44.0, 34.0),
+      HomeDesign.editorial => (48.0, 3.0),
       HomeDesign.compact => (38.0, 32.0),
-      HomeDesign.instrument => (54.0, 44.0),
-      HomeDesign.mosaic => (48.0, 38.0),
+      HomeDesign.instrument => (44.0, 32.0),
+      HomeDesign.mosaic => (50.0, 34.0),
       HomeDesign.prism => (46.0, 36.0),
       HomeDesign.obsidian => (40.0, 30.0),
     };
+    final atlasRule = design == HomeDesign.editorial;
+    final glyphHeight = atlasRule ? 42.0 : markHeight;
     final tabs = [
       (
         getLocalText.s('Home'),
@@ -593,8 +601,8 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
             component: ThemeComponentId.dockSurface,
           )
         : switch (design) {
-            HomeDesign.instrument => BorderRadius.circular(32),
-            HomeDesign.mosaic => BorderRadius.circular(18),
+            HomeDesign.instrument => BorderRadius.circular(14),
+            HomeDesign.mosaic => BorderRadius.circular(28),
             HomeDesign.prism => BorderRadius.circular(22),
             _ => BorderRadius.zero,
           };
@@ -603,7 +611,13 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
       child: Material(
         key: const ValueKey('home-floating-dock'),
         color: dockSurface,
-        borderRadius: radius,
+        borderRadius: design == HomeDesign.instrument ? null : radius,
+        shape: design == HomeDesign.instrument
+            ? RoundedRectangleBorder(
+                borderRadius: radius,
+                side: BorderSide(color: cs.outlineVariant),
+              )
+            : null,
         clipBehavior: Clip.antiAlias,
         // Floating systems leave the safe system bottom area on the parent
         // surface. The two legacy systems keep their original edge attachment.
@@ -720,6 +734,7 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                           width: math.min(markWidth, widths[widget.index]),
                           height: markHeight,
                           contour: _restContour(
+                            design,
                             math.min(markWidth, widths[widget.index]),
                             markHeight,
                             radius,
@@ -748,7 +763,10 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                             ).clamp(width / 2, rowWidth - width / 2);
                             _presented = pose;
                             final bounds = Rect.fromCenter(
-                              center: Offset(center, markHeight / 2),
+                              center: Offset(
+                                center,
+                                atlasRule ? 1.5 : markHeight / 2,
+                              ),
                               width: width,
                               height: pose.height,
                             );
@@ -792,9 +810,9 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                                             tabs[i].$3,
                                             glyphCenter: Offset(
                                               physicalCenter(centers[i]),
-                                              markHeight / 2,
+                                              glyphHeight / 2,
                                             ),
-                                            markHeight: markHeight,
+                                            markHeight: glyphHeight,
                                             legacy: legacy,
                                             plate: plate,
                                             plateBounds: plateBounds,
@@ -920,7 +938,12 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     final style = ExpressiveThemeExtension.of(context);
     final selected = widget.index == destination;
     final onPlate = _readableInk(cs.onPrimary, cs.primary);
-    final offPlate = _readableInk(cs.onSurfaceVariant, background);
+    final offPlate = _readableInk(
+      selected && ClientDesign.of(context) == HomeDesign.editorial
+          ? cs.primary
+          : cs.onSurfaceVariant,
+      background,
+    );
     final glyphRect = Rect.fromCenter(
       center: glyphCenter,
       width: _glyphSize,
@@ -1172,6 +1195,29 @@ class _StationContour {
         // a generic circle. The same petal shape is naturally RTL-safe.
         final angle = 2 * math.pi * i / _sampleCount;
         return 1 - petalDepth * (1 - math.cos(8 * angle));
+      }, growable: false),
+    );
+  }
+
+  /// The new systems share the continuous marker's travel, not the old
+  /// Station silhouette. Atlas is a ruled index, Panel is a compact
+  /// instrument tile, and Forma alternates opposing soft corners.
+  factory _StationContour.system(HomeDesign design, int index) {
+    return _StationContour(
+      List<double>.generate(_sampleCount, (i) {
+        final d = _directions[i];
+        final exponent = switch (design) {
+          HomeDesign.editorial => 8.0,
+          HomeDesign.instrument => index.isEven ? 4.5 : 3.5,
+          HomeDesign.mosaic => (d.dx * d.dy >= 0) == index.isEven ? 2.0 : 4.0,
+          _ => 2.0,
+        };
+        return math
+            .pow(
+              math.pow(d.dx.abs(), exponent) + math.pow(d.dy.abs(), exponent),
+              -1 / exponent,
+            )
+            .toDouble();
       }, growable: false),
     );
   }

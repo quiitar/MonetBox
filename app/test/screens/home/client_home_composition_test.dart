@@ -19,7 +19,11 @@ const _routeKey = ValueKey('composition-test-route');
 const _trafficKey = ValueKey('composition-test-traffic');
 const _noticeKey = ValueKey('composition-test-notice');
 const _secondaryKey = ValueKey('composition-test-secondary');
-final _designs = HomeDesign.values.where((value) => !value.isLegacy);
+const _designs = [
+  HomeDesign.editorial,
+  HomeDesign.instrument,
+  HomeDesign.mosaic,
+];
 
 Widget _app(
   HomeDesign design,
@@ -143,35 +147,13 @@ void main() {
           tester.getTopLeft(traffic).dy,
           greaterThan(tester.getBottomLeft(route).dy),
         );
-        switch (design) {
-          case HomeDesign.prism:
-            expect(
-              tester.getTopLeft(hero).dy,
-              greaterThan(tester.getBottomLeft(traffic).dy),
-            );
-          case HomeDesign.obsidian:
-            expect(
-              tester.getTopLeft(status).dy,
-              greaterThan(tester.getBottomLeft(hero).dy),
-            );
-          case HomeDesign.compact:
-          case HomeDesign.mosaic:
-            expect(
-              tester.getTopLeft(hero).dx,
-              greaterThan(tester.getTopLeft(status).dx),
-            );
-            expect(
-              tester.getTopLeft(hero).dy,
-              lessThan(tester.getBottomLeft(status).dy),
-            );
-          case HomeDesign.editorial:
-          case HomeDesign.instrument:
-            expect(
-              tester.getTopLeft(hero).dy,
-              greaterThan(tester.getBottomLeft(status).dy),
-            );
-          default:
-            break;
+        expect(
+          tester.getTopLeft(hero).dy,
+          greaterThan(tester.getBottomLeft(status).dy),
+          reason: 'Approved compositions place the status before the action',
+        );
+        if (design == HomeDesign.mosaic) {
+          expect(tester.getSize(hero).width, greaterThan(420));
         }
         expect(tester.takeException(), isNull);
       }
@@ -196,6 +178,151 @@ void main() {
       expect(find.byKey(const ValueKey('signal-hero-shape')), findsOneWidget);
     },
   );
+
+  testWidgets(
+    'Atlas reserves a borderless typographic status block above a wide action',
+    (tester) async {
+      _phone(tester, const Size(400, 840));
+      await tester.pumpWidget(_app(HomeDesign.editorial, _connected()));
+      await tester.pumpAndSettle();
+      final block = find.byKey(const ValueKey('atlas-status-block'));
+      final hero = find.byKey(_heroKey);
+      expect(block, findsOneWidget);
+      expect(tester.getSize(block).width, greaterThan(340));
+      expect(tester.getSize(hero).width, greaterThan(340));
+      expect(
+        tester.getBottomLeft(block).dy,
+        lessThan(tester.getTopLeft(hero).dy),
+      );
+      expect(
+        find.descendant(
+          of: block,
+          matching: find.text(TunnelStatus.connected.label()),
+        ),
+        findsOneWidget,
+      );
+    },
+  );
+
+  testWidgets(
+    'Pult uses a circular, real-action instrument surrounded by ticks',
+    (tester) async {
+      _phone(tester, const Size(400, 840));
+      var calls = 0;
+      await tester.pumpWidget(
+        _app(
+          HomeDesign.instrument,
+          _connected(),
+          onAction: (action, _) {
+            expect(action, ThemeFeedbackAction.homeDisconnect);
+            calls++;
+          },
+        ),
+      );
+      await tester.pumpAndSettle();
+      final ticks = find.byKey(const ValueKey('pult-dial-ticks'));
+      final face = find.byKey(const ValueKey('pult-dial-face'));
+      expect(ticks, findsOneWidget);
+      expect(face, findsOneWidget);
+      expect(tester.getSize(face).width, tester.getSize(face).height);
+      expect(tester.getSize(face).width, greaterThanOrEqualTo(112));
+      expect(
+        tester.getSize(ticks).width,
+        greaterThan(tester.getSize(face).width),
+      );
+      expect(
+        tester.getCenter(ticks).dx,
+        closeTo(tester.getCenter(find.byKey(_heroKey)).dx, .1),
+        reason:
+            'The visible radial bezel is centered in its actual action target',
+      );
+
+      expect(
+        find.descendant(of: find.byKey(_heroKey), matching: face),
+        findsOneWidget,
+      );
+      await tester.tapAt(tester.getCenter(face));
+      await tester.pumpAndSettle();
+      expect(calls, 1);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'Forma is a genuine asymmetrical status slab and separate horizontal action',
+    (tester) async {
+      _phone(tester, const Size(400, 840));
+      await tester.pumpWidget(_app(HomeDesign.mosaic, _connected()));
+      await tester.pumpAndSettle();
+      final panel = find.byKey(const ValueKey('forma-status-surface'));
+      final action = find.byKey(const ValueKey('forma-action-surface'));
+      expect(panel, findsOneWidget);
+      expect(action, findsOneWidget);
+      final decoration =
+          tester.widget<DecoratedBox>(panel).decoration as BoxDecoration;
+      final shape = decoration.borderRadius!.resolve(TextDirection.ltr);
+      expect(shape.topLeft, isNot(shape.bottomRight));
+      final material = tester.widget<Material>(action);
+      final actionRadius = (material.shape! as RoundedRectangleBorder)
+          .borderRadius
+          .resolve(TextDirection.ltr);
+      expect(actionRadius.topLeft, isNot(actionRadius.topRight));
+      expect(
+        tester.getSize(action).width,
+        greaterThan(tester.getSize(action).height * 3),
+      );
+      expect(
+        tester.getBottomLeft(panel).dy,
+        lessThan(tester.getTopLeft(action).dy),
+      );
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  for (final design in [HomeDesign.editorial, HomeDesign.mosaic]) {
+    testWidgets(
+      '${design.name}: visible large-text action spans its full hit area',
+      (tester) async {
+        _phone(tester, const Size(320, 680));
+        await tester.runAsync(() async {
+          final font = FontLoader('Onest');
+          for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+            font.addFont(
+              Future.value(
+                ByteData.sublistView(
+                  File('assets/fonts/Onest-$weight.ttf').readAsBytesSync(),
+                ),
+              ),
+            );
+          }
+          await font.load();
+          await LocaleController.I.bootstrap('ru');
+        });
+        addTearDown(() => LocaleController.I.bootstrap('en'));
+        await tester.pumpWidget(
+          _app(design, _connected(), scale: 1.7, locale: const Locale('ru')),
+        );
+        await tester.pumpAndSettle();
+        final hero = find.byKey(_heroKey);
+        final surface = find.byKey(
+          ValueKey(
+            design == HomeDesign.mosaic
+                ? 'forma-action-surface'
+                : 'atlas-action-surface',
+          ),
+        );
+        expect(
+          tester.getRect(surface).width,
+          closeTo(tester.getRect(hero).width, .1),
+        );
+        expect(
+          tester.getRect(surface).left,
+          closeTo(tester.getRect(hero).left, .1),
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
 
   for (final design in _designs) {
     testWidgets(
@@ -492,7 +619,7 @@ void main() {
   }
 
   for (final tag in LocaleController.supportedTags) {
-    for (final design in [HomeDesign.mosaic, HomeDesign.obsidian]) {
+    for (final design in _designs) {
       testWidgets(
         '${design.name} $tag: all six real CTA captions retain whole words and stable width',
         (tester) async {
@@ -593,21 +720,12 @@ void main() {
                     '$tag $design ${scenario.key} $width / $scale: "$caption" splits inside a word',
               );
               final actualWidth = tester.getSize(hero).width;
-              if (design == HomeDesign.mosaic) {
-                final sideBySide = actualWidth < width * .5;
-                if (width == 520) expect(sideBySide, isTrue);
-                if (tag == 'ru' && width == 390) {
-                  expect(sideBySide, isFalse);
-                }
-                if (sideBySide) {
-                  expect(
-                    render.getMaxIntrinsicWidth(double.infinity),
-                    lessThanOrEqualTo(render.size.width + .5),
-                    reason:
-                        'Two-column Mosaic must fit the whole caption on one line',
-                  );
-                }
-              }
+              expect(
+                actualWidth,
+                greaterThanOrEqualTo((width - 100).clamp(0, 400)),
+                reason:
+                    'Each approved home keeps its action on a separate full-width plane',
+              );
               if (actionWidth != null) {
                 expect(
                   actualWidth,

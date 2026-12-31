@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import '../../../models/theme_personalization.dart';
+import '../../../models/home_design.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/motion/expressive_motion.dart';
@@ -100,11 +101,12 @@ class ActiveRouteCard extends StatelessWidget {
     final routeGap =
         style.component(ThemeComponentId.routeCard)?.gapDp?.toDouble() ?? 8;
     final subscription = subscriptionName?.trim();
-    final roomy = MediaQuery.sizeOf(context).width >= 380 &&
+    final roomy =
+        MediaQuery.sizeOf(context).width >= 380 &&
         MediaQuery.textScalerOf(context).scale(16) <= 19.2;
-    final titleStyle = (roomy ? theme.textTheme.titleLarge : theme.textTheme.titleMedium)?.copyWith(
-      fontWeight: style.weight(FontWeight.w600),
-    );
+    final titleStyle =
+        (roomy ? theme.textTheme.titleLarge : theme.textTheme.titleMedium)
+            ?.copyWith(fontWeight: style.weight(FontWeight.w600));
     final detailStyle = theme.textTheme.bodySmall?.copyWith(
       color: colors.onSurfaceVariant,
     );
@@ -488,6 +490,8 @@ class ExpressiveRouteRow extends StatelessWidget {
     this.feedbackAction,
     this.feedbackManagedByOwner = false,
     this.feedbackLongPressAction,
+    this.workspaceDesign = HomeDesign.standard,
+    this.workspaceFeatured = false,
   });
 
   final String name;
@@ -506,6 +510,8 @@ class ExpressiveRouteRow extends StatelessWidget {
   final ThemeFeedbackAction? feedbackAction;
   final bool feedbackManagedByOwner;
   final ThemeFeedbackAction? feedbackLongPressAction;
+  final HomeDesign workspaceDesign;
+  final bool workspaceFeatured;
 
   @override
   Widget build(BuildContext context) {
@@ -519,9 +525,18 @@ class ExpressiveRouteRow extends StatelessWidget {
       context,
       ExpressiveMotion.quickSpatial,
     );
-    final showMark = label.flag != null || automatic;
+    final editorial = workspaceDesign == HomeDesign.editorial;
+    final instrument = workspaceDesign == HomeDesign.instrument;
+    final forma = workspaceDesign == HomeDesign.mosaic;
+    final workspace = editorial || instrument || forma;
+    final showMark = label.flag != null || automatic || workspace;
+    final markWidth = forma && workspaceFeatured
+        ? 48.0
+        : workspace
+        ? 36.0
+        : 26.0;
     Widget buildRow(double t) {
-      final base = colors.surfaceContainerLow;
+      final base = forma ? colors.surfaceContainer : colors.surfaceContainerLow;
       final active = colors.primaryContainer;
       // Custom palettes can reverse ink polarity across these two surfaces.
       // Paint such semantic role changes atomically while radius/check
@@ -563,7 +578,7 @@ class ExpressiveRouteRow extends StatelessWidget {
             ? colors.onPrimaryContainer
             : colors.onSurfaceVariant;
       }
-      return ExpressivePressable(
+      final row = ExpressivePressable(
         surfaceAnimationDuration: Duration.zero,
         component: ThemeComponentId.nodeRow,
         onTap: onTap,
@@ -573,14 +588,18 @@ class ExpressiveRouteRow extends StatelessWidget {
         feedbackLongPressAction: feedbackLongPressAction,
         borderRadius: BorderRadius.lerp(
           borderRadius,
-          BorderRadius.circular(24),
+          workspace ? borderRadius : BorderRadius.circular(24),
           t,
         )!,
         color: background,
         child: ConstrainedBox(
           constraints: BoxConstraints(
             minHeight: style.rowMinHeight(
-              56,
+              instrument
+                  ? 50
+                  : forma
+                  ? 64
+                  : 56,
               component: ThemeComponentId.nodeRow,
             ),
           ),
@@ -588,23 +607,66 @@ class ExpressiveRouteRow extends StatelessWidget {
             padding: EdgeInsetsDirectional.fromSTEB(
               style.padding(16, max: 24, component: ThemeComponentId.nodeRow),
               style.verticalPadding(
-                8,
+                instrument ? 4 : 8,
                 max: 24,
                 component: ThemeComponentId.nodeRow,
               ),
               style.padding(14, max: 24, component: ThemeComponentId.nodeRow),
               style.verticalPadding(
-                8,
+                instrument ? 4 : 8,
                 max: 24,
                 component: ThemeComponentId.nodeRow,
               ),
             ),
             child: LayoutBuilder(
               builder: (context, limits) {
-                final labelStyle = theme.textTheme.titleMedium?.copyWith(
-                  fontWeight: style.weight(FontWeight.w500),
-                  color: foreground,
-                );
+                final featuredForma = forma && workspaceFeatured;
+                var labelStyle =
+                    (featuredForma
+                            ? theme.textTheme.titleLarge
+                            : editorial
+                            ? theme.textTheme.titleSmall
+                            : theme.textTheme.titleMedium)
+                        ?.copyWith(
+                          fontWeight: style.weight(
+                            workspace ? FontWeight.w600 : FontWeight.w500,
+                          ),
+                          color: foreground,
+                        );
+                // A headline-sized automatic route can exceed the full
+                // content width at large accessibility scales. In particular,
+                // TextPainter.minIntrinsicWidth permits a closing parenthesis
+                // to break away from the previous letter. Measure the complete
+                // whitespace-separated token before selecting the title role.
+                // Keep the text and system scaler intact.
+                double featuredTokenWidth(TextStyle? textStyle) {
+                  var widest = 0.0;
+                  for (final word in label.name.split(RegExp(r'\s+'))) {
+                    final painter = TextPainter(
+                      text: TextSpan(
+                        text: word,
+                        style: DefaultTextStyle.of(
+                          context,
+                        ).style.merge(textStyle),
+                      ),
+                      textDirection: Directionality.of(context),
+                      textScaler: MediaQuery.textScalerOf(context),
+                      locale: Localizations.maybeLocaleOf(context),
+                      maxLines: 1,
+                    )..layout();
+                    widest = math.max(widest, painter.width);
+                    painter.dispose();
+                  }
+                  return widest;
+                }
+
+                if (featuredForma &&
+                    featuredTokenWidth(labelStyle) + 1 > limits.maxWidth) {
+                  labelStyle = theme.textTheme.titleMedium?.copyWith(
+                    fontWeight: style.weight(FontWeight.w600),
+                    color: foreground,
+                  );
+                }
                 final detailStyle = theme.textTheme.bodySmall?.copyWith(
                   color: detailTone,
                 );
@@ -619,15 +681,17 @@ class ExpressiveRouteRow extends StatelessWidget {
                     : splitRouteLabel(subtitle!).name;
                 final spareWidth =
                     limits.maxWidth -
-                    (showMark ? 34 : 0) -
+                    (showMark ? markWidth + 8 : 0) -
                     (accessoryWidth + 8) -
                     detailsWidth -
                     (hasDelay ? _DelaySlot.widthOf(context) + 4 : 0);
-                final titleWordWidth = WholeWordLabel.longestWordWidth(
-                  context,
-                  label.name,
-                  labelStyle,
-                );
+                final titleWordWidth = featuredForma
+                    ? featuredTokenWidth(labelStyle)
+                    : WholeWordLabel.longestWordWidth(
+                        context,
+                        label.name,
+                        labelStyle,
+                      );
                 final detailWordWidth = detailName == null
                     ? 0.0
                     : WholeWordLabel.longestWordWidth(
@@ -636,13 +700,45 @@ class ExpressiveRouteRow extends StatelessWidget {
                         detailStyle,
                       );
                 final reflow =
+                    (forma && workspaceFeatured) ||
                     titleWordWidth + 1 > spareWidth ||
                     detailWordWidth + 1 > spareWidth;
-                final mark = _RouteMark(
+                final symbol = _RouteMark(
                   flag: label.flag,
                   automatic: automatic,
-                  foreground: detailTone,
+                  fallback: workspace,
+                  foreground: foreground,
                 );
+                final tintedMark = Color.lerp(background, foreground, .08)!;
+                final markSurface =
+                    ExpressiveMotion.contrastRatio(tintedMark, foreground) >=
+                        4.5
+                    ? tintedMark
+                    : background;
+                final mark = workspace
+                    ? ExcludeSemantics(
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: markSurface,
+                            borderRadius: BorderRadius.circular(
+                              editorial
+                                  ? 8
+                                  : instrument
+                                  ? 10
+                                  : 18,
+                            ),
+                          ),
+                          child: SizedBox.square(
+                            dimension: markWidth,
+                            child: Center(child: symbol),
+                          ),
+                        ),
+                      )
+                    : _RouteMark(
+                        flag: label.flag,
+                        automatic: automatic,
+                        foreground: detailTone,
+                      );
                 final delay = _DelaySlot(
                   latency: latency,
                   testing: testing,
@@ -713,11 +809,12 @@ class ExpressiveRouteRow extends StatelessWidget {
                   // Move all those controls to a footer; keep the leading
                   // mark only when it still leaves the longest word intact.
                   final markInTitle =
-                      showMark && titleWordWidth + 1 <= limits.maxWidth - 34;
+                      showMark &&
+                      titleWordWidth + 1 <= limits.maxWidth - markWidth - 8;
                   final markInFooter = showMark && !markInTitle;
                   final footerGap = nodeGap;
                   final controlWidths = <double>[
-                    if (markInFooter) 26,
+                    if (markInFooter) markWidth,
                     if (hasDelay) _DelaySlot.widthOf(context),
                     accessoryWidth,
                     if (detailsAction != null) detailsWidth,
@@ -799,6 +896,33 @@ class ExpressiveRouteRow extends StatelessWidget {
           ),
         ),
       );
+      if (editorial) {
+        return DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            border: BorderDirectional(
+              start: BorderSide(
+                color: selected ? foreground : Colors.transparent,
+                width: 3,
+              ),
+            ),
+          ),
+          child: row,
+        );
+      }
+      if (instrument) {
+        return DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: BoxDecoration(
+            borderRadius: borderRadius,
+            border: Border.all(
+              color: selected ? foreground : colors.outlineVariant,
+            ),
+          ),
+          child: row,
+        );
+      }
+      return row;
     }
 
     final target = selected ? 1.0 : 0.0;

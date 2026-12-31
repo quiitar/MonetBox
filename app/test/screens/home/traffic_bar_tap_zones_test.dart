@@ -11,6 +11,9 @@ import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/models/home_state.dart';
+import 'package:lxbox/models/home_design.dart';
+import 'package:lxbox/ui/theme/client_design.dart';
+import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 import 'package:lxbox/models/theme_feedback.dart';
 import 'package:lxbox/ui/theme/theme_feedback_scope.dart';
 import 'package:lxbox/screens/home/widgets/traffic_bar.dart';
@@ -87,9 +90,16 @@ void main() {
     bool compact = false,
     bool signal = false,
     Harness? feedbackHarness,
+    HomeDesign? design,
   }) async {
     final observer = _PushCounter();
+    final base = expressiveTheme(brightness: Brightness.light);
     final app = MaterialApp(
+      theme: design == null
+          ? null
+          : base.copyWith(
+              extensions: [...base.extensions.values, ClientDesign(design)],
+            ),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -263,6 +273,84 @@ void main() {
               ? exception.toDiagnosticsNode().toStringDeep()
               : null,
         );
+        await closeAll(tester);
+      },
+    );
+  }
+
+  for (final design in [
+    HomeDesign.editorial,
+    HomeDesign.instrument,
+    HomeDesign.mosaic,
+  ]) {
+    testWidgets(
+      '${design.name} telemetry renders actual two metrics and retains independent actions',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 680);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final home = HomeController();
+        addTearDown(home.dispose);
+        final observer = await pumpBar(
+          tester,
+          home,
+          compact: true,
+          design: design,
+        );
+        final down = find.byKey(ValueKey('traffic-download-${design.name}'));
+        final up = find.byKey(ValueKey('traffic-upload-${design.name}'));
+        final mode = find.byKey(const ValueKey('traffic-bar-mode-zone'));
+        final stats = find.byKey(const ValueKey('traffic-bar-stats-zone'));
+        expect(down, findsOneWidget);
+        expect(up, findsOneWidget);
+        expect(
+          find.descendant(of: up, matching: find.text('2.0 KB')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(down).bottom,
+          lessThanOrEqualTo(tester.getRect(up).top),
+        );
+        if (design == HomeDesign.mosaic) {
+          final caption = find.descendant(
+            of: mode,
+            matching: find.text('Session total'),
+          );
+          expect(
+            tester.getRect(caption).left,
+            greaterThanOrEqualTo(tester.getRect(mode).left + 6),
+          );
+          expect(
+            tester.getRect(caption).top,
+            greaterThanOrEqualTo(tester.getRect(mode).top + 6),
+          );
+        }
+
+        for (final finder in [mode, stats]) {
+          expect(tester.getSize(finder).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(finder).height, greaterThanOrEqualTo(48));
+        }
+        final semantics = tester.getSemantics(
+          find.bySemanticsLabel('Session total'),
+        );
+        expect(semantics.value, contains('Upload: 2.0 KB'));
+        expect(
+          semantics.getSemanticsData().hasAction(SemanticsAction.tap),
+          isTrue,
+        );
+        await tester.tap(up);
+        await tester.pump();
+        expect(
+          find.descendant(of: up, matching: find.text('512 B/s')),
+          findsOneWidget,
+        );
+        expect(observer.pushes, 0);
+        await tester.tap(stats);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(observer.pushes, 1);
+        expect(find.byType(StatsScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
         await closeAll(tester);
       },
     );

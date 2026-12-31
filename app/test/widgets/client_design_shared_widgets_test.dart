@@ -1,28 +1,23 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/models/home_design.dart';
-import 'package:lxbox/ui/theme/client_design.dart';
+import 'package:lxbox/ui/theme/client_design_theme.dart';
+import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 import 'package:lxbox/widgets/blocks.dart';
 import 'package:lxbox/widgets/expressive/expressive_widgets.dart';
 
 void main() {
   const designs = [
     HomeDesign.editorial,
-    HomeDesign.compact,
     HomeDesign.instrument,
     HomeDesign.mosaic,
-    HomeDesign.prism,
-    HomeDesign.obsidian,
   ];
   ThemeData theme(
     HomeDesign design, {
     Brightness brightness = Brightness.light,
-  }) => ThemeData(
-    colorScheme: ColorScheme.fromSeed(
-      seedColor: Colors.deepOrange,
-      brightness: brightness,
-    ),
-    extensions: [ClientDesign(design)],
+  }) => projectClientDesign(
+    expressiveTheme(brightness: brightness, seed: Colors.deepOrange),
+    design,
   );
   Future<void> host(
     WidgetTester tester,
@@ -56,41 +51,46 @@ void main() {
     find.descendant(of: find.byType(Block), matching: find.byType(Material)),
   );
 
-  testWidgets('editorial separates flat rows with rules; compact groups rows', (
-    tester,
-  ) async {
-    for (final design in [HomeDesign.editorial, HomeDesign.compact]) {
-      var taps = 0;
-      await host(
-        tester,
-        design,
-        Scaffold(
-          body: ListView(
-            children: [
-              Block(
-                children: [
-                  BlockRow(title: 'Appearance', onTap: () => taps++),
-                  const BlockRow(title: 'Updates'),
-                ],
-              ),
-            ],
+  testWidgets(
+    'Atlas separates flat rows; retired compact aliases Atlas; Panel groups rows',
+    (tester) async {
+      for (final design in [
+        HomeDesign.editorial,
+        HomeDesign.compact,
+        HomeDesign.instrument,
+      ]) {
+        var taps = 0;
+        await host(
+          tester,
+          design,
+          Scaffold(
+            body: ListView(
+              children: [
+                Block(
+                  children: [
+                    BlockRow(title: 'Appearance', onTap: () => taps++),
+                    const BlockRow(title: 'Updates'),
+                  ],
+                ),
+              ],
+            ),
           ),
-        ),
-      );
-      expect(find.byType(Divider), findsOneWidget);
-      // Outer row material must be flat in editorial, with rounded ends in compact.
-      final first = rows(tester).first;
-      expect(
-        first.borderRadius,
-        design == HomeDesign.editorial
-            ? BorderRadius.zero
-            : isNot(BorderRadius.zero),
-      );
-      await tester.tap(find.text('Appearance'));
-      await tester.pump();
-      expect(taps, 1);
-    }
-  });
+        );
+        expect(find.byType(Divider), findsOneWidget);
+        // Atlas has flat rows; Panel retains a distinct outlined section.
+        final first = rows(tester).first;
+        expect(
+          first.borderRadius,
+          design == HomeDesign.editorial || design == HomeDesign.compact
+              ? BorderRadius.zero
+              : isNot(BorderRadius.zero),
+        );
+        await tester.tap(find.text('Appearance'));
+        await tester.pump();
+        expect(taps, 1);
+      }
+    },
+  );
 
   testWidgets(
     'legacy and Signal keep identical island geometry; new systems differ',
@@ -120,6 +120,9 @@ void main() {
             '${materials.map((m) => '${m.color} ${m.borderRadius}').join(';')} gap=${next.top - first.bottom}';
       }
       expect(signatures[HomeDesign.standard], signatures[HomeDesign.signal]);
+      expect(signatures[HomeDesign.compact], signatures[HomeDesign.editorial]);
+      expect(signatures[HomeDesign.prism], signatures[HomeDesign.instrument]);
+      expect(signatures[HomeDesign.obsidian], signatures[HomeDesign.mosaic]);
       expect(
         designs.map((d) => signatures[d]).toSet(),
         hasLength(designs.length),
@@ -127,53 +130,62 @@ void main() {
     },
   );
 
-  testWidgets('new top bars style local actions only and retain full targets', (
-    tester,
-  ) async {
-    final shapes = <String>{};
-    for (final design in designs) {
-      var taps = 0;
-      const outside = Key('outside');
-      const inside = Key('inside');
-      await host(
-        tester,
-        design,
-        Scaffold(
-          appBar: ExpressiveTopBar(
-            title: const Text('Connection'),
-            actions: [
-              ExpressiveIconButton(
-                key: inside,
-                icon: const Icon(Icons.refresh),
-                tooltip: 'Refresh',
-                onPressed: () => taps++,
-              ),
-            ],
+  testWidgets(
+    'new systems style toolbar and shared actions and retain full targets',
+    (tester) async {
+      final shapes = <String>{};
+      final common = <String>{};
+      for (final design in HomeDesign.visibleValues) {
+        var taps = 0;
+        const outside = Key('outside');
+        const inside = Key('inside');
+        await host(
+          tester,
+          design,
+          Scaffold(
+            appBar: ExpressiveTopBar(
+              title: const Text('Connection'),
+              actions: [
+                ExpressiveIconButton(
+                  key: inside,
+                  icon: const Icon(Icons.refresh),
+                  tooltip: 'Refresh',
+                  onPressed: () => taps++,
+                ),
+              ],
+            ),
+            body: ExpressiveIconButton(
+              key: outside,
+              icon: const Icon(Icons.add),
+              onPressed: () => taps++,
+            ),
           ),
-          body: ExpressiveIconButton(
-            key: outside,
-            icon: const Icon(Icons.add),
-            onPressed: () => taps++,
+        );
+        ExpressivePressable pressable(Key key) => tester.widget(
+          find.descendant(
+            of: find.byKey(key),
+            matching: find.byType(ExpressivePressable),
           ),
-        ),
-      );
-      ExpressivePressable pressable(Key key) => tester.widget(
-        find.descendant(
-          of: find.byKey(key),
-          matching: find.byType(ExpressivePressable),
-        ),
-      );
-      final local = pressable(inside);
-      shapes.add('${local.customBorder} ${local.color}');
-      expect(pressable(outside).customBorder, const CircleBorder());
-      expect(tester.getSize(find.byKey(inside)), const Size.square(48));
-      await tester.tap(find.byKey(inside));
-      await tester.tap(find.byKey(outside));
-      await tester.pump();
-      expect(taps, 2);
-    }
-    expect(shapes.length, greaterThanOrEqualTo(5));
-  });
+        );
+        final local = pressable(inside);
+        final shared = pressable(outside);
+        if (design.isLegacy) {
+          expect(shared.customBorder, const CircleBorder());
+        } else {
+          shapes.add('${local.customBorder} ${local.color}');
+          common.add('${shared.customBorder} ${shared.color}');
+        }
+        expect(tester.getSize(find.byKey(inside)), const Size.square(48));
+        expect(tester.getSize(find.byKey(outside)), const Size.square(48));
+        await tester.tap(find.byKey(inside));
+        await tester.tap(find.byKey(outside));
+        await tester.pump();
+        expect(taps, 2);
+      }
+      expect(shapes, hasLength(3));
+      expect(common, hasLength(3));
+    },
+  );
 
   testWidgets(
     'large text on 320dp, RTL and dark/light preserves switch and actions',

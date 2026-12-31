@@ -15,67 +15,93 @@
         android:layout_height="match_parent"
         android:orientation="horizontal"
         android:gravity="center_vertical"
-        android:paddingStart="6dp"
-        android:paddingEnd="6dp"
+        android:paddingStart="4dp"
+        android:paddingEnd="4dp"
         android:paddingTop="2dp"
         android:paddingBottom="2dp">
-        <FrameLayout
-            android:id="@+id/widget_control"
-            android:layout_width="48dp"
-            android:layout_height="48dp"
-            android:importantForAccessibility="yes">
-            <ImageView
-                android:id="@+id/widget_plate"
-                android:layout_width="match_parent"
-                android:layout_height="match_parent"
-                android:scaleType="fitXY"
-                android:src="@drawable/widget_preview_plate"
-                android:contentDescription="@null"
-                android:importantForAccessibility="no" />
-            <ImageView
-                android:id="@+id/widget_glyph"
-                android:layout_width="24dp"
-                android:layout_height="24dp"
-                android:layout_gravity="center"
-                android:src="@drawable/ic_qc_play"
-                android:tint="#442714"
-                android:contentDescription="@null"
-                android:importantForAccessibility="no" />
-        </FrameLayout>
-        <!-- The label area is a separate, at least 48dp, appearance affordance. -->
         <LinearLayout
-            android:id="@+id/widget_edit"
+            android:id="@+id/widget_control"
             android:layout_width="0dp"
             android:layout_height="match_parent"
             android:layout_weight="1"
+            android:minWidth="48dp"
             android:minHeight="48dp"
             android:orientation="vertical"
-            android:gravity="center_vertical"
-            android:paddingStart="8dp"
+            android:gravity="center"
+            android:paddingStart="4dp"
             android:paddingEnd="4dp"
             android:importantForAccessibility="yes">
-            <TextView
-                android:id="@+id/widget_support"
-                android:layout_width="match_parent"
+            <LinearLayout
+                android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
-                android:ellipsize="end"
-                android:maxLines="1"
-                android:text="@string/widget_vpn_label"
-                android:textColor="#454745"
-                android:textSize="11sp"
-                android:fontFamily="sans-serif-medium"
-                android:importantForAccessibility="no" />
+                android:orientation="horizontal"
+                android:gravity="center">
+                <FrameLayout
+                    android:layout_width="28dp"
+                    android:layout_height="28dp">
+                    <ImageView
+                        android:id="@+id/widget_plate"
+                        android:layout_width="match_parent"
+                        android:layout_height="match_parent"
+                        android:scaleType="fitXY"
+                        android:src="@drawable/widget_preview_plate"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no" />
+                    <ImageView
+                        android:id="@+id/widget_glyph"
+                        android:layout_width="18dp"
+                        android:layout_height="18dp"
+                        android:layout_gravity="center"
+                        android:src="@drawable/ic_qc_play"
+                        android:tint="#442714"
+                        android:contentDescription="@null"
+                        android:importantForAccessibility="no" />
+                </FrameLayout>
+                <TextView
+                    android:id="@+id/widget_support"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:layout_marginStart="6dp"
+                    android:ellipsize="end"
+                    android:maxLines="1"
+                    android:includeFontPadding="false"
+                    android:text="@string/widget_vpn_label"
+                    android:textColor="#454745"
+                    android:textSize="11sp"
+                    android:fontFamily="sans-serif-medium"
+                    android:importantForAccessibility="no" />
+            </LinearLayout>
             <TextView
                 android:id="@+id/widget_primary"
                 android:layout_width="match_parent"
                 android:layout_height="wrap_content"
+                android:layout_marginTop="2dp"
+                android:gravity="center"
                 android:ellipsize="end"
                 android:maxLines="1"
+                android:includeFontPadding="false"
                 android:text="@string/tile_status_disconnected"
                 android:textColor="#1D1D1D"
-                android:textSize="15sp"
+                android:textSize="14sp"
                 android:fontFamily="sans-serif-medium"
                 android:importantForAccessibility="no" />
         </LinearLayout>
+        <FrameLayout
+            android:id="@+id/widget_edit"
+            android:layout_width="48dp"
+            android:layout_height="match_parent"
+            android:minWidth="48dp"
+            android:minHeight="48dp"
+            android:importantForAccessibility="yes">
+            <ImageView
+                android:id="@+id/widget_edit_icon"
+                android:layout_width="22dp"
+                android:layout_height="22dp"
+                android:layout_gravity="center"
+                android:src="@drawable/ic_widget_tune"
+                android:tint="#454745"
+                android:contentDescription="@null"
+                android:importantForAccessibility="no" />
+        </FrameLayout>
     </LinearLayout>
 </FrameLayout>

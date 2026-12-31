@@ -10,12 +10,14 @@ import '../../../ui/motion/expressive_motion.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
 import 'expressive_dashboard.dart';
+import '../../subscriptions_screen/widgets/server_workspace_chrome.dart';
 
 // A parked pane keeps its scroll/query state but does not process every ping.
 final Listenable _parkedRouteUpdates = Listenable.merge(const <Listenable>[]);
 
 double _routeListInset(HomeDesign design) => switch (design) {
-  HomeDesign.editorial || HomeDesign.obsidian => 8,
+  HomeDesign.editorial => 16,
+  HomeDesign.obsidian => 8,
   HomeDesign.compact => 12,
   HomeDesign.prism => 18,
   HomeDesign.mosaic => 14,
@@ -127,6 +129,7 @@ class DashboardRoutes {
     bool pending = false,
     bool featured = false,
     bool showDetails = false,
+    bool workspacePresentation = false,
     ThemeFeedbackAction? feedbackAction,
     bool feedbackManagedByOwner = false,
     ThemeFeedbackAction? feedbackLongPressAction,
@@ -135,8 +138,12 @@ class DashboardRoutes {
     final design = context == null
         ? HomeDesign.standard
         : ClientDesign.of(context);
+    final workspaceDesign =
+        workspacePresentation && hasServerWorkspaceDesign(design)
+        ? design
+        : HomeDesign.standard;
     final flat =
-        !featured &&
+        (!featured || workspaceDesign == HomeDesign.editorial) &&
         (design == HomeDesign.editorial || design == HomeDesign.obsidian);
     final gap = switch (design) {
       HomeDesign.editorial || HomeDesign.obsidian => 0.0,
@@ -146,7 +153,9 @@ class DashboardRoutes {
       HomeDesign.prism => 8.0,
       _ => 3.0,
     };
-    final shape = design.isLegacy || featured
+    final shape = !workspaceDesign.isLegacy && context != null
+        ? serverRecordRadius(context, workspaceDesign)
+        : design.isLegacy || featured
         ? radius
         : BorderRadius.circular(switch (design) {
             HomeDesign.editorial || HomeDesign.obsidian => 0,
@@ -172,6 +181,8 @@ class DashboardRoutes {
       onDetails: onDetails,
       approximate: delayIsApproximate(tag),
       borderRadius: shape,
+      workspaceDesign: workspaceDesign,
+      workspaceFeatured: featured,
       onTap: onTap,
       onLongPress: onLongPress,
       feedbackAction: feedbackAction,
@@ -195,6 +206,9 @@ class DashboardRoutes {
         );
       }
       content = DecoratedBox(
+        position: workspaceDesign.isLegacy
+            ? DecorationPosition.background
+            : DecorationPosition.foreground,
         decoration: BoxDecoration(
           border: Border(bottom: BorderSide(color: colors.outlineVariant)),
         ),
@@ -384,67 +398,116 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
         final regularIndices = {
           for (var i = 0; i < regular.length; i++) regular[i]: i,
         };
-        final inset = _routeListInset(ClientDesign.of(context));
+        final design = ClientDesign.of(context);
+        final renewed = hasServerWorkspaceDesign(design);
+        final inset = _routeListInset(design);
+        final shortPult =
+            design == HomeDesign.instrument &&
+            MediaQuery.sizeOf(context).height < 420 &&
+            MediaQuery.sizeOf(context).width >= 600 &&
+            !_search;
+        final separateSearch =
+            renewed && routes.tags.length > 1 && !_search && !shortPult;
+        void toggleSearch() => setState(() {
+          if (_search) FocusManager.instance.primaryFocus?.unfocus();
+          _search = !_search;
+          _query = '';
+        });
+        final actions = <Widget>[
+          if ((routes.tags.length > 1 || _search) && !separateSearch)
+            ExpressiveIconButton(
+              key: shortPult
+                  ? const ValueKey('servers-node-search-trigger')
+                  : null,
+              feedbackAction: ThemeFeedbackAction.serversSearch,
+              tonal: _search,
+              tooltip: _search
+                  ? getLocalText.s('Close search')
+                  : getLocalText.s('Search'),
+              icon: Icon(_search ? Icons.close : Icons.search),
+              onPressed: toggleSearch,
+            ),
+          if (routes.state.tunnelUp && widget.onLatency != null)
+            ExpressiveIconButton(
+              feedbackAction: ThemeFeedbackAction.nodePingAll,
+              tonal: testing,
+              tooltip: testing
+                  ? getLocalText.s('Cancel latency test')
+                  : getLocalText.s('Test latency'),
+              icon: Icon(
+                testing ? Icons.stop_circle_outlined : Icons.speed_rounded,
+              ),
+              onPressed: canTest ? widget.onLatency : null,
+            ),
+          ExpressiveIconButton(
+            feedbackAction: ThemeFeedbackAction.homeConnectionTools,
+            tonal: false,
+            tooltip: getLocalText.s('Connection tools'),
+            icon: const Icon(Icons.tune),
+            onPressed: widget.onManage,
+          ),
+        ];
+        ServerWorkspaceMetrics metrics() => ServerWorkspaceMetrics(
+          key: const ValueKey('servers-node-metrics'),
+          firstLabel: getLocalText.s('Nodes'),
+          firstCount: routes.tags.length,
+          secondLabel: getLocalText.s('Auto groups'),
+          secondCount: routes.tags.where(routes.isAutomatic).length,
+        );
         return SliverPadding(
           padding: EdgeInsetsDirectional.fromSTEB(inset, 0, inset, 14),
           sliver: SliverMainAxisGroup(
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 8),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        child: Semantics(
-                          header: true,
-                          child: Text(
-                            getLocalText.s('Nodes'),
-                            style: Theme.of(context).textTheme.titleSmall
-                                ?.copyWith(fontWeight: FontWeight.w600),
-                          ),
-                        ),
-                      ),
-                      if (routes.tags.length > 1 || _search)
-                        ExpressiveIconButton(
-                          feedbackAction: ThemeFeedbackAction.serversSearch,
-                          tonal: _search,
-                          tooltip: _search
-                              ? getLocalText.s('Close search')
-                              : getLocalText.s('Search'),
-                          icon: Icon(_search ? Icons.close : Icons.search),
-                          onPressed: () => setState(() {
-                            if (_search) {
-                              FocusManager.instance.primaryFocus?.unfocus();
-                            }
-                            _search = !_search;
-                            _query = '';
-                          }),
-                        ),
-                      if (routes.state.tunnelUp && widget.onLatency != null)
-                        ExpressiveIconButton(
-                          feedbackAction: ThemeFeedbackAction.nodePingAll,
-                          tonal: testing,
-                          tooltip: testing
-                              ? getLocalText.s('Cancel latency test')
-                              : getLocalText.s('Test latency'),
-                          icon: Icon(
-                            testing
-                                ? Icons.stop_circle_outlined
-                                : Icons.speed_rounded,
-                          ),
-                          onPressed: canTest ? widget.onLatency : null,
-                        ),
-                      ExpressiveIconButton(
-                        feedbackAction: ThemeFeedbackAction.homeConnectionTools,
-                        tonal: false,
-                        tooltip: getLocalText.s('Connection tools'),
-                        icon: const Icon(Icons.tune),
-                        onPressed: widget.onManage,
-                      ),
-                    ],
+              if (design == HomeDesign.instrument && !_search)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: shortPult
+                        ? Row(
+                            children: [
+                              Expanded(
+                                child: Semantics(
+                                  header: true,
+                                  child: metrics(),
+                                ),
+                              ),
+                              const SizedBox(width: 4),
+                              ...actions,
+                            ],
+                          )
+                        : metrics(),
                   ),
                 ),
-              ),
+              if (!shortPult)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: renewed
+                        ? ServerWorkspaceHeading(
+                            design: design,
+                            title: getLocalText.s('Nodes'),
+                            count: regular.length + (showAuto ? 1 : 0),
+                            actions: actions,
+                          )
+                        : Row(
+                            children: [
+                              Expanded(
+                                child: Semantics(
+                                  header: true,
+                                  child: Text(
+                                    getLocalText.s('Nodes'),
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .titleSmall
+                                        ?.copyWith(fontWeight: FontWeight.w600),
+                                  ),
+                                ),
+                              ),
+                              ...actions,
+                            ],
+                          ),
+                  ),
+                ),
               if (!routes.state.tunnelUp || state.selectedGroup != null)
                 SliverToBoxAdapter(
                   child: Padding(
@@ -456,6 +519,17 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                       style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         color: Theme.of(context).colorScheme.onSurfaceVariant,
                       ),
+                    ),
+                  ),
+                ),
+              if (separateSearch)
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.only(bottom: 10),
+                    child: ServerWorkspaceSearchTrigger(
+                      key: const ValueKey('servers-node-search-trigger'),
+                      design: design,
+                      onPressed: toggleSearch,
                     ),
                   ),
                 ),
@@ -477,6 +551,7 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                     child: routes.row(
                       context: context,
                       tag: auto,
+                      workspacePresentation: true,
                       featured: true,
                       radius: BorderRadius.circular(24),
                       onTap: onTap(auto),
@@ -498,6 +573,7 @@ class _DashboardRouteSliversState extends State<DashboardRouteSlivers> {
                   return routes.row(
                     context: context,
                     tag: tag,
+                    workspacePresentation: true,
                     radius: expressiveIslandRadius(i, regular.length),
                     onTap: onTap(tag),
                     feedbackManagedByOwner: true,
