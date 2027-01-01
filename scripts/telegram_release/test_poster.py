@@ -54,6 +54,19 @@ class PosterTest(unittest.TestCase):
         poster.validate_caption(result)
         self.assertLessEqual(len(result.encode('utf-16-le'))//2,1024)
 
+    def test_2_27_6_stable_caption_keeps_all_nine_source_topics(self):
+        tag = 'v2.27.6'
+        notes = (poster.ROOT / 'docs/releases/v2.27.6.md').read_text(encoding='utf-8')
+        summaries = poster.russian_notes(tag, notes, short=True)
+        caption = poster.photo_caption(tag, notes)
+        self.assertEqual(len(summaries), 9)
+        for summary in summaries:
+            self.assertIn(summary, caption)
+        self.assertIn('полный список изменений на GitHub', caption)
+        self.assertIn(poster.release_url(tag), caption)
+        self.assertLessEqual(len(caption.encode('utf-16-le')) // 2, 1024)
+        self.assertEqual(poster.validate_caption(caption), caption)
+
     def test_long_changelog_keeps_all_short_topic_summaries(self):
         previous = '- Исправления стабильности.'
         bullets = '\n'.join(f'- **Тема {i}.** Короткое описание. ' + 'Длинное дополнительное объяснение. '*30 for i in range(1,5))

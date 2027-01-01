@@ -154,6 +154,12 @@ object BgMethods {
                 true
             }
             "getNotificationSend" -> BootReceiver.isNotificationSend(ctx)
+            "setNotificationPing" -> {
+                BootReceiver.setNotificationPing(ctx, a.bool("enabled", true))
+                BoxVpnService.updateNotification(ctx)
+                true
+            }
+            "getNotificationPing" -> BootReceiver.isNotificationPing(ctx)
             "setCoreLogsEnabled" -> { BootReceiver.setCoreLogsEnabled(ctx, a.bool("enabled", false)); true }
             "getCoreLogsEnabled" -> BootReceiver.isCoreLogsEnabled(ctx)
             // §345 — verbose core-логи: persist + немедленное применение

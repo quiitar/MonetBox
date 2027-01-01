@@ -22,8 +22,10 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger;
   final nativeCalls = <MethodCall>[];
   final native = <String, bool>{};
+  var legacyPingBridge = false;
 
   setUp(() async {
+    legacyPingBridge = false;
     tmp = await Directory.systemTemp.createTemp('lxbox_native_prefs_707_');
     nativeCalls.clear();
     native.clear();
@@ -37,6 +39,10 @@ void main() {
     messenger.setMockMethodCallHandler(methodsChannel, (call) async {
       nativeCalls.add(call);
       final m = call.method;
+      if (legacyPingBridge &&
+          (m == 'getNotificationPing' || m == 'setNotificationPing')) {
+        throw MissingPluginException();
+      }
       if (m.startsWith('setNotification')) {
         native[m.substring(3)] = (call.arguments as Map)['enabled'] as bool;
         return true;
@@ -82,6 +88,7 @@ void main() {
     NativePrefsKeys.notificationStop,
     NativePrefsKeys.notificationRestart,
     NativePrefsKeys.notificationSend,
+    NativePrefsKeys.notificationPing,
   ];
 
   group('кнопки уведомления', () {
@@ -103,6 +110,27 @@ void main() {
           isFalse);
     });
 
+    test('old native bridge keeps JSON preference until the new bridge syncs',
+        () async {
+      legacyPingBridge = true;
+      await SettingsStorage.bootstrapAndSyncNativePrefs();
+      expect(await SettingsStorage.getNativeBool('notification_ping'), isTrue);
+      await SettingsStorage.setNativeBool('notification_ping', false);
+      expect(await SettingsStorage.getNativeBool('notification_ping'), isFalse);
+      expect((await section())['notification_ping'], false);
+      expect(native.containsKey('NotificationPing'), isFalse);
+      legacyPingBridge = false;
+      await SettingsStorage.bootstrapAndSyncNativePrefs();
+      expect(native['NotificationPing'], false);
+      for (final k in [
+        NativePrefsKeys.notificationStop,
+        NativePrefsKeys.notificationRestart,
+        NativePrefsKeys.notificationSend,
+      ]) {
+        expect(await SettingsStorage.getNativeBool(k), isTrue);
+      }
+    });
+
     test('старт: JSON перезаливает расходящееся зеркало', () async {
       await seedFile({
         'native_prefs': {'notification_send': false, 'notification_stop': true},
@@ -114,7 +142,7 @@ void main() {
           isEmpty);
     });
 
-    test('бэкап-блок: три ключа с дефолтами, применение', () async {
+    test('бэкап-блок: ключи уведомлений с дефолтами, применение', () async {
       final block = await SettingsStorage.exportNativePrefsBackup();
       for (final k in buttons) {
         expect(block[k], true, reason: k);

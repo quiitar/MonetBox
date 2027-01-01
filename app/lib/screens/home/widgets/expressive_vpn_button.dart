@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 
 import '../../../models/theme_appearance.dart';
+import '../../../models/home_design.dart';
+import '../../../ui/theme/client_design.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../models/theme_personalization.dart';
 import '../../../services/haptic_service.dart';
@@ -462,7 +464,7 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
     }
     final controller = _signalBreath ??= AnimationController(
       vsync: this,
-      duration: const Duration(seconds: 12),
+      duration: const Duration(seconds: 9),
     );
     final enabled =
         _canAnimate &&
@@ -738,6 +740,8 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
   @override
   Widget build(BuildContext context) {
     if (widget.signal) return _buildSignal(context);
+    final design = ClientDesign.of(context);
+    if (!design.isLegacy) return _buildClientAction(context, design);
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final style = ExpressiveThemeExtension.of(context);
@@ -891,6 +895,239 @@ class _ExpressiveVpnButtonState extends State<ExpressiveVpnButton>
                             type: MaterialType.transparency,
                             child: InkWell(
                               customBorder: _HeroInkBorder(geometry, dimension),
+                              onTap: widget.onPressed == null
+                                  ? null
+                                  : _handleTap,
+                              onTapCancel: _clearGestureFeedback,
+                              enableFeedback: false,
+                            ),
+                          ),
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _buildClientAction(BuildContext context, HomeDesign design) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final style = ExpressiveThemeExtension.of(context);
+    final instrument =
+        design == HomeDesign.instrument || design == HomeDesign.prism;
+    final forma = design == HomeDesign.mosaic || design == HomeDesign.obsidian;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final width = math.min(
+          constraints.hasBoundedWidth ? constraints.maxWidth : 320.0,
+          488.0,
+        );
+        final baseCaptionStyle = theme.textTheme.titleMedium?.copyWith(
+          fontWeight: style.weight(FontWeight.w600),
+        );
+        const padding = 18.0;
+        const glyphSize = 28.0;
+        // Choose one caption arrangement for every action at this width and
+        // text scale. One long localized verb cannot reflow the control.
+        final vertical =
+            !instrument &&
+            (width < 196 ||
+                [
+                  widget.label,
+                  for (final key in [
+                    'Connect',
+                    'Disconnect',
+                    'Add server',
+                    'Cancel',
+                    'Wait',
+                    'Stopping…',
+                  ])
+                    getLocalText.s(key),
+                ].any(
+                  (label) => !ExpressiveThemeExtension.labelFits(
+                    context,
+                    label,
+                    baseCaptionStyle,
+                    width - padding * 2 - glyphSize - 14,
+                    maxLines: 1,
+                  ),
+                ));
+        final minimumHeight = instrument
+            ? 48.0
+            : forma
+            ? 68.0
+            : 62.0;
+        final ring = math.min(
+          widget.size.clamp(126.0, 204.0).toDouble(),
+          math.max(0.0, width - 8),
+        );
+        return Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: SizedBox(
+            key: const ValueKey('expressive-vpn-button'),
+            width: width,
+            child: Semantics(
+              label: widget.label,
+              button: true,
+              enabled: widget.onPressed != null,
+              child: Listener(
+                onPointerDown: _pointerDown,
+                onPointerMove: _pointerMove,
+                onPointerUp: _pointerEnd,
+                onPointerCancel: _pointerEnd,
+                child: AnimatedBuilder(
+                  animation: _motion,
+                  builder: (context, _) {
+                    final tone = _currentTones;
+                    final mix = _currentMix;
+                    final outerRadius = 28.0 + 5 * mix.flower;
+                    final shape = RoundedRectangleBorder(
+                      borderRadius: instrument
+                          ? BorderRadius.circular(18)
+                          : forma
+                          ? BorderRadiusDirectional.only(
+                              topStart: Radius.circular(9 + 3 * mix.square),
+                              topEnd: Radius.circular(outerRadius),
+                              bottomStart: Radius.circular(outerRadius),
+                              bottomEnd: Radius.circular(outerRadius),
+                            )
+                          : BorderRadius.circular(9),
+                    );
+                    final captionStyle = baseCaptionStyle?.copyWith(
+                      color: instrument
+                          ? (widget.onPressed != null || widget.transitioning
+                                ? cs.onSurface
+                                : cs.onSurfaceVariant)
+                          : tone.ink,
+                    );
+                    final id = !widget.transitioning ? widget.aliasId : null;
+                    final alias = id == null
+                        ? null
+                        : style.labelOverride(context, id);
+                    final caption = alias == null || alias == widget.label
+                        ? Text(
+                            widget.label,
+                            style: captionStyle,
+                            textAlign: instrument || vertical
+                                ? TextAlign.center
+                                : TextAlign.start,
+                          )
+                        : ThemeActionLabel(
+                            canonical: widget.label,
+                            id: id!,
+                            style: captionStyle,
+                          );
+                    Widget glyph(double size) => _usesMark
+                        ? SizedBox.square(
+                            dimension: size,
+                            child: CustomPaint(
+                              painter: _RouteMonogramPainter(
+                                ink: tone.ink,
+                                background: tone.background,
+                                connected:
+                                    _stageFor(widget) == _HeroStage.connected,
+                              ),
+                            ),
+                          )
+                        : Icon(widget.icon, color: tone.ink, size: size);
+
+                    final Widget visual;
+                    if (instrument) {
+                      // Equally treated ticks are decoration, not a fictional
+                      // completion meter, latency value or signal strength.
+                      final tickInk = widget.active
+                          ? cs.primary
+                          : widget.transitioning
+                          ? cs.secondary
+                          : cs.outline;
+                      visual = Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          SizedBox.square(
+                            dimension: ring,
+                            child: CustomPaint(
+                              key: const ValueKey('pult-dial-ticks'),
+                              painter: _ClientDialTicksPainter(tickInk),
+                              child: Center(
+                                child: SizedBox.square(
+                                  key: const ValueKey('pult-dial-face'),
+                                  dimension: ring * .74,
+                                  child: Material(
+                                    color: tone.background,
+                                    shape: CircleBorder(
+                                      side: BorderSide(color: tickInk),
+                                    ),
+                                    animationDuration: Duration.zero,
+                                    child: Center(child: glyph(ring * .34)),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(height: 8),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(horizontal: 8),
+                            child: caption,
+                          ),
+                        ],
+                      );
+                    } else {
+                      visual = Material(
+                        key: forma
+                            ? const ValueKey('forma-action-surface')
+                            : const ValueKey('atlas-action-surface'),
+                        color: tone.background,
+                        shape: shape,
+                        animationDuration: Duration.zero,
+                        child: ConstrainedBox(
+                          constraints: BoxConstraints(minHeight: minimumHeight),
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: padding,
+                              vertical: 13,
+                            ),
+                            child: vertical
+                                ? Column(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      glyph(glyphSize),
+                                      const SizedBox(height: 8),
+                                      caption,
+                                    ],
+                                  )
+                                : Row(
+                                    children: [
+                                      glyph(glyphSize),
+                                      const SizedBox(width: 14),
+                                      Expanded(child: caption),
+                                    ],
+                                  ),
+                          ),
+                        ),
+                      );
+                    }
+                    return Stack(
+                      key: ValueKey('client-action-${design.name}'),
+                      children: [
+                        Transform.scale(
+                          scale: _press.value.clamp(.94, 1).toDouble(),
+                          transformHitTests: false,
+                          child: ExcludeSemantics(
+                            child: SizedBox(width: width, child: visual),
+                          ),
+                        ),
+                        Positioned.fill(
+                          child: Material(
+                            type: MaterialType.transparency,
+                            child: InkWell(
+                              customBorder: shape,
                               onTap: widget.onPressed == null
                                   ? null
                                   : _handleTap,
@@ -1393,4 +1630,37 @@ class _VpnClipper extends CustomClipper<Path> {
   @override
   bool shouldReclip(_VpnClipper oldClipper) =>
       geometry.differsFrom(oldClipper.geometry);
+}
+
+/// A neutral, fixed radial bezel. All ticks have equal ink; no measured
+/// quantity is implied by their count, angle or extent.
+class _ClientDialTicksPainter extends CustomPainter {
+  const _ClientDialTicksPainter(this.ink);
+
+  final Color ink;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final radius = size.shortestSide / 2;
+    final center = size.center(Offset.zero);
+    final paint = Paint()
+      ..color = ink
+      ..strokeWidth = 1.8
+      ..strokeCap = StrokeCap.round;
+    for (var index = 0; index < 44; index++) {
+      final angle = -math.pi / 2 + index * 2 * math.pi / 44;
+      final direction = Offset(math.cos(angle), math.sin(angle));
+      final outer = math.max(0.0, radius - 4);
+      final inner = math.max(0.0, outer - (index.isEven ? 8 : 5));
+      canvas.drawLine(
+        center + direction * inner,
+        center + direction * outer,
+        paint,
+      );
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ClientDialTicksPainter oldDelegate) =>
+      oldDelegate.ink != ink;
 }

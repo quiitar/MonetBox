@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/home_design.dart';
+import '../../../ui/theme/client_design.dart';
+import '../../../ui/motion/expressive_motion.dart';
+import 'server_workspace_chrome.dart';
+
 import '../../../models/direction.dart' show urltestModeEmoji;
 import '../../../models/link_group.dart';
 import '../../../models/theme_feedback.dart';
@@ -26,16 +31,28 @@ class LinkGroupEntryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final colors = theme.colorScheme;
+    final design = ClientDesign.of(context);
+    final flat = design == HomeDesign.editorial;
+    final surface =
+        flat &&
+            [colors.onSurface, colors.onSurfaceVariant].every(
+              (ink) =>
+                  ExpressiveMotion.contrastRatio(colors.surface, ink) >= 4.5,
+            )
+        ? colors.surface
+        : colors.surfaceContainerLow;
+    final shape = serverRecordRadius(context, design);
     final mode = group.params.mode;
-    return ExpressivePressable(
-      color: theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(24),
+    final tile = ExpressivePressable(
+      color: surface,
+      borderRadius: shape,
       onTap: onTap,
       onLongPress: onLongPress,
       feedbackAction: ThemeFeedbackAction.sourceEdit,
       feedbackLongPressAction: ThemeFeedbackAction.sourceMenu,
       child: ListTile(
-        leading: const Icon(Icons.hub_outlined),
+        leading: serverRecordMark(context, Icons.hub_outlined, design),
         title: Text(group.tag),
         subtitle: Text(
           getLocalText.plural(
@@ -60,5 +77,18 @@ class LinkGroupEntryTile extends StatelessWidget {
         ),
       ),
     );
+    if (flat || design == HomeDesign.instrument) {
+      return DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: shape,
+          border: flat
+              ? Border(bottom: BorderSide(color: colors.outlineVariant))
+              : Border.all(color: colors.outlineVariant),
+        ),
+        child: tile,
+      );
+    }
+    return tile;
   }
 }

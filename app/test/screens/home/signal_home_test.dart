@@ -77,9 +77,10 @@ SignalHeroPainter _painter(WidgetTester tester) =>
     tester.widget<CustomPaint>(find.byKey(_paintKey)).painter!
         as SignalHeroPainter;
 
-List<Offset> _outline(WidgetTester tester) {
-  final paint = _painter(tester);
-  final path = paint.outline(tester.getSize(find.byKey(_paintKey)));
+List<Offset> _outline(WidgetTester tester) =>
+    _samples(_painter(tester).outline(tester.getSize(find.byKey(_paintKey))));
+
+List<Offset> _samples(Path path) {
   final metric = path.computeMetrics().single;
   return [
     for (var i = 0; i < 32; i++)
@@ -228,6 +229,33 @@ void main() {
   );
 
   testWidgets(
+    'Signal movement is visible within one second and parks on reduced motion',
+    (tester) async {
+      _phone(tester, const Size(400, 840));
+      final state = HomeState(tunnel: TunnelStatus.connected);
+      await tester.pumpWidget(_app(state));
+      await tester.pump();
+      final first = _outline(tester);
+      final phase = _painter(tester).phase.value;
+      final hero = tester.getRect(find.byKey(_heroKey));
+      final caption = tester.getRect(find.text('Disconnect'));
+      await tester.pump(const Duration(seconds: 1));
+      final phaseDelta = (_painter(tester).phase.value - phase + 1) % 1;
+      expect(phaseDelta, inInclusiveRange(.105, .118));
+      expect(_change(first, _outline(tester)), greaterThan(2.4));
+      expect(tester.getRect(find.byKey(_heroKey)), hero);
+      expect(tester.getRect(find.text('Disconnect')), caption);
+
+      await tester.pumpWidget(_app(state, reduce: true));
+      await tester.pumpAndSettle();
+      final parked = _outline(tester);
+      await tester.pump(const Duration(seconds: 2));
+      expect(_change(parked, _outline(tester)), closeTo(0, .001));
+      expect(tester.binding.hasScheduledFrame, isFalse);
+    },
+  );
+
+  testWidgets(
     'reduced motion is static and native stage reversals remain truthful',
     (tester) async {
       _phone(tester, const Size(400, 840));
@@ -320,31 +348,108 @@ void main() {
   });
 
   test(
-    'Signal contour remains bounded and protects its central content in all stages',
+    'Signal wave has greater visible excursion, is smooth and loops without a seam',
     () {
+      const size = Size(288, 164);
+      const frame = 1 / 540; // one 60Hz frame of the nine-second ambient cycle
       for (final direction in TextDirection.values) {
         for (final stage in [0, 1, 2, 3]) {
-          final geometry = SignalHeroGeometry(
+          SignalHeroGeometry geometry(double energy) => SignalHeroGeometry(
             starting: stage == 1 ? 1 : 0,
             connected: stage == 2 ? 1 : 0,
             stopping: stage == 3 ? 1 : 0,
+            energy: energy,
+            direction: direction,
+          );
+          final moving = geometry(1);
+          final still = geometry(0);
+          final initial = _samples(moving.path(size, 0));
+          final quarter = _samples(moving.path(size, .25));
+          expect(
+            _change(initial, quarter),
+            greaterThan(4.2),
+            reason: 'Noticeable shoulder travel in stage $stage',
+          );
+          expect(
+            _change(initial, _samples(moving.path(size, 1))),
+            closeTo(0, .001),
+          );
+          final stillStart = _samples(still.path(size, 0));
+          expect(
+            _change(stillStart, _samples(still.path(size, .37))),
+            closeTo(0, .001),
+          );
+          expect(
+            _change(stillStart, _samples(geometry(-1).path(size, .37))),
+            closeTo(0, .001),
+          );
+          expect(
+            _change(quarter, _samples(geometry(2).path(size, .25))),
+            closeTo(0, .001),
+          );
+
+          for (var i = 0; i <= 48; i++) {
+            final phase = i / 48;
+            final before = _samples(moving.path(size, phase));
+            final after = _samples(moving.path(size, phase + frame));
+            for (var j = 0; j < before.length; j++) {
+              expect(
+                (after[j] - before[j]).distance,
+                lessThan(.6),
+                reason: 'No single-frame jitter in stage $stage, phase $phase',
+              );
+            }
+          }
+        }
+      }
+    },
+  );
+
+  test(
+    'Signal contour remains bounded and protects its central content in all stages',
+    () {
+      const size = Size(288, 164);
+      const poses = <(double, double, double)>[
+        (0, 0, 0),
+        (1, 0, 0),
+        (0, 1, 0),
+        (0, 0, 1),
+      ];
+      final mixes = [
+        ...poses,
+        for (var a = 0; a < poses.length; a++)
+          for (var b = a + 1; b < poses.length; b++)
+            for (final w in [.25, .5, .75])
+              (
+                poses[a].$1 * (1 - w) + poses[b].$1 * w,
+                poses[a].$2 * (1 - w) + poses[b].$2 * w,
+                poses[a].$3 * (1 - w) + poses[b].$3 * w,
+              ),
+      ];
+      for (final direction in TextDirection.values) {
+        for (final mix in mixes) {
+          final geometry = SignalHeroGeometry(
+            starting: mix.$1,
+            connected: mix.$2,
+            stopping: mix.$3,
             energy: 1,
             direction: direction,
           );
-          const size = Size(288, 164);
-          for (var i = 0; i < 24; i++) {
-            final path = geometry.path(size, i / 24, scale: .94);
-            final bounds = path.getBounds();
-            expect(bounds.left, greaterThanOrEqualTo(0));
-            expect(bounds.top, greaterThanOrEqualTo(0));
-            expect(bounds.right, lessThanOrEqualTo(size.width));
-            expect(bounds.bottom, lessThanOrEqualTo(size.height));
-            for (final x in [.18, .82]) {
-              for (final y in [.34, .66]) {
-                expect(
-                  path.contains(Offset(x * size.width, y * size.height)),
-                  isTrue,
-                );
+          for (final scale in [.94, 1.0]) {
+            for (var i = 0; i < 48; i++) {
+              final path = geometry.path(size, i / 48, scale: scale);
+              final bounds = path.getBounds();
+              expect(bounds.left, greaterThanOrEqualTo(0));
+              expect(bounds.top, greaterThanOrEqualTo(0));
+              expect(bounds.right, lessThanOrEqualTo(size.width));
+              expect(bounds.bottom, lessThanOrEqualTo(size.height));
+              for (final x in [.18, .82]) {
+                for (final y in [.34, .66]) {
+                  expect(
+                    path.contains(Offset(x * size.width, y * size.height)),
+                    isTrue,
+                  );
+                }
               }
             }
           }

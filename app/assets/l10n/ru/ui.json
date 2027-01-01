@@ -1537,8 +1537,8 @@
   "Backup & restore": {
     "value": "Резервное копирование"
   },
-  "Backup exported (%d bytes)": {
-    "value": "Резервная копия экспортирована (%d байт)"
+  "Backup handed to the selected app (%d bytes)": {
+    "value": "Резервная копия передана выбранному приложению (%d байт)"
   },
   "Badge in list (regex)": {
     "value": "Значок в списке (regex)"
@@ -2250,6 +2250,24 @@
   },
   "Copy URI": {
     "value": "Копировать URI"
+  },
+  "Link hidden": {
+    "value": "Ссылка скрыта"
+  },
+  "Show URL": {
+    "value": "Показать ссылку"
+  },
+  "Hide URL": {
+    "value": "Скрыть ссылку"
+  },
+  "Could not copy URL": {
+    "value": "Не удалось скопировать ссылку"
+  },
+  "Unencrypted JSON backup. Server lists may contain private subscription links, passwords and keys.": {
+    "value": "JSON-бэкап без шифрования. Списки серверов могут содержать приватные ссылки подписок, пароли и ключи."
+  },
+  "Unencrypted JSON backup. Keep private settings safe.": {
+    "value": "JSON-бэкап без шифрования. Храните настройки в безопасном месте."
   },
   "Copy URL": {
     "value": "Копировать URL"
@@ -4949,8 +4967,8 @@
   "Rules changed. Refresh the subscription to apply them.": {
     "value": "Правила изменены. Обновите подписку, чтобы применить их."
   },
-  "Rules exported": {
-    "value": "Правила экспортированы"
+  "Rules handed to the selected app.": {
+    "value": "Правила переданы выбранному приложению."
   },
   "Rules menu": {
     "value": "Меню правил"
@@ -5987,6 +6005,9 @@
   "Subscriptions updated: %s": {
     "value": "Подписки обновлены: %s"
   },
+  "Subscriptions: %d updated · %d failed": {
+    "value": "Подписки: обновлено %d · не удалось %d"
+  },
   "Subscriptions and rule sets updated: %s": {
     "value": "Подписки и наборы правил обновлены: %s"
   },
@@ -6016,6 +6037,36 @@
   },
   "Substitute part": {
     "value": "Заменить часть"
+  },
+  "Summary for support": {
+    "value": "Сводка для поддержки"
+  },
+  "Preview and copy basic app status": {
+    "value": "Просмотр и копирование основного состояния приложения"
+  },
+  "Platform: %s": {
+    "value": "Платформа: %s"
+  },
+  "VPN state in app: %s": {
+    "value": "Состояние VPN в приложении: %s"
+  },
+  "Saved configuration has pending changes": {
+    "value": "Сохранённые изменения конфигурации ещё не применены"
+  },
+  "Last start reported an error": {
+    "value": "При последнем запуске возникла ошибка"
+  },
+  "Snapshot of the app state, not a connection test.": {
+    "value": "Снимок состояния приложения, без проверки подключения."
+  },
+  "Only basic app status is included. No server names, addresses, keys or logs. Review before sharing.": {
+    "value": "Только основные сведения о состоянии приложения. Без имён серверов, адресов, ключей и журналов. Проверьте перед отправкой."
+  },
+  "Copy summary": {
+    "value": "Копировать сводку"
+  },
+  "Could not copy summary": {
+    "value": "Не удалось скопировать сводку"
   },
   "Support": {
     "value": "Поддержка"
@@ -8061,6 +8112,9 @@
   },
   "Appears only while a Tailscale node has Allow Taildrop.": {
     "value": "Есть, только пока у узла Tailscale включён Allow Taildrop."
+  },
+  "Android displays up to 3 buttons. Ping needs a connected proxy route and a free slot; switch off another button if needed.": {
+    "value": "Android показывает не больше трёх кнопок. Для пинга нужен подключённый прокси-маршрут и свободное место. При необходимости отключите другую кнопку."
   },
   "no route": {
     "value": "нет маршрута"
@@ -12456,6 +12510,36 @@
   },
   "Home screen design": {
     "value": "Дизайн главного экрана"
+  },
+  "Interface design": {
+    "value": "Дизайн интерфейса"
+  },
+  "Poster": {
+    "value": "Плакат"
+  },
+  "Section": {
+    "value": "Секция"
+  },
+  "Axis": {
+    "value": "Ось"
+  },
+  "Mosaic": {
+    "value": "Мозаика"
+  },
+  "Prism": {
+    "value": "Призма"
+  },
+  "Obsidian": {
+    "value": "Обсидиан"
+  },
+  "Atlas": {
+    "value": "Атлас"
+  },
+  "Control panel": {
+    "value": "Пульт"
+  },
+  "Form": {
+    "value": "Форма"
   },
   "Signal": {
     "value": "Сигнал"

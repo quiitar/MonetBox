@@ -8,7 +8,10 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/main.dart' show LxBoxApp, themeNotifier;
+import 'package:lxbox/models/home_design.dart';
+import 'package:lxbox/ui/theme/client_design.dart';
 import 'package:lxbox/screens/home_screen.dart';
+import 'package:lxbox/screens/app_settings_screen/widgets/appearance_tab.dart';
 import 'package:lxbox/services/debug/debug_registry.dart';
 import 'package:lxbox/services/first_run_welcome.dart';
 import 'package:lxbox/services/l10n/locale_controller.dart';
@@ -389,6 +392,15 @@ void main() {
       // second shell or VPN controller. Reduced motion keeps the hero settled.
       final controllerBeforeDesign = DebugRegistry.I.home;
       expect(_key('signal-hero-shape'), findsNothing);
+      if (_capture.isNotEmpty) {
+        for (var destination = 0; destination < 4; destination++) {
+          if (destination > 0) {
+            await _tap(tester, _key('home-tab-$destination'));
+          }
+          await _frame(tester, 'legacy-default-tab-$destination-amoled-narrow');
+        }
+        await _tap(tester, _key('home-tab-0'));
+      }
       await tester.runAsync(() => themeNotifier.setSignalHome(true));
       await _idle(tester);
       expect(_key('signal-hero-shape'), findsOneWidget);
@@ -397,6 +409,15 @@ void main() {
       expect(DebugRegistry.I.home, same(controllerBeforeDesign));
       expect(themeNotifier.accentPreset, AccentPreset.ocean);
       _rootMatches(tester, hero, oceanAmoled);
+      if (_capture.isNotEmpty) {
+        for (var destination = 0; destination < 4; destination++) {
+          if (destination > 0) {
+            await _tap(tester, _key('home-tab-$destination'));
+          }
+          await _frame(tester, 'legacy-signal-tab-$destination-amoled-narrow');
+        }
+        await _tap(tester, _key('home-tab-0'));
+      }
       await _tap(tester, _key('home-tab-1'));
       expect(add.hitTestable(), findsOneWidget);
       await _tap(tester, _key('home-tab-0'));
@@ -408,6 +429,341 @@ void main() {
       expect(hero.hitTestable(), findsOneWidget);
       expect(DebugRegistry.I.home, same(controllerBeforeDesign));
       expect(nativeCalls, isNot(contains('startVPN')));
+
+      // Exercise the product's actual Settings picker, not just the notifier.
+      // Only the three approved new systems and the two legacy styles must be
+      // visible. The same Home/controller survives every user selection.
+      const approved = [
+        HomeDesign.editorial,
+        HomeDesign.instrument,
+        HomeDesign.mosaic,
+      ];
+      final rootStyleSignatures = <Object>{};
+      for (final design in approved) {
+        await _tap(tester, _key('home-tab-3'));
+        await _tap(tester, _key('settings-appearance'));
+        final appearance = find.byType(AppearanceTab);
+        final selector = _key('home-design-${design.name}');
+        final scroll = find
+            .descendant(of: appearance, matching: find.byType(Scrollable))
+            .first;
+        await tester.scrollUntilVisible(selector, 130, scrollable: scroll);
+        await _until(
+          tester,
+          () =>
+              selector.evaluate().isNotEmpty &&
+              tester.widget<RadioListTile<HomeDesign>>(selector).enabled ==
+                  true,
+          reason: 'Actual appearance chooser is loaded',
+        );
+        final visibleOptions = find.byWidgetPredicate(
+          (widget) => widget is RadioListTile<HomeDesign>,
+        );
+        expect(visibleOptions, findsNWidgets(5));
+        expect(
+          {
+            for (final tile in tester.widgetList<RadioListTile<HomeDesign>>(
+              visibleOptions,
+            ))
+              tile.value,
+          },
+          {HomeDesign.standard, HomeDesign.signal, ...approved},
+        );
+        await tester.ensureVisible(selector);
+        await _idle(tester);
+        expect(selector.hitTestable(), findsOneWidget);
+        await tester.runAsync(() async => tester.tap(selector));
+        await _until(
+          tester,
+          () => themeNotifier.homeDesign == design,
+          reason: 'Picker selected the approved design',
+        );
+        expect(
+          tester.widget<RadioListTile<HomeDesign>>(selector).selected,
+          isTrue,
+        );
+        await tester.binding.handlePopRoute();
+        await _idle(tester);
+        await _tap(tester, _key('home-tab-0'));
+        await _idle(tester);
+        expect(_key('client-home-layout-${design.name}'), findsOneWidget);
+        expect(_key('client-action-${design.name}'), findsOneWidget);
+        final action = _key('client-action-${design.name}');
+        expect(ClientDesign.of(tester.element(action)), design);
+        final designTheme = Theme.of(tester.element(action));
+        expect(designTheme.colorScheme, oceanAmoled.colorScheme);
+        expect(themeNotifier.accentPreset, AccentPreset.ocean);
+        expect(themeNotifier.appearanceMode, ExpressiveAppearance.amoled);
+        expect(themeNotifier.dynamicColor, isFalse);
+        final scheme = designTheme.colorScheme;
+        expect(
+          _contrast(scheme.primary, scheme.onPrimary),
+          greaterThanOrEqualTo(4.5),
+        );
+        expect(
+          _contrast(scheme.surface, scheme.onSurface),
+          greaterThanOrEqualTo(4.5),
+        );
+        rootStyleSignatures.add((
+          designTheme.cardTheme.shape,
+          designTheme.inputDecorationTheme.border,
+          designTheme.textTheme.titleLarge,
+          designTheme.appBarTheme.shape,
+        ));
+        await _frame(
+          tester,
+          'client-design-${design.name}-tab-0-amoled-narrow',
+        );
+        expect(tester.state(home), same(homeState));
+        expect(DebugRegistry.I.home, same(controllerBeforeDesign));
+        await _tap(tester, _key('home-tab-1'));
+        expect(add.hitTestable(), findsOneWidget);
+        await _frame(
+          tester,
+          'client-design-${design.name}-tab-1-amoled-narrow',
+        );
+        await _tap(tester, _key('home-tab-2'));
+        expect(_key('routes-workspace'), findsOneWidget);
+        await _frame(
+          tester,
+          'client-design-${design.name}-tab-2-amoled-narrow',
+        );
+        await _tap(tester, _key('home-tab-3'));
+        expect(_key('settings-hub'), findsOneWidget);
+        await _frame(
+          tester,
+          'client-design-${design.name}-tab-3-amoled-narrow',
+        );
+        await _tap(tester, _key('home-tab-0'));
+        expect(action, findsOneWidget);
+        expect(nativeCalls, isNot(contains('startVPN')));
+        await _frame(tester, 'client-design-${design.name}-amoled-narrow');
+        if (_capture.isNotEmpty) {
+          tester.view.physicalSize = const Size(400, 840);
+          tester.platformDispatcher.textScaleFactorTestValue = 1;
+          await tester.runAsync(() async {
+            await themeNotifier.setAppearanceMode(ExpressiveAppearance.light);
+            await LocaleController.I.bootstrap('ru');
+          });
+          await _idle(tester);
+          for (var destination = 0; destination < 4; destination++) {
+            if (destination > 0) {
+              await _tap(tester, _key('home-tab-$destination'));
+            }
+            await _frame(
+              tester,
+              'client-design-${design.name}-tab-$destination-light',
+            );
+          }
+          await _tap(tester, _key('home-tab-0'));
+          tester.view.physicalSize = const Size(320, 680);
+          tester.platformDispatcher.textScaleFactorTestValue = 1.7;
+          await tester.runAsync(() async {
+            await themeNotifier.setAppearanceMode(ExpressiveAppearance.amoled);
+            await LocaleController.I.bootstrap('en');
+          });
+          await _idle(tester);
+        }
+      }
+      expect(
+        rootStyleSignatures,
+        hasLength(3),
+        reason: 'Different shared Material component styling, not just colors',
+      );
+      // Settings must remain usable when the landscape IME leaves only a
+      // small body viewport. Keep the actual dock and every design mounted.
+      await tester.runAsync(() async {
+        if (_capture.isEmpty) {
+          final fonts = FontLoader('Onest');
+          for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+            fonts.addFont(
+              Future.value(
+                ByteData.sublistView(
+                  File('assets/fonts/Onest-$weight.ttf').readAsBytesSync(),
+                ),
+              ),
+            );
+          }
+          await fonts.load();
+        }
+        await LocaleController.I.bootstrap('ru');
+      });
+      expect(getLocalText.s('Settings'), isNot('Settings'));
+      for (final (size, scale) in [
+        (const Size(840, 360), 1.7),
+        (const Size(400, 840), 1.0),
+      ]) {
+        tester.view.physicalSize = size;
+        tester.view.padding = const FakeViewPadding(left: 16, right: 16);
+        tester.platformDispatcher.textScaleFactorTestValue = scale;
+        await _idle(tester);
+        for (final design in approved) {
+          await tester.runAsync(() => themeNotifier.setHomeDesign(design));
+          await _idle(tester);
+          for (var destination = 0; destination < 4; destination++) {
+            if (destination > 0) {
+              await _tap(tester, _key('home-tab-$destination'));
+            }
+            final visible = switch (destination) {
+              0 => hero,
+              1 => _key('servers-add'),
+              2 => _key('routes-workspace'),
+              _ => _key('settings-hub'),
+            };
+            expect(visible, findsOneWidget);
+            if (destination < 2) {
+              await tester.ensureVisible(visible);
+              await _idle(tester);
+              expect(visible.hitTestable(), findsOneWidget);
+            }
+            for (var i = 0; i < 4; i++) {
+              final rect = tester.getRect(_key('home-tab-$i'));
+              expect(rect.width, greaterThanOrEqualTo(48));
+              expect(rect.height, greaterThanOrEqualTo(48));
+              expect(rect.right, lessThanOrEqualTo(size.width));
+              expect(rect.bottom, lessThanOrEqualTo(size.height));
+            }
+          }
+          await _tap(tester, _key('settings-search'));
+          final field = _key('settings-search-input');
+          final query = getLocalText.s('Appearance');
+          await tester.enterText(field, query);
+          await _idle(tester);
+          expect(tester.widget<TextField>(field).decoration!.isDense, isNull);
+          final editable = find.descendant(
+            of: field,
+            matching: find.byType(EditableText),
+          );
+          expect(
+            tester.widget<EditableText>(editable).focusNode.hasFocus,
+            isTrue,
+          );
+          tester.view.viewInsets = FakeViewPadding(bottom: size.height * .60);
+          await _idle(tester);
+          expect(field.hitTestable(), findsOneWidget);
+          expect(
+            tester.getRect(field).bottom,
+            lessThanOrEqualTo(size.height * .40),
+          );
+          expect(tester.widget<TextField>(field).controller!.text, query);
+          expect(
+            tester.widget<EditableText>(editable).focusNode.hasFocus,
+            isTrue,
+          );
+          final editedQuery = '$query ';
+          await tester.enterText(field, editedQuery);
+          await _idle(tester);
+          expect(tester.widget<TextField>(field).controller!.text, editedQuery);
+          expect(
+            tester.widget<EditableText>(editable).focusNode.hasFocus,
+            isTrue,
+          );
+          final result = _key('settings-appearance');
+          final compactBar = _key('settings-compact-search-bar');
+          expect(compactBar, size.width == 840 ? findsOneWidget : findsNothing);
+          if (compactBar.evaluate().isNotEmpty) {
+            final label = find.descendant(
+              of: field,
+              matching: find.text(getLocalText.s('Search')),
+            );
+            expect(label, findsOneWidget);
+            final labelRect = tester.getRect(label);
+            final viewport = tester.getRect(compactBar);
+            if (_capture.isNotEmpty) {
+              debugPrint(
+                'IME LABEL ${design.name} label=$labelRect viewport=$viewport field=${tester.getRect(field)}',
+              );
+              await _frame(tester, 'settings-ime-${design.name}-field');
+            }
+            expect(
+              tester.getRect(field).top,
+              greaterThanOrEqualTo(viewport.top),
+            );
+            expect(
+              tester.getRect(field).bottom,
+              lessThanOrEqualTo(viewport.bottom),
+            );
+            expect(
+              labelRect.top,
+              greaterThanOrEqualTo(viewport.top),
+              reason:
+                  'floating label for ${design.name} is inside the visible toolbar',
+            );
+            expect(labelRect.bottom, lessThanOrEqualTo(viewport.bottom));
+            expect(
+              MediaQuery.textScalerOf(tester.element(field)).scale(10),
+              closeTo(scale * 10, .01),
+            );
+            final clear = find.descendant(
+              of: field,
+              matching: find.byTooltip(getLocalText.s('Clear')),
+            );
+            expect(clear.hitTestable(), findsOneWidget);
+            expect(_key('settings-search').hitTestable(), findsOneWidget);
+          }
+          final resultsList = find.byKey(
+            const PageStorageKey('settings-search-results'),
+          );
+          expect(resultsList, findsOneWidget);
+          if (compactBar.evaluate().isNotEmpty) {
+            expect(
+              tester.getSize(resultsList).height,
+              greaterThanOrEqualTo(48),
+            );
+          }
+          final scroll = find
+              .descendant(of: resultsList, matching: find.byType(Scrollable))
+              .first;
+          final position = tester.state<ScrollableState>(scroll).position;
+          for (var i = 0; i < 10 && result.evaluate().isEmpty; i++) {
+            final next = (position.pixels + 50)
+                .clamp(0, position.maxScrollExtent)
+                .toDouble();
+            if (next == position.pixels) break;
+            position.jumpTo(next);
+            await tester.pump();
+          }
+          expect(result, findsOneWidget);
+          await tester.ensureVisible(result);
+          await _idle(tester);
+          expect(result.hitTestable(), findsOneWidget);
+          final resultOffset = position.pixels;
+          await tester.ensureVisible(field);
+          await _idle(tester);
+          expect(field.hitTestable(), findsOneWidget);
+          if (compactBar.evaluate().isNotEmpty) {
+            expect(
+              position.pixels,
+              resultOffset,
+              reason: 'focus must not scroll the results away',
+            );
+            if (_capture.isNotEmpty) {
+              await _frame(tester, 'settings-ime-${design.name}-result');
+            }
+          }
+          tester.view.resetViewInsets();
+          FocusManager.instance.primaryFocus?.unfocus();
+          await _idle(tester);
+          expect(tester.widget<TextField>(field).controller!.text, editedQuery);
+          expect(tester.widget<TextField>(field).decoration!.isDense, isNull);
+          await _tap(tester, _key('settings-search'));
+          await _tap(tester, _key('home-tab-0'));
+          expect(tester.state(home), same(homeState));
+          expect(nativeCalls, isNot(contains('startVPN')));
+        }
+      }
+      await tester.runAsync(() => LocaleController.I.bootstrap('en'));
+      tester.view.physicalSize = const Size(320, 680);
+      tester.view.padding = const FakeViewPadding(top: 24, bottom: 24);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.7;
+      await _idle(tester);
+
+      await tester.runAsync(
+        () => themeNotifier.setHomeDesign(HomeDesign.standard),
+      );
+      await _idle(tester);
+      expect(_key('signal-hero-shape'), findsNothing);
+      expect(DebugRegistry.I.home, same(controllerBeforeDesign));
 
       // System appearance follows the platform while retaining the accent.
       await tester.runAsync(

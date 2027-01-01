@@ -44,10 +44,11 @@ class WgPeersSection extends StatefulWidget {
 
 class _WgPeersSectionState extends State<WgPeersSection> {
   CcWireGuardStatus? _status;
-  final _tracker = WgTrafficTracker();
+  var _tracker = WgTrafficTracker();
   Map<String, WgTrafficSample> _traffic = const {};
   Timer? _timer;
   bool _inFlight = false;
+  int _pollEpoch = 0;
 
   /// Ядро ответило отказом, который опросом не лечится.
   bool _stopped = false;
@@ -59,7 +60,9 @@ class _WgPeersSectionState extends State<WgPeersSection> {
     super.initState();
     _lifecycle = AppLifecycleListener(
       onStateChange: (s) {
-        _foreground = s == AppLifecycleState.resumed;
+        final foreground = s == AppLifecycleState.resumed;
+        if (_foreground != foreground) _pollEpoch++;
+        _foreground = foreground;
         _sync();
       },
     );
@@ -69,10 +72,14 @@ class _WgPeersSectionState extends State<WgPeersSection> {
   @override
   void didUpdateWidget(WgPeersSection old) {
     super.didUpdateWidget(old);
-    if (old.tag != widget.tag) {
-      _stopped = false;
+    final tagChanged = old.tag != widget.tag;
+    if (tagChanged || old.tunnelUp != widget.tunnelUp) {
+      _pollEpoch++;
       _status = null;
+      _tracker = WgTrafficTracker();
+      _traffic = const {};
     }
+    if (tagChanged) _stopped = false;
     _sync();
   }
 
@@ -99,13 +106,16 @@ class _WgPeersSectionState extends State<WgPeersSection> {
     unawaited(_poll());
   }
 
+  bool _canApply(int epoch) => mounted && _shouldPoll && epoch == _pollEpoch;
+
   Future<void> _poll() async {
     if (_inFlight || !_shouldPoll) return;
     _inFlight = true;
+    final epoch = _pollEpoch;
     try {
       final fetch = widget.fetch ?? CcChannel.instance.getWireGuardStatus;
       final st = await fetch(widget.tag);
-      if (!mounted) return;
+      if (!_canApply(epoch)) return;
       final now = _nowUnix();
       final traffic = <String, WgTrafficSample>{
         for (final p in st.peers)
@@ -121,7 +131,7 @@ class _WgPeersSectionState extends State<WgPeersSection> {
         _traffic = traffic;
       });
     } on PlatformException catch (e) {
-      if (!mounted) return;
+      if (!_canApply(epoch)) return;
       final fatal =
           e.code == CcStatusError.unimplemented ||
           e.code == CcStatusError.notFound ||
@@ -133,6 +143,7 @@ class _WgPeersSectionState extends State<WgPeersSection> {
       }
       setState(() => _status = null);
     } on MissingPluginException {
+      if (!_canApply(epoch)) return;
       _stopped = true;
       _timer?.cancel();
       _timer = null;

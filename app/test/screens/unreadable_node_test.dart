@@ -138,6 +138,21 @@ void main() {
       ws.whereType<RegistryWarning>().firstWhere((w) => w.code == code).message();
 
   final unreadable = find.byKey(const ValueKey('node-unreadable'));
+  final deleteUnreadable = find.byKey(const ValueKey('node-unreadable-delete'));
+
+  Future<void> revealDelete(WidgetTester tester) async {
+    final scroll = find
+        .descendant(
+          of: unreadable,
+          matching: find.byWidgetPredicate(
+            (w) => w is Scrollable && w.axisDirection == AxisDirection.down,
+          ),
+        )
+        .first;
+    await tester.scrollUntilVisible(deleteUnreadable, 200, scrollable: scroll);
+    await tester.pumpAndSettle();
+    expect(deleteUnreadable.hitTestable(), findsOneWidget);
+  }
 
   _cases.forEach((name, c0) {
     final (record, code) = c0;
@@ -180,8 +195,7 @@ void main() {
               .controller
               .text,
           raw);
-      expect(find.byKey(const ValueKey('node-unreadable-delete')),
-          findsOneWidget);
+      await revealDelete(tester);
     });
 
     test('$name: запись не меняется, член папки — тоже', () {
@@ -241,7 +255,8 @@ void main() {
     final c = await load(tester, [_cases['chain-hop из JSON']!.$1]);
     await tester.pumpWidget(screen(c));
     await settle(tester, unreadable);
-    await tester.tap(find.byKey(const ValueKey('node-unreadable-delete')));
+    await revealDelete(tester);
+    await tester.tap(deleteUnreadable);
     await settle(tester, find.byType(AlertDialog));
     await tester.tap(find.descendant(
         of: find.byType(AlertDialog), matching: find.text('Delete')));

@@ -929,33 +929,76 @@ class _DnsSettingsTabState extends State<DnsSettingsTab>
         const Divider(height: 32),
 
         // --- Strategy ---
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: Text(getLocalText.s("Strategy")),
-          trailing: DropdownButton<String>(
-            // Пусто — «не задано» (ключа `dns.strategy` в конфиге нет);
-            // значение вне списка показывается так же и в хранилище
-            // остаётся до сохранения экрана.
-            value: ['prefer_ipv4', 'prefer_ipv6', 'ipv4_only', 'ipv6_only'].contains(_strategy)
-                ? _strategy : '',
-            items: [
-              DropdownMenuItem(value: '', child: Text(getLocalText.s("Not set (default)"))),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final title = getLocalText.s("Strategy");
+            final items = [
+              DropdownMenuItem(
+                value: '',
+                child: Text(getLocalText.s("Not set (default)")),
+              ),
               const DropdownMenuItem(value: 'prefer_ipv4', child: Text('prefer_ipv4')), // l10n-exempt: sing-box wire value
               const DropdownMenuItem(value: 'prefer_ipv6', child: Text('prefer_ipv6')), // l10n-exempt: sing-box wire value
               const DropdownMenuItem(value: 'ipv4_only', child: Text('ipv4_only')), // l10n-exempt: sing-box wire value
               const DropdownMenuItem(value: 'ipv6_only', child: Text('ipv6_only')), // l10n-exempt: sing-box wire value
-            ],
-            onChanged: (v) { if (v != null) setState(() { _strategy = v; _markDirty(); }); },
-          ),
+            ];
+            final titleStyle = theme.listTileTheme.titleTextStyle ??
+                theme.textTheme.titleMedium;
+            double textWidth(String value, TextStyle? style) {
+              final painter = TextPainter(
+                text: TextSpan(text: value, style: style),
+                textDirection: Directionality.of(context),
+                textScaler: MediaQuery.textScalerOf(context),
+                maxLines: 1,
+              )..layout();
+              final width = painter.width;
+              painter.dispose();
+              return width;
+            }
+            final titleWidth = textWidth(title, titleStyle);
+            final inline = items.every((item) =>
+                titleWidth +
+                    textWidth((item.child as Text).data!, theme.textTheme.titleMedium) +
+                    48 <=
+                constraints.maxWidth);
+            final dropdown = DropdownButton<String>(
+              isExpanded: !inline,
+              itemHeight: inline ? kMinInteractiveDimension : null,
+              // Пусто — «не задано» (ключа `dns.strategy` в конфиге нет);
+              // значение вне списка показывается так же и в хранилище
+              // остаётся до сохранения экрана.
+              value: ['prefer_ipv4', 'prefer_ipv6', 'ipv4_only', 'ipv6_only']
+                      .contains(_strategy)
+                  ? _strategy
+                  : '',
+              items: items,
+              onChanged: (v) {
+                if (v != null) {
+                  setState(() {
+                    _strategy = v;
+                    _markDirty();
+                  });
+                }
+              },
+            );
+            return ListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(title),
+              trailing: inline ? dropdown : null,
+              subtitle: inline ? null : dropdown,
+            );
+          },
         ),
 
         const Divider(height: 32),
 
         // --- DNS Rules (§061 dns-rules-refactor) ---
-        Row(
+        OverflowBar(
+          spacing: 8,
+          overflowSpacing: 4,
+          alignment: MainAxisAlignment.spaceBetween,
           children: [
             Text(getLocalText.s("DNS Rules"), style: theme.textTheme.titleMedium),
-            const Spacer(),
             TextButton.icon(
               onPressed: _addUserRule,
               icon: const Icon(Icons.add, size: 18),

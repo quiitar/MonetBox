@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import '../../../services/l10n/locale_controller.dart';
@@ -12,6 +14,7 @@ const Map<String, String> kNotificationButtonPrefKeys = {
   'stop': NativePrefsKeys.notificationStop,
   'restart': NativePrefsKeys.notificationRestart,
   'send': NativePrefsKeys.notificationSend,
+  'ping': NativePrefsKeys.notificationPing,
 };
 
 /// Кнопки уведомления из хранилища (дефолт — все включены).
@@ -208,6 +211,14 @@ class GeneralTab extends StatelessWidget {
               getLocalText.s("Send"),
               subtitle: getLocalText.s("Appears only while a Tailscale node has Allow Taildrop."),
             ),
+            _notificationButton(
+              'ping',
+              Icons.network_ping,
+              getLocalText.s("Ping"),
+              subtitle: getLocalText.s(
+                "Android displays up to 3 buttons. Ping needs a connected proxy route and a free slot; switch off another button if needed.",
+              ),
+            ),
           ],
         ),
         SettingsIsland(
@@ -301,9 +312,11 @@ class PingConcurrencyTile extends StatefulWidget {
 }
 
 class _PingConcurrencyTileState extends State<PingConcurrencyTile> {
-  late final TextEditingController _ctl =
-      TextEditingController(text: '${widget.value}');
+  late final TextEditingController _ctl = TextEditingController(
+    text: '${widget.value}',
+  );
   final _focus = FocusNode();
+  final _fieldKey = GlobalKey();
 
   @override
   void initState() {
@@ -340,56 +353,40 @@ class _PingConcurrencyTileState extends State<PingConcurrencyTile> {
       _ctl.text = '${widget.value}';
       return;
     }
-    final clamped = parsed.clamp(SettingsStorage.pingConcurrencyMin,
-        SettingsStorage.pingConcurrencyMax);
+    final clamped = parsed.clamp(
+      SettingsStorage.pingConcurrencyMin,
+      SettingsStorage.pingConcurrencyMax,
+    );
     _ctl.text = '$clamped';
     if (clamped != widget.value) widget.onChanged(clamped);
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isDefault = widget.value == SettingsStorage.pingConcurrencyDefault;
-    return ListTile(
-      key: const ValueKey('ping-concurrency'),
-      leading: const Icon(Icons.stacked_line_chart),
-      title: Text(getLocalText.s("Parallel checks")),
-      subtitle: Text(getLocalText.s(
-          "How many servers the ping and Test servers measure at once. Fewer requests look quieter to the network, more finish faster. Range %1\$d..%2\$d, default %3\$d",
-          SettingsStorage.pingConcurrencyMin,
-          SettingsStorage.pingConcurrencyMax,
-          SettingsStorage.pingConcurrencyDefault)),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 56,
-            child: TextField(
-              controller: _ctl,
-              focusNode: _focus,
-              enabled: widget.enabled,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              decoration: const InputDecoration(
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              onSubmitted: _commit,
-            ),
-          ),
-          IconButton(
-            tooltip: getLocalText.s("Reset to default"),
-            icon: const Icon(Icons.restart_alt),
-            onPressed: widget.enabled && !isDefault
-                ? () {
-                    _ctl.text = '${SettingsStorage.pingConcurrencyDefault}';
-                    widget.onChanged(null);
-                  }
-                : null,
-          ),
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => _NumericSettingTile(
+    tileKey: const ValueKey('ping-concurrency'),
+    fieldKey: _fieldKey,
+    icon: Icons.stacked_line_chart,
+    title: getLocalText.s("Parallel checks"),
+    subtitle: getLocalText.s(
+      "How many servers the ping and Test servers measure at once. Fewer requests look quieter to the network, more finish faster. Range %1\$d..%2\$d, default %3\$d",
+      SettingsStorage.pingConcurrencyMin,
+      SettingsStorage.pingConcurrencyMax,
+      SettingsStorage.pingConcurrencyDefault,
+    ),
+    value: widget.value,
+    baseFieldWidth: 56,
+    controller: _ctl,
+    focusNode: _focus,
+    enabled: widget.enabled,
+    onSubmitted: _commit,
+    onReset:
+        widget.enabled && widget.value != SettingsStorage.pingConcurrencyDefault
+        ? () {
+            _ctl.text = '${SettingsStorage.pingConcurrencyDefault}';
+            widget.onChanged(null);
+          }
+        : null,
+  );
 }
 
 /// Строка «Node budget»: общий лимит узлов приложения, числовое поле + сброс
@@ -412,9 +409,11 @@ class NodeBudgetTile extends StatefulWidget {
 }
 
 class _NodeBudgetTileState extends State<NodeBudgetTile> {
-  late final TextEditingController _ctl =
-      TextEditingController(text: '${widget.value}');
+  late final TextEditingController _ctl = TextEditingController(
+    text: '${widget.value}',
+  );
   final _focus = FocusNode();
+  final _fieldKey = GlobalKey();
 
   @override
   void initState() {
@@ -459,58 +458,209 @@ class _NodeBudgetTileState extends State<NodeBudgetTile> {
   }
 
   @override
-  Widget build(BuildContext context) {
-    final isDefault = widget.value == SettingsStorage.nodeBudgetDefault;
-    final scheme = Theme.of(context).colorScheme;
-    return ListTile(
-      key: const ValueKey('node-budget'),
-      leading: const Icon(Icons.dns_outlined),
-      title: Text(getLocalText.s("Node budget")),
-      subtitle: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2, right: 4),
-            child: Icon(Icons.warning_amber_rounded,
-                size: 14, color: scheme.error),
-          ),
-          Expanded(
-            child: Text(getLocalText.s(
-                "Above %d the app may freeze or be killed by the system",
-                SettingsStorage.nodeBudgetDefault)),
-          ),
-        ],
-      ),
-      trailing: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          SizedBox(
-            width: 72,
-            child: TextField(
-              controller: _ctl,
-              focusNode: _focus,
-              enabled: widget.enabled,
-              keyboardType: TextInputType.number,
-              textAlign: TextAlign.center,
-              decoration: const InputDecoration(
-                isDense: true,
-                border: OutlineInputBorder(),
-              ),
-              onSubmitted: _commit,
-            ),
-          ),
-          IconButton(
-            tooltip: getLocalText.s("Reset to default"),
-            icon: const Icon(Icons.restart_alt),
-            onPressed: widget.enabled && !isDefault
-                ? () {
-                    _ctl.text = '${SettingsStorage.nodeBudgetDefault}';
-                    widget.onChanged(null);
-                  }
-                : null,
-          ),
-        ],
-      ),
-    );
+  Widget build(BuildContext context) => _NumericSettingTile(
+    tileKey: const ValueKey('node-budget'),
+    fieldKey: _fieldKey,
+    icon: Icons.dns_outlined,
+    title: getLocalText.s("Node budget"),
+    subtitle: getLocalText.s(
+      "Above %d the app may freeze or be killed by the system",
+      SettingsStorage.nodeBudgetDefault,
+    ),
+    warning: true,
+    value: widget.value,
+    baseFieldWidth: 72,
+    controller: _ctl,
+    focusNode: _focus,
+    enabled: widget.enabled,
+    onSubmitted: _commit,
+    onReset: widget.enabled && widget.value != SettingsStorage.nodeBudgetDefault
+        ? () {
+            _ctl.text = '${SettingsStorage.nodeBudgetDefault}';
+            widget.onChanged(null);
+          }
+        : null,
+  );
+}
+
+/// The two inline numeric editors keep their label and warning readable when
+/// a phone window or enlarged type cannot fit the original trailing controls.
+class _NumericSettingTile extends StatelessWidget {
+  const _NumericSettingTile({
+    required this.tileKey,
+    required this.fieldKey,
+    required this.icon,
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.baseFieldWidth,
+    required this.controller,
+    required this.focusNode,
+    required this.enabled,
+    required this.onSubmitted,
+    required this.onReset,
+    this.warning = false,
+  });
+
+  final Key tileKey;
+  final Key fieldKey;
+  final IconData icon;
+  final String title;
+  final String subtitle;
+  final int value;
+  final double baseFieldWidth;
+  final TextEditingController controller;
+  final FocusNode focusNode;
+  final bool enabled;
+  final ValueChanged<String> onSubmitted;
+  final VoidCallback? onReset;
+  final bool warning;
+
+  double _measure(
+    BuildContext context,
+    String text,
+    TextStyle? style, {
+    bool minimum = false,
+  }) {
+    final painter = TextPainter(
+      text: TextSpan(text: text, style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+      locale: Localizations.maybeLocaleOf(context),
+    )..layout();
+    try {
+      return minimum ? painter.minIntrinsicWidth : painter.width;
+    } finally {
+      painter.dispose();
+    }
   }
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, bounds) {
+      final theme = Theme.of(context);
+      final tiles = ListTileTheme.of(context);
+      final direction = Directionality.of(context);
+      final titleStyle =
+          tiles.titleTextStyle ??
+          (theme.useMaterial3
+              ? theme.textTheme.bodyLarge
+              : theme.textTheme.titleMedium);
+      final subtitleStyle =
+          tiles.subtitleTextStyle ?? theme.textTheme.bodyMedium;
+      final inputStyle = theme.useMaterial3
+          ? theme.textTheme.bodyLarge
+          : theme.textTheme.titleMedium;
+      final inputPadding =
+          theme.inputDecorationTheme.contentPadding ??
+          const EdgeInsets.symmetric(horizontal: 12);
+      // In addition to content padding, InputDecorator reserves an input gap
+      // on each side. Leave room for those gaps and the editing caret.
+      final fieldWidth = math
+          .max(
+            baseFieldWidth,
+            _measure(context, '$value', inputStyle) +
+                inputPadding.resolve(direction).horizontal +
+                12,
+          )
+          .ceilToDouble();
+      final labelWidth = math
+          .max(
+            96.0,
+            math.max(
+              _measure(context, title, titleStyle, minimum: true),
+              _measure(context, subtitle, subtitleStyle, minimum: true) +
+                  (warning ? 18 : 0),
+            ),
+          )
+          .ceilToDouble();
+      final tilePadding =
+          tiles.contentPadding ??
+          (theme.useMaterial3
+              ? const EdgeInsetsDirectional.only(start: 16, end: 24)
+              : const EdgeInsets.symmetric(horizontal: 16));
+      final leadingWidth = math.max(
+        tiles.minLeadingWidth ?? (theme.useMaterial3 ? 24.0 : 40.0),
+        IconTheme.of(context).size ?? 24.0,
+      );
+      final gap = math.max(
+        0.0,
+        (tiles.horizontalTitleGap ?? 16) +
+            (tiles.visualDensity ?? theme.visualDensity).horizontal * 2,
+      );
+      final stacked =
+          bounds.maxWidth <
+          tilePadding.resolve(direction).horizontal +
+              leadingWidth +
+              gap * 2 +
+              labelWidth +
+              fieldWidth +
+              48;
+
+      final details = warning
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Padding(
+                  padding: const EdgeInsetsDirectional.only(top: 2, end: 4),
+                  child: Icon(
+                    Icons.warning_amber_rounded,
+                    size: 14,
+                    color: theme.colorScheme.error,
+                  ),
+                ),
+                Expanded(child: Text(subtitle)),
+              ],
+            )
+          : Text(subtitle);
+      final field = TextField(
+        key: fieldKey,
+        controller: controller,
+        focusNode: focusNode,
+        enabled: enabled,
+        keyboardType: TextInputType.number,
+        textAlign: TextAlign.center,
+        decoration: const InputDecoration(
+          isDense: true,
+          border: OutlineInputBorder(),
+        ),
+        onSubmitted: onSubmitted,
+      );
+      final reset = IconButton(
+        tooltip: getLocalText.s("Reset to default"),
+        icon: const Icon(Icons.restart_alt),
+        style: stacked
+            ? IconButton.styleFrom(
+                minimumSize: const Size.square(48),
+                visualDensity: VisualDensity.standard,
+                tapTargetSize: MaterialTapTargetSize.padded,
+              )
+            : null,
+        onPressed: onReset,
+      );
+      Widget editor() => Row(
+        mainAxisSize: stacked ? MainAxisSize.max : MainAxisSize.min,
+        children: [
+          if (stacked)
+            Expanded(child: field)
+          else
+            SizedBox(width: fieldWidth, child: field),
+          reset,
+        ],
+      );
+      return ListTile(
+        key: tileKey,
+        leading: stacked ? null : Icon(icon),
+        title: Text(title),
+        subtitle: stacked
+            ? Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [details, const SizedBox(height: 8), editor()],
+              )
+            : details,
+        trailing: stacked ? null : editor(),
+      );
+    },
+  );
 }

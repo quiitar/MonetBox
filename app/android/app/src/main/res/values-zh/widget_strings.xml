@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="widget_compact_name">MonetBox · 控制</string>
+    <string name="widget_compact_description">紧凑的一键 VPN 控制。</string>
+    <string name="widget_dashboard_name">MonetBox · 控制站</string>
+    <string name="widget_dashboard_description">自定义 VPN 状态和控制卡片。</string>
+    <string name="widget_customize">自定义小组件</string>
+    <string name="widget_editor_title">个性化你的组件</string>
+    <string name="widget_editor_subtitle">选择桌面小组件的外观。每个组件都有独立的样式。</string>
+    <string name="widget_preview_label">外观预览</string>
+    <string name="widget_preview_hint">仅预览，不会连接 VPN</string>
+    <string name="widget_preview_compact_hint">当前尺寸仅能容纳 VPN 控制。放大控制站以显示状态和外观设置。</string>
+    <string name="widget_preview_controls_hint">当前尺寸仅能容纳控制按钮。放大控制站以显示文字。</string>
+    <string name="widget_theme">外观</string>
+    <string name="widget_accent">强调色</string>
+    <string name="widget_shape">控制按钮形状</string>
+    <string name="widget_show_status">显示连接状态</string>
+    <string name="widget_surface_system">系统</string>
+    <string name="widget_surface_light">浅色</string>
+    <string name="widget_surface_dark">深色</string>
+    <string name="widget_surface_amoled">AMOLED</string>
+    <string name="widget_accent_system">壁纸</string>
+    <string name="widget_accent_copper">铜色</string>
+    <string name="widget_accent_ocean">海洋</string>
+    <string name="widget_accent_forest">森林</string>
+    <string name="widget_accent_iris">鸢尾</string>
+    <string name="widget_accent_rose">玫瑰</string>
+    <string name="widget_accent_slate">石板</string>
+    <string name="widget_shape_signal">信号</string>
+    <string name="widget_shape_classic">经典</string>
+    <string name="widget_save">应用</string>
+    <string name="widget_cancel">取消</string>
+    <string name="widget_vpn_label">VPN</string>
+    <string name="widget_control_description">%1$s。%2$s VPN</string>
+    <string name="widget_save_error">无法保存小组件。请重试。</string>
+    <string name="widget_wallpaper_fallback">壁纸色适用于 Android 12 及以上。旧版本使用铜色。</string>
+    <string name="widget_style">布局样式</string>
+    <string name="widget_style_standard">标准</string>
+    <string name="widget_style_mosaic">拼贴</string>
+    <string name="widget_style_console">控制台</string>
+    <string name="widget_style_fallback_hint">当前尺寸使用标准布局。放大控制站以查看所选样式，设置会保留。</string>
+</resources>

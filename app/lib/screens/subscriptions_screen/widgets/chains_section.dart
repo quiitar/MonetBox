@@ -1,5 +1,10 @@
 import 'package:flutter/material.dart';
 
+import '../../../models/home_design.dart';
+import '../../../ui/theme/client_design.dart';
+import '../../../ui/motion/expressive_motion.dart';
+import 'server_workspace_chrome.dart';
+
 import '../../../models/source_chain.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
@@ -28,15 +33,27 @@ class ChainEntryTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    return ExpressivePressable(
-      color: theme.colorScheme.surfaceContainerLow,
-      borderRadius: BorderRadius.circular(24),
+    final colors = theme.colorScheme;
+    final design = ClientDesign.of(context);
+    final flat = design == HomeDesign.editorial;
+    final surface =
+        flat &&
+            [colors.onSurface, colors.onSurfaceVariant].every(
+              (ink) =>
+                  ExpressiveMotion.contrastRatio(colors.surface, ink) >= 4.5,
+            )
+        ? colors.surface
+        : colors.surfaceContainerLow;
+    final shape = serverRecordRadius(context, design);
+    final tile = ExpressivePressable(
+      color: surface,
+      borderRadius: shape,
       onTap: onTap,
       onLongPress: onLongPress,
       feedbackAction: ThemeFeedbackAction.sourceEdit,
       feedbackLongPressAction: ThemeFeedbackAction.sourceMenu,
       child: ListTile(
-        leading: const Icon(Icons.route_outlined),
+        leading: serverRecordMark(context, Icons.route_outlined, design),
         title: Text(chain.tag),
         subtitle: Text(getLocalText.plural('%d hops', chain.hops.length)),
         trailing: Switch(
@@ -54,5 +71,18 @@ class ChainEntryTile extends StatelessWidget {
         ),
       ),
     );
+    if (flat || design == HomeDesign.instrument) {
+      return DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: BoxDecoration(
+          borderRadius: shape,
+          border: flat
+              ? Border(bottom: BorderSide(color: colors.outlineVariant))
+              : Border.all(color: colors.outlineVariant),
+        ),
+        child: tile,
+      );
+    }
+    return tile;
   }
 }

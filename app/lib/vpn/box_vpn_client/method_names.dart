@@ -62,6 +62,8 @@ class _Methods {
   static const getNotificationRestart = 'getNotificationRestart';
   static const setNotificationSend = 'setNotificationSend';
   static const getNotificationSend = 'getNotificationSend';
+  static const setNotificationPing = 'setNotificationPing';
+  static const getNotificationPing = 'getNotificationPing';
   // §707 итер. 9 — производные множества выключенных тегов Taildrop и удаление файлов rc.3.
   static const setTaildropTags = 'setTaildropTags';
   static const deleteLegacyPrefs = 'deleteLegacyPrefs';

@@ -1,10 +1,12 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 
+import '../../models/home_design.dart';
 import '../../models/theme_appearance.dart';
 import '../../models/theme_personalization.dart';
 import '../../models/theme_feedback.dart';
 import '../../ui/motion/expressive_motion.dart';
+import '../../ui/theme/client_design.dart';
 import '../../ui/theme/expressive_theme_extension.dart';
 import '../../ui/theme/theme_feedback_scope.dart';
 import '../app_bottom_sheet.dart';
@@ -354,6 +356,32 @@ class ExpressiveIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final header = _ClientTopBarActionScope.maybeOf(context);
+    final design = ClientDesign.of(context);
+    final side = tonal
+        ? BorderSide(color: scheme.outlineVariant)
+        : BorderSide.none;
+    final shape = switch (design) {
+      HomeDesign.editorial => CircleBorder(side: side),
+      HomeDesign.instrument => RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(12),
+        side: side,
+      ),
+      HomeDesign.mosaic => const RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.only(
+          topStart: Radius.circular(18),
+          topEnd: Radius.circular(10),
+          bottomStart: Radius.circular(10),
+          bottomEnd: Radius.circular(18),
+        ),
+      ),
+      _ => const CircleBorder(),
+    };
+    final surface = switch (design) {
+      HomeDesign.editorial => Colors.transparent,
+      HomeDesign.instrument => scheme.surfaceContainerLow,
+      _ => scheme.surfaceContainerHigh,
+    };
     final button = Semantics(
       button: true,
       enabled: onPressed != null,
@@ -364,8 +392,8 @@ class ExpressiveIconButton extends StatelessWidget {
           feedbackAction: feedbackAction,
           feedbackManagedByOwner: feedbackManagedByOwner,
           allowCustomFeedback: allowCustomFeedback,
-          customBorder: const CircleBorder(),
-          color: tonal ? scheme.surfaceContainerHigh : Colors.transparent,
+          customBorder: header?.shape ?? shape,
+          color: tonal ? header?.surface ?? surface : Colors.transparent,
           child: Center(
             child: IconTheme.merge(
               data: IconThemeData(

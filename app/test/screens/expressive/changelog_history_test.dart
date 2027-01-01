@@ -35,10 +35,11 @@ void main() {
       ]);
       expect(
         history.initial('2.99.9-beta.7').version.tag,
-        'v2.27.5',
+        'v2.27.6',
         reason: 'unknown versions default to the newest included stable notes',
       );
       expect(history.bases, [
+        '2.27.6',
         '2.27.5',
         '2.27.4',
         '2.27.3',
@@ -91,6 +92,26 @@ void main() {
       'v2.27.5-rc.1',
       'v2.27.5',
     ]);
+    final ping = history.find('2.27.6-rc.1');
+    expect(ping, isNotNull);
+    expect(ping!.version.channel, ReleaseChannel.rc);
+    expect(ping.source, 'docs/releases/v2.27.6-rc.1.md');
+    expect(ping.upstream, isFalse);
+    expect(history.initial('2.27.6-rc.1'), same(ping));
+    expect(history.editions('2.27.6').map((r) => r.version.tag), [
+      'v2.27.6-rc.1',
+      'v2.27.6-rc.2',
+      'v2.27.6-rc.3',
+      'v2.27.6',
+    ]);
+    final released = history.find('2.27.6');
+    expect(released, isNotNull);
+    expect(released!.version.channel, ReleaseChannel.stable);
+    expect(released.version.revisionLabel, isNull);
+    expect(released.source, 'docs/releases/v2.27.6.md');
+    expect(released.upstream, isFalse);
+    expect(history.initial('2.27.6'), same(released));
+    expect(history.find('2.27.6-rc.4'), isNull);
   });
 
   test(
@@ -125,14 +146,110 @@ void main() {
       expect(latest.forLanguage('ru'), contains('Профиль устройства (HWID)'));
       expect(latest.forLanguage('zh'), contains('Android 8'));
       expect(GitHubOtaNotes.parse(rc, tag: 'v2.27.5'), isNull);
-      final current = File('../RELEASE_NOTES.md').readAsStringSync();
-      expect(current, File('../docs/releases/v2.27.5.md').readAsStringSync());
-      final newest = GitHubOtaNotes.parse(current, tag: 'v2.27.5');
+      final previous = File('../docs/releases/v2.27.5.md').readAsStringSync();
+      final newest = GitHubOtaNotes.parse(previous, tag: 'v2.27.5');
       expect(newest, isNotNull);
       expect(newest!.forLanguage('en'), contains('Privacy'));
       expect(newest.forLanguage('ru'), contains('Конфиденциальность'));
       expect(newest.forLanguage('zh'), contains('隐私'));
-      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.5-rc.1'), isNull);
+      expect(GitHubOtaNotes.parse(previous, tag: 'v2.27.5-rc.1'), isNull);
+      final current = File('../RELEASE_NOTES.md').readAsStringSync();
+      expect(current, File('../docs/releases/v2.27.6.md').readAsStringSync());
+      final ping = GitHubOtaNotes.parse(
+        File('../docs/releases/v2.27.6-rc.1.md').readAsStringSync(),
+        tag: 'v2.27.6-rc.1',
+      );
+      expect(ping, isNotNull);
+      expect(ping!.forLanguage('en'), contains('Notification ping'));
+      expect(ping.forLanguage('ru'), contains('Пинг в уведомлении'));
+      expect(ping.forLanguage('zh'), contains('通知栏延迟检测'));
+      final newBeta = GitHubOtaNotes.parse(
+        File('../docs/releases/v2.27.6-rc.2.md').readAsStringSync(),
+        tag: 'v2.27.6-rc.2',
+      );
+      expect(newBeta, isNotNull);
+      expect(
+        newBeta!.forLanguage('en'),
+        contains('Six optional interface designs'),
+      );
+      expect(
+        newBeta.forLanguage('ru'),
+        contains('шесть дополнительных дизайнов'),
+      );
+      expect(newBeta.forLanguage('zh'), contains('六种可选界面设计'));
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.6'), isNotNull);
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.6-rc.3'), isNull);
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.5'), isNull);
+    },
+  );
+
+  test(
+    'rc.3 OTA preview retains all three styles and every archived change',
+    () {
+      const tag = 'v2.27.6-rc.3';
+      final current = File('../docs/releases/$tag.md').readAsStringSync();
+      final notes = GitHubOtaNotes.parse(current, tag: tag);
+      expect(notes, isNotNull);
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.6-rc.2'), isNull);
+      final record = history.find(tag);
+      expect(record, isNotNull);
+      expect(history.initial(tag), same(record));
+      expect(record!.source, 'docs/releases/$tag.md');
+      final entries = record.sections.expand((s) => s.entries).toList();
+      expect(entries, hasLength(17));
+      for (final (language, names) in [
+        ('en', ['Atlas', 'Control panel', 'Form']),
+        ('ru', ['Атлас', 'Пульт', 'Форма']),
+        ('zh', ['图册', '控制台', '造型']),
+      ]) {
+        final preview = notes!.forLanguage(language);
+        expect(preview, isNotNull);
+        final bullets = preview!.split('\n\n');
+        expect(bullets, hasLength(12));
+        for (final name in names) {
+          expect(bullets.take(3).join(' '), contains(name));
+        }
+        for (final entry in entries) {
+          expect(preview, contains(entry.textFor(language)));
+        }
+      }
+    },
+  );
+
+  test(
+    'stable OTA preview contains every archived change and all nine topics',
+    () {
+      const tag = 'v2.27.6';
+      final current = File('../RELEASE_NOTES.md').readAsStringSync();
+      expect(current, File('../docs/releases/$tag.md').readAsStringSync());
+      final notes = GitHubOtaNotes.parse(current, tag: tag);
+      expect(notes, isNotNull);
+      expect(GitHubOtaNotes.parse(current, tag: 'v2.27.6-rc.3'), isNull);
+      final record = history.find(tag);
+      expect(record, isNotNull);
+      expect(history.initial(tag), same(record));
+      expect(record!.source, 'docs/releases/$tag.md');
+      expect(record.version.channel, ReleaseChannel.stable);
+      expect(record.version.revisionLabel, isNull);
+      expect(record.upstream, isFalse);
+      final entries = record.sections.expand((s) => s.entries).toList();
+      expect(entries, hasLength(31));
+      for (final (language, names) in [
+        ('en', ['Atlas', 'Control panel', 'Form', 'Signal']),
+        ('ru', ['Атлас', 'Пульт', 'Форма', 'Сигнал']),
+        ('zh', ['图册', '控制台', '造型', '信号']),
+      ]) {
+        final preview = notes!.forLanguage(language);
+        expect(preview, isNotNull);
+        final bullets = preview!.split('\n\n');
+        expect(bullets, hasLength(9));
+        for (final name in names) {
+          expect(bullets.first, contains(name));
+        }
+        for (final entry in entries) {
+          expect(preview, contains(entry.textFor(language)));
+        }
+      }
     },
   );
 
@@ -162,8 +279,9 @@ void main() {
     expect(ReleaseVersion.parse('3.2.1-rc.0'), isNull);
     expect(ReleaseVersion.parse('3.2.1-beta.3junk'), isNull);
     expect(
-      ReleaseVersion.parse('3.2.1')!
-          .compareTo(ReleaseVersion.parse('3.2.1-rc.9')!),
+      ReleaseVersion.parse(
+        '3.2.1',
+      )!.compareTo(ReleaseVersion.parse('3.2.1-rc.9')!),
       greaterThan(0),
     );
     expect(

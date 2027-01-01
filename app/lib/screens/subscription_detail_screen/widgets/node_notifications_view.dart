@@ -489,13 +489,16 @@ List<Widget> _breakdown(
           ],
         ),
       ),
-    Row(
+    OverflowBar(
+      spacing: 4,
+      overflowSpacing: 4,
+      alignment: MainAxisAlignment.start,
       children: [
         TextButton.icon(
           style: TextButton.styleFrom(
             padding: const EdgeInsets.symmetric(horizontal: 8),
-            minimumSize: const Size(0, 32),
-            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+            minimumSize: const Size(48, 48),
+            tapTargetSize: MaterialTapTargetSize.padded,
           ),
           icon: const Icon(Icons.open_in_new, size: 16),
           onPressed: () => ul.UrlLauncher.open(contractWarningDocUrl(code)),
@@ -566,8 +569,8 @@ class _CopyButton extends StatelessWidget {
       key: const ValueKey('notification-copy'),
       style: TextButton.styleFrom(
         padding: const EdgeInsets.symmetric(horizontal: 8),
-        minimumSize: const Size(0, 32),
-        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        minimumSize: const Size(48, 48),
+        tapTargetSize: MaterialTapTargetSize.padded,
       ),
       icon: const Icon(Icons.copy, size: 16),
       onPressed: () async {

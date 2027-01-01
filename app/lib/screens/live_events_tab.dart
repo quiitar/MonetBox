@@ -47,12 +47,17 @@ class LiveEventsTab extends StatefulWidget {
   State<LiveEventsTab> createState() => _LiveEventsTabState();
 }
 
-class _LiveEventsTabState extends State<LiveEventsTab> {
+class _LiveEventsTabState extends State<LiveEventsTab>
+    with WidgetsBindingObserver {
   StreamSubscription<Map<String, Object?>>? _sub;
   // Локальный snapshot — приходит из global rolling buffer'а на init,
   // потом обновляется через SSE feed. Live-снимок == _events newest-last.
   final List<TrafficEvent> _events = [];
   Timer? _ticker; // для refresh «Recording 02:34» каждую секунду
+  bool _clockVisible = false;
+  late bool _foreground =
+      WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   // §170 — троттл тяжёлой пересборки списка из global buffer (clear+addAll до
   // 3000 + _trackApp в цикле + setState). SSE-события на FAST-стриме идут
@@ -76,6 +81,7 @@ class _LiveEventsTabState extends State<LiveEventsTab> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     // §048 — recording state управляется explicit через
     // [TrafficProfiler.I.startGlobalRecording] (юзер тапает ▶ START в хедере).
     // Запись persistent (продолжается при уходе с вкладки) — прежнее поведение.
@@ -83,8 +89,34 @@ class _LiveEventsTabState extends State<LiveEventsTab> {
     _events.addAll(snapshot);
     _sub = TrafficProfiler.I.globalLiveStream().listen(_onEvent);
     TrafficProfiler.I.addListener(_onProfilerChanged);
-    _ticker = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && TrafficProfiler.I.isGlobalRecording) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _clockVisible = TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    _syncRecordingClock();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    _syncRecordingClock();
+    if (_foreground && _clockVisible && TrafficProfiler.I.isGlobalRecording) {
+      setState(() {});
+    }
+  }
+
+  void _syncRecordingClock() {
+    if (!_foreground || !_clockVisible || !TrafficProfiler.I.isGlobalRecording) {
+      _ticker?.cancel();
+      _ticker = null;
+      return;
+    }
+    // Only the duration display sleeps; the profiler itself keeps recording.
+    _ticker ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (mounted) setState(() {});
     });
   }
 
@@ -95,6 +127,7 @@ class _LiveEventsTabState extends State<LiveEventsTab> {
       if (!TrafficProfiler.I.isGlobalRecording) return;
       _events.clear();
     });
+    _syncRecordingClock();
   }
 
   void _toggleRecording() {
@@ -186,6 +219,7 @@ class _LiveEventsTabState extends State<LiveEventsTab> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _sub?.cancel();
     TrafficProfiler.I.removeListener(_onProfilerChanged);
     // §244 — _filter НЕ диспоузим: session-объект (ProfilerFilters.liveTab).

@@ -524,6 +524,7 @@ void main() {
           'auto_start': true,
           'memory_limit': 'auto',
           'notification_restart': false,
+          'notification_ping': false,
           'app_theme_mode': 'dark',
           'not_a_key': 1,
         },
@@ -533,6 +534,7 @@ void main() {
         'auto_start': true,
         'memory_limit': 'auto',
         'notification_restart': false,
+        'notification_ping': false,
         'app_theme_mode': 'dark',
       });
     });
@@ -555,6 +557,7 @@ void main() {
         'keep_on_exit': false,
         'background_mode': 'lazy',
         'notification_send': false,
+        'notification_ping': true,
         'app_theme_mode': 'light',
         'auto_start': 'yes', // не тот тип
       };
@@ -563,12 +566,29 @@ void main() {
         'keep_on_exit': false,
         'background_mode': 'lazy',
         'notification_send': false,
+        'notification_ping': true,
         'app_theme_mode': 'light',
       });
       expect(file.warnings.where((w) => w.code == kWarnUnknownField), isEmpty);
       expect(
         file.warnings
             .where((w) => w.detail == 'native_prefs.auto_start')
+            .map((w) => w.code),
+        [kWarnFieldTypeMismatch],
+      );
+    });
+
+    test('invalid Ping type does not replace valid preferences', () {
+      final raw = jsonDecode(_file(const [])) as Map<String, dynamic>;
+      raw['native_prefs'] = {
+        'notification_stop': false,
+        'notification_ping': 'yes',
+      };
+      final file = parseLxBackup(jsonEncode(raw));
+      expect(file.nativePrefs, {'notification_stop': false});
+      expect(
+        file.warnings
+            .where((w) => w.detail == 'native_prefs.notification_ping')
             .map((w) => w.code),
         [kWarnFieldTypeMismatch],
       );

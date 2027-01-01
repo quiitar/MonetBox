@@ -12,6 +12,8 @@ import 'package:path_provider/path_provider.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'models/theme_profile.dart';
+import 'models/home_design.dart';
+import 'ui/theme/client_design_theme.dart';
 import 'services/theme_studio/portable_theme_codec.dart';
 import 'services/theme_studio/theme_feedback_consent.dart';
 import 'services/haptic_service.dart';
@@ -60,6 +62,8 @@ import 'ui/app_brand.dart';
 import 'ui/theme/theme_backdrop.dart';
 import 'widgets/mouse_drag_scroll_behavior.dart';
 import 'widgets/dpad_text_field_exit.dart';
+
+export 'models/home_design.dart';
 
 /// 027F — точка входа прохода обновления без окна (будильник
 /// `BackgroundUpdateJobService` поднимает движок без Activity).
@@ -372,9 +376,6 @@ class _FallbackErrorWidget extends StatelessWidget {
   }
 }
 
-/// The Home layout is independent of palette and brightness.
-enum HomeDesign { standard, signal }
-
 typedef _ThemePreferences = ({
   ThemeMode mode,
   bool amoled,
@@ -582,16 +583,18 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
         : _profileState.dark;
   }
 
-  /// Product appearance uses only the existing brightness and palette
-  /// preferences. Stored Studio revisions remain private and intact, but
-  /// never participate in the live application's material.
-  ThemeData standardThemeFor(Brightness brightness, {bool amoled = false}) =>
-      expressiveTheme(
-        brightness: brightness,
-        seed: seed,
-        palettes: palettes,
-        amoled: amoled,
-      );
+  /// Project the selected product design over the existing brightness and
+  /// palette. Stored Studio revisions remain private and intact, but never
+  /// participate in the live application's material.
+  ThemeData standardThemeFor(Brightness brightness, {bool amoled = false}) {
+    final theme = expressiveTheme(
+      brightness: brightness,
+      seed: seed,
+      palettes: palettes,
+      amoled: amoled,
+    );
+    return projectClientDesign(theme, homeDesign);
+  }
 
   /// Retained profile renderer for compatibility and internal Studio tests.
   /// The product shell must use [standardThemeFor] instead.
@@ -1159,9 +1162,9 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
     preset: AccentPreset.fromWire(
       await SettingsStorage.getVar('theme_accent_preset', ''),
     ),
-    homeDesign: await SettingsStorage.getVar('home_design', '') == 'signal'
-        ? HomeDesign.signal
-        : HomeDesign.standard,
+    homeDesign: HomeDesign.fromWire(
+      await SettingsStorage.getVar('home_design', ''),
+    ).canonical,
   );
 
   void _publish(
@@ -1478,13 +1481,16 @@ class ThemeNotifier extends ChangeNotifier with WidgetsBindingObserver {
   );
 
   /// Persist only the Home composition, keeping the rest of Appearance intact.
-  Future<void> setSignalHome(bool enabled) => _changeAppearance(
+  Future<void> setSignalHome(bool enabled) =>
+      setHomeDesign(enabled ? HomeDesign.signal : HomeDesign.standard);
+
+  Future<void> setHomeDesign(HomeDesign design) => _changeAppearance(
     (previous) => (
       mode: previous.mode,
       amoled: previous.amoled,
       dynamicColor: previous.dynamicColor,
       preset: previous.preset,
-      homeDesign: enabled ? HomeDesign.signal : HomeDesign.standard,
+      homeDesign: design.canonical,
     ),
   );
 

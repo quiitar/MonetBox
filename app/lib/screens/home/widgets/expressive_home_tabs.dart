@@ -5,11 +5,13 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/gestures.dart' show GestureBinding;
 import 'package:flutter/material.dart';
 
+import '../../../models/home_design.dart';
 import '../../../models/theme_appearance.dart';
 import '../../../models/theme_personalization.dart';
 import '../../../services/ai_chat/chat_controller.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../ui/motion/expressive_motion.dart';
+import '../../../ui/theme/client_design.dart';
 import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../widgets/double_back_to_exit.dart';
 import '../../../widgets/expressive/expressive_widgets.dart';
@@ -290,6 +292,7 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     ThemeMotionCustomization? motion,
     ThemeDock dock,
     int? radius,
+    HomeDesign design,
   })?
   _motionTokens;
 
@@ -307,7 +310,10 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
       motion: style.motion(ThemeMotionGroup.nav),
       dock: style.appearance.dock,
       radius: style.component(ThemeComponentId.dockIndicator)?.cornerRadiusDp,
+      design: ClientDesign.of(context),
     );
+    final designChanged =
+        _motionTokens != null && _motionTokens!.design != tokens.design;
     final changed = _motionTokens != null && _motionTokens != tokens;
     _motionTokens = tokens;
     _station.duration = ExpressiveMotion.duration(
@@ -315,7 +321,7 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
       ExpressiveMotion.quickSpatial,
       group: ThemeMotionGroup.nav,
     );
-    if (!_canMorph()) {
+    if (designChanged || !_canMorph()) {
       _from = null;
       if (_station.value != 1) _station.value = 1;
     } else if (changed && _station.value < 1 && _presented != null) {
@@ -360,14 +366,20 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
   static const _glyphSize = 24.0;
   static const _badgeSize = 8.0;
 
-  _StationContour _restContour(double width, double radius) =>
-      _StationContour.destination(
-        widget.index,
-        includeRoutes: widget.includeRoutes,
-        width: width,
-        height: _iconMarkHeight,
-        radius: radius,
-      );
+  _StationContour _restContour(
+    HomeDesign design,
+    double width,
+    double height,
+    double radius,
+  ) => design.isLegacy
+      ? _StationContour.destination(
+          widget.index,
+          includeRoutes: widget.includeRoutes,
+          width: width,
+          height: height,
+          radius: radius,
+        )
+      : _StationContour.system(design, widget.index);
 
   _StationPose _stationPose(BuildContext context, _StationPose rest) {
     final progress = _station.value;
@@ -490,9 +502,26 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
         (theme.textTheme.labelMedium ?? const TextStyle(fontSize: 12)).copyWith(
           fontWeight: style.weight(FontWeight.w600),
         );
-    final markWidth = style.appearance.dock == ThemeDock.compactIndicator
-        ? 36.0
-        : _iconMarkWidth;
+    final design = ClientDesign.of(context);
+    final legacy = design.isLegacy;
+    // Keep the accepted navigation actions, but give each design a
+    // different indicator system rather than just resizing Station.
+    final (markWidth, markHeight) = switch (design) {
+      HomeDesign.standard || HomeDesign.signal => (
+        style.appearance.dock == ThemeDock.compactIndicator
+            ? 36.0
+            : _iconMarkWidth,
+        _iconMarkHeight,
+      ),
+      HomeDesign.editorial => (48.0, 3.0),
+      HomeDesign.compact => (38.0, 32.0),
+      HomeDesign.instrument => (44.0, 32.0),
+      HomeDesign.mosaic => (50.0, 34.0),
+      HomeDesign.prism => (46.0, 36.0),
+      HomeDesign.obsidian => (40.0, 30.0),
+    };
+    final atlasRule = design == HomeDesign.editorial;
+    final glyphHeight = atlasRule ? 42.0 : markHeight;
     final tabs = [
       (
         getLocalText.s('Home'),
@@ -523,36 +552,78 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     final compact =
         MediaQuery.sizeOf(context).width < 360 &&
         MediaQuery.textScalerOf(context).scale(12) > 16;
-    final inset = compact
-        ? style.spacing(6, max: 6)
-        : style.spacing(16, max: 20);
+    final inset = legacy
+        ? (compact ? style.spacing(6, max: 6) : style.spacing(16, max: 20))
+        : switch (design) {
+            HomeDesign.editorial || HomeDesign.obsidian => 4.0,
+            HomeDesign.compact => 6.0,
+            HomeDesign.instrument => 8.0,
+            HomeDesign.mosaic => 10.0,
+            _ => 8.0,
+          };
     final labelInset = compact
         ? style.spacing(3, max: 3)
-        : style.spacing(6, max: 8);
-    final dockPadding =
-        style.component(ThemeComponentId.dockSurface)?.paddingDp == null
-        ? 4.0
-        : style.padding(
-            4,
-            max: compact ? 8 : 24,
-            component: ThemeComponentId.dockSurface,
-          );
-    final dockSurface = style.cardSurface(cs, cs.surfaceContainerHigh);
+        : legacy
+        ? style.spacing(6, max: 8)
+        : 4.0;
+    final dockPadding = legacy
+        ? (style.component(ThemeComponentId.dockSurface)?.paddingDp == null
+              ? 4.0
+              : style.padding(
+                  4,
+                  max: compact ? 8 : 24,
+                  component: ThemeComponentId.dockSurface,
+                ))
+        : switch (design) {
+            HomeDesign.editorial || HomeDesign.obsidian => 1.0,
+            HomeDesign.compact => 2.0,
+            HomeDesign.instrument => 5.0,
+            HomeDesign.mosaic => 3.0,
+            _ => 4.0,
+          };
+    final floatInset = switch (design) {
+      HomeDesign.instrument => 12.0,
+      HomeDesign.mosaic => 16.0,
+      HomeDesign.prism => 10.0,
+      _ => 0.0,
+    };
+    final flush = !legacy && floatInset == 0;
+    final dockSurface = style.cardSurface(cs, switch (design) {
+      HomeDesign.editorial || HomeDesign.obsidian => cs.surface,
+      HomeDesign.compact => cs.surfaceContainerLow,
+      HomeDesign.mosaic => cs.surfaceContainer,
+      _ => cs.surfaceContainerHigh,
+    });
     final composite = Color.alphaBlend(dockSurface, cs.surface);
-    return ColoredBox(
+    final radius = legacy
+        ? style.radius(
+            const BorderRadius.vertical(top: Radius.circular(24)),
+            component: ThemeComponentId.dockSurface,
+          )
+        : switch (design) {
+            HomeDesign.instrument => BorderRadius.circular(14),
+            HomeDesign.mosaic => BorderRadius.circular(28),
+            HomeDesign.prism => BorderRadius.circular(22),
+            _ => BorderRadius.zero,
+          };
+    final dock = ColoredBox(
       color: cs.surface,
       child: Material(
         key: const ValueKey('home-floating-dock'),
         color: dockSurface,
-        borderRadius: style.radius(
-          const BorderRadius.vertical(top: Radius.circular(24)),
-          component: ThemeComponentId.dockSurface,
-        ),
+        borderRadius: design == HomeDesign.instrument ? null : radius,
+        shape: design == HomeDesign.instrument
+            ? RoundedRectangleBorder(
+                borderRadius: radius,
+                side: BorderSide(color: cs.outlineVariant),
+              )
+            : null,
         clipBehavior: Clip.antiAlias,
-        // The dock is attached to the screen edge, including the system
-        // bottom area. Only the content receives safe and horizontal insets.
+        // Floating systems leave the safe system bottom area on the parent
+        // surface. The two legacy systems keep their original edge attachment.
         child: SafeArea(
           top: false,
+          bottom: floatInset == 0,
           child: Center(
             heightFactor: 1,
             child: ConstrainedBox(
@@ -570,9 +641,9 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                   return Padding(
                     padding: EdgeInsets.fromLTRB(
                       horizontal,
-                      dockPadding + 4,
+                      dockPadding + (legacy ? 4 : 2),
                       horizontal,
-                      dockPadding + 4,
+                      dockPadding + (legacy ? 4 : 2),
                     ),
                     child: LayoutBuilder(
                       builder: (context, limits) {
@@ -661,9 +732,11 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                               ? .5
                               : centers[widget.index] / rowWidth,
                           width: math.min(markWidth, widths[widget.index]),
-                          height: _iconMarkHeight,
+                          height: markHeight,
                           contour: _restContour(
+                            design,
                             math.min(markWidth, widths[widget.index]),
+                            markHeight,
                             radius,
                           ),
                         );
@@ -690,7 +763,10 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                             ).clamp(width / 2, rowWidth - width / 2);
                             _presented = pose;
                             final bounds = Rect.fromCenter(
-                              center: Offset(center, _iconMarkHeight / 2),
+                              center: Offset(
+                                center,
+                                atlasRule ? 1.5 : markHeight / 2,
+                              ),
                               width: width,
                               height: pose.height,
                             );
@@ -734,8 +810,10 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
                                             tabs[i].$3,
                                             glyphCenter: Offset(
                                               physicalCenter(centers[i]),
-                                              _iconMarkHeight / 2,
+                                              glyphHeight / 2,
                                             ),
+                                            markHeight: glyphHeight,
+                                            legacy: legacy,
                                             plate: plate,
                                             plateBounds: plateBounds,
                                             background: composite,
@@ -803,6 +881,41 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
         ),
       ),
     );
+    return ColoredBox(
+      color: cs.surface,
+      child: floatInset == 0
+          ? (flush
+                ? Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Divider(
+                        height: 1,
+                        thickness: 1,
+                        color: cs.outlineVariant,
+                      ),
+                      dock,
+                    ],
+                  )
+                : dock)
+          : SafeArea(
+              top: false,
+              child: LayoutBuilder(
+                builder: (context, limits) {
+                  final margin = math.min(
+                    floatInset,
+                    math.max(
+                      0.0,
+                      (limits.maxWidth - _targetMinWidth * tabs.length) / 2,
+                    ),
+                  );
+                  return Padding(
+                    padding: EdgeInsets.fromLTRB(margin, 4, margin, 6),
+                    child: dock,
+                  );
+                },
+              ),
+            ),
+    );
   }
 
   Widget _destination(
@@ -813,6 +926,8 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     IconData active, {
     required String? displayLabel,
     required Offset glyphCenter,
+    required double markHeight,
+    required bool legacy,
     required Path plate,
     required Rect plateBounds,
     required Color background,
@@ -823,7 +938,12 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
     final style = ExpressiveThemeExtension.of(context);
     final selected = widget.index == destination;
     final onPlate = _readableInk(cs.onPrimary, cs.primary);
-    final offPlate = _readableInk(cs.onSurfaceVariant, background);
+    final offPlate = _readableInk(
+      selected && ClientDesign.of(context) == HomeDesign.editorial
+          ? cs.primary
+          : cs.onSurfaceVariant,
+      background,
+    );
     final glyphRect = Rect.fromCenter(
       center: glyphCenter,
       width: _glyphSize,
@@ -920,28 +1040,37 @@ class _ExpressiveBottomDockState extends State<ExpressiveBottomDock>
         borderRadius: BorderRadius.circular(24),
         child: ConstrainedBox(
           constraints: BoxConstraints(
-            minHeight: style.rowMinHeight(displayLabel == null ? 56 : 64),
+            minHeight: math.max(
+              48.0,
+              style.rowMinHeight(
+                legacy
+                    ? (displayLabel == null ? 56 : 64)
+                    : (displayLabel == null ? 48 : 56),
+              ),
+            ),
           ),
           child: Padding(
             padding: EdgeInsets.fromLTRB(
               labelInset,
               0,
               labelInset,
-              style.spacing(5, max: 7),
+              legacy ? style.spacing(5, max: 7) : 3.0,
             ),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
                 SizedBox(
-                  height: _iconMarkHeight,
+                  height: markHeight,
                   child: Center(child: icon),
                 ),
                 if (displayLabel != null) ...[
                   SizedBox(
-                    height: style.spacing(
-                      4,
-                      component: ThemeComponentId.dockSurface,
-                    ),
+                    height: legacy
+                        ? style.spacing(
+                            4,
+                            component: ThemeComponentId.dockSurface,
+                          )
+                        : 3.0,
                   ),
                   ExcludeSemantics(
                     child: Text(
@@ -1066,6 +1195,29 @@ class _StationContour {
         // a generic circle. The same petal shape is naturally RTL-safe.
         final angle = 2 * math.pi * i / _sampleCount;
         return 1 - petalDepth * (1 - math.cos(8 * angle));
+      }, growable: false),
+    );
+  }
+
+  /// The new systems share the continuous marker's travel, not the old
+  /// Station silhouette. Atlas is a ruled index, Panel is a compact
+  /// instrument tile, and Forma alternates opposing soft corners.
+  factory _StationContour.system(HomeDesign design, int index) {
+    return _StationContour(
+      List<double>.generate(_sampleCount, (i) {
+        final d = _directions[i];
+        final exponent = switch (design) {
+          HomeDesign.editorial => 8.0,
+          HomeDesign.instrument => index.isEven ? 4.5 : 3.5,
+          HomeDesign.mosaic => (d.dx * d.dy >= 0) == index.isEven ? 2.0 : 4.0,
+          _ => 2.0,
+        };
+        return math
+            .pow(
+              math.pow(d.dx.abs(), exponent) + math.pow(d.dy.abs(), exponent),
+              -1 / exponent,
+            )
+            .toDouble();
       }, growable: false),
     );
   }

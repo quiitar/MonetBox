@@ -11,7 +11,11 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import com.leadaxe.lxbox.R
 
-class ServiceNotification(private val service: Service) {
+class ServiceNotification(
+    private val service: Service,
+    private val pingEnabled: () -> Boolean = { false },
+    private val pingView: (NotificationPing.Key) -> NotificationPing.View? = { null },
+) {
     /// §223 D — может ли система показать уведомление VPN: уведомления
     /// приложения разрешены, канал не выключен. Плюс importance канала
     /// (-1, если канала нет или API < 26) — для дампа.
@@ -65,6 +69,9 @@ class ServiceNotification(private val service: Service) {
 
         /// §223 D — уведомление id=1 среди активных. Отложенное (snooze)
         /// система тоже отдаёт как активное.
+        fun hasPingActionSlot(ctx: Context): Boolean =
+            NotificationButtons.plan(ctx, pingPermitted = true).ping
+
         fun isPresent(): Boolean = runCatching {
             BoxApplication.notificationManager.activeNotifications.any { it.id == NOTIFICATION_ID }
         }.getOrDefault(false)
@@ -201,10 +208,20 @@ class ServiceNotification(private val service: Service) {
             )
         } else null
 
+        val actions = NotificationButtons.plan(service, pingPermitted = pingEnabled())
+        val canPing = actions.ping
+        val pingLine = if (!canPing) null else when (val view = pingView(NotificationPing.Key(title, text))) {
+            NotificationPing.View.Checking -> L10n.str(service, R.string.notification_ping_checking)
+            NotificationPing.View.Failed -> L10n.str(service, R.string.notification_ping_failed)
+            is NotificationPing.View.Result -> L10n.str(service, R.string.notification_ping_result, view.ms)
+            null -> null
+        }
+        val displayText = if (pingLine == null) text else "$pingLine · $text"
         val builder = NotificationCompat.Builder(service, CHANNEL_ID)
             .setSmallIcon(R.drawable.ic_monetbox_notification)
-            .setContentTitle(title)
-            .setContentText(text)
+            // Raw route labels are retained in the ping key, not shown as a title.
+            .setContentTitle(L10n.str(service, R.string.app_name))
+            .setContentText(displayText)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .setOngoing(true)
@@ -231,21 +248,21 @@ class ServiceNotification(private val service: Service) {
         // открывает окно поверх текущего приложения. Значки кнопок система
         // не показывает, поэтому эмодзи — в подписи.
         // §707 итер. 8 — какие из них показывать, решает App Settings.
-        if (NotificationButtons.enabled(service, NotificationButtons.STOP)) {
+        if (actions.stop) {
             builder.addAction(
                 0,
                 L10n.str(service, R.string.notification_action_stop),
                 broadcastPI(BoxVpnService.ACTION_STOP, 1),
             )
         }
-        if (NotificationButtons.enabled(service, NotificationButtons.RESTART)) {
+        if (actions.restart) {
             builder.addAction(
                 0,
                 L10n.str(service, R.string.notification_action_reconnect),
                 broadcastPI(BoxVpnService.ACTION_RECONNECT, 2),
             )
         }
-        if (TaildropClip.available && NotificationButtons.enabled(service, NotificationButtons.SEND)) {
+        if (actions.send) {
             builder.addAction(
                 0,
                 L10n.str(service, R.string.notification_action_send_clipboard),
@@ -254,6 +271,16 @@ class ServiceNotification(private val service: Service) {
                     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
                 ),
             )
+        }
+        if (canPing) {
+            builder.addAction(
+                0,
+                L10n.str(service, R.string.notification_action_ping),
+                broadcastPI(BoxVpnService.ACTION_NOTIFICATION_PING, 5),
+            )
+        }
+        if (pingLine != null) {
+            builder.setStyle(NotificationCompat.BigTextStyle().bigText("$text\n$pingLine"))
         }
         return builder.build()
     }

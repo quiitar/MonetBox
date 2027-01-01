@@ -6,11 +6,16 @@ import 'dart:io';
 import 'dart:ui' show SemanticsAction;
 
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show RenderParagraph;
 import 'package:flutter/services.dart';
 import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/models/home_state.dart';
+import 'package:lxbox/models/home_design.dart';
+import 'package:lxbox/ui/theme/client_design.dart';
+import 'package:lxbox/ui/theme/client_design_theme.dart';
+import 'package:lxbox/widgets/expressive/expressive_theme.dart';
 import 'package:lxbox/models/theme_feedback.dart';
 import 'package:lxbox/ui/theme/theme_feedback_scope.dart';
 import 'package:lxbox/screens/home/widgets/traffic_bar.dart';
@@ -87,9 +92,16 @@ void main() {
     bool compact = false,
     bool signal = false,
     Harness? feedbackHarness,
+    HomeDesign? design,
   }) async {
     final observer = _PushCounter();
+    final base = expressiveTheme(brightness: Brightness.light);
     final app = MaterialApp(
+      theme: design == null
+          ? null
+          : base.copyWith(
+              extensions: [...base.extensions.values, ClientDesign(design)],
+            ),
       localizationsDelegates: const [
         GlobalMaterialLocalizations.delegate,
         GlobalWidgetsLocalizations.delegate,
@@ -267,6 +279,265 @@ void main() {
       },
     );
   }
+
+  for (final design in [
+    HomeDesign.editorial,
+    HomeDesign.instrument,
+    HomeDesign.mosaic,
+  ]) {
+    testWidgets(
+      '${design.name} telemetry renders actual two metrics and retains independent actions',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 680);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        final home = HomeController();
+        addTearDown(home.dispose);
+        final observer = await pumpBar(
+          tester,
+          home,
+          compact: true,
+          design: design,
+        );
+        final down = find.byKey(ValueKey('traffic-download-${design.name}'));
+        final up = find.byKey(ValueKey('traffic-upload-${design.name}'));
+        final mode = find.byKey(const ValueKey('traffic-bar-mode-zone'));
+        final stats = find.byKey(const ValueKey('traffic-bar-stats-zone'));
+        expect(down, findsOneWidget);
+        expect(up, findsOneWidget);
+        expect(
+          find.descendant(of: up, matching: find.text('2.0 KB')),
+          findsOneWidget,
+        );
+        expect(
+          tester.getRect(down).bottom,
+          lessThanOrEqualTo(tester.getRect(up).top),
+        );
+        if (design == HomeDesign.mosaic) {
+          final caption = find.descendant(
+            of: mode,
+            matching: find.text('Session total'),
+          );
+          expect(
+            tester.getRect(caption).left,
+            greaterThanOrEqualTo(tester.getRect(mode).left + 6),
+          );
+          expect(
+            tester.getRect(caption).top,
+            greaterThanOrEqualTo(tester.getRect(mode).top + 6),
+          );
+        }
+
+        for (final finder in [mode, stats]) {
+          expect(tester.getSize(finder).width, greaterThanOrEqualTo(48));
+          expect(tester.getSize(finder).height, greaterThanOrEqualTo(48));
+        }
+        final semantics = tester.getSemantics(
+          find.bySemanticsLabel('Session total'),
+        );
+        expect(semantics.value, contains('Upload: 2.0 KB'));
+        expect(
+          semantics.getSemanticsData().hasAction(SemanticsAction.tap),
+          isTrue,
+        );
+        await tester.tap(up);
+        await tester.pump();
+        expect(
+          find.descendant(of: up, matching: find.text('512 B/s')),
+          findsOneWidget,
+        );
+        expect(observer.pushes, 0);
+        await tester.tap(stats);
+        await tester.pump();
+        await tester.pump(const Duration(milliseconds: 500));
+        expect(observer.pushes, 1);
+        expect(find.byType(StatsScreen), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await closeAll(tester);
+      },
+    );
+  }
+
+  for (final design in [
+    HomeDesign.editorial,
+    HomeDesign.instrument,
+    HomeDesign.mosaic,
+  ]) {
+    testWidgets('${design.name}: projected large counters keep whole numbers', (
+      tester,
+    ) async {
+      tester.view.physicalSize = const Size(366, 680);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final home = HomeController();
+      addTearDown(home.dispose);
+      await tester.runAsync(() async {
+        final loader = FontLoader('Onest');
+        for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+          loader.addFont(
+            Future.value(
+              ByteData.sublistView(
+                File('assets/fonts/Onest-$weight.ttf').readAsBytesSync(),
+              ),
+            ),
+          );
+        }
+        await loader.load();
+        await SettingsStorage.setHomeShowSpeed(false);
+      });
+      Widget dashboard(int total) => MaterialApp(
+        theme: projectClientDesign(
+          expressiveTheme(brightness: Brightness.light),
+          design,
+        ),
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(context).copyWith(
+            textScaler: const TextScaler.linear(1.375),
+            disableAnimations: true,
+          ),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Padding(
+            // The Home composition reserves the same 16dp on each side.
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: TrafficBar(
+              state: HomeState(
+                tunnel: TunnelStatus.connected,
+                traffic: TrafficSnapshot(
+                  downloadTotal: total,
+                  uploadTotal: 1024,
+                ),
+              ),
+              controller: home,
+              showDetails: false,
+            ),
+          ),
+        ),
+      );
+      final down = find.byKey(ValueKey('traffic-download-${design.name}'));
+      final up = find.byKey(ValueKey('traffic-upload-${design.name}'));
+      await tester.pumpWidget(dashboard(1024));
+      await tester.pumpAndSettle();
+      if (design != HomeDesign.instrument) {
+        expect(
+          tester.getRect(down).top,
+          tester.getRect(up).top,
+          reason: 'Compact numbers preserve the approved two-column layout.',
+        );
+      }
+      await tester.pumpWidget(dashboard(1000 * 1024 * 1024 * 1024));
+      await tester.pumpAndSettle();
+      final total = find.text('1000.00 GB');
+      expect(total, findsOneWidget);
+      final paragraph = tester.renderObject<RenderParagraph>(total);
+      expect(paragraph.textScaler.scale(16), 22);
+      expect(
+        paragraph.getMinIntrinsicWidth(double.infinity),
+        lessThanOrEqualTo(paragraph.size.width + .5),
+        reason: 'One formatted total must never break inside its number.',
+      );
+      final numberBoxes = paragraph.getBoxesForSelection(
+        const TextSelection(baseOffset: 0, extentOffset: 7),
+      );
+      expect(numberBoxes, isNotEmpty);
+      expect(
+        numberBoxes.map((box) => box.top).toSet(),
+        hasLength(1),
+        reason: 'The digits themselves must remain on one visual line.',
+      );
+      expect(
+        tester.getRect(down).bottom,
+        lessThanOrEqualTo(tester.getRect(up).top),
+        reason: 'Use the roomier stacked layout only when required.',
+      );
+      expect(tester.takeException(), isNull);
+      await closeAll(tester);
+    });
+  }
+
+  testWidgets('Forma projected speed samples keep a stable metric layout', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(366, 680);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final home = HomeController();
+    addTearDown(home.dispose);
+    await tester.runAsync(() async {
+      final loader = FontLoader('Onest');
+      for (final weight in ['Regular', 'Medium', 'SemiBold', 'Bold']) {
+        loader.addFont(
+          Future.value(
+            ByteData.sublistView(
+              File('assets/fonts/Onest-$weight.ttf').readAsBytesSync(),
+            ),
+          ),
+        );
+      }
+      await loader.load();
+      await SettingsStorage.setHomeShowSpeed(false);
+    });
+    Widget dashboard(TrafficSnapshot sample, double scale) => MaterialApp(
+      theme: projectClientDesign(
+        expressiveTheme(brightness: Brightness.light),
+        HomeDesign.mosaic,
+      ),
+      builder: (context, child) => MediaQuery(
+        data: MediaQuery.of(context).copyWith(
+          textScaler: TextScaler.linear(scale),
+          disableAnimations: true,
+        ),
+        child: child!,
+      ),
+      home: Scaffold(
+        body: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: TrafficBar(
+            state: HomeState(tunnel: TunnelStatus.connected, traffic: sample),
+            controller: home,
+            showDetails: false,
+          ),
+        ),
+      ),
+    );
+    final down = find.byKey(const ValueKey('traffic-download-mosaic'));
+    final up = find.byKey(const ValueKey('traffic-upload-mosaic'));
+    final mode = find.byKey(const ValueKey('traffic-bar-mode-zone'));
+    await tester.pumpWidget(dashboard(const TrafficSnapshot(), 1.375));
+    await tester.pumpAndSettle();
+    await tester.tap(mode);
+    await tester.pumpAndSettle();
+    expect(find.text('0 B/s'), findsNWidgets(2));
+    const speeds = [
+      999 * 1024,
+      1000 * 1024,
+      1024 * 1024 - 1,
+      1024 * 1024,
+      1000 * 1024,
+      999 * 1024,
+    ];
+    for (final (width, scale) in [(366.0, 1.375), (400.0, 1.0)]) {
+      tester.view.physicalSize = Size(width, 680);
+      final layouts = <bool>[];
+      for (final speed in speeds) {
+        final sample = TrafficSnapshot(downloadSpeed: speed);
+        await tester.pumpWidget(dashboard(sample, scale));
+        await tester.pumpAndSettle();
+        expect(find.text(sample.downloadSpeedFormatted), findsOneWidget);
+        layouts.add(tester.getRect(down).bottom <= tester.getRect(up).top);
+      }
+      expect(
+        layouts.toSet(),
+        hasLength(1),
+        reason:
+            'Speed samples must not alternate layouts: $width / $scale $layouts',
+      );
+      if (width == 400) expect(layouts.first, isFalse);
+    }
+    expect(tester.takeException(), isNull);
+    await closeAll(tester);
+  });
 
   for (final icon in [Icons.link, Icons.dns_outlined]) {
     testWidgets('tap on the $icon counter opens Statistics, mode unchanged', (

@@ -39,6 +39,7 @@ import 'target_delete_confirm.dart';
 import '../widgets/disposes_with.dart';
 import '../widgets/detour_path_line.dart';
 import '../widgets/new_entry_highlight.dart';
+import '../widgets/lazy_list_focus.dart';
 import '../widgets/detour_target_picker.dart';
 import '../widgets/lx_code_editor.dart';
 import '../widgets/probe_badge.dart';
@@ -137,8 +138,9 @@ class _FolderDetailScreenState extends State<FolderDetailScreen>
   // за вьюпортом не смонтирована → currentContext null на первом кадре;
   // пробуем несколько кадров, подтягивая список.
   final _scrollController = ScrollController();
+  final _memberListKey = GlobalKey();
   final _memberKeys = <int, GlobalKey>{};
-  int? _highlightedMember;
+  ({int index, List<FolderMember> members, FolderMember member})? _memberFocus;
   Timer? _highlightTimer;
 
   GlobalKey _memberKey(int i) => _memberKeys.putIfAbsent(i, GlobalKey.new);
@@ -234,18 +236,24 @@ class _FolderDetailScreenState extends State<FolderDetailScreen>
   /// цель — пара с `id` этой папки (§439).
   Set<String> _chainLinkTags() {
     final folder = _folder;
+    final raw = containerRawTags(folder);
     final bareByAddress = <NodeLink, String>{};
-    for (var k = 0; k < folder.members.length; k++) {
-      final a = folderMemberAddress(folder, k);
-      if (a != null) bareByAddress[a] = folder.members[k].node!.tag;
+    for (final m in folder.members) {
+      final node = m.node;
+      if (node == null) continue;
+      final a = nodeAddressIn(folder, node, raw: raw);
+      if (a != null) bareByAddress[a] = node.tag;
     }
     final links = <String>{};
-    for (var k = 0; k < folder.members.length; k++) {
-      final d = folder.members[k].detour;
+    for (final m in folder.members) {
+      final d = m.detour;
       if (d.isEmpty || d.folderId != folder.id) continue;
       final bare = bareByAddress[d];
       if (bare == null) continue;
-      if (d == folderMemberAddress(folder, k)) continue; // self не считается
+      final node = m.node;
+      if (node != null && d == nodeAddressIn(folder, node, raw: raw)) {
+        continue; // self не считается
+      }
       links.add(bare);
     }
     return links;
@@ -296,37 +304,39 @@ class _FolderDetailScreenState extends State<FolderDetailScreen>
     final focus = widget.focusMemberIndex;
     if (focus != null && focus >= 0 && focus < _folder.members.length) {
       WidgetsBinding.instance
-          .addPostFrameCallback((_) => _focusMember(focus, attempt: 0));
+          .addPostFrameCallback((_) => unawaited(_focusMember(focus)));
     }
   }
 
-  /// §255 — проскроллить к члену [i] + вспышка. Retry по кадрам: строка за
-  /// пределами вьюпорта в lazy-списке не смонтирована на первом кадре
-  /// (currentContext null). Грубо прыгаем ScrollController'ом по оценке
-  /// позиции, ждём следующий кадр, повторяем ensureVisible — до [maxAttempts].
-  void _focusMember(int i, {required int attempt}) {
-    if (!mounted) return;
-    if (attempt == 0) setState(() => _highlightedMember = i);
-    const maxAttempts = 6;
-    final ctx = _memberKeys[i]?.currentContext;
-    if (ctx != null) {
-      unawaited(Scrollable.ensureVisible(ctx,
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          alignment: 0.3));
-    } else if (attempt < maxAttempts && _scrollController.hasClients) {
-      // Строка ещё не смонтирована — грубый прыжок по оценке (средняя высота
-      // строки ~64px), затем повтор на следующем кадре: список подтянет её.
-      final target = (i * 64.0)
-          .clamp(0.0, _scrollController.position.maxScrollExtent);
-      _scrollController.jumpTo(target);
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _focusMember(i, attempt: attempt + 1));
+  /// §255 — проскроллить к члену и мигнуть строкой после точного попадания.
+  Future<void> _focusMember(int i) async {
+    if (!mounted || _index < 0 || widget.controller.stale ||
+        widget.entry.list is! FolderServers || i < 0 || i >= _folder.members.length) {
       return;
     }
+    final members = _folder.members;
+    final target = members[i];
+    final route = ModalRoute.of(context);
+    bool current() =>
+        mounted && !_leaving && _index >= 0 && !widget.controller.stale &&
+        route?.isCurrent != false && TickerMode.valuesOf(context).enabled &&
+        widget.focusMemberIndex == i && _tabCtrl.index == 0 && !_editing &&
+        !_filterActive && widget.entry.list is FolderServers &&
+        identical(_folder.members, members) &&
+        i < members.length && identical(members[i], target);
+
+    final found = await focusLazyListItem(
+      controller: _scrollController,
+      listKey: _memberListKey,
+      itemKey: _memberKey(i),
+      index: i,
+      isCurrent: current,
+    );
+    if (!found || !current()) return;
+    setState(() => _memberFocus = (index: i, members: members, member: target));
     _highlightTimer?.cancel();
     _highlightTimer = Timer(const Duration(milliseconds: 2200), () {
-      if (mounted) setState(() => _highlightedMember = null);
+      if (mounted) setState(() => _memberFocus = null);
     });
   }
 
@@ -1425,7 +1435,7 @@ class _FolderDetailScreenState extends State<FolderDetailScreen>
     final chains = _folderChains;
     if (members.isEmpty && chains.isEmpty) {
       return Center(
-        child: Padding(
+        child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
           child: Column(
             mainAxisSize: MainAxisSize.min,
@@ -1467,6 +1477,7 @@ class _FolderDetailScreenState extends State<FolderDetailScreen>
       );
     } else {
       list = ReorderableListView.builder(
+        key: _memberListKey,
         scrollController: _scrollController,
         padding: EdgeInsets.fromLTRB(
             12,
@@ -1529,7 +1540,9 @@ class _FolderDetailScreenState extends State<FolderDetailScreen>
 
   Widget _memberTile(int i, FolderMember m, {required bool reorderable}) {
     final cs = Theme.of(context).colorScheme;
-    final highlighted = _highlightedMember == i;
+    final focus = _memberFocus;
+    final highlighted = focus != null && focus.index == i &&
+        identical(_folder.members, focus.members) && identical(m, focus.member);
     final isNew = !highlighted && _isNewMember(i);
     final keys = _memberProbeKeys();
     final probe = i < keys.length ? _probe[keys[i]] : null; // §326

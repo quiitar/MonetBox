@@ -5,12 +5,15 @@ import 'package:flutter/material.dart';
 import '../../../controllers/home_controller.dart';
 import '../../../controllers/subscription_controller.dart';
 import '../../../models/home_state.dart';
+import '../../../models/home_design.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../services/format_utils.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/traffic_profiler.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
+import '../../../ui/theme/client_design.dart';
+import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../widgets/expressive/expressive_theme.dart';
 import '../../stats_screen.dart';
 
@@ -143,6 +146,27 @@ class _TrafficBarState extends State<TrafficBar> {
       final downloadLabel = getLocalText.s('Download');
       final uploadLabel = getLocalText.s('Upload');
       final theme = Theme.of(context);
+      final design = ClientDesign.of(context);
+      if (!widget.signal && !design.isLegacy) {
+        return AnimatedBuilder(
+          animation: TrafficProfiler.I,
+          builder: (_, _) => _ClientTrafficReadout(
+            design: design,
+            showSpeed: _showSpeed,
+            download: download,
+            upload: upload,
+            downloadLabel: downloadLabel,
+            uploadLabel: uploadLabel,
+            mode: mode,
+            nextMode: nextMode,
+            recording: TrafficProfiler.I.isGlobalRecording,
+            enableFeedback: !scoped,
+            onToggleMode: toggleMode,
+            onStats: () => openStats(),
+            onLongPress: () => openStats(longPress: true),
+          ),
+        );
+      }
       return AnimatedBuilder(
         animation: TrafficProfiler.I,
         builder: (context, _) => Center(
@@ -470,6 +494,285 @@ class _TrafficBarState extends State<TrafficBar> {
           )?.copyWith(color: color),
         ),
       ],
+    );
+  }
+}
+
+/// Two real readouts share the existing volume/speed action; statistics keeps
+/// its independent destination. The decorative surfaces never invent a
+/// history, sampled graph or network measurement.
+class _ClientTrafficReadout extends StatelessWidget {
+  const _ClientTrafficReadout({
+    required this.design,
+    required this.showSpeed,
+    required this.download,
+    required this.upload,
+    required this.downloadLabel,
+    required this.uploadLabel,
+    required this.mode,
+    required this.nextMode,
+    required this.recording,
+    required this.enableFeedback,
+    required this.onToggleMode,
+    required this.onStats,
+    required this.onLongPress,
+  });
+
+  final HomeDesign design;
+  final bool showSpeed;
+  final String download;
+  final String upload;
+  final String downloadLabel;
+  final String uploadLabel;
+  final String mode;
+  final String nextMode;
+  final bool recording;
+  final bool enableFeedback;
+  final VoidCallback onToggleMode;
+  final VoidCallback onStats;
+  final VoidCallback onLongPress;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final cs = theme.colorScheme;
+    final forma = design == HomeDesign.mosaic || design == HomeDesign.obsidian;
+    final instrument =
+        design == HomeDesign.instrument || design == HomeDesign.prism;
+    final metricPadding = forma ? 13.0 : 7.0;
+    final metricValueStyle = metricStyle(
+      instrument ? theme.textTheme.titleLarge : theme.textTheme.headlineSmall,
+    )?.copyWith(fontWeight: FontWeight.w600);
+    final modeRadius = BorderRadius.circular(
+      forma
+          ? 22
+          : instrument
+          ? 14
+          : 6,
+    );
+
+    Widget metric({
+      required bool receiving,
+      required String label,
+      required String value,
+    }) {
+      final Color tone = !forma
+          ? Colors.transparent
+          : receiving
+          ? cs.secondaryContainer
+          : cs.tertiaryContainer;
+      final ink = !forma
+          ? cs.onSurface
+          : receiving
+          ? cs.onSecondaryContainer
+          : cs.onTertiaryContainer;
+      final smallInk = forma ? ink : cs.onSurfaceVariant;
+      return DecoratedBox(
+        key: ValueKey(
+          'traffic-${receiving ? 'download' : 'upload'}-${design.name}',
+        ),
+        decoration: BoxDecoration(
+          color: tone,
+          borderRadius: BorderRadius.circular(forma ? 20 : 2),
+        ),
+        child: Padding(
+          padding: EdgeInsets.all(metricPadding),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    receiving ? Icons.arrow_downward : Icons.arrow_upward,
+                    size: 18,
+                    color: smallInk,
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      label,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        color: smallInk,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              Text(value, style: metricValueStyle?.copyWith(color: ink)),
+            ],
+          ),
+        ),
+      );
+    }
+
+    final Widget modeZone = Semantics(
+      button: true,
+      label: mode,
+      value: '$downloadLabel: $download · $uploadLabel: $upload',
+      hint: nextMode,
+      child: Material(
+        color: instrument ? cs.surfaceContainerHigh : Colors.transparent,
+        borderRadius: modeRadius,
+        clipBehavior: instrument ? Clip.antiAlias : Clip.none,
+        child: InkWell(
+          key: const ValueKey('traffic-bar-mode-zone'),
+          borderRadius: modeRadius,
+          enableFeedback: enableFeedback,
+          onTap: onToggleMode,
+          onLongPress: onLongPress,
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: EdgeInsets.all(
+                instrument
+                    ? 12
+                    : forma
+                    ? 8
+                    : 6,
+              ),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          mode,
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            color: cs.onSurfaceVariant,
+                          ),
+                        ),
+                      ),
+                      Icon(
+                        Icons.swap_vert_rounded,
+                        color: cs.onSurfaceVariant,
+                        size: 18,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  LayoutBuilder(
+                    builder: (context, limits) {
+                      final stacked =
+                          limits.maxWidth < 318 ||
+                          MediaQuery.textScalerOf(context).scale(16) > 22 ||
+                          [
+                            // Live speeds straddle the rounded KB/s and MB/s
+                            // boundaries. Reserve the largest ordinary
+                            // one-decimal reading instead of jumping per tick.
+                            if (showSpeed) formatSpeed(1024 * 1024 * 1024 - 1),
+                            download,
+                            upload,
+                          ].any(
+                            (value) => !ExpressiveThemeExtension.labelFits(
+                              context,
+                              value,
+                              metricValueStyle,
+                              (limits.maxWidth - 8) / 2 - metricPadding * 2,
+                              maxLines: 2,
+                            ),
+                          );
+                      final down = metric(
+                        receiving: true,
+                        label: downloadLabel,
+                        value: download,
+                      );
+                      final up = metric(
+                        receiving: false,
+                        label: uploadLabel,
+                        value: upload,
+                      );
+                      return stacked
+                          ? Column(
+                              crossAxisAlignment: CrossAxisAlignment.stretch,
+                              mainAxisSize: MainAxisSize.min,
+                              children: [down, const SizedBox(height: 8), up],
+                            )
+                          : Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Expanded(child: down),
+                                const SizedBox(width: 8),
+                                Expanded(child: up),
+                              ],
+                            );
+                    },
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    final statsLabel = getLocalText.s('Statistics');
+    final statsRadius = BorderRadius.circular(
+      forma
+          ? 20
+          : instrument
+          ? 12
+          : 5,
+    );
+    final statsZone = Semantics(
+      button: true,
+      label: statsLabel,
+      child: Material(
+        color: forma
+            ? cs.surfaceContainerHighest
+            : instrument
+            ? cs.surfaceContainerHigh
+            : Colors.transparent,
+        borderRadius: statsRadius,
+        child: InkWell(
+          key: const ValueKey('traffic-bar-stats-zone'),
+          borderRadius: statsRadius,
+          enableFeedback: enableFeedback,
+          onTap: onStats,
+          child: ExcludeSemantics(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(minHeight: 40),
+                child: Row(
+                  children: [
+                    Icon(
+                      recording ? Icons.podcasts : Icons.bar_chart_outlined,
+                      size: 22,
+                      color: recording ? cs.error : cs.onSurfaceVariant,
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        statsLabel,
+                        style: theme.textTheme.labelLarge,
+                      ),
+                    ),
+                    const Icon(Icons.chevron_right_rounded, size: 20),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 488),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            modeZone,
+            if (!instrument && !forma)
+              Divider(height: 1, color: cs.outlineVariant),
+            if (instrument || forma) const SizedBox(height: 8),
+            statsZone,
+          ],
+        ),
+      ),
     );
   }
 }

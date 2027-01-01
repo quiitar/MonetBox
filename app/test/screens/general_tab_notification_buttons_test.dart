@@ -17,12 +17,20 @@ void main() {
     WidgetTester tester, {
     Map<String, bool> buttons = const {},
     void Function(String, bool)? onChanged,
+    Size size = const Size(1080, 6000),
+    double scale = 1,
   }) async {
-    tester.view.physicalSize = const Size(1080, 6000);
+    tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
       MaterialApp(
+        builder: (context, child) => MediaQuery(
+          data: MediaQuery.of(
+            context,
+          ).copyWith(textScaler: TextScaler.linear(scale)),
+          child: child!,
+        ),
         home: Scaffold(
           body: GeneralTab(
             loaded: true,
@@ -59,9 +67,9 @@ void main() {
         find.byKey(ValueKey('notification-button-$button')),
       );
 
-  testWidgets('no stored value: all three on', (tester) async {
+  testWidgets('no stored value: all four requested actions on', (tester) async {
     await pump(tester);
-    for (final b in ['stop', 'restart', 'send']) {
+    for (final b in ['stop', 'restart', 'send', 'ping']) {
       expect(row(tester, b).value, isTrue, reason: b);
     }
   });
@@ -72,18 +80,57 @@ void main() {
     final calls = <(String, bool)>[];
     await pump(
       tester,
-      buttons: const {'restart': false},
+      buttons: const {'restart': false, 'ping': false},
       onChanged: (b, v) => calls.add((b, v)),
     );
     expect(row(tester, 'restart').value, isFalse);
     expect(row(tester, 'stop').value, isTrue);
+    expect(row(tester, 'ping').value, isFalse);
 
     await tester.tap(find.byKey(const ValueKey('notification-button-restart')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('notification-button-send')));
     await tester.pump();
-    expect(calls, [('restart', true), ('send', false)]);
+    await tester.tap(find.byKey(const ValueKey('notification-button-ping')));
+    await tester.pump();
+    expect(calls, [('restart', true), ('send', false), ('ping', true)]);
+    expect(row(tester, 'stop').value, isTrue);
   });
+
+  testWidgets(
+    'Ping explains spare slots and remains usable on a compact screen',
+    (tester) async {
+      final calls = <(String, bool)>[];
+      await pump(
+        tester,
+        size: const Size(320, 680),
+        scale: 1.7,
+        onChanged: (b, v) => calls.add((b, v)),
+      );
+      final target = find.byKey(const ValueKey('notification-button-ping'));
+      await tester.scrollUntilVisible(
+        target,
+        240,
+        scrollable: find.byType(Scrollable).first,
+      );
+      await tester.pumpAndSettle();
+      expect(
+        (row(tester, 'ping').subtitle as Text).data,
+        contains('Android displays up to 3 buttons'),
+      );
+      expect(
+        (row(tester, 'ping').subtitle as Text).data,
+        contains('free slot'),
+      );
+      expect(tester.takeException(), isNull);
+      await tester.tap(target);
+      await tester.pump();
+      expect(calls, [('ping', false)]);
+      for (final b in ['stop', 'restart', 'send']) {
+        expect(row(tester, b).value, isTrue);
+      }
+    },
+  );
 
   group('§707 итер. 9 — хранилище', () {
     late Directory tmp;
@@ -112,24 +159,108 @@ void main() {
       if (tmp.existsSync()) await tmp.delete(recursive: true);
     });
 
-    testWidgets('по умолчанию все включены; запись — ключ native_prefs',
-        (tester) async {
+    testWidgets('по умолчанию все включены; запись — ключ native_prefs', (
+      tester,
+    ) async {
       await tester.runAsync(() async {
-        expect(await loadNotificationButtons(),
-            {'stop': true, 'restart': true, 'send': true});
+        expect(await loadNotificationButtons(), {
+          'stop': true,
+          'restart': true,
+          'send': true,
+          'ping': true,
+        });
         await saveNotificationButton('send', false);
-        expect(await loadNotificationButtons(),
-            {'stop': true, 'restart': true, 'send': false});
+        expect(await loadNotificationButtons(), {
+          'stop': true,
+          'restart': true,
+          'send': false,
+          'ping': true,
+        });
         final f = File('${tmp.path}/lxbox_settings.json');
         final data = jsonDecode(await f.readAsString()) as Map;
         expect((data['native_prefs'] as Map)['notification_send'], false);
+        await saveNotificationButton('ping', false);
+        expect(await loadNotificationButtons(), {
+          'stop': true,
+          'restart': true,
+          'send': false,
+          'ping': false,
+        });
+        final pingData = jsonDecode(await f.readAsString()) as Map;
+        expect((pingData['native_prefs'] as Map)['notification_ping'], false);
         expect(
-            calls
-                .where((c) => c.method == 'setNotificationSend')
-                .single
-                .arguments,
-            {'enabled': false});
+          calls
+              .where((c) => c.method == 'setNotificationPing')
+              .single
+              .arguments,
+          {'enabled': false},
+        );
+        expect(
+          calls
+              .where((c) => c.method == 'setNotificationSend')
+              .single
+              .arguments,
+          {'enabled': false},
+        );
       });
     });
+
+    testWidgets(
+      'old preferences and old backups never replace existing buttons',
+      (tester) async {
+        await tester.runAsync(() async {
+          final file = File('${tmp.path}/lxbox_settings.json');
+          await file.writeAsString(
+            jsonEncode({
+              'native_prefs': {
+                'notification_stop': false,
+                'notification_restart': true,
+                'notification_send': false,
+              },
+            }),
+          );
+          SettingsStorage.resetCacheForTesting();
+          expect(await loadNotificationButtons(), {
+            'stop': false,
+            'restart': true,
+            'send': false,
+            'ping': true,
+          });
+          await saveNotificationButton('ping', false);
+          expect(
+            (await SettingsStorage.exportNativePrefsBackup())['notification_ping'],
+            false,
+          );
+          await SettingsStorage.applyNativePrefsBackup({
+            'notification_restart': false,
+          });
+          expect(await loadNotificationButtons(), {
+            'stop': false,
+            'restart': false,
+            'send': false,
+            'ping': false,
+          });
+          await SettingsStorage.applyNativePrefsBackup({
+            'notification_ping': true,
+          });
+          expect(await loadNotificationButtons(), {
+            'stop': false,
+            'restart': false,
+            'send': false,
+            'ping': true,
+          });
+          expect(
+            calls
+                .where((c) => c.method == 'setNotificationPing')
+                .map((c) => c.arguments)
+                .toList(),
+            [
+              {'enabled': false},
+              {'enabled': true},
+            ],
+          );
+        });
+      },
+    );
   });
 }

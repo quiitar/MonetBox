@@ -27,10 +27,11 @@ class NativePrefsKeys {
   static const autoRedirect = 'auto_redirect';
   static const memoryLimit = 'memory_limit'; // §271 — String (auto/off/МБ строкой)
 
-  /// §707 итер. 9 — кнопки уведомления VPN (Stop / Restart / Send).
+  /// Кнопки уведомления VPN (Stop / Restart / Send / Ping).
   static const notificationStop = 'notification_stop';
   static const notificationRestart = 'notification_restart';
   static const notificationSend = 'notification_send';
+  static const notificationPing = 'notification_ping';
 
   /// §707 итер. 9 — тема приложения (`system` | `light` | `dark`). Только
   /// JSON и бэкап: в зеркало `boxvpn_boot` не идёт (Kotlin её не читает).
@@ -46,6 +47,7 @@ class NativePrefsKeys {
     notificationStop,
     notificationRestart,
     notificationSend,
+    notificationPing,
   };
   static const all = <String>{
     autoStart,
@@ -59,6 +61,7 @@ class NativePrefsKeys {
     notificationStop,
     notificationRestart,
     notificationSend,
+    notificationPing,
     appThemeMode,
   };
 }
@@ -90,6 +93,7 @@ const Map<String, Object> _nativePrefsDefaults = {
   NativePrefsKeys.notificationStop: true, // §707 итер. 9
   NativePrefsKeys.notificationRestart: true,
   NativePrefsKeys.notificationSend: true,
+  NativePrefsKeys.notificationPing: true,
   NativePrefsKeys.appThemeMode: AppThemeModeSetting.system,
 };
 
@@ -338,6 +342,9 @@ Future<void> _mirrorBoolToNative(String key, bool value) async {
     case NativePrefsKeys.notificationSend:
       await vpn.setNotificationSend(value);
       break;
+    case NativePrefsKeys.notificationPing:
+      await vpn.setNotificationPing(value);
+      break;
   }
 }
 
@@ -357,6 +364,7 @@ Future<void> _bootstrapFromNative() async {
     NativePrefsKeys.notificationStop: await vpn.getNotificationStop(),
     NativePrefsKeys.notificationRestart: await vpn.getNotificationRestart(),
     NativePrefsKeys.notificationSend: await vpn.getNotificationSend(),
+    NativePrefsKeys.notificationPing: await vpn.getNotificationPing(),
   };
   final data = await _load();
   data['native_prefs'] = section;
@@ -410,6 +418,8 @@ Future<bool> _nativeGetBool(BoxVpnClient vpn, String key) async {
       return vpn.getNotificationRestart();
     case NativePrefsKeys.notificationSend:
       return vpn.getNotificationSend();
+    case NativePrefsKeys.notificationPing:
+      return vpn.getNotificationPing();
     default:
       return false;
   }

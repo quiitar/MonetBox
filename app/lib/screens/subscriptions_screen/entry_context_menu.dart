@@ -8,6 +8,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../controllers/subscription_controller.dart';
 import '../../models/server_list.dart';
+import '../../models/source_dialect.dart';
 import '../../models/theme_feedback.dart';
 import '../../ui/theme/theme_feedback_scope.dart';
 import '../../models/ui_msg.dart';
@@ -34,6 +35,17 @@ void _menuAccepted(BuildContext context, ThemeFeedbackAction action) {
   );
 }
 
+String? _contextCopyUrl(SubscriptionEntry entry) {
+  final list = entry.list;
+  final url = switch (list) {
+    SubscriptionServers(:final url) => url,
+    UserServer(dialect: SourceDialect.uri) => entry.connections.firstOrNull ?? '',
+    _ => '',
+  };
+  final trimmed = url.trim();
+  return trimmed.isEmpty || isFileSubscription(trimmed) ? null : url;
+}
+
 /// Long-press bottom-sheet для записи подписки/сервера. Поведение 1:1 с
 /// прежним `_showContextMenu` — копировать URL, share, update,
 /// reset fail-count, delete-with-confirm. §234 — у папки своё меню
@@ -52,6 +64,7 @@ void showEntryContextMenu(
     return;
   }
   final isServer = entry.list is UserServer;
+  final copyUrl = _contextCopyUrl(entry);
   showExpressiveBottomSheet<void>(
     context: context,
     builder: (ctx) => SingleChildScrollView(
@@ -59,26 +72,39 @@ void showEntryContextMenu(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ListTile(
-            leading: const Icon(Icons.copy),
-            title: Text(getLocalText.s("Copy URL")),
-            enableFeedback: _nativeMenuFeedback(ctx),
-            onTap: () {
-              final url = entry.url.isNotEmpty
-                  ? entry.url
-                  : entry.connections.isNotEmpty
-                      ? entry.connections.first
-                      : '';
-              if (url.isNotEmpty) {
+          if (copyUrl != null)
+            ListTile(
+              leading: const Icon(Icons.copy),
+              title: Text(getLocalText.s("Copy URL")),
+              enableFeedback: _nativeMenuFeedback(ctx),
+              onTap: () async {
+                if (!context.mounted ||
+                    subController.stale ||
+                    !subController.entries.contains(entry) ||
+                    _contextCopyUrl(entry) != copyUrl) {
+                  Navigator.pop(ctx);
+                  return;
+                }
                 _menuAccepted(ctx, ThemeFeedbackAction.commonCopy);
-                Clipboard.setData(ClipboardData(text: url));
+                Navigator.pop(ctx);
+                String message;
+                try {
+                  await Clipboard.setData(ClipboardData(text: copyUrl));
+                  message = getLocalText.s("URL copied");
+                } catch (_) {
+                  message = getLocalText.s("Could not copy URL");
+                }
+                if (!context.mounted ||
+                    subController.stale ||
+                    !subController.entries.contains(entry) ||
+                    _contextCopyUrl(entry) != copyUrl) {
+                  return;
+                }
                 ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text(getLocalText.s("URL copied"))),
+                  SnackBar(content: Text(message)),
                 );
-              }
-              Navigator.pop(ctx);
-            },
-          ),
+              },
+            ),
           // §347 — сразу системный share-sheet с полным URL, без
           // промежуточного диалога masked/full. Для file-подписки (§129)
           // пункт скрыт: `file:<uuid>` — локальный ключ кэша, шарить нечего.
@@ -249,15 +275,20 @@ void _showFolderContextMenu(
             title: Text(getLocalText.s("Rename…")),
             enableFeedback: _nativeMenuFeedback(ctx),
             onTap: () async {
-              if (subController.entries.indexOf(entry) == index) {
+              final available = !subController.stale &&
+                  subController.entries.contains(entry) &&
+                  entry.list is FolderServers;
+              if (available) {
                 _menuAccepted(ctx, ThemeFeedbackAction.sourceEdit);
               }
               Navigator.pop(ctx);
-              if (!context.mounted) return;
+              if (!available || !context.mounted) return;
               final name = await showFolderNameDialog(context,
                   initial: entry.name, title: getLocalText.s("Rename folder"));
-              if (name == null) return;
-              await subController.renameAt(index, name);
+              if (name == null || !context.mounted || subController.stale) return;
+              final at = subController.entries.indexOf(entry);
+              if (at < 0 || entry.list is! FolderServers) return;
+              await subController.renameAt(at, name);
             },
           ),
           // 806 — копия папки с серверами, выключенная, сразу под оригиналом.

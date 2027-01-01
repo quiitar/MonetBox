@@ -63,10 +63,15 @@ class ConnectionsView extends StatefulWidget {
   State<ConnectionsView> createState() => _ConnectionsViewState();
 }
 
-class _ConnectionsViewState extends State<ConnectionsView> {
+class _ConnectionsViewState extends State<ConnectionsView>
+    with WidgetsBindingObserver {
   final _cc = CcChannel.instance;
   StreamSubscription<List<CcConnection>>? _sub;
   Timer? _expiryTimer;
+  bool _expiryVisible = false;
+  late bool _foreground =
+      WidgetsBinding.instance.lifecycleState == null ||
+      WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed;
 
   /// Последний снапшот живых соединений (id → conn), плюс — в режиме accumulate
   /// — недавно закрытые (помечены через [_closedIds]).
@@ -137,10 +142,39 @@ class _ConnectionsViewState extends State<ConnectionsView> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _sub = _cc.connections.listen(_onConnections);
-    // 605 — без трафика снапшотов нет, а срок закрытых всё равно истекает.
-    _expiryTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (mounted && _expireClosed(DateTime.now())) setState(() {});
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _expiryVisible = TickerMode.valuesOf(context).enabled &&
+        ModalRoute.isCurrentOf(context) != false;
+    if (_foreground && _expiryVisible) _expireClosed(DateTime.now());
+    _syncExpiryTimer();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground && _expiryVisible && _expireClosed(DateTime.now())) {
+      setState(() {});
+    }
+    _syncExpiryTimer();
+  }
+
+  void _syncExpiryTimer() {
+    if (!_foreground || !_expiryVisible || _accumulate || _closedIds.isEmpty) {
+      _expiryTimer?.cancel();
+      _expiryTimer = null;
+      return;
+    }
+    // Closed rows still expire without any new connection snapshots.
+    _expiryTimer ??= Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      if (_expireClosed(DateTime.now())) setState(() {});
+      _syncExpiryTimer();
     });
   }
 
@@ -178,6 +212,7 @@ class _ConnectionsViewState extends State<ConnectionsView> {
       if (c.id.isNotEmpty) _byId[c.id] = c;
     }
     _expireClosed(now);
+    _syncExpiryTimer();
 
     // §166 — аккумуляция (closed-tracking выше) идёт КАЖДЫЙ тик (иначе пропустим
     // закрытие), но ребилд (setState + ruleName/_appIcon по всему списку) —
@@ -221,6 +256,7 @@ class _ConnectionsViewState extends State<ConnectionsView> {
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _stopDns();
     _expiryTimer?.cancel();
     _sub?.cancel();
@@ -251,6 +287,7 @@ class _ConnectionsViewState extends State<ConnectionsView> {
           if (_closedIds.add(id)) _closedAt[id] = now;
         }
       });
+      _syncExpiryTimer();
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           duration: const Duration(seconds: 2),
@@ -304,6 +341,7 @@ class _ConnectionsViewState extends State<ConnectionsView> {
                       _dns.prune(DateTime.now(), _closedWindow);
                     }
                   });
+                  _syncExpiryTimer();
                 },
               ),
               Text(

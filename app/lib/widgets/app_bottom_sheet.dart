@@ -116,6 +116,10 @@ Future<T?> showAppBottomSheet<T>({
   Clip? clipBehavior,
   BoxConstraints? constraints,
 
+  /// Cap the visible sheet independently of keyboard padding. Dynamic so an
+  /// already open route also follows window resizing.
+  double? maxVisibleHeightFactor,
+
   /// Поднимать контент над клавиатурой. Выключать только если контент сам
   /// управляет высотой относительно клавиатуры.
   bool keyboardInset = true,
@@ -123,6 +127,10 @@ Future<T?> showAppBottomSheet<T>({
   /// Отступ под системную панель навигации.
   bool safeBottom = true,
 }) {
+  assert(
+    maxVisibleHeightFactor == null ||
+        (maxVisibleHeightFactor > 0 && maxVisibleHeightFactor <= 1),
+  );
   return showModalBottomSheet<T>(
     context: context,
     isScrollControlled: isScrollControlled,
@@ -149,17 +157,37 @@ Future<T?> showAppBottomSheet<T>({
         ),
       );
       if (safeBottom) child = SafeArea(top: false, child: child);
+      final keyboardBottom = keyboardInset
+          ? MediaQuery.viewInsetsOf(ctx).bottom
+          : 0.0;
       if (keyboardInset) {
         // Контент видит viewInsets.bottom == 0: подъём над клавиатурой уже
         // сделан здесь, а старые «свои» Padding(viewInsets) внутри шторок
         // иначе давали бы двойной зазор.
         child = Padding(
-          padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(ctx).bottom),
+          padding: EdgeInsets.only(bottom: keyboardBottom),
           child: MediaQuery.removeViewInsets(
             context: ctx,
             removeBottom: true,
             child: child,
           ),
+        );
+      }
+      if (maxVisibleHeightFactor != null) {
+        final hasDragHandle =
+            showDragHandle ??
+            (enableDrag &&
+                (Theme.of(ctx).bottomSheetTheme.showDragHandle ?? false));
+        // Flutter puts its drag handle outside this builder (48dp).
+        final cap =
+            MediaQuery.sizeOf(ctx).height * maxVisibleHeightFactor +
+            keyboardBottom -
+            (hasDragHandle ? kMinInteractiveDimension : 0);
+        child = ConstrainedBox(
+          constraints: BoxConstraints(
+            maxHeight: cap.clamp(0, double.infinity).toDouble(),
+          ),
+          child: child,
         );
       }
       return child;

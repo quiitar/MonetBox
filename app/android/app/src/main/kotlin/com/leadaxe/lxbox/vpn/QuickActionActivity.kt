@@ -39,7 +39,7 @@ class QuickActionActivity : Activity() {
             when (action) {
                 ACTION_CONNECT -> connect()
                 ACTION_DISCONNECT -> { BoxVpnService.stop(applicationContext); finishAction() }
-                ACTION_TOGGLE -> when (TunnelState.status) {
+                ACTION_TOGGLE -> when (QuickSurfaceState.status()) {
                     VpnStatus.Stopped -> connect()
                     VpnStatus.Started -> { BoxVpnService.stop(applicationContext); finishAction() }
                     else -> finishAction()
@@ -54,9 +54,14 @@ class QuickActionActivity : Activity() {
     }
 
     private fun connect() {
+        // A stale launcher frame must not open another consent dialog during a queued start.
+        if (QuickSurfaceState.status() != VpnStatus.Stopped) {
+            finishAction()
+            return
+        }
         val token = BoxVpnService.beginStartIntent()
         consentToken = token
-        if (TunnelState.status != VpnStatus.Stopped) {
+        if (QuickSurfaceState.status() != VpnStatus.Stopped) {
             BoxVpnService.cancelStartIntent(token)
             finishAction()
             return
@@ -94,6 +99,7 @@ class QuickActionActivity : Activity() {
     private fun finishAction() {
         consentToken = null
         LxBoxTileService.refreshTile(applicationContext)
+        runCatching { com.leadaxe.lxbox.widget.MonetWidgets.refresh(applicationContext) }
         finish()
     }
 }

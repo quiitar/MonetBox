@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -10,6 +11,7 @@ import '../services/haptic_service.dart';
 import '../controllers/home_controller.dart';
 import '../controllers/subscription_controller.dart';
 import '../models/auto_select.dart';
+import '../models/home_design.dart';
 import '../models/direction.dart';
 import '../models/server_list.dart';
 import '../models/theme_personalization.dart';
@@ -50,18 +52,21 @@ import 'chain_edit/new_chain_dialog.dart';
 import 'link_group/link_group_edit_flow.dart';
 import 'link_group/new_link_group_dialog.dart';
 import '../ui/motion/expressive_motion.dart';
+import '../ui/theme/client_design.dart';
 import '../ui/theme/expressive_theme_extension.dart';
 import '../ui/theme/theme_labels.dart';
 import '../ui/theme/theme_feedback_scope.dart';
 import '../widgets/expressive/expressive_widgets.dart';
 import 'subscriptions_screen/widgets/subscription_import_sheet.dart';
 import '../widgets/new_entry_highlight.dart';
+import '../widgets/lazy_list_focus.dart';
 import 'subscriptions_screen/widgets/parse_input_error_banner.dart';
 import 'subscriptions_screen/widgets/chains_section.dart';
 import 'subscriptions_screen/widgets/link_group_tile.dart';
 import 'subscriptions_screen/widgets/proxy_hint.dart';
 import 'subscriptions_screen/widgets/subscription_entry_tile.dart';
 import 'subscriptions_screen/widgets/subscriptions_empty_state.dart';
+import 'subscriptions_screen/widgets/server_workspace_chrome.dart';
 import '../services/l10n/locale_controller.dart';
 import '../services/file_import.dart';
 import '../services/telegram_link.dart'; // §657
@@ -218,8 +223,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   // §255 / §504 — прокрутка к строке + подсветка. Локальная (в хранилище не
   // пишется): focusEntryId (detour-cycle) или свежедобавленная запись.
   final _scrollController = ScrollController();
+  final _sourceListKey = GlobalKey();
   final _tileKeys = <String, GlobalKey>{};
   String? _highlightedEntryId;
+  SubscriptionEntry? _focusedEntry;
   _HighlightMode _highlightMode = _HighlightMode.none;
   double _highlightOpacity = 0;
   double? _highlightScrollBaseline;
@@ -267,7 +274,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
     unawaited(_loadAutoUpdateFlag());
     unawaited(_loadCameraAvailability());
-    unawaited(_loadSourceOrder());
+    final initialSourceOrder = _loadSourceOrder();
     unawaited(_loadPayloadNames());
     widget.subController.addListener(_onControllerForSourceOrder);
     // §357 — prefill поля ввода из lxbox-кнопки `add:<uri>` nudges-ленты.
@@ -300,11 +307,16 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         widget.addRequest > 0) {
       _scheduleAddSheet();
     }
-    final focus = widget.focusEntryId;
+    final focusId = widget.focusEntryId;
+    final focus = focusId == null
+        ? null
+        : widget.subController.entries
+            .where((entry) => entry.id == focusId)
+            .firstOrNull;
     if (focus != null) {
-      WidgetsBinding.instance.addPostFrameCallback(
-        (_) => _focusEntry(focus, attempt: 0),
-      );
+      unawaited(initialSourceOrder.then((_) => _focusEntry(focus)));
+    } else {
+      unawaited(initialSourceOrder);
     }
   }
 
@@ -357,6 +369,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (!mounted) return;
       setState(() {
         _highlightedEntryId = null;
+        _focusedEntry = null;
         _highlightMode = _HighlightMode.none;
         _highlightOpacity = 0;
         _highlightScrollBaseline = null;
@@ -369,49 +382,52 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       if (!mounted) return;
       setState(() {
         _highlightedEntryId = null;
+        _focusedEntry = null;
         _highlightMode = _HighlightMode.none;
         _highlightScrollBaseline = null;
       });
     });
   }
 
-  /// §255 — скролл к строке владельца + вспышка. Retry по кадрам: строка за
-  /// вьюпортом в lazy-списке не смонтирована (currentContext null); грубо
-  /// прыгаем по оценке позиции и повторяем ensureVisible.
-  Future<void> _focusEntry(String id, {required int attempt}) async {
+  /// §255 — раскрыть именно владельца, используя порядок единого списка.
+  Future<void> _focusEntry(SubscriptionEntry entry) async {
     if (!mounted) return;
-    if (attempt == 0) {
-      _highlightTimer?.cancel();
-      _highlightFadeTimer?.cancel();
-      setState(() {
-        _modeIntent = _ServersMode.sources;
-        _clearSourceSearch();
-        _highlightedEntryId = id;
-        _highlightMode = _HighlightMode.focus;
-        _highlightOpacity = 1;
-      });
-    }
-    const maxAttempts = 6;
-    final ctx = _tileKeys[id]?.currentContext;
-    if (ctx != null) {
-      await Scrollable.ensureVisible(
-        ctx,
-        duration: ExpressiveMotion.duration(context, ExpressiveMotion.spatial),
-        curve: ExpressiveMotion.spatialCurve,
-        alignment: .3,
-      );
-    } else if (attempt < maxAttempts && _scrollController.hasClients) {
-      final idx = widget.subController.entries.indexWhere((e) => e.id == id);
-      if (idx >= 0) {
-        final target = (idx * 88.0)
-            .clamp(0.0, _scrollController.position.maxScrollExtent);
-        _scrollController.jumpTo(target);
+    await WidgetsBinding.instance.endOfFrame;
+    if (!mounted || !_showingSources || _sourceSearchOpen || _arranging) return;
+    final ctrl = widget.subController;
+    final route = ModalRoute.of(context);
+    final rows = _rows(ctrl);
+    final index = rows.indexWhere((row) => identical(row.entry, entry));
+    if (index < 0) return;
+    final order = rows.map(_rowId).toList(growable: false);
+    bool current() {
+      if (!mounted || ctrl.stale || route?.isCurrent == false ||
+          !TickerMode.valuesOf(context).enabled || !_showingSources ||
+          widget.focusEntryId != entry.id || _sourceSearchOpen || _arranging ||
+          !identical(widget.subController, ctrl)) {
+        return false;
       }
-      WidgetsBinding.instance
-          .addPostFrameCallback((_) => _focusEntry(id, attempt: attempt + 1));
-      return;
+      final live = _rows(ctrl);
+      return index < live.length && identical(live[index].entry, entry) &&
+          listEquals(order, live.map(_rowId).toList(growable: false));
     }
+
+    final found = await focusLazyListItem(
+      controller: _scrollController,
+      listKey: _sourceListKey,
+      itemKey: _tileKey(entry.id),
+      index: index,
+      isCurrent: current,
+    );
+    if (!found || !current()) return;
     _highlightTimer?.cancel();
+    _highlightFadeTimer?.cancel();
+    setState(() {
+      _highlightedEntryId = entry.id;
+      _focusedEntry = entry;
+      _highlightMode = _HighlightMode.focus;
+      _highlightOpacity = 1;
+    });
     _highlightTimer = Timer(const Duration(milliseconds: 2200), () {
       _dismissHighlight(animated: false);
     });
@@ -426,6 +442,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       _modeIntent = _ServersMode.sources;
       _clearSourceSearch();
       _highlightedEntryId = id;
+      _focusedEntry = null;
       _highlightMode = _HighlightMode.newEntry;
       _highlightOpacity = 1;
       _snackBarClearance = 80;
@@ -514,7 +531,11 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final ids = _entryIds(widget.subController);
     _tileKeys.removeWhere((id, _) => !ids.contains(id));
     final hl = _highlightedEntryId;
-    if (hl != null && !ids.contains(hl)) _dismissHighlight(animated: false);
+    if (hl != null && (!ids.contains(hl) ||
+        (_highlightMode == _HighlightMode.focus &&
+            !widget.subController.entries.contains(_focusedEntry)))) {
+      _dismissHighlight(animated: false);
+    }
   }
 
   /// §524 — жест перестановки общего списка в виджет-тесте: адресуется
@@ -795,6 +816,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     _highlightTimer?.cancel();
     _highlightFadeTimer?.cancel();
     _highlightedEntryId = null;
+    _focusedEntry = null;
     _highlightMode = _HighlightMode.none;
     _highlightOpacity = 0;
     _highlightScrollBaseline = null;
@@ -1753,39 +1775,60 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             media.size.width >= 360 &&
             media.size.height -
                     media.viewPadding.top -
-                    math.max(media.viewPadding.bottom, media.viewInsets.bottom) >=
+                    math.max(
+                      media.viewPadding.bottom,
+                      media.viewInsets.bottom,
+                    ) >=
                 600 &&
             media.textScaler.scale(16) <= 21.6;
+        final design = ClientDesign.of(context);
+        // Keep the bottom thumb controls out of the way on short displays,
+        // with large text, or while the keyboard occupies the viewport.
+        final bottomControls =
+            design == HomeDesign.instrument &&
+            _split &&
+            !widget.onboardingImport &&
+            canPinLabels &&
+            media.viewInsets.bottom == 0 &&
+            media.size.height -
+                    media.viewPadding.top -
+                    media.viewPadding.bottom >=
+                700;
         final pinAdd =
             canPinLabels &&
-            addAlias &&
+            (addAlias || bottomControls) &&
             (allRows.isNotEmpty || (ctrl.busy && !_addSheetOpen));
         final pinRefresh =
             canPinLabels &&
-            refreshAlias &&
+            (refreshAlias || bottomControls) &&
             (hasSubscriptions || _refreshingAll);
+        final pinnedActions = pinAdd || pinRefresh
+            ? _sourceActions(
+                ctrl,
+                add: pinAdd,
+                refresh: pinRefresh,
+                reachDeck: bottomControls,
+              )
+            : null;
         // Pinned actions keep the same one real callback and semantic node
         // when a source list is long. Keep viewport ancestry stable as
         // profiles and screen constraints change.
         final sourceList = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (pinAdd || pinRefresh)
-              _sourceActions(ctrl, add: pinAdd, refresh: pinRefresh),
+            if (!bottomControls && pinnedActions != null) pinnedActions,
             Expanded(
+              key: const ValueKey('servers-sources-viewport'),
               child: RefreshIndicator(
                 // A pull only ever refreshes subscriptions.
                 notificationPredicate: (notification) =>
                     (hasSubscriptions || _refreshingAll) &&
                     notification.depth == 0,
                 onRefresh: () => _updateAll(userInitiated: true),
-                child: _buildList(
-                  ctrl,
-                  allRows: allRows,
-                  addAlias: addAlias,
-                ),
+                child: _buildList(ctrl, allRows: allRows, addAlias: addAlias),
               ),
             ),
+            if (bottomControls && pinnedActions != null) pinnedActions,
           ],
         );
         WidgetsBinding.instance.addPostFrameCallback(
@@ -1855,7 +1898,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                     onPressed:
                         ctrl.busy || _refreshingAll || _welcomeOperationInFlight
                         ? null
-                        : () => unawaited(_updateAll(userInitiated: true, stockClick: true)),
+                        : () => unawaited(
+                            _updateAll(userInitiated: true, stockClick: true),
+                          ),
                     icon: ExpressiveRotatingIcon(
                       active: _refreshingAll,
                       child: const Icon(Icons.refresh_rounded),
@@ -1877,8 +1922,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                 ? sourceList
                 : Column(
                     children: [
-                      _modeSwitch(context),
+                      if (!bottomControls) _modeSwitch(context),
                       Expanded(
+                        key: const ValueKey('servers-destination-panes'),
                         child: IndexedStack(
                           index: _showingSources ? 1 : 0,
                           children: [
@@ -1913,6 +1959,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                           ],
                         ),
                       ),
+                      if (bottomControls) _modeSwitch(context),
                     ],
                   ),
           ),
@@ -1934,6 +1981,23 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final tokens = ExpressiveThemeExtension.of(context);
+    final design = ClientDesign.of(context);
+    final flat =
+        design == HomeDesign.editorial || design == HomeDesign.obsidian;
+    final segmentRadius = switch (design) {
+      HomeDesign.compact => 10.0,
+      HomeDesign.mosaic => 16.0,
+      HomeDesign.instrument => 10.0,
+      HomeDesign.prism => 12.0,
+      HomeDesign.editorial || HomeDesign.obsidian => 0.0,
+      _ => 25.0,
+    };
+    final railRadius = design.isLegacy
+        ? 28.0
+        : flat
+        ? 0.0
+        : segmentRadius + 3;
+    final railColor = flat ? colors.surface : colors.surfaceContainerHigh;
     final nodes = getLocalText.s('Nodes');
     final sources = getLocalText.s('Sources');
     final labelStyle =
@@ -1971,44 +2035,67 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               ? 'servers-mode-nodes'
               : 'servers-mode-sources',
         ),
-        borderRadius: BorderRadius.circular(25),
+        borderRadius: BorderRadius.circular(segmentRadius),
         // Update paired ink/container roles atomically.
         surfaceAnimationDuration: Duration.zero,
-        color: mode == _mode ? colors.primaryContainer : Colors.transparent,
+        color: !flat && mode == _mode
+            ? colors.primaryContainer
+            : Colors.transparent,
         onTap: () => _selectMode(mode),
         feedbackManagedByOwner: true,
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
+        padding: flat
+            ? EdgeInsets.zero
+            : const EdgeInsets.symmetric(horizontal: 8, vertical: 8),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(minHeight: 32),
-          child: Center(
-            child: LayoutBuilder(
-              builder: (context, bounds) {
-                final ink = labelStyle.copyWith(
-                  color: mode == _mode
-                      ? colors.onPrimaryContainer
-                      : colors.onSurface,
-                  fontWeight: tokens.weight(
-                    mode == _mode ? FontWeight.w700 : FontWeight.w500,
-                  ),
-                );
-                final aliasId = mode == _ServersMode.nodes
-                    ? ThemeLabelId.serversTabNodes
-                    : ThemeLabelId.serversTabSources;
-                final caption = tokens.labelForWidth(
-                  context,
-                  aliasId,
-                  label,
-                  ink,
-                  bounds.maxWidth,
-                  maxLines: 2,
-                );
-                return Text(
-                  caption,
-                  semanticsLabel: caption == label ? null : label,
-                  textAlign: TextAlign.center,
-                  style: ink,
-                );
-              },
+          constraints: BoxConstraints(minHeight: flat ? 48 : 32),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              border: flat
+                  ? Border(
+                      bottom: BorderSide(
+                        color: mode == _mode
+                            ? colors.primary
+                            : colors.outlineVariant,
+                        width: mode == _mode ? 3 : 1,
+                      ),
+                    )
+                  : null,
+            ),
+            child: Padding(
+              padding: flat
+                  ? const EdgeInsets.symmetric(horizontal: 8)
+                  : EdgeInsets.zero,
+              child: Center(
+                child: LayoutBuilder(
+                  builder: (context, bounds) {
+                    final ink = labelStyle.copyWith(
+                      color: mode == _mode && !flat
+                          ? colors.onPrimaryContainer
+                          : colors.onSurface,
+                      fontWeight: tokens.weight(
+                        mode == _mode ? FontWeight.w700 : FontWeight.w500,
+                      ),
+                    );
+                    final aliasId = mode == _ServersMode.nodes
+                        ? ThemeLabelId.serversTabNodes
+                        : ThemeLabelId.serversTabSources;
+                    final caption = tokens.labelForWidth(
+                      context,
+                      aliasId,
+                      label,
+                      ink,
+                      bounds.maxWidth,
+                      maxLines: 2,
+                    );
+                    return Text(
+                      caption,
+                      semanticsLabel: caption == label ? null : label,
+                      textAlign: TextAlign.center,
+                      style: ink,
+                    );
+                  },
+                ),
+              ),
             ),
           ),
         ),
@@ -2016,12 +2103,13 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     );
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      key: const ValueKey('servers-mode-switch'),
+      padding: EdgeInsets.fromLTRB(flat ? 8 : 16, 4, flat ? 8 : 16, 4),
       child: Material(
-        color: colors.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(28),
+        color: railColor,
+        borderRadius: BorderRadius.circular(railRadius),
         child: Padding(
-          padding: const EdgeInsets.all(3),
+          padding: flat ? EdgeInsets.zero : const EdgeInsets.all(3),
           child: LayoutBuilder(
             builder: (context, limits) {
               final nodesWidth = minimumWidth(nodes);
@@ -2151,7 +2239,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     SubscriptionController ctrl, {
     required bool add,
     required bool refresh,
+    bool reachDeck = false,
   }) => Padding(
+    key: const ValueKey('servers-source-reach-actions'),
     padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
     child: Wrap(
       spacing: 8,
@@ -2161,7 +2251,11 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
           FilledButton.icon(
             key: const ValueKey('servers-add'),
             style: ButtonStyle(
-              enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              enableFeedback:
+                  ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              minimumSize: reachDeck
+                  ? const WidgetStatePropertyAll(Size(48, 48))
+                  : null,
             ),
             onPressed:
                 ctrl.busy ||
@@ -2179,11 +2273,17 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
         if (refresh)
           OutlinedButton.icon(
             style: ButtonStyle(
-              enableFeedback: ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              enableFeedback:
+                  ThemeFeedbackScope.maybeOf(context, listen: true) == null,
+              minimumSize: reachDeck
+                  ? const WidgetStatePropertyAll(Size(48, 48))
+                  : null,
             ),
             onPressed: ctrl.busy || _refreshingAll || _welcomeOperationInFlight
                 ? null
-                : () => unawaited(_updateAll(userInitiated: true, stockClick: true)),
+                : () => unawaited(
+                    _updateAll(userInitiated: true, stockClick: true),
+                  ),
             icon: ExpressiveRotatingIcon(
               active: _refreshingAll,
               child: const Icon(Icons.refresh_rounded),
@@ -2214,6 +2314,57 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
               })
               .toList(growable: false);
     final colors = Theme.of(context).colorScheme;
+    final design = widget.onboardingImport
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
+    final listInset = switch (design) {
+      HomeDesign.obsidian => 8.0,
+      HomeDesign.editorial => 16.0,
+      HomeDesign.compact => 12.0,
+      HomeDesign.prism => 14.0,
+      _ => 16.0,
+    };
+    final renewed = hasServerWorkspaceDesign(design);
+    final showSourceSearch =
+        _split && (allRows.length > 1 || _sourceSearchOpen);
+    final separateSearch =
+        renewed && showSourceSearch && !_sourceSearchOpen && !_arranging;
+    void toggleSourceSearch() => setState(() {
+      _arranging = false;
+      if (_sourceSearchOpen) {
+        FocusManager.instance.primaryFocus?.unfocus();
+        _clearSourceSearch();
+      } else {
+        _sourceSearchOpen = true;
+      }
+    });
+    final title = _split
+        ? getLocalText.s('Sources')
+        : getLocalText.s('Subscriptions');
+    final listActions = <Widget>[
+      if (showSourceSearch && !separateSearch)
+        ExpressiveIconButton(
+          feedbackAction: ThemeFeedbackAction.serversSearch,
+          tooltip: _sourceSearchOpen
+              ? getLocalText.s('Close search')
+              : getLocalText.s('Search'),
+          icon: Icon(_sourceSearchOpen ? Icons.close : Icons.search_rounded),
+          tonal: _sourceSearchOpen,
+          onPressed: toggleSourceSearch,
+        ),
+      if (!_sourceSearchOpen && (allRows.length > 1 || _arranging))
+        ExpressiveIconButton(
+          key: const ValueKey('servers-arrange'),
+          tonal: false,
+          icon: Icon(
+            _arranging ? Icons.check_rounded : Icons.swap_vert_rounded,
+          ),
+          tooltip: _arranging
+              ? getLocalText.s('Close')
+              : getLocalText.s('Change order'),
+          onPressed: () => setState(() => _arranging = !_arranging),
+        ),
+    ];
     final error = _addSheetOpen ? null : ctrl.lastError;
     final loadingEmpty = allRows.isEmpty && ctrl.busy && !_addSheetOpen;
     final progress = _addSheetOpen
@@ -2232,7 +2383,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       slivers: [
         if (error != null || progress != null)
           SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+            padding: EdgeInsets.fromLTRB(listInset, 8, listInset, 4),
             sliver: SliverToBoxAdapter(
               child: Semantics(
                 liveRegion: true,
@@ -2297,6 +2448,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             padding: const EdgeInsets.all(16),
             sliver: SliverToBoxAdapter(
               child: SubscriptionsEmptyState(
+                design: design,
                 showThemeAlias: addAlias,
                 feedbackManagedByOwner: !widget.onboardingImport,
                 busy:
@@ -2318,65 +2470,67 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             ),
           )
         else if (allRows.isNotEmpty) ...[
-          SliverPadding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-            sliver: SliverToBoxAdapter(
-              child: Row(
-                children: [
-                  Expanded(
-                    child: Semantics(
-                      header: true,
-                      child: Text(
-                        _split
-                            ? getLocalText.s('Sources')
-                            : getLocalText.s('Subscriptions'),
-                        style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.w600,
-                        ),
-                      ),
-                    ),
+          if (design == HomeDesign.instrument &&
+              !_sourceSearchOpen &&
+              !_arranging)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(listInset, 8, listInset, 4),
+              sliver: SliverToBoxAdapter(
+                child: ServerWorkspaceMetrics(
+                  key: const ValueKey('servers-source-metrics'),
+                  firstLabel: getLocalText.s('Sources'),
+                  firstCount: allRows.length,
+                  secondLabel: getLocalText.s('Number of nodes'),
+                  // This is the same saved per-entry counter as the source
+                  // list, including disabled sources, not live availability.
+                  secondCount: allRows.fold<int>(
+                    0,
+                    (count, row) => count + (row.entry?.nodeCount ?? 0),
                   ),
-                  if (_split && (allRows.length > 1 || _sourceSearchOpen))
-                    ExpressiveIconButton(
-                      feedbackAction: ThemeFeedbackAction.serversSearch,
-                      tooltip: _sourceSearchOpen
-                          ? getLocalText.s('Close search')
-                          : getLocalText.s('Search'),
-                      icon: Icon(
-                        _sourceSearchOpen ? Icons.close : Icons.search_rounded,
-                      ),
-                      tonal: _sourceSearchOpen,
-                      onPressed: () => setState(() {
-                        _arranging = false;
-                        if (_sourceSearchOpen) {
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          _clearSourceSearch();
-                        } else {
-                          _sourceSearchOpen = true;
-                        }
-                      }),
-                    ),
-                  if (!_sourceSearchOpen && (allRows.length > 1 || _arranging))
-                    ExpressiveIconButton(
-                      key: const ValueKey('servers-arrange'),
-                      tonal: false,
-                      icon: Icon(
-                        _arranging
-                            ? Icons.check_rounded
-                            : Icons.swap_vert_rounded,
-                      ),
-                      tooltip: _arranging
-                          ? getLocalText.s('Close')
-                          : getLocalText.s('Change order'),
-                      onPressed: () => setState(() => _arranging = !_arranging),
-                    ),
-                ],
+                ),
               ),
             ),
+          SliverPadding(
+            padding: EdgeInsets.fromLTRB(listInset, 8, listInset, 4),
+            sliver: SliverToBoxAdapter(
+              child: renewed
+                  ? ServerWorkspaceHeading(
+                      design: design,
+                      title: title,
+                      count: rows.length,
+                      actions: listActions,
+                    )
+                  : Row(
+                      children: [
+                        Expanded(
+                          child: Semantics(
+                            header: true,
+                            child: Text(
+                              title,
+                              style: Theme.of(context).textTheme.titleSmall
+                                  ?.copyWith(fontWeight: FontWeight.w600),
+                            ),
+                          ),
+                        ),
+                        ...listActions,
+                      ],
+                    ),
+            ),
           ),
+          if (separateSearch)
+            SliverPadding(
+              padding: EdgeInsets.fromLTRB(listInset, 4, listInset, 8),
+              sliver: SliverToBoxAdapter(
+                child: ServerWorkspaceSearchTrigger(
+                  key: const ValueKey('servers-source-search-trigger'),
+                  design: design,
+                  onPressed: toggleSourceSearch,
+                ),
+              ),
+            ),
           if (_sourceSearchOpen)
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
+              padding: EdgeInsets.fromLTRB(listInset, 0, listInset, 10),
               sliver: SliverToBoxAdapter(
                 child: TextField(
                   controller: _sourceSearchController,
@@ -2416,7 +2570,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             )
           else if (_sourceSearchOpen)
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: listInset),
               sliver: SliverList.builder(
                 itemCount: rows.length,
                 itemBuilder: (context, index) =>
@@ -2425,8 +2579,9 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
             )
           else
             SliverPadding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
+              padding: EdgeInsets.symmetric(horizontal: listInset),
               sliver: SliverReorderableList(
+                key: _sourceListKey,
                 itemCount: rows.length,
                 proxyDecorator:
                     ExpressiveThemeExtension.of(
@@ -2535,12 +2690,22 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
   }
 
   Widget _sourceRow(BuildContext context, _SourceRow row) {
+    final design = widget.onboardingImport
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
+    final rowGap = switch (design) {
+      HomeDesign.editorial || HomeDesign.obsidian => 1.0,
+      HomeDesign.compact => 2.0,
+      HomeDesign.instrument => 8.0,
+      HomeDesign.prism => 10.0,
+      _ => 6.0,
+    };
     final group = row.group;
     if (group != null) {
       return KeyedSubtree(
         key: ValueKey('group:${group.tag}'),
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: EdgeInsets.only(bottom: rowGap),
           child: LinkGroupEntryTile(
             group: group,
             onTap: () => unawaited(_editLinkGroup(group)),
@@ -2555,7 +2720,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       return KeyedSubtree(
         key: ValueKey('chain:${chain.tag}'),
         child: Padding(
-          padding: const EdgeInsets.only(bottom: 6),
+          padding: EdgeInsets.only(bottom: rowGap),
           child: ChainEntryTile(
             chain: chain,
             onTap: () => unawaited(_editChain(chain)),
@@ -2567,7 +2732,8 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
     }
     final entry = row.entry!;
     final at = row.entryIndex;
-    final highlighted = _highlightedEntryId == entry.id;
+    final highlighted = _highlightedEntryId == entry.id &&
+        (_highlightMode != _HighlightMode.focus || identical(_focusedEntry, entry));
     final showNewBadge =
         highlighted &&
         _highlightMode == _HighlightMode.newEntry &&
@@ -2577,7 +2743,7 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
       key: ValueKey(entry.id),
       child: Padding(
         key: _tileKey(entry.id),
-        padding: const EdgeInsets.only(bottom: 6),
+        padding: EdgeInsets.only(bottom: rowGap),
         child: SubscriptionEntryTile(
           entry: entry,
           privacySafeStatus: widget.onboardingImport,
@@ -2602,8 +2768,10 @@ class _SubscriptionsScreenState extends State<SubscriptionsScreen> {
                   entry.lastUpdateStatus == UpdateStatus.inProgress
               ? null
               : () => unawaited(_refreshEntry(entry)),
-          onReviewHappAdapter: !widget.subController.busy &&
-                  !_welcomeOperationInFlight && recommendHappAdapter(entry)
+          onReviewHappAdapter:
+              !widget.subController.busy &&
+                  !_welcomeOperationInFlight &&
+                  recommendHappAdapter(entry)
               ? () => unawaited(_reviewHappAdapter(entry))
               : null,
           onIncreaseLimit: () => unawaited(_increaseNodeBudget()),

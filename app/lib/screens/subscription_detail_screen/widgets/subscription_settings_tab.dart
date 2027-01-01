@@ -14,6 +14,7 @@ import '../../../widgets/detour_path_line.dart';
 import '../../../widgets/detour_target_picker.dart' show detourLinkDisplay;
 import '../detour_mode.dart';
 import '../subscription_detail_format.dart';
+import 'private_subscription_url.dart';
 import '../../../services/l10n/locale_controller.dart';
 import '../../../widgets/safe_bottom.dart';
 import '../../../widgets/tls_policy_tiles.dart';
@@ -643,35 +644,24 @@ class SubscriptionSettingsTab extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: _islandRows(context, [
-        // §129 — источник подписки. Клик по строке → сменить источник
-        // (online URL ↔ файл). Для онлайн — copy-иконка справа (копировать URL);
-        // для файла показываем имя (снапшот в кэше, сырого URL нет).
-        Builder(builder: (context) {
-          final isFile = isFileSubscription(list.url);
-          return ListTile(
-            leading: Icon(isFile ? Icons.insert_drive_file_outlined : Icons.link,
-                size: 20),
-            // l10n-exempt: 'URL' is locale-invariant
-            title: Text(isFile ? getLocalText.s("Source: local file") : 'URL'),
-            subtitle: Text(isFile ? entry.displayName : list.url,
+        // §129 — tapping the source row still opens the editor. Online links
+        // are hidden until revealed; a local file keeps its usual name.
+        if (isFileSubscription(list.url))
+          ListTile(
+            leading: const Icon(Icons.insert_drive_file_outlined, size: 20),
+            title: Text(getLocalText.s("Source: local file")),
+            subtitle: Text(entry.displayName,
                 maxLines: 2, overflow: TextOverflow.ellipsis),
-            trailing: isFile
-                ? const Icon(Icons.edit, size: 18)
-                : Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      IconButton(
-                        icon: const Icon(Icons.content_copy, size: 18),
-                        tooltip: getLocalText.s("Copy URL"),
-                        visualDensity: VisualDensity.compact,
-                        onPressed: onCopyUrl,
-                      ),
-                      const Icon(Icons.edit, size: 18),
-                    ],
-                  ),
+            trailing: const Icon(Icons.edit, size: 18),
             onTap: onEditSource,
-          );
-        }),
+          )
+        else
+          PrivateSubscriptionUrl(
+            sourceId: entry.id,
+            url: list.url,
+            onCopy: onCopyUrl,
+            onEdit: onEditSource,
+          ),
         if (onSelectPayload != null && !isFileSubscription(list.url))
           ListTile(
             leading: const Icon(Icons.extension_outlined),

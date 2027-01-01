@@ -21,30 +21,40 @@ class EmojiPickerButton extends StatelessWidget {
       onPressed: () async {
         final picked = await showAppBottomSheet<String>(
           context: context,
+          isScrollControlled: true,
+          useSafeArea: true,
           showDragHandle: true,
-          builder: (ctx) => SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-              child: Wrap(
-                spacing: 12,
-                runSpacing: 12,
-                alignment: WrapAlignment.center,
-                children: [
-                  for (final e in kEmojiPalette)
-                    InkWell(
-                      borderRadius: BorderRadius.circular(10),
-                      onTap: () => Navigator.pop(ctx, e),
+          builder: (ctx) => SingleChildScrollView(
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              alignment: WrapAlignment.center,
+              children: [
+                for (final e in kEmojiPalette)
+                  InkWell(
+                    borderRadius: BorderRadius.circular(10),
+                    onTap: () => Navigator.pop(ctx, e),
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        minWidth: kMinInteractiveDimension,
+                        minHeight: kMinInteractiveDimension,
+                      ),
                       child: Padding(
                         padding: const EdgeInsets.all(10),
-                        child: Text(e, style: const TextStyle(fontSize: 30)),
+                        child: Center(
+                          widthFactor: 1,
+                          heightFactor: 1,
+                          child: Text(e, style: const TextStyle(fontSize: 30)),
+                        ),
                       ),
                     ),
-                ],
-              ),
+                  ),
+              ],
             ),
           ),
         );
-        if (picked != null) onPick(picked);
+        if (picked != null && context.mounted) onPick(picked);
       },
     );
   }

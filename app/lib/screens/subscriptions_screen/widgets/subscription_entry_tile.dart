@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../../controllers/subscription_controller.dart';
+import '../../../models/home_design.dart';
 import '../../../models/server_list.dart';
 import '../../../models/theme_feedback.dart';
 import '../../../services/haptic_service.dart';
@@ -8,6 +9,7 @@ import '../../../services/l10n/locale_controller.dart';
 import '../../../services/settings_storage.dart';
 import '../../../services/telegram_link.dart';
 import '../../../ui/motion/expressive_motion.dart';
+import '../../../ui/theme/client_design.dart';
 import '../../../ui/theme/expressive_theme_extension.dart';
 import '../../../ui/theme/theme_feedback_scope.dart';
 import '../../../models/theme_personalization.dart';
@@ -20,6 +22,7 @@ import '../provider_adapter_hint.dart';
 import 'subscription_entry_subtitle.dart';
 import 'subscription_meters.dart';
 import 'subscription_value_transition.dart';
+import 'server_workspace_chrome.dart';
 
 /// Tonal subscription/source tile. Order handling belongs to the source list,
 /// not an always-visible drag strip attached to every card.
@@ -107,10 +110,37 @@ class SubscriptionEntryTile extends StatelessWidget {
     final theme = Theme.of(context);
     final colors = theme.colorScheme;
     final style = ExpressiveThemeExtension.of(context);
-    final radius = BorderRadius.circular(24);
-    // Availability belongs to the switch and readable status; reserving a
-    // stronger container for the actual selected route keeps feeds quiet.
-    final base = colors.surfaceContainerLow;
+    final design = privacySafeStatus
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
+    final flat =
+        design == HomeDesign.editorial || design == HomeDesign.obsidian;
+    final radius = hasServerWorkspaceDesign(design)
+        ? serverRecordRadius(context, design)
+        : BorderRadius.circular(switch (design) {
+            HomeDesign.editorial || HomeDesign.obsidian => 0,
+            HomeDesign.compact => 12,
+            HomeDesign.instrument => 28,
+            HomeDesign.mosaic => 18,
+            HomeDesign.prism => 14,
+            _ => 24,
+          });
+    final inks = [
+      colors.onSurface,
+      colors.onSurfaceVariant,
+      colors.primary,
+      colors.error,
+      colors.tertiary,
+    ];
+    // Flat rows share the surrounding surface only if every status ink remains readable.
+    bool readableOn(Color surface) => inks.every(
+      (ink) => ExpressiveMotion.contrastRatio(surface, ink) >= 4.5,
+    );
+    final base = flat && readableOn(colors.surface)
+        ? colors.surface
+        : design == HomeDesign.mosaic && readableOn(colors.surfaceContainerHigh)
+        ? colors.surfaceContainerHigh
+        : colors.surfaceContainerLow;
     // Animate only the highlight amount, never a previous palette's tint.
     // The new theme's foreground and background must change in the same frame.
     return TweenAnimationBuilder<double>(
@@ -135,10 +165,14 @@ class SubscriptionEntryTile extends StatelessWidget {
             color: readable && amount != 0
                 ? blended
                 : style.cardSurface(colors, base),
-            borderRadius: style.radius(
-              radius,
-              component: ThemeComponentId.sourceCard,
-            ),
+            borderRadius: flat
+                ? null
+                : style.radius(radius, component: ThemeComponentId.sourceCard),
+            border: flat
+                ? Border(bottom: BorderSide(color: colors.outlineVariant))
+                : design == HomeDesign.instrument
+                ? Border.all(color: colors.outlineVariant)
+                : null,
           ),
           child: child!,
         );
@@ -163,6 +197,9 @@ class SubscriptionEntryTile extends StatelessWidget {
   Widget _sourceTile(BuildContext context) {
     final theme = Theme.of(context);
     final style = ExpressiveThemeExtension.of(context);
+    final design = privacySafeStatus
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
     final warning = _warning(context);
     final subtitle = buildSubscriptionEntrySubtitle(
       context,
@@ -187,10 +224,12 @@ class SubscriptionEntryTile extends StatelessWidget {
           component: ThemeComponentId.sourceCard,
         ),
       ),
-      leading: Icon(
+      leading: serverRecordMark(
+        context,
         entry.list is FolderServers
             ? Icons.folder_outlined
             : Icons.dns_outlined,
+        design,
       ),
       title: Text(
         entry.displayName,
@@ -294,8 +333,103 @@ class SubscriptionEntryTile extends StatelessWidget {
       ),
     ];
     final style = ExpressiveThemeExtension.of(context);
+    final design = privacySafeStatus
+        ? HomeDesign.standard
+        : ClientDesign.of(context);
     final sourceGap =
-        style.component(ThemeComponentId.sourceCard)?.gapDp?.toDouble() ?? 4;
+        style.component(ThemeComponentId.sourceCard)?.gapDp?.toDouble() ??
+        (switch (design) {
+          HomeDesign.compact ||
+          HomeDesign.editorial ||
+          HomeDesign.obsidian => 2.0,
+          HomeDesign.instrument || HomeDesign.prism => 8.0,
+          HomeDesign.mosaic => 6.0,
+          _ => 4.0,
+        });
+    final panelDesign =
+        design == HomeDesign.mosaic || design == HomeDesign.prism;
+    final meterPanel =
+        panelDesign &&
+        (entry.totalBytes > 0 || entry.expireTimestamp > 0) &&
+        [
+          colors.onSurface,
+          colors.onSurfaceVariant,
+          colors.error,
+          colors.primary,
+          colors.tertiary,
+        ].every(
+          (ink) =>
+              ExpressiveMotion.contrastRatio(
+                colors.surfaceContainerHigh,
+                ink,
+              ) >=
+              4.5,
+        );
+    final meters = SubscriptionMeters(
+      uploadBytes: entry.uploadBytes,
+      downloadBytes: entry.downloadBytes,
+      totalBytes: entry.totalBytes,
+      expiry: entry.expireTimestamp <= 0
+          ? null
+          : DateTime.fromMillisecondsSinceEpoch(entry.expireTimestamp * 1000),
+      enabled: entry.enabled,
+    );
+    final title = Text(
+      entry.displayName,
+      style:
+          (design == HomeDesign.mosaic
+                  ? theme.textTheme.titleLarge
+                  : theme.textTheme.titleMedium)
+              ?.copyWith(
+                fontWeight: hasServerWorkspaceDesign(design)
+                    ? FontWeight.w600
+                    : null,
+                color: entry.enabled
+                    ? colors.onSurface
+                    : colors.onSurfaceVariant,
+              ),
+    );
+    final header = design == HomeDesign.mosaic
+        ? Column(
+            key: ValueKey('source-forma-header-${entry.id}'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  serverRecordMark(
+                    context,
+                    Icons.folder_outlined,
+                    design,
+                    featured: true,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      getLocalText.s(1, 'Subscription'),
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: colors.onSurfaceVariant,
+                      ),
+                    ),
+                  ),
+                  _switch(context),
+                ],
+              ),
+              const SizedBox(height: 8),
+              title,
+              const SizedBox(height: 4),
+            ],
+          )
+        : Row(
+            children: [
+              if (hasServerWorkspaceDesign(design)) ...[
+                serverRecordMark(context, Icons.folder_outlined, design),
+                const SizedBox(width: 10),
+              ],
+              Expanded(child: title),
+              const SizedBox(width: 8),
+              _switch(context),
+            ],
+          );
     return Padding(
       padding: EdgeInsets.fromLTRB(
         style.padding(14, max: 24, component: ThemeComponentId.sourceCard),
@@ -315,22 +449,7 @@ class SubscriptionEntryTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         mainAxisSize: MainAxisSize.min,
         children: [
-          Row(
-            children: [
-              Expanded(
-                child: Text(
-                  entry.displayName,
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    color: entry.enabled
-                        ? colors.onSurface
-                        : colors.onSurfaceVariant,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              _switch(context),
-            ],
-          ),
+          header,
           SubscriptionValueTransition(
             value: subtitle != null,
             animateSize: true,
@@ -338,17 +457,24 @@ class SubscriptionEntryTile extends StatelessWidget {
           ),
           Padding(
             padding: const EdgeInsets.only(right: 6),
-            child: SubscriptionMeters(
-              uploadBytes: entry.uploadBytes,
-              downloadBytes: entry.downloadBytes,
-              totalBytes: entry.totalBytes,
-              expiry: entry.expireTimestamp <= 0
-                  ? null
-                  : DateTime.fromMillisecondsSinceEpoch(
-                      entry.expireTimestamp * 1000,
+            child: panelDesign
+                ? DecoratedBox(
+                    decoration: BoxDecoration(
+                      color: meterPanel
+                          ? colors.surfaceContainerHigh
+                          : Colors.transparent,
+                      borderRadius: BorderRadius.circular(
+                        design == HomeDesign.mosaic ? 14 : 8,
+                      ),
                     ),
-              enabled: entry.enabled,
-            ),
+                    child: Padding(
+                      padding: meterPanel
+                          ? const EdgeInsets.fromLTRB(10, 0, 10, 8)
+                          : EdgeInsets.zero,
+                      child: meters,
+                    ),
+                  )
+                : meters,
           ),
           if (recommendHappAdapter(entry)) ...[
             const SizedBox(height: 8),
@@ -402,6 +528,8 @@ class SubscriptionEntryTile extends StatelessWidget {
             ),
           ],
           SizedBox(height: sourceGap),
+          if (design == HomeDesign.instrument)
+            Divider(height: 1, color: colors.outlineVariant),
           LayoutBuilder(
             builder: (context, constraints) {
               final status = _updateStatus(context, list);

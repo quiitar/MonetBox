@@ -44,6 +44,7 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         /// §182 — кнопка Reconnect в foreground-уведомлении: native-side
         /// reconnect (stopAwait→start), переживает убитый UI-движок.
         const val ACTION_RECONNECT = "com.leadaxe.lxbox.ACTION_RECONNECT"
+        const val ACTION_NOTIFICATION_PING = "com.leadaxe.lxbox.ACTION_NOTIFICATION_PING"
         /// §223 — live-перерисовка лейблов уведомления при смене ноды (#20).
         const val ACTION_UPDATE_NOTIFICATION = "com.leadaxe.lxbox.ACTION_UPDATE_NOTIFICATION"
         /// §430 — запасной путь снятия зависшего уведомления: поднять сервис
@@ -119,6 +120,7 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         /// владелец состояния туннеля), затем побочный эффект на стороне сервиса.
         internal fun setCurrentStatus(s: VpnStatus, revoked: Boolean = false) {
             TunnelState.setStatus(s, revoked)
+            runCatching { com.leadaxe.lxbox.widget.MonetWidgets.refresh(BoxApplication.application) }
             // §747 — метка §276 переживает смену процесса `:bg`: пишется та, что
             // получилась в состоянии (Starting / Started её снимают).
             runCatching {
@@ -185,25 +187,52 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
         @Volatile
         private var startCancelled = false
 
+        // Install the owner's read-only presentation after its fields exist.
+        init {
+            QuickSurfaceState.bindOwner {
+                synchronized(startIntents) {
+                    QuickSurfacePolicy.status(TunnelState.status, startPending, startCancelled)
+                }
+            }
+        }
+
+        private fun refreshPendingSurfaces() {
+            // Callers hold startIntents. Do not make launcher or SystemUI binder calls under that lock.
+            runCatching {
+                mainHandler.post {
+                    runCatching { LxBoxTileService.refreshTile(BoxApplication.application) }
+                    runCatching { com.leadaxe.lxbox.widget.MonetWidgets.refresh(BoxApplication.application) }
+                }
+            }
+        }
+
         /// `BoxService.onStartCommand`: старт дошёл. `true` — его успели отменить.
         internal fun acceptStartArrival(onAccepted: () -> Unit): Boolean = synchronized(startIntents) {
             startPending = false
             val cancelled = startCancelled
             startCancelled = false
-            if (cancelled) false else { onAccepted(); true }
+            if (cancelled) {
+                refreshPendingSurfaces()
+                false
+            } else { onAccepted(); true }
         }
 
-        internal fun clearStartArrival() = synchronized(startIntents) {
+        internal fun clearStartArrival(): Unit = synchronized(startIntents) {
+            val changed = startPending || startCancelled
             startPending = false
             startCancelled = false
             BgLifecycle.startSettled()
+            if (changed) refreshPendingSurfaces()
         }
 
         /// Stop при статусе `Stopped`: если старт в пути — отменить его.
         private fun cancelPendingStart(): Boolean {
             if (!startPending) return false
             BgLifecycle.journal("stop while a start is on its way in pid ${android.os.Process.myPid()} — the start will be cancelled")
-            startCancelled = true
+            if (!startCancelled) {
+                startCancelled = true
+                refreshPendingSurfaces()
+            }
             return true
         }
 
@@ -223,6 +252,7 @@ class BoxVpnService : VpnService(), PlatformInterfaceWrapper {
                         putExtra(EXTRA_GUARDED, guarded)
                     }
                     ContextCompat.startForegroundService(context, intent)
+                    refreshPendingSurfaces()
                     true
                 } catch (e: Exception) {
                     clearStartArrival()

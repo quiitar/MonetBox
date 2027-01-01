@@ -75,6 +75,7 @@ class BootReceiver : BroadcastReceiver() {
         private const val KEY_NOTIFICATION_STOP = "notification_stop"
         private const val KEY_NOTIFICATION_RESTART = "notification_restart"
         private const val KEY_NOTIFICATION_SEND = "notification_send"
+        private const val KEY_NOTIFICATION_PING = "notification_ping"
         // §721 — тумблер «AI assistant control» (var appfunctions_enabled).
         private const val KEY_APPFUNCTIONS_ENABLED = "appfunctions_enabled"
         /// Автосмена узла ([AutoSwitch]) — теги автогрупп Направлений
@@ -258,6 +259,14 @@ class BootReceiver : BroadcastReceiver() {
             return prefs(context)
                 .getBoolean(KEY_NOTIFICATION_SEND, true)
         }
+
+        fun setNotificationPing(context: Context, enabled: Boolean) {
+            prefs(context)
+                .edit().putBoolean(KEY_NOTIFICATION_PING, enabled).apply()
+        }
+
+        fun isNotificationPing(context: Context): Boolean =
+            prefs(context).getBoolean(KEY_NOTIFICATION_PING, true)
 
         fun setMemoryLimit(context: Context, value: String) {
             prefs(context)

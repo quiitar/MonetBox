@@ -32,16 +32,25 @@ Future<http.Response> getSubscriptionWithRedirects(
   required Duration timeout,
   required Set<String> trustedOrigins,
   ConfirmSubscriptionRedirect? confirmRedirect,
+  void Function()? assertCurrent,
+  void Function()? onRedirect,
 }) async {
   if (!isSubscriptionHttpUri(original)) {
     throw const HttpException('Invalid subscription URL');
   }
   var target = original.replace(userInfo: '');
   for (var hop = 0; hop <= 5; hop++) {
+    assertCurrent?.call();
     final request = http.Request('GET', target)..followRedirects = false;
     request.headers.addAll(headers);
     if (target.origin != original.origin) {
       request.headers.remove('Authorization');
+    }
+    // Validators identify only the original URI, even on a same-origin
+    // redirect. Do not send a server's opaque ETag to a different resource.
+    if (hop > 0) {
+      request.headers.remove('if-none-match');
+      request.headers.remove('if-modified-since');
     }
     final response = await client.send(request).timeout(timeout);
     if (!const {301, 302, 303, 307, 308}.contains(response.statusCode)) {
@@ -69,6 +78,7 @@ Future<http.Response> getSubscriptionWithRedirects(
       }
       trustedOrigins.add(next.origin);
     }
+    onRedirect?.call();
     target = next;
   }
   throw const SubscriptionRedirectRejected();

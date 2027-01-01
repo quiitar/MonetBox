@@ -202,13 +202,11 @@ class _BackupScreenState extends State<BackupScreen> with SnackHelper {
           final tmpDir = await getTemporaryDirectory();
           final path = '${tmpDir.path}/$filename';
           await File(path).writeAsString(json);
-          await SharePlus.instance.share(ShareParams(
+          final result = await SharePlus.instance.share(ShareParams(
             files: [XFile(path, mimeType: 'application/json', name: filename)],
             subject: '$kAppName backup',
           ));
-          usageEvent(2001); // статистика: экспорт бэкапа
-          if (!mounted) return;
-          showSnack(getLocalText.s("Backup exported (%d bytes)", bytes));
+          _reportBackupShare(result, bytes);
           return;
         case ExportAction.copyLink:
           return; // ссылки у бэкапа нет: шит без linkLength пункт не рисует
@@ -239,6 +237,25 @@ class _BackupScreenState extends State<BackupScreen> with SnackHelper {
       showSnack(getLocalText.s("Export failed: %s", formatUserError(e).render()));
     } finally {
       if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  bool _reportBackupShare(ShareResult result, int bytes) {
+    switch (result.status) {
+      case ShareResultStatus.success:
+        usageEvent(2001);
+        if (mounted) {
+          showSnack(getLocalText.s(
+              "Backup handed to the selected app (%d bytes)", bytes));
+        }
+        return true;
+      case ShareResultStatus.dismissed:
+        return false;
+      case ShareResultStatus.unavailable:
+        if (mounted) {
+          showSnack(getLocalText.s("The share result could not be confirmed."));
+        }
+        return false;
     }
   }
 
@@ -489,14 +506,13 @@ class _BackupScreenState extends State<BackupScreen> with SnackHelper {
           final tmpDir = await getTemporaryDirectory();
           final path = '${tmpDir.path}/$filename';
           await File(path).writeAsString(json);
-          await SharePlus.instance.share(ShareParams(
+          final result = await SharePlus.instance.share(ShareParams(
             files: [XFile(path, mimeType: 'application/json', name: filename)],
             subject: 'LX Backup',
           ));
-          usageEvent(2001); // статистика: экспорт бэкапа
-          if (!mounted) return;
-          showSnack(getLocalText.s("Backup exported (%d bytes)", bytes));
-          _showExportLosses(exportWarnings);
+          if (_reportBackupShare(result, bytes)) {
+            _showExportLosses(exportWarnings);
+          }
           return;
         case ExportAction.copyLink:
           return; // ссылки у бэкапа нет: шит без linkLength пункт не рисует

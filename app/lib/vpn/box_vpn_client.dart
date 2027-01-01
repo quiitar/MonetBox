@@ -444,7 +444,8 @@ class BoxVpnClient {
   }
 
   /// §707 итер. 9 — кнопки уведомления VPN: зеркало ключей `native_prefs`
-  /// `notification_stop` / `notification_restart` / `notification_send` в
+  /// `notification_stop` / `notification_restart` / `notification_send` /
+  /// `notification_ping` в
   /// `boxvpn_boot` (как core_logs_verbose). Писатели — только через
   /// `SettingsStorage.setNativeBool`.
   Future<bool> setNotificationStop(bool enabled) async {
@@ -505,6 +506,34 @@ class BoxVpnClient {
       onTimeoutValue: true,
     );
     return ok ?? true;
+  }
+
+  Future<bool> setNotificationPing(bool enabled) async {
+    try {
+      final ok = await _invoke<bool>(
+        _Methods.setNotificationPing,
+        args: {'enabled': enabled},
+        timeout: _Timeouts.settings,
+        onTimeoutValue: false,
+      );
+      return ok ?? false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  /// Missing preference or an older native bridge keeps opportunistic Ping.
+  Future<bool> getNotificationPing() async {
+    try {
+      final ok = await _invoke<bool>(
+        _Methods.getNotificationPing,
+        timeout: _Timeouts.settings,
+        onTimeoutValue: true,
+      );
+      return ok ?? true;
+    } on MissingPluginException {
+      return true;
+    }
   }
 
   /// §707 итер. 9 (контракт 1.1.159) — итоговые теги узлов, у которых в

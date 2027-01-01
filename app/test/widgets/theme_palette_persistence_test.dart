@@ -5,6 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/main.dart' show ThemeNotifier;
+import 'package:lxbox/models/home_design.dart';
+import 'package:lxbox/ui/theme/client_design.dart';
 import 'package:lxbox/services/settings_storage.dart';
 import 'package:lxbox/vpn/platform_channels.dart';
 import 'package:lxbox/widgets/app_theme_seed.dart';
@@ -82,6 +84,242 @@ void main() {
     expect(await SettingsStorage.getVar('home_design', ''), 'future_design');
     expect(SettingsStorage.allowedVarKeys(const []), contains('home_design'));
   });
+
+  test(
+    'new product design persists and is applied without changing palette',
+    () async {
+      await notifier.load();
+      await notifier.setAppearanceMode(ExpressiveAppearance.amoled);
+      await notifier.setAccentPalette(
+        dynamicColor: false,
+        preset: AccentPreset.ocean,
+      );
+      await notifier.setHomeDesign(HomeDesign.editorial);
+      expect(notifier.homeDesign, HomeDesign.editorial);
+      expect(
+        notifier
+            .standardThemeFor(Brightness.light)
+            .extension<ClientDesign>()
+            ?.design,
+        HomeDesign.editorial,
+      );
+      expect(
+        notifier
+            .standardThemeFor(Brightness.dark, amoled: true)
+            .extension<ClientDesign>()
+            ?.design,
+        HomeDesign.editorial,
+      );
+      SettingsStorage.resetCacheForTesting();
+      await notifier.load();
+      expect(notifier.homeDesign, HomeDesign.editorial);
+      expect(notifier.signalHome, isFalse);
+      expect(notifier.accentPreset, AccentPreset.ocean);
+      expect(notifier.appearanceMode, ExpressiveAppearance.amoled);
+      expect(await SettingsStorage.getVar('home_design', ''), 'editorial');
+      await notifier.setSignalHome(true);
+      expect(notifier.homeDesign, HomeDesign.signal);
+    },
+  );
+
+  test(
+    'legacy design preferences resolve without rewriting stored IDs',
+    () async {
+      const expected = <String, HomeDesign>{
+        'standard': HomeDesign.standard,
+        'signal': HomeDesign.signal,
+        'editorial': HomeDesign.editorial,
+        'compact': HomeDesign.editorial,
+        'instrument': HomeDesign.instrument,
+        'mosaic': HomeDesign.mosaic,
+        'prism': HomeDesign.instrument,
+        'obsidian': HomeDesign.mosaic,
+        'future_design': HomeDesign.standard,
+      };
+      for (final (wire, choice) in expected.entries.map(
+        (e) => (e.key, e.value),
+      )) {
+        SettingsStorage.saveObserver = null;
+        await SettingsStorage.setVar('home_design', wire);
+        SettingsStorage.resetCacheForTesting();
+        final writes = <Object>[];
+        SettingsStorage.saveObserver = writes.add;
+        await notifier.load();
+        expect(notifier.homeDesign, choice, reason: wire);
+        expect(
+          notifier
+              .standardThemeFor(Brightness.light)
+              .extension<ClientDesign>()
+              ?.design,
+          choice,
+          reason: wire,
+        );
+        expect(writes, isEmpty, reason: wire);
+        expect(await SettingsStorage.getVar('home_design', ''), wire);
+        await notifier.setAppearanceMode(
+          notifier.appearanceMode == ExpressiveAppearance.light
+              ? ExpressiveAppearance.dark
+              : ExpressiveAppearance.light,
+        );
+        expect(
+          await SettingsStorage.getVar('home_design', ''),
+          wire,
+          reason:
+              'Unrelated appearance changes must not rewrite old wire values',
+        );
+      }
+      await notifier.setHomeDesign(HomeDesign.mosaic);
+      expect(await SettingsStorage.getVar('home_design', ''), 'mosaic');
+      SettingsStorage.resetCacheForTesting();
+      await notifier.load();
+      expect(notifier.homeDesign, HomeDesign.mosaic);
+    },
+  );
+
+  test(
+    'three new designs project actual app-wide material roles, not just an ID',
+    () async {
+      await notifier.load();
+      // Use real dynamic accent data, then ensure design changes do not replace
+      // it or the true-black surface. None of these properties depends on a tab.
+      await notifier.setAccentPalette(
+        dynamicColor: true,
+        preset: AccentPreset.ocean,
+      );
+      for (final (brightness, amoled) in [
+        (Brightness.light, false),
+        (Brightness.dark, false),
+        (Brightness.dark, true),
+      ]) {
+        await notifier.setHomeDesign(HomeDesign.standard);
+        final standard = notifier.standardThemeFor(brightness, amoled: amoled);
+        await notifier.setHomeDesign(HomeDesign.signal);
+        final signal = notifier.standardThemeFor(brightness, amoled: amoled);
+        expect(
+          signal.copyWith(extensions: standard.extensions.values),
+          standard,
+        );
+        final roles =
+            <
+              (
+                ShapeBorder?,
+                InputBorder?,
+                ShapeBorder?,
+                ShapeBorder?,
+                TextStyle?,
+              )
+            >{};
+        for (final design in [
+          HomeDesign.editorial,
+          HomeDesign.instrument,
+          HomeDesign.mosaic,
+        ]) {
+          await notifier.setHomeDesign(design);
+          final theme = notifier.standardThemeFor(brightness, amoled: amoled);
+          expect(
+            theme.colorScheme,
+            standard.colorScheme,
+            reason: '$design $brightness',
+          );
+          expect(
+            theme.scaffoldBackgroundColor,
+            standard.scaffoldBackgroundColor,
+          );
+          expect(
+            theme.cardTheme.shape,
+            isNot(standard.cardTheme.shape),
+            reason: '$design card',
+          );
+          expect(
+            theme.inputDecorationTheme.border,
+            isNot(standard.inputDecorationTheme.border),
+            reason: '$design input',
+          );
+          expect(
+            theme.dialogTheme.shape,
+            isNot(standard.dialogTheme.shape),
+            reason: '$design dialog',
+          );
+          expect(
+            theme.bottomSheetTheme.shape,
+            isNot(standard.bottomSheetTheme.shape),
+            reason: '$design sheet',
+          );
+          expect(
+            theme.textTheme.titleLarge,
+            isNot(standard.textTheme.titleLarge),
+            reason: '$design typography',
+          );
+          expect(theme.listTileTheme.minTileHeight, greaterThanOrEqualTo(48));
+          roles.add((
+            theme.cardTheme.shape,
+            theme.inputDecorationTheme.border,
+            theme.dialogTheme.shape,
+            theme.bottomSheetTheme.shape,
+            theme.textTheme.titleLarge,
+          ));
+        }
+        expect(
+          roles,
+          hasLength(3),
+          reason: 'Shared visual systems must differ at the same palette',
+        );
+        if (amoled) expect(standard.colorScheme.surface, Colors.black);
+      }
+    },
+  );
+
+  test(
+    'same canonical selection leaves alias intact and rapid changes keep latest design',
+    () async {
+      await SettingsStorage.setVar('home_design', 'prism');
+      final writes = <Object>[];
+      SettingsStorage.saveObserver = writes.add;
+      await notifier.load();
+      expect(notifier.homeDesign, HomeDesign.instrument);
+      await notifier.setHomeDesign(HomeDesign.instrument);
+      expect(writes, isEmpty);
+      expect(await SettingsStorage.getVar('home_design', ''), 'prism');
+      final first = notifier.setHomeDesign(HomeDesign.editorial);
+      final palette = notifier.setAccentPalette(
+        dynamicColor: false,
+        preset: AccentPreset.iris,
+      );
+      final last = notifier.setHomeDesign(HomeDesign.mosaic);
+      await Future.wait([first, palette, last]);
+      SettingsStorage.resetCacheForTesting();
+      await notifier.load();
+      expect(notifier.homeDesign, HomeDesign.mosaic);
+      expect(notifier.accentPreset, AccentPreset.iris);
+      expect(await SettingsStorage.getVar('home_design', ''), 'mosaic');
+    },
+  );
+
+  test(
+    'queued design selection cannot leak across workspace generation',
+    () async {
+      await SettingsStorage.setVar('home_design', 'compact');
+      final writes = <Object>[];
+      SettingsStorage.saveObserver = writes.add;
+      await notifier.load();
+      expect(notifier.homeDesign, HomeDesign.editorial);
+      final changing = notifier.setHomeDesign(HomeDesign.mosaic);
+      SettingsStorage.nativePrefsGeneration.value++;
+      await changing;
+      await notifier.load();
+      expect(notifier.homeDesign, HomeDesign.editorial);
+      expect(await SettingsStorage.getVar('home_design', ''), 'compact');
+      expect(writes, isEmpty);
+      SettingsStorage.saveObserver = null;
+      // The next workspace can still carry a different old identifier.
+      await SettingsStorage.setVar('home_design', 'obsidian');
+      SettingsStorage.nativePrefsGeneration.value++;
+      SettingsStorage.resetCacheForTesting();
+      await notifier.load();
+      expect(notifier.homeDesign, HomeDesign.mosaic);
+      expect(await SettingsStorage.getVar('home_design', ''), 'obsidian');
+    },
+  );
 
   test('Signal survives reload without changing mode or palette', () async {
     await notifier.load();

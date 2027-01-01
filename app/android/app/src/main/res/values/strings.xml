@@ -17,7 +17,11 @@
     <string name="notification_status_starting">Starting...</string>
     <string name="status_connected">Connected</string>
     <string name="notification_action_stop">Stop</string>
-    <string name="notification_action_reconnect">🔄 Restart</string>
+    <string name="notification_action_reconnect">Restart</string>
+    <string name="notification_action_ping">Ping</string>
+    <string name="notification_ping_checking">Ping: checking…</string>
+    <string name="notification_ping_failed">Ping: failed</string>
+    <string name="notification_ping_result">Last ping: %1$d ms</string>
     <string name="notification_error_title">Error</string>
     <!-- §036 core notification channel fallback name (typeName blank) -->
     <string name="core_channel_fallback_name">Core notifications</string>

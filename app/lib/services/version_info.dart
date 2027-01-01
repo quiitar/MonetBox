@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:package_info_plus/package_info_plus.dart';
 
 /// Single source of truth для текущей версии приложения. Версия живёт в
@@ -32,6 +33,13 @@ class VersionInfo {
       // Test environment / unsupported platform — оставляем default.
     }
     _initialized = true;
+  }
+
+  @visibleForTesting
+  void resetForTesting() {
+    _version = '0.0.0';
+    _buildNumber = '0';
+    _initialized = false;
   }
 
   /// `X.Y.Z` — Android `versionName`. Для отображения в UI и сравнения

@@ -179,6 +179,14 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
           toolbarHeight: height,
           titleSpacing: 0,
           backgroundColor: Theme.of(context).colorScheme.surface,
+          shape: switch (ClientDesign.of(context)) {
+            HomeDesign.editorial || HomeDesign.instrument => Border(
+              bottom: BorderSide(
+                color: Theme.of(context).colorScheme.outlineVariant,
+              ),
+            ),
+            _ => null,
+          },
           bottom: bottom,
           // Flutter's stock AppBar clamps title text scaling to 1.34. Our
           // measured, reflowable toolbar has room for the actual system scale.
@@ -238,16 +246,40 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
   /// A title's longest naturally unbreakable word must fit inside the
   /// pill's padding at the requested text scale. If it cannot, reserve the
   /// entire row for the heading and put actions underneath.
-  double _titleInset(BuildContext context) =>
-      ExpressiveThemeExtension.of(
-        context,
-      ).component(ThemeComponentId.titlePill)?.paddingDp?.toDouble() ??
-      (ExpressiveThemeExtension.of(
-                context,
-              ).component(ThemeComponentId.titlePill) ==
-              null
-          ? 4
-          : 16);
+  double _titleInset(BuildContext context) {
+    final component = ExpressiveThemeExtension.of(
+      context,
+    ).component(ThemeComponentId.titlePill);
+    if (component != null) return component.paddingDp?.toDouble() ?? 16;
+    return switch (ClientDesign.of(context)) {
+      HomeDesign.compact || HomeDesign.prism => 12,
+      HomeDesign.mosaic => 0,
+      HomeDesign.editorial || HomeDesign.instrument || HomeDesign.obsidian => 0,
+      _ => 4,
+    };
+  }
+
+  TextStyle _titleStyle(BuildContext context) {
+    final theme = Theme.of(context);
+    final typography = theme.textTheme;
+    final base = typography.titleLarge ?? const TextStyle(fontSize: 22);
+    return switch (ClientDesign.of(context)) {
+      HomeDesign.editorial => (typography.headlineSmall ?? base).copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+      HomeDesign.compact => base.copyWith(fontWeight: FontWeight.w600),
+      HomeDesign.instrument => (typography.titleLarge ?? base).copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+      HomeDesign.mosaic => (typography.headlineSmall ?? base).copyWith(
+        fontWeight: FontWeight.w700,
+      ),
+      HomeDesign.prism => base.copyWith(fontWeight: FontWeight.w600),
+      HomeDesign.obsidian => base.copyWith(fontWeight: FontWeight.w500),
+      _ => base,
+    };
+  }
+
   double _titleVerticalInset(BuildContext context) =>
       ExpressiveThemeExtension.of(
         context,
@@ -257,10 +289,7 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
   double _titleWordWidth(BuildContext context) {
     final text = title;
     if (text is! Text || text.data == null) return 0;
-    final style =
-        (Theme.of(context).textTheme.titleLarge ??
-                const TextStyle(fontSize: 22))
-            .merge(text.style);
+    final style = _titleStyle(context).merge(text.style);
     final painter = TextPainter(
       text: TextSpan(text: text.data, style: style),
       textDirection: text.textDirection ?? Directionality.of(context),
@@ -275,15 +304,17 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   double _titleHeight(BuildContext context, double availableWidth) {
     final scale = MediaQuery.textScalerOf(context);
-    final minimum = _singleRowHeight;
+    final minimum = switch (ClientDesign.of(context)) {
+      HomeDesign.compact || HomeDesign.instrument => 64.0,
+      HomeDesign.editorial || HomeDesign.mosaic => 80.0,
+      HomeDesign.obsidian => 68.0,
+      _ => _singleRowHeight,
+    };
     final text = title;
     if (text is! Text || text.data == null) {
       return scale.scale(22) > 31 ? _largeTextHeight : minimum;
     }
-    final style =
-        (Theme.of(context).textTheme.titleLarge ??
-                const TextStyle(fontSize: 22))
-            .merge(text.style);
+    final style = _titleStyle(context).merge(text.style);
     final painter =
         TextPainter(
           text: TextSpan(text: text.data, style: style),
@@ -315,27 +346,43 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
           context,
         ).component(ThemeComponentId.titlePill) !=
         null;
-    final style = (theme.textTheme.titleLarge ?? const TextStyle(fontSize: 22))
-        .copyWith(color: theme.colorScheme.onSurface);
-    // Ordinary headers use the reading surface and align with content;
-    // explicit Studio title-pill customizations retain their tonal material.
-    // The slot still reserves the real action positions.
+    final design = ClientDesign.of(context);
+    final colors = theme.colorScheme;
+    final style = _titleStyle(context).copyWith(color: colors.onSurface);
+    final surface = personalized
+        ? colors.surfaceContainerHigh
+        : switch (design) {
+            HomeDesign.compact => colors.surfaceContainerLow,
+            HomeDesign.prism => colors.surfaceContainerHigh,
+            _ => Colors.transparent,
+          };
+    // The title slot still reserves the real action positions. Tall text
+    // uses block corners; it must never be clipped by a pill radius.
+    final legacyRadius = rowHeight > _singleRowHeight
+        ? ExpressiveThemeExtension.of(context).radius(
+            BorderRadius.circular(28),
+            component: ThemeComponentId.titlePill,
+          )
+        : _pillRadius;
+    final radius = personalized || design.isLegacy
+        ? legacyRadius
+        : switch (design) {
+            HomeDesign.compact => BorderRadius.circular(14),
+            HomeDesign.mosaic => BorderRadius.zero,
+            HomeDesign.prism => const BorderRadiusDirectional.only(
+              topStart: Radius.circular(24),
+              topEnd: Radius.circular(8),
+              bottomStart: Radius.circular(8),
+              bottomEnd: Radius.circular(24),
+            ),
+            _ => BorderRadius.zero,
+          };
     return Semantics(
       header: true,
       child: Material(
         animationDuration: Duration.zero,
-        color: personalized
-            ? theme.colorScheme.surfaceContainerHigh
-            : Colors.transparent,
-        // A tall multiline pill turns into an expressive rounded block.
-        // A 999dp radius on a narrow six-line heading masks the ink at its
-        // top and bottom corners even if the paragraph itself fits.
-        borderRadius: rowHeight > _singleRowHeight
-            ? ExpressiveThemeExtension.of(context).radius(
-                BorderRadius.circular(28),
-                component: ThemeComponentId.titlePill,
-              )
-            : _pillRadius,
+        color: surface,
+        borderRadius: radius,
         clipBehavior: Clip.antiAlias,
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: 48, maxHeight: rowHeight - 8),
@@ -378,8 +425,51 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
 
   Widget _tonalAction(BuildContext context, Widget action) {
     final scheme = Theme.of(context).colorScheme;
+    final design = ClientDesign.of(context);
+    final shape = switch (design) {
+      HomeDesign.editorial => CircleBorder(
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      HomeDesign.compact => const RoundedRectangleBorder(
+        borderRadius: BorderRadius.all(Radius.circular(14)),
+      ),
+      HomeDesign.instrument => RoundedRectangleBorder(
+        borderRadius: const BorderRadius.all(Radius.circular(12)),
+        side: BorderSide(color: scheme.outlineVariant),
+      ),
+      HomeDesign.mosaic => const RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.only(
+          topStart: Radius.circular(18),
+          topEnd: Radius.circular(10),
+          bottomStart: Radius.circular(10),
+          bottomEnd: Radius.circular(18),
+        ),
+      ),
+      HomeDesign.prism => const RoundedRectangleBorder(
+        borderRadius: BorderRadiusDirectional.only(
+          topStart: Radius.circular(20),
+          topEnd: Radius.circular(6),
+          bottomStart: Radius.circular(6),
+          bottomEnd: Radius.circular(20),
+        ),
+      ),
+      _ => const CircleBorder(),
+    };
+    final surface = switch (design) {
+      HomeDesign.editorial || HomeDesign.obsidian => Colors.transparent,
+      HomeDesign.instrument || HomeDesign.compact => scheme.surfaceContainerLow,
+      _ => scheme.surfaceContainerHigh,
+    };
     final control = _semanticControl(action);
-    if (control is ExpressiveIconButton) return action;
+    if (control is ExpressiveIconButton) {
+      return design.isLegacy
+          ? action
+          : _ClientTopBarActionScope(
+              shape: shape,
+              surface: surface,
+              child: action,
+            );
+    }
     final popup = control is PopupMenuButton<Object?> && control.child == null;
     if (control is IconButton || popup) {
       return _PressFeedback(
@@ -392,29 +482,51 @@ class ExpressiveTopBar extends StatelessWidget implements PreferredSizeWidget {
           dimension: 48,
           child: Material(
             animationDuration: Duration.zero,
-            color: scheme.surfaceContainerHigh,
-            shape: const CircleBorder(),
+            color: surface,
+            shape: shape,
             clipBehavior: Clip.antiAlias,
             child: action,
           ),
         ),
       );
     }
-    // Legacy tab-dependent actions can be builders rather than IconButtons.
-    // Set their local icon style instead of imposing a circle on arbitrary
-    // custom content (including wide text buttons and progress rows).
-    return IconButtonTheme(
+    // Unknown builders may expose a wide custom control; keep their layout.
+    final themed = IconButtonTheme(
       data: IconButtonThemeData(
         style: IconButton.styleFrom(
-          backgroundColor: scheme.surfaceContainerHigh,
+          backgroundColor: surface,
           foregroundColor: scheme.onSurface,
           minimumSize: const Size.square(48),
-          shape: const CircleBorder(),
+          shape: shape,
         ),
       ),
       child: action,
     );
+    return design.isLegacy
+        ? themed
+        : _ClientTopBarActionScope(
+            shape: shape,
+            surface: surface,
+            child: themed,
+          );
   }
+}
+
+// Keep toolbar-specific surfaces local; the surrounding design still
+// determines the common action vocabulary and hit surfaces.
+class _ClientTopBarActionScope extends InheritedWidget {
+  const _ClientTopBarActionScope({
+    required this.shape,
+    required this.surface,
+    required super.child,
+  });
+  final ShapeBorder shape;
+  final Color surface;
+  static _ClientTopBarActionScope? maybeOf(BuildContext context) =>
+      context.dependOnInheritedWidgetOfExactType<_ClientTopBarActionScope>();
+  @override
+  bool updateShouldNotify(_ClientTopBarActionScope oldWidget) =>
+      shape != oldWidget.shape || surface != oldWidget.surface;
 }
 
 /// Allow a long title to wrap at the system text scale. The parent measured

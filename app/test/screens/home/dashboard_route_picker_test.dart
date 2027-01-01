@@ -335,6 +335,138 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets(
+    'node search retains its text when the direction header changes',
+    (tester) async {
+      final state = ValueNotifier(_tunnel());
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: CustomScrollView(
+              slivers: [
+                DashboardRouteSlivers(
+                  listenable: state,
+                  stateOf: () => state.value,
+                  onSelect: (_) {},
+                  onDetails: (_) {},
+                  onManage: () {},
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      await tester.enterText(field, ' Amsterdam ');
+      await tester.pumpAndSettle();
+      TextEditingController input() =>
+          tester.widget<TextField>(field).controller!;
+      final original = input();
+      original.selection = const TextSelection.collapsed(offset: 3);
+      await tester.pump();
+      final match = find.byKey(const ValueKey('🇳🇱 Amsterdam'));
+      final hidden = find.byKey(const ValueKey('🇪🇪 Tallinn'));
+      expect(match, findsOneWidget);
+      expect(hidden, findsNothing);
+
+      for (final group in <String?>[null, 'vpn-1']) {
+        state.value = state.value.copyWith(selectedGroup: group);
+        await tester.pumpAndSettle();
+        expect(input().text, ' Amsterdam ');
+        expect(input().selection, const TextSelection.collapsed(offset: 3));
+        expect(match, findsOneWidget);
+        expect(hidden, findsNothing);
+      }
+
+      await tester.tap(find.byTooltip('Clear'));
+      await tester.pumpAndSettle();
+      expect(input().text, isEmpty);
+      expect(hidden, findsOneWidget);
+
+      await tester.enterText(field, 'Amsterdam');
+      await tester.pumpAndSettle();
+      state.value = state.value.copyWith(nodes: const []);
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(find.text('No nodes available'), findsOneWidget);
+      state.value = _tunnel();
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(match, findsOneWidget);
+      expect(hidden, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'picker search retains its text when the direction notice changes',
+    (tester) async {
+      final state = ValueNotifier(_tunnel());
+      addTearDown(state.dispose);
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: Builder(
+              builder: (context) => FilledButton(
+                onPressed: () => showExpressiveBottomSheet<String>(
+                  context: context,
+                  builder: (_) => DashboardRoutePicker(
+                    listenable: state,
+                    stateOf: () => state.value,
+                  ),
+                ),
+                child: const Text('Open'),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('Open'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byTooltip('Search'));
+      await tester.pumpAndSettle();
+      final field = find.byType(TextField);
+      await tester.enterText(field, ' Amsterdam ');
+      await tester.pumpAndSettle();
+      TextEditingController input() =>
+          tester.widget<TextField>(field).controller!;
+      input().selection = const TextSelection.collapsed(offset: 3);
+      await tester.pump();
+      final match = find.byKey(const ValueKey('🇳🇱 Amsterdam'));
+      final hidden = find.byKey(const ValueKey('🇪🇪 Tallinn'));
+      final notice = find.text(
+        'Direction changed. Close and reopen the picker.',
+      );
+      expect(match, findsOneWidget);
+      expect(hidden, findsNothing);
+
+      state.value = state.value.copyWith(selectedGroup: 'vpn-2');
+      await tester.pumpAndSettle();
+      expect(notice, findsOneWidget);
+      expect(input().text, ' Amsterdam ');
+      expect(input().selection, const TextSelection.collapsed(offset: 3));
+      expect(match, findsOneWidget);
+      expect(hidden, findsNothing);
+
+      state.value = state.value.copyWith(selectedGroup: 'vpn-1');
+      await tester.pumpAndSettle();
+      expect(notice, findsNothing);
+      expect(input().text, ' Amsterdam ');
+      expect(input().selection, const TextSelection.collapsed(offset: 3));
+      expect(match, findsOneWidget);
+      expect(hidden, findsNothing);
+
+      await tester.tap(find.byTooltip('Close search'));
+      await tester.pumpAndSettle();
+      expect(field, findsNothing);
+      expect(hidden, findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('busy online nodes never turn into details actions', (
     tester,
   ) async {

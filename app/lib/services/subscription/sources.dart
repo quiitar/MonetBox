@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:crypto/crypto.dart' show sha256;
 import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:flutter/widgets.dart' show StringCharacters;
 import 'package:http/http.dart' as http;
@@ -22,6 +23,7 @@ import '../url_mask.dart';
 import '../usage_stats/usage_sender.dart' show resolveUsagePath, usagePathClient;
 import '../utf8_decode.dart';
 import 'http_cache.dart';
+import 'subscription_identity.dart';
 import 'input_helpers.dart' show isFileSubscription;
 import '../payloads/request_headers.dart';
 import '../payloads/request_redirects.dart';
@@ -82,8 +84,24 @@ class FetchResult {
   final SubscriptionMeta? meta;
   final Map<String, String> headers;
   final List<String> trustedRedirectOrigins;
+  /// Ephemeral provenance of a network response. Never stored in the URL-based
+  /// offline cache or used for logging. The validator is only eligible after
+  /// the controller successfully accepts this response.
+  final String? requestKey;
+  final String? revalidationTag;
+  final int? globalProfileRevision;
+
+  /// A 304 carries a replay of this exact previously accepted entry state,
+  /// not a free-standing network body that other entries may apply.
+  final String? revalidatedStateKey;
+
+  bool get profileStillCurrent => globalProfileRevision == null ||
+      globalProfileRevision == SubscriptionIdentity.revision;
+
   const FetchResult(this.body,
-      [this.meta, this.headers = const {}, this.trustedRedirectOrigins = const []]);
+      [this.meta, this.headers = const {}, this.trustedRedirectOrigins = const [],
+      this.requestKey, this.revalidationTag, this.globalProfileRevision,
+      this.revalidatedStateKey]);
 }
 
 class ParseResult {
@@ -230,13 +248,15 @@ UiMsg subscriptionFetchError(Object? error) {
 /// ответ сервера как есть; сетевая половина [parseFromSource] (§652 C).
 /// Не пишет в кэш.
 Future<FetchResult> fetchRaw(SubscriptionSource source,
-    {http.Client? client}) async {
+    {http.Client? client, FetchResult? validatedSnapshot,
+    String? validatedStateKey}) async {
   // §219 — закрываем ТОЛЬКО самосозданный клиент (инжектированный извне
   // закрывает владелец): иначе `http.Client()` течёт на каждый fetch.
   final owned = client == null;
   final c = client ?? http.Client();
   try {
-    return await _fetch(source, c);
+    return await _fetch(source, c, validatedSnapshot: validatedSnapshot,
+        validatedStateKey: validatedStateKey);
   } finally {
     if (owned) c.close();
   }
@@ -291,6 +311,7 @@ Future<http.Response?> _getViaOwnProxy(
   required Object? direct,
   required Set<String> trustedOrigins,
   ConfirmSubscriptionRedirect? confirmRedirect,
+  void Function()? assertCurrent,
 }) async {
   final spent = Stopwatch()..start();
   final where = maskSubscriptionUrl('$target');
@@ -304,12 +325,17 @@ Future<http.Response?> _getViaOwnProxy(
     client = IOClient(usagePathClient(path));
     final resp = await getSubscriptionWithRedirects(client, target, headers,
         timeout: limit - spent.elapsed, trustedOrigins: trustedOrigins,
-        confirmRedirect: confirmRedirect);
-    if (resp.statusCode >= 400) {
+        confirmRedirect: confirmRedirect, assertCurrent: assertCurrent);
+    // A GET without Range/validators must not accept a partial response or an
+    // unsolicited 304 as the subscription body.
+    if (resp.statusCode >= 400 || resp.statusCode == 206 ||
+        resp.statusCode == 304) {
       throw HttpException('HTTP ${resp.statusCode}');
     }
     AppLog.I.info("Fetch through the app's own proxy succeeded for $where");
     return resp;
+  } on SubscriptionRequestSuperseded {
+    rethrow;
   } on SubscriptionRedirectBlocked {
     rethrow;
   } on SubscriptionRedirectRejected {
@@ -326,7 +352,73 @@ Future<http.Response?> _getViaOwnProxy(
   }
 }
 
-Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async {
+/// A profile changed before a request or retry was sent. The controller
+/// releases its own fetching marker rather than recording a provider failure.
+class SubscriptionRequestSuperseded implements Exception {
+  const SubscriptionRequestSuperseded();
+}
+
+String _requestKey(Uri target, Map<String, String> headers, String? payloadId,
+    SubscriptionIdentityOverride? identity, Set<String> trustedOrigins,
+    int? globalRevision) {
+  final canonical = <String, String>{
+    for (final entry in headers.entries) entry.key.toLowerCase(): entry.value,
+  };
+  final names = canonical.keys.toList()..sort();
+  // Hash all actual request headers, including Basic authorization, in memory.
+  // Never reuse validators on merely a matching URL or catalog adapter ID.
+  return sha256.convert(utf8.encode(jsonEncode([
+    target.toString(),
+    payloadId,
+    identity == null,
+    globalRevision,
+    for (final name in names) [name, canonical[name]],
+    trustedOrigins.toList()..sort(),
+  ]))).toString();
+}
+
+/// Only the currently effective request may apply an asynchronous response.
+/// Local/prefetched fixtures without network provenance keep their old path.
+Future<bool> matchesSubscriptionRequest(UrlSource source, FetchResult result) async {
+  if (result.requestKey == null) return true;
+  if (!result.profileStillCurrent) return false;
+  try {
+    final revision = source.identity == null ? SubscriptionIdentity.revision : null;
+    final target = Uri.parse(source.url);
+    final headers = <String, String>{
+      ...await resolveSubscriptionIdentityHeaders(source.identity, source.payloadId),
+      ...basicAuthHeader(target),
+    };
+    return result.profileStillCurrent &&
+        result.requestKey == _requestKey(target, headers, source.payloadId,
+            source.identity, source.trustedRedirectOrigins.toSet(), revision);
+  } catch (_) {
+    return false;
+  }
+}
+
+// Quoted, ASCII-only ETags; bounded and no controls or list syntax outside
+// the quoted token. Unsupported validators simply cause a normal full fetch.
+final _entityTag = RegExp(r'^(?:W/)?"[!#-~]*"$');
+
+String? _responseTag(Map<String, String> headers, Map<String, String> request) {
+  final tag = headers['etag'];
+  if (tag == null || tag.length > 512 ||
+      _entityTag.matchAsPrefix(tag)?.end != tag.length) {
+    return null;
+  }
+  final cacheControl = (headers['cache-control'] ?? '').toLowerCase();
+  if (RegExp(r'(^|[,;\s])no-store($|[,;\s=])').hasMatch(cacheControl)) return null;
+  final sent = request.keys.map((name) => name.toLowerCase()).toSet();
+  final vary = (headers['vary'] ?? '').toLowerCase().split(',');
+  if (vary.any((name) => name.trim().isNotEmpty && !sent.contains(name.trim()))) {
+    return null;
+  }
+  return tag;
+}
+
+Future<FetchResult> _fetch(SubscriptionSource source, http.Client client,
+    {FetchResult? validatedSnapshot, String? validatedStateKey}) async {
   switch (source) {
     case UrlSource(
         url: final u,
@@ -336,7 +428,16 @@ Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async 
         :final trustedRedirectOrigins,
         :final confirmRedirect,
       ):
+      final globalRevision = id == null ? SubscriptionIdentity.revision : null;
+      void assertCurrent() {
+        if (globalRevision != null &&
+            globalRevision != SubscriptionIdentity.revision) {
+          throw const SubscriptionRequestSuperseded();
+        }
+      }
       final profileHeaders = await resolveSubscriptionIdentityHeaders(id, payloadId);
+      // A catalog read can yield while the user changes a Default profile.
+      assertCurrent();
       final target = Uri.parse(u);
       final trustedOrigins = trustedRedirectOrigins.toSet();
       // Учётные данные из userinfo в текст ошибки не попадают: он уходит в
@@ -352,24 +453,88 @@ Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async 
       // не ретраим (auth fail, removed subscription).
       Object? lastErr;
       var answered = false; // сервер хоть раз ответил кодом HTTP
-      FetchResult result(http.Response resp) => FetchResult(
+      String requestKey() => _requestKey(target, reqHeaders, payloadId, id,
+          trustedOrigins, globalRevision);
+      final previous = validatedSnapshot;
+      var candidate = target.scheme == 'https' &&
+              previous != null &&
+              validatedStateKey != null &&
+              previous.profileStillCurrent &&
+              previous.requestKey == requestKey() &&
+              previous.revalidationTag != null
+          ? previous
+          : null;
+
+      FetchResult result(http.Response resp, {required bool direct}) => FetchResult(
           subscriptionBodyText(resp),
           _metaFromHeaders(resp.headers),
-          Map<String, String>.from(resp.headers),
-          List.unmodifiable(trustedOrigins));
+          Map<String, String>.unmodifiable(resp.headers),
+          List.unmodifiable(trustedOrigins),
+          requestKey(),
+          direct && target.scheme == 'https' && resp.statusCode == 200
+              ? _responseTag(resp.headers, reqHeaders)
+              : null,
+          globalRevision);
       final backoffs = _fetchBackoffsOverride ?? _prodFetchBackoffs;
       for (var attempt = 0; attempt < 3; attempt++) {
         try {
-          final resp = await getSubscriptionWithRedirects(client, target, reqHeaders,
+          assertCurrent();
+          var redirected = false;
+          if (candidate?.requestKey != requestKey()) candidate = null;
+          final snapshot = candidate;
+          final request = <String, String>{
+            ...reqHeaders,
+            if (snapshot != null) 'If-None-Match': snapshot.revalidationTag!,
+          };
+          final resp = await getSubscriptionWithRedirects(client, target, request,
               timeout: t, trustedOrigins: trustedOrigins,
-              confirmRedirect: confirmRedirect);
+              confirmRedirect: confirmRedirect, assertCurrent: assertCurrent,
+              onRedirect: () {
+                redirected = true;
+                // A failed redirect may have altered the trusted-origin set;
+                // subsequent attempts must use ordinary requests.
+                candidate = null;
+              });
+          if (resp.statusCode == 304) {
+            final returnedTag = resp.headers['etag'];
+            if (snapshot != null && !redirected && resp.bodyBytes.isEmpty &&
+                (returnedTag == null || returnedTag == snapshot.revalidationTag)) {
+              final headers = <String, String>{
+                ...snapshot.headers,
+                for (final header in resp.headers.entries)
+                  if (!const {
+                    'content-length', 'content-range', 'content-encoding',
+                    'transfer-encoding', 'connection',
+                  }.contains(header.key))
+                    header.key: header.value,
+              };
+              return FetchResult(snapshot.body, _metaFromHeaders(headers),
+                  Map.unmodifiable(headers), List.unmodifiable(trustedOrigins),
+                  requestKey(), _responseTag(headers, reqHeaders), globalRevision,
+                  validatedStateKey);
+            }
+            // Inconsistent 304: at most one unconditional retry, within the
+            // existing attempt budget. Never manufacture an empty response.
+            if (snapshot != null) {
+              candidate = null;
+              answered = true;
+              lastErr = HttpException('HTTP 304 for $shown');
+              continue;
+            }
+            throw HttpException('HTTP 304 for $shown');
+          }
+          if (resp.statusCode == 206) {
+            throw HttpException('HTTP 206 for $shown');
+          }
           if (resp.statusCode >= 400 && resp.statusCode < 500) {
             throw HttpException('HTTP ${resp.statusCode} for $shown');
           }
           if (resp.statusCode >= 500) {
             throw HttpException('HTTP ${resp.statusCode} for $shown');
           }
-          return result(resp);
+          return result(resp, direct: !redirected);
+        } on SubscriptionRequestSuperseded {
+          rethrow;
         } on SubscriptionRedirectBlocked {
           rethrow;
         } on SubscriptionRedirectRejected {
@@ -378,7 +543,7 @@ Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async 
           lastErr = e;
           answered = true;
           // 4xx permanent — не ретраим.
-          if (e.message.contains(RegExp(r'HTTP 4\d\d'))) rethrow;
+          if (e.message.contains(RegExp(r'HTTP (?:4\d\d|206|304)\b'))) rethrow;
           if (attempt < backoffs.length) {
             await Future<void>.delayed(backoffs[attempt]);
           }
@@ -390,10 +555,12 @@ Future<FetchResult> _fetch(SubscriptionSource source, http.Client client) async 
         }
       }
       if (!answered && _isNetworkFailure(lastErr)) {
+        assertCurrent();
+        // A different network path is not a validated direct cache.
         final resp = await _getViaOwnProxy(target, reqHeaders,
             limit: t, direct: lastErr, trustedOrigins: trustedOrigins,
-            confirmRedirect: confirmRedirect);
-        if (resp != null) return result(resp);
+            confirmRedirect: confirmRedirect, assertCurrent: assertCurrent);
+        if (resp != null) return result(resp, direct: false);
       }
       throw lastErr ?? Exception('fetch failed');
     case FileSource(file: final f):

@@ -86,7 +86,8 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
       future: _history,
       builder: (context, snapshot) {
         final shown = _history;
-        if (snapshot.hasError) {
+        if (snapshot.connectionState == ConnectionState.done &&
+            snapshot.hasError) {
           return Center(
             child: SingleChildScrollView(
               padding: const EdgeInsets.all(24).withSafeBottom(context),
@@ -107,7 +108,10 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
                         stock: ThemeFeedbackStockCues.materialTap,
                         legacyMaterialTap: true,
                       );
-                      setState(() => _history = widget.loadHistory());
+                      final next = widget.loadHistory();
+                      setState(() {
+                        _history = next;
+                      });
                     },
                     icon: const Icon(Icons.refresh_rounded),
                     label: Text(getLocalText.s('Try again')),
@@ -125,7 +129,8 @@ class _ChangelogScreenState extends State<ChangelogScreen> {
           );
         }
         final history = snapshot.data;
-        if (history == null) {
+        if (snapshot.connectionState != ConnectionState.done ||
+            history == null) {
           // Local asset read is typically one frame. Keep this state static
           // rather than starting an indeterminate animation.
           return Center(child: Text(getLocalText.s('Loading…')));

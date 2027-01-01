@@ -39,11 +39,14 @@ class MasqueTunnelPoller extends ValueNotifier<CcMasqueStatus?> {
   bool _inFlight = false;
   bool _stopped = false;
   bool _active = false;
+  int _pollEpoch = 0;
 
   bool get polling => _timer != null;
 
   void update({required bool tunnelUp, required bool foreground}) {
-    _active = tunnelUp && foreground && !_stopped;
+    final active = tunnelUp && foreground && !_stopped;
+    if (_active != active) _pollEpoch++;
+    _active = active;
     if (!_active) {
       _cancel();
       // Снимок прошлого запуска при новом подъёме показываться не должен.
@@ -59,13 +62,14 @@ class MasqueTunnelPoller extends ValueNotifier<CcMasqueStatus?> {
   }
 
   Future<void> _poll() async {
-    if (_inFlight) return;
+    if (_inFlight || !_active) return;
     _inFlight = true;
+    final epoch = _pollEpoch;
     try {
       final st = await (fetch ?? CcChannel.instance.getMasqueStatus)(tag);
-      if (_active) value = st;
+      if (_active && epoch == _pollEpoch) value = st;
     } on PlatformException catch (e) {
-      if (!_active) return;
+      if (!_active || epoch != _pollEpoch) return;
       if (e.code == CcStatusError.unimplemented ||
           e.code == CcStatusError.notFound ||
           e.code == CcStatusError.invalidArgument) {
@@ -73,7 +77,7 @@ class MasqueTunnelPoller extends ValueNotifier<CcMasqueStatus?> {
       }
       value = null;
     } on MissingPluginException {
-      if (!_active) return;
+      if (!_active || epoch != _pollEpoch) return;
       _stop();
       value = null;
     } finally {

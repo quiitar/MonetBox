@@ -12,11 +12,9 @@ import 'app_bottom_sheet.dart';
 /// список: заголовок раздела и совпавшие строки; раздел без совпадений
 /// скрыт целиком, ничего не нашлось — строка «No matches».
 
-/// Шторка окна выбора узла — механика листа цепочки (`Add position`):
-/// потолок 3/4 экрана задан самой шторке, внутри — собственный скролл.
-/// Клавиатура поднимает контент внутри этой высоты, и верх листа не уходит
-/// под строку состояния (модальная шторка убирает верхний отступ из
-/// MediaQuery, SafeArea внутри его не видит).
+/// Шторка окна выбора узла — механика листа цепочки:
+/// видимая часть листа не выше 3/4 экрана, независимо от клавиатуры.
+/// SafeArea маршрута защищает верх листа от строки состояния.
 Future<T?> showPickerSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -24,9 +22,10 @@ Future<T?> showPickerSheet<T>({
     showAppBottomSheet<T>(
       context: context,
       isScrollControlled: true,
-      constraints: BoxConstraints(
-        maxHeight: MediaQuery.sizeOf(context).height * 0.75,
-      ),
+      useSafeArea: true,
+      // Preserve the existing full-width route instead of M3's 640dp cap.
+      constraints: const BoxConstraints(),
+      maxVisibleHeightFactor: 0.75,
       builder: builder,
     );
 

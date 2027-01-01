@@ -8,6 +8,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:lxbox/controllers/home_controller.dart';
 import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/server_list.dart';
+import 'package:lxbox/models/home_design.dart';
+import 'package:lxbox/ui/theme/client_design.dart';
 import 'package:lxbox/screens/app_settings_screen/widgets/appearance_tab.dart';
 import 'package:lxbox/screens/app_settings_screen/widgets/update_status_row.dart';
 import 'package:lxbox/screens/payloads/device_identity_screen.dart';
@@ -101,6 +103,60 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  testWidgets('Forma settings features appearance and preserves navigation', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(420, 900);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final controller = HomeController();
+    final subscriptions = SubscriptionController();
+    final updater = AutoUpdater(subscriptions);
+    addTearDown(controller.dispose);
+    addTearDown(subscriptions.dispose);
+    addTearDown(updater.dispose);
+    final theme = expressiveTheme(brightness: Brightness.light);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: theme.copyWith(
+          extensions: [
+            ...theme.extensions.values,
+            const ClientDesign(HomeDesign.mosaic),
+          ],
+        ),
+        home: ExpressiveSettingsScreen(
+          controller: controller,
+          subController: subscriptions,
+          autoUpdater: updater,
+          buildRouteScreen: (_) => null,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final appearance = find.byKey(const ValueKey('settings-appearance'));
+    final device = find.byKey(const ValueKey('settings-device'));
+    final adapters = find.byKey(const ValueKey('settings-adapters'));
+    expect(
+      tester.getSize(appearance).width,
+      greaterThan(tester.getSize(device).width * 1.8),
+    );
+    expect(
+      tester.getRect(appearance).bottom,
+      lessThan(tester.getRect(device).top),
+    );
+    expect(tester.getTopLeft(device).dy, tester.getTopLeft(adapters).dy);
+    expect(
+      tester.getRect(device).right,
+      lessThan(tester.getRect(adapters).left),
+    );
+    expect(device.hitTestable(), findsOneWidget);
+    await tester.tap(device);
+    await tester.pumpAndSettle();
+    expect(find.byType(DeviceIdentityScreen), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('Settings keeps device and advanced tools on separate routes', (
     tester,
@@ -276,6 +332,127 @@ void main() {
       expect(tester.takeException(), isNull);
     },
   );
+
+  const settingsSearchAliases = {
+    'en': [
+      'Poster',
+      'Section',
+      'Axis',
+      'Mosaic',
+      'Prism',
+      'Obsidian',
+      'Atlas',
+      'Control panel',
+      'Form',
+      'Backup & restore',
+      'Summary for support',
+    ],
+    'ru': [
+      'Плакат',
+      'Секция',
+      'Ось',
+      'Мозаика',
+      'Призма',
+      'Обсидиан',
+      'Атлас',
+      'Пульт',
+      'Форма',
+      'Резервное копирование',
+      'Сводка для поддержки',
+    ],
+    'zh': [
+      '海报',
+      '分区',
+      '轴线',
+      '马赛克',
+      '棱镜',
+      '黑曜石',
+      '图册',
+      '控制台',
+      '造型',
+      '备份与恢复',
+      '支持诊断摘要',
+    ],
+  };
+  for (final entry in settingsSearchAliases.entries) {
+    testWidgets('Settings finds visible feature names in ${entry.key}', (
+      tester,
+    ) async {
+      _smallPhone(tester);
+      await tester.runAsync(() => LocaleController.I.bootstrap(entry.key));
+      addTearDown(LocaleController.I.resetForTesting);
+      final controller = HomeController();
+      final subscriptions = SubscriptionController();
+      final updater = AutoUpdater(subscriptions);
+      addTearDown(controller.dispose);
+      addTearDown(subscriptions.dispose);
+      addTearDown(updater.dispose);
+      await tester.pumpWidget(
+        _app(
+          ExpressiveSettingsScreen(
+            controller: controller,
+            subController: subscriptions,
+            autoUpdater: updater,
+            buildRouteScreen: (_) => null,
+          ),
+        ),
+      );
+      await tester.tap(find.byKey(const ValueKey('settings-search')));
+      await tester.pumpAndSettle();
+      final field = find.byKey(const ValueKey('settings-search-input'));
+      final missing = <String>[];
+      for (var index = 0; index < entry.value.length; index++) {
+        final query = entry.value[index];
+        await tester.enterText(field, query);
+        await tester.pumpAndSettle();
+        final destination = index < 9
+            ? find.byKey(const ValueKey('settings-appearance'))
+            : index == 9
+            ? find.byKey(const ValueKey('settings-app-prefs'))
+            : find.text(switch (entry.key) {
+                'ru' => 'Проверка URL и скорости',
+                'zh' => 'URL 检查和测速',
+                _ => 'URL check and speed test',
+              });
+        if (destination.hitTestable().evaluate().length != 1) {
+          missing.add(query);
+        }
+      }
+      for (final label in [
+        'Allow rotation',
+        'Two columns on wide screens',
+        'System colors',
+        'Copper',
+        'Ocean',
+        'Forest',
+        'Iris',
+        'Rose',
+        'Slate',
+        'Default',
+        'System',
+        'Light',
+        'Dark',
+        'System default',
+        'English',
+        'Русский',
+        '中文（简体）',
+      ]) {
+        final query = getLocalText.s(label);
+        await tester.enterText(field, query);
+        await tester.pumpAndSettle();
+        final appearance = find.byKey(const ValueKey('settings-appearance'));
+        if (appearance.hitTestable().evaluate().length != 1) {
+          missing.add(query);
+        }
+      }
+      expect(
+        missing,
+        isEmpty,
+        reason: 'Existing visible controls must be searchable',
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
 
   testWidgets('Appearance keeps the four modes readable at large type', (
     tester,

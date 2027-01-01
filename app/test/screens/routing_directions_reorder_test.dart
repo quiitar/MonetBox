@@ -14,6 +14,7 @@ import 'package:lxbox/controllers/subscription_controller.dart';
 import 'package:lxbox/models/direction.dart';
 import 'package:lxbox/models/server_list.dart';
 import 'package:lxbox/models/source_replace.dart';
+import 'package:lxbox/screens/direction_edit_screen.dart';
 import 'package:lxbox/screens/routing_screen.dart';
 import 'package:lxbox/screens/routing_screen/widgets/routing_group_tile.dart';
 import 'package:lxbox/services/builder/build_config.dart';
@@ -308,6 +309,21 @@ void main() {
     // Редактор Направления открыт с прежним именем в буфере.
     await tester.tap(find.descendant(
         of: find.byType(RoutingDirectionTile), matching: find.text('Third')));
+    final editor = find.byType(DirectionEditScreen);
+    final enabledPicker = find.descendant(
+      of: editor,
+      matching: find.byWidgetPredicate((w) =>
+          w is IconButton && w.tooltip == 'Open picker' && w.onPressed != null),
+    );
+    final loading = find.descendant(
+        of: editor, matching: find.byType(CircularProgressIndicator));
+    // Пул читает реальные файлы; одного fake-clock pumpAndSettle недостаточно.
+    await pumpUntil(
+      tester,
+      () async =>
+          enabledPicker.evaluate().length == 1 && loading.evaluate().isEmpty,
+      what: 'пул кандидатов редактора готов',
+    );
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextField).first, 'Renamed');
     await rename('Newest');
